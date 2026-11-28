@@ -109,6 +109,7 @@ _GREEN_RE = re.compile(
 _PREFS_RE = re.compile(r"^(?:Выбрать (?:предпочтения|язык)|Темы обучения)$")  # в словаре — «Выбрать язык» и «Темы обучения»
 _DISLIKE_TOP = ("movie_no_", "tv_no_", "book_no_", "listen_no", "nov_no_", "lz_prem_x_", "lz_conc_x_", "lz_rdone_", "w_look", "food_skip",
                 "a_learn_skip")  # «Пропустить» (a_learn_skip — только старые сообщения)
+_CAROUSEL_SKIP = ("lz_prem_x_", "lz_conc_x_", "lz_rdone_")  # «Пропустить» в листаемых лентах — под листанием
 _BACK_HOME_RE = re.compile(r"^(?:Главная|Назад)$")
 _NAV_RE = re.compile(r"^(?:Главная|Назад|Настроить(?: .+)?|Показать списком|Показать карточками)$")
 # Синие — только «Главная», «Назад» и «Настроить»; листание и «Показать списком» стандартные.
@@ -185,6 +186,13 @@ def _enhance_markup(markup, level=2):
         index for index, row in enumerate(rows)
         if any(str(button.get("callback_data") or "").startswith(_DISLIKE_TOP) for button in row)
     }
+    # В каруселях (премьеры, концерты, статьи) листание ← n/N → — ещё выше «Пропустить».
+    pager_rows = {
+        index for index, row in enumerate(rows)
+        if any(str(button.get("callback_data") or "") == "noop" for button in row)
+        and any(str(button.get("text") or "").strip() in _PAGER_ARROWS for button in row)
+    } if any(str(button.get("callback_data") or "").startswith(_CAROUSEL_SKIP)
+             for row in rows for button in row) else set()
     for index, row in enumerate(rows):
         for button in row:
             text = str(button.get("text") or "")
@@ -242,7 +250,7 @@ def _enhance_markup(markup, level=2):
     order = sorted(
         (index for index in range(len(rows)) if index not in prefs_rows),
         key=lambda index: (
-            index not in dislike_rows, index not in refresh_rows, index not in add_rows,
+            index not in pager_rows, index not in dislike_rows, index not in refresh_rows, index not in add_rows,
         ),
     )
     nav_at = next(
