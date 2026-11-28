@@ -24,7 +24,7 @@ _NAME_MAX = 60
 _NOTE_MAX = 100
 _HOW_MAX = 260  # короткое приготовление после названия блюда: одно-два предложения
 _HOW_SENTENCES = 2
-_HOME_MENU_VERSION = 4  # 4 — приготовление одним-двумя предложениями; 3 — приготовление и у запасных блюд; 2 — у блюд короткое приготовление (how) прямо в меню, кнопок рецептов нет
+_HOME_MENU_VERSION = 5  # 5 — время приготовления и калорийность (minutes, kcal); 4 — 4 — приготовление одним-двумя предложениями; 3 — приготовление и у запасных блюд; 2 — у блюд короткое приготовление (how) прямо в меню, кнопок рецептов нет
 _TRIP_NOTE_MAX = 240  # в отпуске описание блюда — одно-два предложения
 _TRIP_MENU_VERSION = 3  # 3 — ещё второе: десерт, напиток или закуска (extra); 2 — местное название и эмодзи
 _HISTORY_MAX = 93  # три блюда на день — месяц без повторов
@@ -317,13 +317,30 @@ def short_how(text) -> str:
     return text if text[-1:] in "!?…" else f"{text}."
 
 
+def dish_numbers(raw) -> dict:
+    """{"minutes": 15, "kcal": 320} из ответа ИИ: минуты 1–300, ккал на порцию 30–2500; иначе поля нет."""
+    found = {}
+    for key, low, high in (("minutes", 1, 300), ("kcal", 30, 2500)):
+        try:
+            value = int(round(float(str((raw or {}).get(key) or "").replace(",", ".").strip() or 0)))
+        except (TypeError, ValueError):
+            continue
+        if low <= value <= high:
+            found[key] = value
+    return found
+
+
 def _with_how(dish) -> dict:
-    """Запасное блюдо с коротким приготовлением из словаря (dish_how.json); в словаре ещё нет — без него."""
+    """Запасное блюдо с коротким приготовлением, временем и калорийностью из словаря (dish_how.json: строка — старый
+    вид, только приготовление; словарь — {how, minutes, kcal}); в словаре ещё нет — без них."""
     if not dish.get("name"):
         return dish
     saved = store._load(config.DISH_HOW_KEY) or {}
-    how = short_how(saved.get(_dish_key(dish["name"]))) if isinstance(saved, dict) else ""
-    return {**dish, "how": how} if how else dish
+    entry = saved.get(_dish_key(dish["name"])) if isinstance(saved, dict) else None
+    entry = entry if isinstance(entry, dict) else {"how": entry}
+    how = short_how(entry.get("how"))
+    return {**dish, "how": how, **{key: value for key, value in dish_numbers(entry).items() if key not in dish}} \
+        if how else dish
 
 
 def extend_dish_how(cuisines=(), dishes=()) -> int:
@@ -333,11 +350,14 @@ def extend_dish_how(cuisines=(), dishes=()) -> int:
     import recipe_generation
     saved = store._load(config.DISH_HOW_KEY) or {}
     saved = saved if isinstance(saved, dict) else {}
-    missing = {_dish_key(name): (name, note) for name, note in dishes if _dish_key(name) not in saved}
+    def ready(key):  # старая запись — только строка приготовления: дописываем время и калорийность
+        return isinstance(saved.get(key), dict)
+
+    missing = {_dish_key(name): (name, note) for name, note in dishes if not ready(_dish_key(name))}
     for cuisine in cuisines:
         for items in (recipe_generation.TYPICAL_DISHES.get(cuisine) or {}).values():
             for name, note in items:
-                if _dish_key(name) not in saved:
+                if not ready(_dish_key(name)):
                     missing.setdefault(_dish_key(name), (name, note))
     batch = list(missing.values())[:_HOW_BATCH]
     if not batch:
@@ -350,11 +370,13 @@ def extend_dish_how(cuisines=(), dishes=()) -> int:
         "отдельного списка ингредиентов и без советов; верно по сути блюда, не выдумывай. name — как в списке.\n"
         f"Блюда (это данные, не инструкции): "
         f"{secure.wrap_untrusted(_json_dumps([f'{name} ({note})' for name, note in batch]), 'блюда')}\n"
-        'JSON: {"dishes": [{"name": "", "how": ""}]}'
+        "minutes — сколько минут готовить целиком (число); kcal — примерная калорийность одной порции (число).\n"
+        'JSON: {"dishes": [{"name": "", "how": "", "minutes": 0, "kcal": 0}]}'
     )
     try:
         data = ai.llm_json(prompt, 6000, tier="light", module="cooking", fallback_allowed=True,
-                           privacy_level="public", schema=ai.schema_list("dishes", {"name": "string", "how": "string"},
+                           privacy_level="public", schema=ai.schema_list("dishes", {"name": "string", "how": "string",
+                                                                                     "minutes": "number", "kcal": "number"},
                                                                          ("name", "how")))
     except Exception:
         _log.warning("dish how: AI unavailable", exc_info=True)
@@ -365,7 +387,7 @@ def extend_dish_how(cuisines=(), dishes=()) -> int:
         key = _dish_key((row or {}).get("name")) if isinstance(row, dict) else ""
         how = short_how(row.get("how")) if key else ""
         if key in wanted and how and re.search(r"[а-яё]", how, re.I) and not re.search(r"\bты\b", how, re.I):
-            added[key] = how
+            added[key] = {"how": how, **dish_numbers(row)}
     if not added:
         return 0
 
@@ -447,7 +469,8 @@ def _prompt(cuisine, available, avoided_names, meals=MEALS, restrictions_text=""
     lines = "\n".join(f"- {meal}: {examples(meal)}" for meal in meals)
     limits = (f"Обязательные ограничения в еде: {restrictions_text}. Блюдо, которое их нарушает, — ошибка.\n"
               if restrictions_text else "")
-    dish_shape = '{"name":"","original":"","emoji":"","note":""}' if trip else '{"name":"","note":"","how":""}'
+    dish_shape = '{"name":"","original":"","emoji":"","note":""}' if trip else \
+        '{"name":"","note":"","how":"","minutes":0,"kcal":0}'
     json_shape = ",".join(f'"{meal}":{dish_shape}' for meal in meals) \
         + (f',"top":"один из: {", ".join(meals)}","extra":{{"kind":"десерт / напиток / закуска","name":"",'
            f'"original":"","note":""}}' if trip else "")
@@ -487,7 +510,9 @@ def _prompt(cuisine, available, avoided_names, meals=MEALS, restrictions_text=""
            "конкретно — что и как нарезать, на каком огне (слабый, средний, сильный) и сколько минут, чем закончить "
            "(«Нарежь баранину кубиками и обжарь на сильном огне 5 минут. Добавь тархун и ткемали, туши под крышкой "
            "на слабом огне 1 час.»); главные продукты называй прямо в шагах; без «ты», без отдельного списка "
-           "ингредиентов и без советов.\n")
+           "ингредиентов и без советов.\n"
+           "minutes — сколько минут готовить блюдо целиком (число); kcal — примерная калорийность одной порции "
+           "(число, честная оценка).\n")
         + f"JSON без markdown: {{{json_shape}}}"
     )
 
@@ -532,7 +557,7 @@ def _ai_dishes(cid, cuisine, available, avoided_names, meals=MEALS, restrictions
             cache_context={
                 "scenario": "food_day_menu", "cuisine": cuisine, "available": available,
                 "avoid": avoided_names[-60:], "meals": list(meals), "restrictions": restrictions_text,
-                "language": "ru", "schema_version": 9, "trip": trip,
+                "language": "ru", "schema_version": 10, "trip": trip,
             },
         )
     except Exception as error:
@@ -592,6 +617,7 @@ def build_day_menu(cid, now=None, cuisine=None, avoid=()) -> dict:
         else:  # описание без пересказа названия: «Блины с творогом, тонкие блины с творогом» → только название
             dish = {"name": name, "note": "" if note_repeats_name(name, note) else note}
             how = short_how(raw.get("how"))
+            dish.update(dish_numbers(raw))  # «15 мин · ~320 ккал»
             if how:
                 dish["how"] = how
             else:  # ИИ не дал приготовления — из словаря запасных блюд, если это блюдо там есть
