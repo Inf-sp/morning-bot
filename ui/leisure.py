@@ -945,13 +945,14 @@ def reads_card(items, index=0) -> MessageSpec:
     if about:
         b.spacer()
         b.line(_finish_sentence(about))
-    # Листание, под ним «Пропустить»: статья уходит из ленты, на её месте — следующая.
-    rows = [[
-        InlineKeyboardButton("◀️", callback_data=f"lz_reads_{(index - 1) % len(items)}"),
-        InlineKeyboardButton(f"{index + 1}/{len(items)}", callback_data="noop"),
-        InlineKeyboardButton("▶️", callback_data=f"lz_reads_{(index + 1) % len(items)}"),
-    ]] if len(items) > 1 else []
-    rows.append([InlineKeyboardButton("Пропустить", callback_data=f"lz_rdone_{index}")])
+    # «Пропустить» (красная) — первой строкой: статья уходит из ленты, на её месте — следующая.
+    rows = [[InlineKeyboardButton("Пропустить", callback_data=f"lz_rdone_{index}")]]
+    if len(items) > 1:
+        rows.append([
+            InlineKeyboardButton("◀️", callback_data=f"lz_reads_{(index - 1) % len(items)}"),
+            InlineKeyboardButton(f"{index + 1}/{len(items)}", callback_data="noop"),
+            InlineKeyboardButton("▶️", callback_data=f"lz_reads_{(index + 1) % len(items)}"),
+        ])
     rows.append(nav_row("m_leisure"))
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
@@ -1055,13 +1056,13 @@ def event_card(cards, index=0, prefix="lz_ev_", empty=("🎟️ События",
         b.spacer()
         b.line(_finish_sentence(about))
     # «Пропустить» у концертов (skip) — первой строкой: концерт уходит, на его месте — следующий.
-    rows = [[  # листание — выше «Пропустить»
-        InlineKeyboardButton("◀️", callback_data=f"{prefix}{(index - 1) % len(cards)}"),
-        InlineKeyboardButton(f"{index + 1}/{len(cards)}", callback_data="noop"),
-        InlineKeyboardButton("▶️", callback_data=f"{prefix}{(index + 1) % len(cards)}"),
-    ]] if len(cards) > 1 else []
-    if skip:
-        rows.append([InlineKeyboardButton("Пропустить", callback_data=f"{prefix}x_{index}")])
+    rows = [[InlineKeyboardButton("Пропустить", callback_data=f"{prefix}x_{index}")]] if skip else []
+    if len(cards) > 1:
+        rows.append([
+            InlineKeyboardButton("◀️", callback_data=f"{prefix}{(index - 1) % len(cards)}"),
+            InlineKeyboardButton(f"{index + 1}/{len(cards)}", callback_data="noop"),
+            InlineKeyboardButton("▶️", callback_data=f"{prefix}{(index + 1) % len(cards)}"),
+        ])
     rows.append(nav_row("m_leisure"))
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
@@ -1224,13 +1225,15 @@ def premiere_card(feed, index=0, section="k") -> MessageSpec:
     if about:
         b.spacer()
         b.line(about)
-    rows = [[  # листание — выше «Пропустить»
-        InlineKeyboardButton("◀️", callback_data=f"lz_prem_{section}_{(index - 1) % len(feed)}"),
-        InlineKeyboardButton(f"{index + 1}/{len(feed)}", callback_data="noop"),
-        InlineKeyboardButton("▶️", callback_data=f"lz_prem_{section}_{(index + 1) % len(feed)}"),
-    ]] if len(feed) > 1 else []
-    rows += [[InlineKeyboardButton("Пропустить", callback_data=f"lz_prem_x_{section}_{index}")],
-             *([InlineKeyboardButton(text, callback_data=data)] for text, data in _SECTION_BUTTONS[section])]
+    # «Пропустить» (красная) — самой первой строкой, под ней листание, ниже — кнопки раздела.
+    rows = [[InlineKeyboardButton("Пропустить", callback_data=f"lz_prem_x_{section}_{index}")]]
+    if len(feed) > 1:
+        rows.append([
+            InlineKeyboardButton("◀️", callback_data=f"lz_prem_{section}_{(index - 1) % len(feed)}"),
+            InlineKeyboardButton(f"{index + 1}/{len(feed)}", callback_data="noop"),
+            InlineKeyboardButton("▶️", callback_data=f"lz_prem_{section}_{(index + 1) % len(feed)}"),
+        ])
+    rows += [[InlineKeyboardButton(text, callback_data=data)] for text, data in _SECTION_BUTTONS[section]]
     rows.append(nav_row("m_leisure"))
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
