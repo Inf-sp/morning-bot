@@ -43,9 +43,9 @@ _views = {}  # view_id -> {"ctx", "revision", "selected_ids", "page", "back", "c
 # путь) выше — держать в синхроне при изменении набора категорий.
 _LOVE_STORE_KEYS = {"movies": config.FAVORITE_MOVIES_KEY,
                     "artists": config.FAVORITE_ARTISTS_KEY}
-_PERSONAL_COLLECTION_BACK = {
-    "movies": "lz_lib",
-    "artists": "lz_lib",
+_PERSONAL_COLLECTION_BACK = {  # настройки — в своих разделах Досуга: Кино и Музыка
+    "movies": "lz_prem_movie",
+    "artists": "lz_prem_music",
 }
 _HIDDEN_STORE_KEYS = {"movies": config.MOVIE_BLACKLIST_KEY,
                       "artists": config.MUSIC_DISLIKE_KEY}
@@ -71,7 +71,7 @@ def _collection(id, owner, title, storage_key, item_type, back, actions,
 COLLECTIONS = {
     "cinema_favorites": _collection(
         "cinema_favorites", "cinema", "🎚️ Моё кино", config.FAVORITE_MOVIES_KEY, "movie",
-        "lz_lib", [{"id": "remove", "label": "Убрать из любимого", "confirm": False},
+        "lz_prem_movie", [{"id": "remove", "label": "Убрать из любимого", "confirm": False},
                     {"id": "hide", "label": "Скрыть", "confirm": False}],
         add_button=("✅ Добавить фильм", "as_loveadd_movies"),
         menu_button=("📝 Выбрать предпочтения", "movie_prefs"),
@@ -79,14 +79,14 @@ COLLECTIONS = {
         allow_edit=False),
     "cinema_watched": _collection(
         "cinema_watched", "cinema", f"{ui_label('seen', 'Смотрел')} · {ui_label('cinema', 'Кино')}", config.MOVIE_SEEN_KEY, "movie",
-        "lz_lib", [{"id": "remove", "label": "Убрать из просмотренного", "confirm": False}]),
+        "lz_prem_movie", [{"id": "remove", "label": "Убрать из просмотренного", "confirm": False}]),
     "cinema_hidden": _collection(
         "cinema_hidden", "cinema", f"Скрытое · {ui_label('cinema', 'Кино')}", config.MOVIE_BLACKLIST_KEY, "movie",
-        "lz_lib", [{"id": "restore", "label": "Вернуть в рекомендации", "confirm": False}]),
+        "lz_prem_movie", [{"id": "restore", "label": "Вернуть в рекомендации", "confirm": False}]),
 
     "music_favorite_artists": _collection(
         "music_favorite_artists", "music", "🎚️ Мои артисты", config.FAVORITE_ARTISTS_KEY, "artist",
-        "lz_lib", [{"id": "remove", "label": "Убрать артистов", "confirm": False},
+        "lz_prem_music", [{"id": "remove", "label": "Убрать артистов", "confirm": False},
                      {"id": "hide", "label": "Скрыть", "confirm": False}],
         add_button=("✅ Добавить артиста", "as_loveadd_artists"),
         menu_button=("📝 Выбрать предпочтения", "music_prefs"),
@@ -94,10 +94,10 @@ COLLECTIONS = {
         allow_edit=False),
     "music_hidden_artists": _collection(
         "music_hidden_artists", "music", "Скрытые артисты", config.MUSIC_DISLIKE_KEY, "artist",
-        "lz_lib", [{"id": "restore", "label": "Вернуть в рекомендации", "confirm": False}]),
+        "lz_prem_music", [{"id": "restore", "label": "Вернуть в рекомендации", "confirm": False}]),
     "music_seen_artists": _collection(
         "music_seen_artists", "music", f"{ui_label('seen', 'Уже знаю')} · {ui_label('music', 'Музыка')}", config.MUSIC_SEEN_KEY, "artist",
-        "lz_lib", [{"id": "remove", "label": "Убрать из знакомого", "confirm": False}]),
+        "lz_prem_music", [{"id": "remove", "label": "Убрать из знакомого", "confirm": False}]),
 
     "fridge_items": _collection(
         "fridge_items", "food", ui_label("products", "Продукты"), config.FRIDGE_KEY, "product",
@@ -273,7 +273,7 @@ def _ctx_items(cid, ctx):
     if ctx == "wl":
         key = config.FAVORITE_MOVIES_KEY
         title = "🍿 Чистка: посмотреть"
-        back = "lz_lib"
+        back = "lz_prem_movie"
         items = [(i, _list_label(it)) for i, it in enumerate(store.get_list(key, cid))]
         return title, items, back
     if ctx.startswith("kast_"):
@@ -515,7 +515,7 @@ def _view_items(ctx, cid):
     if ctx == "wl":
         key = config.FAVORITE_MOVIES_KEY
         title = "🍿 Чистка: посмотреть"
-        back = "lz_lib"
+        back = "lz_prem_movie"
         records = store.ensure_list_ids(key, cid)
         items = [(r["id"], _view_label(r)) for r in records]
         return title, items, back

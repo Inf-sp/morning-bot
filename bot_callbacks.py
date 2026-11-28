@@ -300,7 +300,7 @@ ACTIONS = (
     R("setcity", _set_city),
     R(("watch", "read", "listen"), lambda c: leisure_hub.send_hub(c.bot, c.cid, q=c.q)),
     R(("watchlist", "watchclean"), lambda c: cleanup.open_collection(
-        c.bot, c.cid, "cinema_favorites", back="lz_lib")),
+        c.bot, c.cid, "cinema_favorites", back="lz_prem_movie")),
     R(("concerts_find", "concerts_nearby", "artist_concerts"), _find_concerts(lambda _c: "home")),
     R("concerts_search", lambda c: leisure_concerts.prompt_artist_search(c.bot, c.cid)),
     R("concerts_pick", lambda c: leisure_concerts.concert_pick_country(c.bot, c.cid, q=c.q)),
@@ -575,7 +575,7 @@ ROUTES = (
     R("music_genre_menu", _acked(lambda c: leisure_music.send_music_genre_menu(c.bot, c.cid, c.q))),
     # «Настроить» под карточкой Досуга: настройки раздела новым сообщением, карточка остаётся.
     R("lz_cfg_movie", lambda c: leisure_movies.send_favorite_movies(c.bot, c.cid)),
-    R("lz_cfg_music", lambda c: cleanup.open_collection(c.bot, c.cid, "music_favorite_artists", back="lz_lib")),
+    R("lz_cfg_music", lambda c: cleanup.open_collection(c.bot, c.cid, "music_favorite_artists", back="lz_prem_music")),
     R("music_g_*", _picked(lambda c: c.status(lambda status: leisure_music.send_music_by_genre(
         c.bot, c.cid, c.data[len("music_g_"):], status=status)))),
     # Избранное кино.
@@ -588,7 +588,7 @@ ROUTES = (
     R("mfdok:*", _delete_favorite_movie),
     # Предпочтения.
     R("artist_favorites", lambda c: cleanup.open_collection(
-        c.bot, c.cid, "music_favorite_artists", back="lz_lib")),
+        c.bot, c.cid, "music_favorite_artists", back="lz_prem_music")),
     R("music_prefs", lambda c: leisure_music.send_music_preferences(c.bot, c.cid, c.q)),
     R("music_style_*", _acked(lambda c: leisure_music.toggle_music_style(
         c.bot, c.cid, c.data[len("music_style_"):], c.q))),
