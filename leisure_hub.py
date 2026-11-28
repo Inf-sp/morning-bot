@@ -761,20 +761,35 @@ def _trip_footer(cid, cc) -> str:
 
 async def send_concerts(bot, cid, arg="", q=None):
     """«Концерты» в Досуге листаются, как премьеры: карточка с фото артиста — «🎫 **Muse**», «Концерт · 4 декабря
-    2026 · Ziggo Dome, Amsterdam · твой артист», фраза об артисте; ← n/N → по кругу (lz_conc_<n>). Сначала твои
-    артисты, затем популярное рядом."""
+    2026 · Ziggo Dome, Amsterdam · твой артист», фраза об артисте; ← → по кругу (lz_conc_<n>). Сначала твои
+    артисты, затем популярное рядом. Под листанием — «По жанру» (lz_conc_g): выбор жанра, дальше лента только
+    этого жанра (lz_conc_g<жанр>_<n>, «Пропустить» — lz_conc_x_g<жанр>_<n>)."""
+    import re
+    from dataclasses import replace
     import leisure_events
-    skip = str(arg).startswith("x_")  # «Пропустить» (lz_conc_x_<n>): концерт уходит, на его месте — следующий
-    arg = str(arg)[2:] if skip else str(arg)
-    if not arg.isdigit():  # открытие: афиши этой страны ещё нет — собираем сейчас, листание не ждёт
+    arg = str(arg)
+    pick = arg == "g"
+    skip = arg.startswith("x_")  # «Пропустить»: концерт уходит, на его месте — следующий
+    arg = "" if pick else arg[2:] if skip else arg
+    found = re.match(r"g(\d+)_(\d*)$", arg)
+    genre_number, arg = (int(found[1]), found[2]) if found else (None, arg)
+    if not arg.isdigit() and not pick:  # открытие: афиши этой страны ещё нет — собираем сейчас, листание не ждёт
         try:
             await asyncio.wait_for(_warm_concerts(cid), 25)
         except Exception:
             _log.warning("concerts screen: refresh failed cid=%s", cid, exc_info=True)
-    cards = await leisure_concerts.month_concert_cards(cid)
+
+    async def load():
+        every = await leisure_concerts.month_concert_cards(cid)
+        genres = leisure_concerts.concert_genres(every)
+        if genre_number is not None and genre_number < len(genres):
+            return [card for card in every if card.get("genre") == genres[genre_number]], genres
+        return every, genres
+
+    cards, genres = await load()
     if skip and cards and arg.isdigit():
         await asyncio.to_thread(leisure_concerts.hide_concert, cid, cards[int(arg) % len(cards)])
-        cards = await leisure_concerts.month_concert_cards(cid)
+        cards, genres = await load()
     index = int(arg) % len(cards) if cards and arg.isdigit() else 0
     image = ""
     if cards:
@@ -785,8 +800,14 @@ async def send_concerts(bot, cid, arg="", q=None):
         except Exception:
             _log.debug("concerts: image unavailable", exc_info=True)
     empty = (leisure_concerts.month_concerts_title(cid), "В ближайшие 30 дней концертов рядом не нашлось.")
-    await _show_card(bot, cid, leisure_ui.event_card(cards, index, prefix="lz_conc_", empty=empty, skip=True),
-                     image, q)
+    filtered = genre_number is not None and genre_number < len(genres)
+    prefix = f"lz_conc_g{genre_number}_" if filtered else "lz_conc_"
+    msg = leisure_ui.event_card(cards, index, prefix=prefix, empty=empty, skip=True,
+                                skip_prefix=f"lz_conc_x_g{genre_number}_" if filtered else "",
+                                extra=[("По жанру", "lz_conc_g")] if len(genres) > 1 or filtered else [])
+    if pick and genres:  # «По жанру»: та же карточка, кнопки — жанры афиши
+        msg = replace(msg, reply_markup=leisure_ui.concert_genres_kb(genres))
+    await _show_card(bot, cid, msg, image, q)
 
 
 _HOLIDAYS_DAYS = 30  # «Праздники» в Досуге — на месяц вперёд

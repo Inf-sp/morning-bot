@@ -1413,8 +1413,18 @@ def _concert_cards(mine, popular) -> list:
     return [{"kind": "concert", "name": item["artist"], "url": item.get("url") or "", "date": item["date"],
              "end": item["date"], "venue": item.get("venue") or "",
              "place": ", ".join(part for part in (item.get("venue"), item.get("city")) if part),
-             "mine": flag, "about": item.get("about") or "", "image": "", "time": str(item.get("time") or "")[:5]}
+             "mine": flag, "about": item.get("about") or "", "image": "", "time": str(item.get("time") or "")[:5],
+             "genre": str(item.get("genre") or "").strip()}
             for items, flag in ((mine, True), (popular, False)) for item in items]
+
+
+def concert_genres(cards) -> list:
+    """Жанры афиши для «По жанру»: самые частые первыми, без пустых; порядок стабилен для одного набора."""
+    counts = {}
+    for card in cards:
+        if card.get("genre"):
+            counts[card["genre"]] = counts.get(card["genre"], 0) + 1
+    return sorted(counts, key=lambda genre: (-counts[genre], genre))
 
 
 def month_concerts_title(cid) -> str:
