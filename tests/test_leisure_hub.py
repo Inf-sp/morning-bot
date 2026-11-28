@@ -109,11 +109,14 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     # Карточка ленты: имя, метаданные, описание; ← 1/7 → по кругу, «Назад» — в хаб.
     # Что это за карточка — первой строкой метаданных, сразу дата премьеры (у тестовых фильмов её нет).
     assert card.text == "🎬 Фильм 0\n\nФильм · дата пока неизвестна\n\nОписание."
-    # Под «Пропустить» — разделы Кино: фильм и сериал дня.
-    assert _labels(card.reply_markup) == [["Пропустить"], ["Фильм"], ["Сериал"], ["◀️", "1/7", "▶️"],
+    # Листание — выше «Пропустить», под ним — разделы Кино: фильм и сериал дня.
+    assert _labels(card.reply_markup) == [["◀️", "1/7", "▶️"], ["Пропустить"], ["Фильм"], ["Сериал"],
                                           ["⬅️ Назад", "#️⃣ Главная"]]
-    assert _callbacks(card.reply_markup) == ["lz_prem_x_k_0", "movie_reco", "tv_reco", "lz_prem_k_6", "noop",
-                                             "lz_prem_k_1", "m_leisure", "m_menu"]
+    assert _callbacks(card.reply_markup) == ["lz_prem_k_6", "noop", "lz_prem_k_1", "lz_prem_x_k_0", "movie_reco",
+                                             "tv_reco", "m_leisure", "m_menu"]
+    import telegram_runtime  # и в чате: «Пропустить» карусели не поднимается над листанием
+    shown = telegram_runtime._enhance_markup(card.reply_markup)["inline_keyboard"]
+    assert [b["text"] for b in shown[0]] == ["←", "1/7", "→"] and shown[1][0]["text"] == "Пропустить"
     music = leisure_ui.premiere_card([("music", {"title": "SUIATSU", "artist": "Stray Kids"})], 0, "m")
     assert _labels(music.reply_markup)[:3] == [["Пропустить"], ["Концерты"], ["Артист дня"]]
     assert _labels(leisure_ui.premiere_card([], 0, "m").reply_markup)[:2] == [["Концерты"], ["Артист дня"]]
@@ -248,7 +251,7 @@ def test_concerts_screen_is_a_carousel_of_cards(monkeypatch):
     asyncio.run(leisure_hub.send_concerts(None, "42", "1"))
 
     assert "Placebo" in shown[0].text and "твой артист" in shown[0].text and "Muse" not in shown[0].text
-    assert _callbacks(shown[0].reply_markup) == ["lz_conc_x_0", "lz_conc_1", "noop", "lz_conc_1", "m_leisure", "m_menu"]
+    assert _callbacks(shown[0].reply_markup) == ["lz_conc_1", "noop", "lz_conc_1", "lz_conc_x_0", "m_leisure", "m_menu"]
     assert "Muse" in shown[1].text  # листание — следующая карточка
     for data in ("lz_concerts", "lz_conc_3"):
         assert routing.resolve_callback_handler(data)["handled"]
