@@ -86,7 +86,7 @@ def test_country_facts_keep_mentions_of_other_countries(monkeypatch):
 
 
 def test_cached_menu_of_another_cuisine_is_not_shown_on_trip(monkeypatch):
-    home = {"date": day_menu._today(None).isoformat(), "cuisine": "korean",
+    home = {"date": day_menu._today(None).isoformat(), "cuisine": "korean", "v": day_menu._HOME_MENU_VERSION,
             "dishes": {meal: {"name": f"Блюдо {meal}"} for meal in ("breakfast", "lunch", "dinner")}}
     monkeypatch.setattr(day_menu.store, "get_profile", lambda _cid: {"cooking_day_menu": home})
     monkeypatch.setattr(day_menu, "_settings", lambda: type("S", (), {

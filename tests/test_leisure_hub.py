@@ -116,7 +116,7 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
                                              "tv_reco", "m_leisure", "m_menu"]
     import telegram_runtime  # и в чате: «Пропустить» карусели не поднимается над листанием
     shown = telegram_runtime._enhance_markup(card.reply_markup)["inline_keyboard"]
-    assert [b["text"] for b in shown[0]] == ["←", "1/7", "→"] and shown[1][0]["text"] == "Пропустить"
+    assert [b["text"] for b in shown[0]] == ["←", "→"] and shown[1][0]["text"] == "Пропустить"  # без «1/7»
     music = leisure_ui.premiere_card([("music", {"title": "SUIATSU", "artist": "Stray Kids"})], 0, "m")
     assert _labels(music.reply_markup)[:3] == [["Пропустить"], ["Концерты"], ["Артист дня"]]
     assert _labels(leisure_ui.premiere_card([], 0, "m").reply_markup)[:2] == [["Концерты"], ["Артист дня"]]
