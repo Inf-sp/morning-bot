@@ -146,7 +146,7 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     assert _callbacks(empty.reply_markup) == ["movie_reco", "tv_reco", "m_leisure", "m_menu"]  # разделы — и без премьер
 
 
-def test_premieres_feed_mixes_three_best_of_each_kind_newest_first(monkeypatch):
+def test_premieres_feed_mixes_five_best_of_each_kind_newest_first(monkeypatch):
     import leisure_hub
     from datetime import date
 
@@ -164,10 +164,14 @@ def test_premieres_feed_mixes_three_best_of_each_kind_newest_first(monkeypatch):
 
     feed = leisure_hub.premieres_feed("42", day=date(2026, 10, 14))
 
-    # По три лучших каждого вида; вышедшие — от самых новых, ещё не вышедший сериал — в конце.
+    # До пяти лучших каждого вида; вышедшие — от самых новых, ещё не вышедший — в конце.
     names = [item.get("title") if kind != "series" else item["name"] for kind, item in feed]
-    assert names == ["Альбом 1", "Сериал 0", "Фильм 2", "Фильм 1", "Альбом 0", "Фильм 0", "Альбом 2", "Сериал 2",
-                     "Сериал 1"]
+    by_kind = {kind: sum(1 for entry_kind, _item in feed if entry_kind == kind) for kind in ("movie", "series", "music")}
+    assert by_kind == {"movie": 5, "series": 4, "music": 4}  # сериалов и альбомов в тесте всего по четыре
+    assert by_kind["movie"] + by_kind["series"] >= 5  # Кино — минимум пять, новые сезоны считаются
+    assert names[0] == "Альбом 1" and names[-1] == "Сериал 1"
+    released = [item.get("release_date") or item.get("date") for _kind, item in feed][:-1]
+    assert released == sorted(released, reverse=True)
     assert dict((item.get("title"), item["note"]) for _kind, item in feed)["Фильм 0"] == "Описание премьеры."
 
 
