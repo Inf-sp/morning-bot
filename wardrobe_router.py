@@ -52,6 +52,7 @@ async def handle_callback(bot, cid, q, data, status=None):
                 previous_style=previous_style,
                 style=style,
                 anchor_id=anchor_id,
+                occasion=choice[len("occ_"):] if choice.startswith("occ_") else "",
             )
         except Exception as error:
             await verify.safe_error(bot, cid, error, back="m_wardrobe")
