@@ -1200,7 +1200,7 @@ _SECTION_BUTTONS = {"k": (("Подобрать фильм", "movie_reco"), ("П�
                     "m": (("Найти концерты", "lz_concerts"), ("Подобрать исполнителя", "music_reco"))}
 # Настройки раздела — бывшая «Моя библиотека»: над «Назад | Главная» в премьерах Кино и Музыки.
 _SECTION_SETTINGS = {"k": ("🎚️ Настроить фильмотеку", "movie_favorites"),
-                     "m": ("🎚️ Настроить фонотеку", "artist_favorites")}
+                     "m": ("🎚️ Настроить мою музыку", "artist_favorites")}
 
 
 def premiere_card(feed, index=0, section="k") -> MessageSpec:

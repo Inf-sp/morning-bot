@@ -82,7 +82,7 @@ def _remember(cid, kind, item):
     store.mutate_profile(cid, change)
 
 
-_CONFIGURE_LABEL = {"movie": "🎚️ Настроить фильмотеку", "music": "🎚️ Настроить фонотеку"}
+_CONFIGURE_LABEL = {"movie": "🎚️ Настроить фильмотеку", "music": "🎚️ Настроить мою музыку"}
 
 
 def card_keyboard(kind):
