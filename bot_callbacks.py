@@ -458,6 +458,7 @@ ROUTES = (
     # «Новый образ»: выбор направления под образом, затем новый образ в этом стиле.
     R("w_pick", _swap_kb(lambda c: wardrobe.style_picker_kb())),
     R("w_card", _swap_kb(lambda c: wardrobe.build_wardrobe_keyboard(c.cid))),
+    R("w_create", _swap_kb(lambda c: wardrobe.occasion_kb())),  # «Создать образ»: поводы на месте кнопок
     R("w_pack", lambda c: wardrobe_suitcase.send(c.bot, c.cid)),  # «Собрать чемодан»: дома — куда и когда
     R("w_pack_*", lambda c: wardrobe_suitcase.handle(c.bot, c.cid, c.data, c.q)),  # подтвердить / пересобрать
     R("w_lookst_*", _picked(lambda c: c.status(

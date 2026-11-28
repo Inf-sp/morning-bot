@@ -269,6 +269,7 @@ def test_cached_home_edits_once_without_loading_message(monkeypatch):
 def test_wardrobe_home_actions_use_one_column():
     assert _labels(wardrobe.build_wardrobe_keyboard()) == [
         ["Пропустить"],  # красная, первой строкой: сразу новый образ
+        ["✅ Создать образ"],  # повод: в магазин, на работу…
         ["🎚️ Настроить шкаф", "#️⃣ Главная"],
     ]
     assert "📝 Выбрать предпочтения" not in sum(_labels(wardrobe.build_wardrobe_keyboard()), [])
@@ -710,3 +711,15 @@ def test_closet_category_shows_items_long_absent_from_looks_first(monkeypatch):
     asyncio.run(wardrobe.send_category(None, "42", wardrobe.ZONE_SLUG["Верх"]))
     # Чёрной не было в образах — первой; белая была 3 ноября — раньше серой (5 ноября).
     assert shown["rows"][1:4] == [["Чёрная футболка"], ["Белая футболка"], ["Серая футболка"]]
+
+
+def test_create_look_offers_occasions_and_each_picks_styles():
+    import routing
+    import wardrobe_router
+    kb = wardrobe.occasion_kb()
+    labels = [row[0].text for row in kb.inline_keyboard[:-1]]
+    assert labels[:2] == ["В магазин", "На работу"] and "В спортзал" in labels
+    assert kb.inline_keyboard[-1][0].callback_data == "w_card"  # «Назад» — к кнопкам образа
+    assert wardrobe_router._settings_style("occ_work") == ["Классический", "Минимализм"]
+    for data in ("w_create", "w_lookst_occ_shop"):
+        assert routing.resolve_callback_handler(data)["handled"]

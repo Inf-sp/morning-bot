@@ -290,9 +290,35 @@ def build_wardrobe_keyboard(cid=None):
     # «Новый образ» — весь образ заново (стандартного цвета). Кнопок отдельных вещей нет; старые w_sw_<n> из
     # истории чата по-прежнему меняют одну вещь.
     # «Пропустить» — красная, первой строкой: образ не подошёл — сразу новый (тот же w_look, что «Новый образ»).
+    # «Создать образ» (зелёная) — под «Пропустить»: выбор повода (в магазин, на работу…), кнопки — на месте.
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("Пропустить", callback_data="w_look")],
+        [InlineKeyboardButton("✅ Создать образ", callback_data="w_create")],
         *_kb([[("🎚️ Настроить шкаф", "w_closet"), ("#️⃣ Главная", "m_menu")]]).inline_keyboard,
+    ])
+
+
+# «Создать образ»: повод → стили, под которые собирается образ (w_lookst_occ_<повод>); предпочтения не меняются.
+OCCASIONS = (
+    ("shop", "В магазин", ("Повседневный", "Городской")),
+    ("work", "На работу", ("Классический", "Минимализм")),
+    ("walk", "На прогулку", ("Скандинавский", "Повседневный")),
+    ("date", "На свидание", ("Минимализм", "Классический")),
+    ("guests", "В гости", ("Повседневный", "Минимализм")),
+    ("dinner", "В ресторан или театр", ("Классический",)),
+    ("sport", "В спортзал", ("Спортивный",)),
+)
+
+
+def occasion_styles(key):
+    return next((list(styles) for occasion, _label, styles in OCCASIONS if occasion == key), None)
+
+
+def occasion_kb():
+    """Поводы «Создать образ» в один столбец; «Назад» — снова кнопки образа (w_card)."""
+    return InlineKeyboardMarkup([
+        *([InlineKeyboardButton(label, callback_data=f"w_lookst_occ_{key}")] for key, label, _styles in OCCASIONS),
+        nav_row("w_card"),
     ])
 
 
@@ -827,7 +853,7 @@ async def send_item_card(bot, cid, item_id, q=None):
     zone_slug = ZONE_SLUG.get(zone, "oth")
     rows = [
         [(delete_label("Удалить"), f"w_delete_{item_id}")],
-        [("Собрать образ", f"w_with_{item_id}")],
+        [("Подобрать", f"w_with_{item_id}")],  # образ дня с этой вещью
     ]
     if _oversize_toggle_fits(zone, item):  # футболка, лонгслив, поло: «Оверсайз» — носить отдельно, без рубашки
         import wardrobe_outfit
