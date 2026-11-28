@@ -268,8 +268,7 @@ def test_cached_home_edits_once_without_loading_message(monkeypatch):
 
 def test_wardrobe_home_actions_use_one_column():
     assert _labels(wardrobe.build_wardrobe_keyboard()) == [
-        ["Пропустить"],  # красная, первой строкой: сразу новый образ
-        ["✅ Создать образ"],  # повод: в магазин, на работу…
+        ["Создать образ"],  # повод: в магазин, на работу…; «Пропустить» нет
         ["🎚️ Настроить шкаф", "#️⃣ Главная"],
     ]
     assert "📝 Выбрать предпочтения" not in sum(_labels(wardrobe.build_wardrobe_keyboard()), [])
@@ -630,7 +629,7 @@ def test_old_item_buttons_still_swap_one_item(monkeypatch):
     import vacation
     monkeypatch.setattr(vacation, "active", lambda _cid: False)
     kb = wardrobe.build_wardrobe_keyboard("42")
-    assert _labels(kb)[0] == ["Пропустить"]  # кнопок вещей под образом нет; старые w_sw_<n> работают
+    assert _labels(kb)[0] == ["Создать образ"]  # кнопок вещей под образом нет; старые w_sw_<n> работают
     assert wardrobe_ui.item_button_label("Nike Air Max", "Обувь") == "Обувь"
 
     tee, shirt, polo = ({"id": n, "zone": "Верх", "name": n} for n in ("tee", "shirt", "polo"))
@@ -723,3 +722,9 @@ def test_create_look_offers_occasions_and_each_picks_styles():
     assert wardrobe_router._settings_style("occ_work") == ["Классический", "Минимализм"]
     for data in ("w_create", "w_lookst_occ_shop"):
         assert routing.resolve_callback_handler(data)["handled"]
+
+
+def test_create_look_is_standard_color():
+    import telegram_runtime
+    rows = telegram_runtime._enhance_markup(wardrobe.build_wardrobe_keyboard())["inline_keyboard"]
+    assert (rows[0][0]["text"], rows[0][0].get("style")) == ("Создать образ", None)
