@@ -330,6 +330,25 @@ def dish_numbers(raw) -> dict:
     return found
 
 
+_BASE_HOW = None
+
+
+def _base_how() -> dict:
+    """Проверенный словарь запасных блюд без ИИ (data/dish_how_base.json): {ключ блюда: {how, minutes, kcal}}."""
+    global _BASE_HOW
+    if _BASE_HOW is None:
+        import json
+        import os
+        try:
+            with open(os.path.join(os.path.dirname(__file__), "data", "dish_how_base.json"), encoding="utf-8") as file:
+                raw = json.load(file)
+        except (OSError, ValueError):
+            raw = {}
+        _BASE_HOW = {_dish_key(name): {"how": how, "minutes": minutes, "kcal": kcal}
+                     for name, (minutes, kcal, how) in raw.items()}
+    return _BASE_HOW
+
+
 def _with_how(dish) -> dict:
     """Запасное блюдо с коротким приготовлением, временем и калорийностью из словаря (dish_how.json: строка — старый
     вид, только приготовление; словарь — {how, minutes, kcal}); в словаре ещё нет — без них."""
@@ -338,6 +357,9 @@ def _with_how(dish) -> dict:
     saved = store._load(config.DISH_HOW_KEY) or {}
     entry = saved.get(_dish_key(dish["name"])) if isinstance(saved, dict) else None
     entry = entry if isinstance(entry, dict) else {"how": entry}
+    base = _base_how().get(_dish_key(dish["name"])) or {}
+    if not short_how(entry.get("how")) or not dish_numbers(entry):  # нет в словаре ИИ — проверенный, без ИИ
+        entry = {**base, **{key: value for key, value in entry.items() if value}} if base else entry
     how = short_how(entry.get("how"))
     return {**dish, "how": how, **{key: value for key, value in dish_numbers(entry).items() if key not in dish}} \
         if how else dish
@@ -350,8 +372,8 @@ def extend_dish_how(cuisines=(), dishes=()) -> int:
     import recipe_generation
     saved = store._load(config.DISH_HOW_KEY) or {}
     saved = saved if isinstance(saved, dict) else {}
-    def ready(key):  # старая запись — только строка приготовления: дописываем время и калорийность
-        return isinstance(saved.get(key), dict)
+    def ready(key):  # есть в проверенном словаре или полная запись ИИ; старая строка — дописываем время и ккал
+        return key in _base_how() or isinstance(saved.get(key), dict)
 
     missing = {_dish_key(name): (name, note) for name, note in dishes if not ready(_dish_key(name))}
     for cuisine in cuisines:

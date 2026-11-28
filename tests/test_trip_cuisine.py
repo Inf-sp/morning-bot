@@ -655,4 +655,4 @@ def test_home_menu_drops_a_note_with_an_unclear_mistake(monkeypatch):
         {"offset": value.index("сважей"), "length": 6, "original": "сважей", "replacements": ["свежей", "важней"],
          "issue_type": "misspelling", "rule_id": "MORFOLOGIK_RULE_RU_RU", "category": "Typos"}]})
     dishes = day_menu.build_day_menu("42", cuisine="russian")["dishes"]
-    assert dishes["lunch"] == {"name": "Уха", "note": ""}  # не уверены в исправлении — без описания
+    assert (dishes["lunch"]["name"], dishes["lunch"]["note"]) == ("Уха", "")  # не уверены в исправлении — без описания
