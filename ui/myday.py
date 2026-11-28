@@ -456,7 +456,7 @@ def day_summary(
 
 def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
     """«План на завтра · Чт, 26 ноября · Alkmaar, NL 🇳🇱», затем «❄️ **Погода:** облачно, от 0° до +2° · ветер до
-    6 м/с · наледь утром и вечером», «🌅 **Светло:** 08:22–16:35», «🧤 **Возьми:** шапку и перчатки.», ниже по строке
+    6 м/с · наледь утром и вечером», «🚲 **Велосипед:** сухо 16:00–22:00» (строк «Светло» и «Возьми» нет), ниже по строке
     «**Подпись:** значение» — KNMI, праздник, события, премьеры, работы на ЖД; пусто — курсивом «Завтра без событий»."""
     from ui import leisure as leisure_ui
     from util import _MONTHS
@@ -470,17 +470,11 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
                                         place) if part))
     b.newline()
     weather_day = plan.get("weather") or {}
-    lines = []  # погода одной строкой, световой день, что взять — первым блоком
+    lines = []  # погода одной строкой и велосипед — первым блоком; «Светло» и «Возьми» не показываем
     if weather_day.get("line"):
         lines.append((weather_day.get("icon") or "🌡️", "Погода", weather_day["line"]))
-    if plan.get("light"):
-        lines.append(("🌅", "Светло", plan["light"]))
     if plan.get("bike"):  # «🚲 Велосипед: сухо 08:00–13:00, потом дождь»
         lines.append(("🚲", "Велосипед", plan["bike"]))
-    if weather_day.get("take"):
-        take = weather_day["take"]
-        lines.append(("🧤", "Возьми", finish_dot(" и ".join(take) if len(take) <= 2
-                                                 else ", ".join(take[:-1]) + " и " + take[-1])))
     if lines:
         b.spacer()
         for emoji, label, value in lines:
