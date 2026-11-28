@@ -225,7 +225,8 @@ def test_pager_arrows_and_list_button_have_standard_color():
         [InlineKeyboardButton("🔢 Показать списком", callback_data="list")],
     ])
     rows = telegram_runtime._enhance_markup(markup)["inline_keyboard"]
-    assert [(b["text"], b.get("style")) for b in rows[0]] == [("←", None), ("2/5", None), ("→", None)]
+    # Счётчик страниц «2/5» между стрелками не показывается — только ← →.
+    assert [(b["text"], b.get("style")) for b in rows[0]] == [("←", None), ("→", None)]
     assert (rows[1][0]["text"], rows[1][0].get("style")) == ("Показать списком", None)
 
 
@@ -295,3 +296,15 @@ def test_trip_suitcase_is_blue_and_return_is_red_above_home(monkeypatch):
     monkeypatch.setattr(vacation, "active", lambda _cid: False)
     labels = [button.text for row in wardrobe.build_wardrobe_keyboard("42").inline_keyboard for button in row]
     assert not any("чемодан" in label for label in labels)  # дома чемодан — в «Настройки → ✈️ Отпуск»
+
+
+def test_page_counter_is_dropped_but_waiting_indicator_stays():
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton("◀️", callback_data="p0"), InlineKeyboardButton("8 из 16", callback_data="noop"),
+         InlineKeyboardButton("▶️", callback_data="p2")],
+        [InlineKeyboardButton("⬅️ Назад", callback_data="back"), InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
+    ])
+    rows = telegram_runtime._enhance_markup(markup)["inline_keyboard"]
+    assert [b["text"] for b in rows[0]] == ["←", "→"]
+    waiting = InlineKeyboardMarkup([[InlineKeyboardButton("Подбираю рецепт...", callback_data="noop")]])
+    assert telegram_runtime._enhance_markup(waiting)["inline_keyboard"][0][0]["text"] == "Подбираю рецепт..."

@@ -109,6 +109,7 @@ _GREEN_RE = re.compile(
 _PREFS_RE = re.compile(r"^(?:Выбрать (?:предпочтения|язык)|Темы обучения)$")  # в словаре — «Выбрать язык» и «Темы обучения»
 _DISLIKE_TOP = ("movie_no_", "tv_no_", "book_no_", "listen_no", "nov_no_", "lz_prem_x_", "lz_conc_x_", "lz_rdone_", "w_look", "food_skip",
                 "a_learn_skip")  # «Пропустить» (a_learn_skip — только старые сообщения)
+_PAGE_COUNTER_RE = re.compile(r"^\s*\d+\s*(?:/|из)\s*\d+\s*$")  # «3/7», «3 / 7», «8 из 16» — счётчик страниц
 _CAROUSEL_SKIP = ("lz_prem_x_", "lz_conc_x_", "lz_rdone_")  # «Пропустить» в листаемых лентах — под листанием
 _BACK_HOME_RE = re.compile(r"^(?:Главная|Назад)$")
 _NAV_RE = re.compile(r"^(?:Главная|Назад|Настроить(?: .+)?|Показать списком|Показать карточками)$")
@@ -189,10 +190,17 @@ def _enhance_markup(markup, level=2):
     # В каруселях (премьеры, концерты, статьи) листание ← n/N → — ещё выше «Пропустить».
     pager_rows = {
         index for index, row in enumerate(rows)
-        if any(str(button.get("callback_data") or "") == "noop" for button in row)
-        and any(str(button.get("text") or "").strip() in _PAGER_ARROWS for button in row)
+        if any(str(button.get("text") or "").strip() in _PAGER_ARROWS for button in row)
     } if any(str(button.get("callback_data") or "").startswith(_CAROUSEL_SKIP)
              for row in rows for button in row) else set()
+    # Счётчик страниц «3/7» в строке листания не показываем — остаются только стрелки ← →.
+    for row in rows:
+        if any(str(button.get("text") or "").strip() in _PAGER_ARROWS for button in row):
+            kept = [button for button in row if not (str(button.get("callback_data") or "") == "noop"
+                                                     and _PAGE_COUNTER_RE.match(str(button.get("text") or "")))]
+            if len(kept) != len(row):
+                row[:] = kept
+                changed = True
     for index, row in enumerate(rows):
         for button in row:
             text = str(button.get("text") or "")
