@@ -953,6 +953,7 @@ def reads_card(items, index=0) -> MessageSpec:
             InlineKeyboardButton(f"{index + 1}/{len(items)}", callback_data="noop"),
             InlineKeyboardButton("▶️", callback_data=f"lz_reads_{(index + 1) % len(items)}"),
         ])
+    rows.append([InlineKeyboardButton("🎚️ Настроить статьи", callback_data="lz_rt")])  # темы статей
     rows.append(nav_row("m_leisure"))
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
@@ -965,8 +966,7 @@ def leisure_hub_kb():
         [InlineKeyboardButton("🎬 Кино", callback_data="lz_prem_movie")],  # в один столбец
         [InlineKeyboardButton("🎧 Музыка", callback_data="lz_prem_music")],
         [InlineKeyboardButton("📰 Статьи", callback_data="lz_reads")],
-        [InlineKeyboardButton("🎚️ Настроить библиотеку", callback_data="lz_lib"),
-         InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
+        [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],  # настройки — внутри Кино, Музыки и Статей
     ])
 
 
@@ -1198,6 +1198,9 @@ _RELEASE_TYPES = {"сингл": "Сингл", "EP": "EP"}
 # Под «Пропустить» в премьерах — разделы: Кино — фильм и сериал дня, Музыка — концерты и артист дня.
 _SECTION_BUTTONS = {"k": (("Подобрать фильм", "movie_reco"), ("Подобрать сериал", "tv_reco")),
                     "m": (("Найти концерты", "lz_concerts"), ("Подобрать исполнителя", "music_reco"))}
+# Настройки раздела — бывшая «Моя библиотека»: над «Назад | Главная» в премьерах Кино и Музыки.
+_SECTION_SETTINGS = {"k": ("🎚️ Настроить фильмы и сериалы", "movie_favorites"),
+                     "m": ("🎚️ Настроить музыку", "artist_favorites")}
 
 
 def premiere_card(feed, index=0, section="k") -> MessageSpec:
@@ -1211,6 +1214,8 @@ def premiere_card(feed, index=0, section="k") -> MessageSpec:
         b.line("Новых релизов на этой неделе пока нет." if section == "m" else "Премьер на эту неделю пока нет.")
         return b.build_stripped(reply_markup=InlineKeyboardMarkup([  # разделы — и без премьер
             *([InlineKeyboardButton(text, callback_data=data)] for text, data in _SECTION_BUTTONS.get(section, ())),
+            *([[InlineKeyboardButton(_SECTION_SETTINGS[section][0], callback_data=_SECTION_SETTINGS[section][1])]]
+              if section in _SECTION_SETTINGS else []),
             nav_row("m_leisure")]))
     index %= len(feed)
     kind, item = feed[index]
@@ -1243,6 +1248,7 @@ def premiere_card(feed, index=0, section="k") -> MessageSpec:
             InlineKeyboardButton("▶️", callback_data=f"lz_prem_{section}_{(index + 1) % len(feed)}"),
         ])
     rows += [[InlineKeyboardButton(text, callback_data=data)] for text, data in _SECTION_BUTTONS[section]]
+    rows.append([InlineKeyboardButton(_SECTION_SETTINGS[section][0], callback_data=_SECTION_SETTINGS[section][1])])
     rows.append(nav_row("m_leisure"))
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
@@ -1261,7 +1267,7 @@ def leisure_library_menu(back="m_leisure") -> MessageSpec:
 
 def read_themes_screen(labels, chosen, sources=None) -> MessageSpec:
     """«📰 Темы статей»: источники выбранных тем строками «**Тема:** источник · источник», переключатели тем
-    (✅ выбрано / □ нет) в два столбца; ниже «Назад» — в «Мою библиотеку»."""
+    (✅ выбрано / □ нет) в два столбца; ниже «Назад» — в ленту «Статьи»."""
     b = MessageBuilder()
     b.title("📰 Темы статей")
     b.line("Из этих тем собираю статьи дня — на русском, с источником и языком оригинала.")
@@ -1273,7 +1279,7 @@ def read_themes_screen(labels, chosen, sources=None) -> MessageSpec:
     buttons = [InlineKeyboardButton(("✅ " if key in chosen else "□ ") + label, callback_data=f"lz_rt_{key}")
                for key, label in labels]
     rows = [buttons[index:index + 2] for index in range(0, len(buttons), 2)]
-    rows.append(nav_row("lz_lib"))
+    rows.append(nav_row("lz_reads"))
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
 

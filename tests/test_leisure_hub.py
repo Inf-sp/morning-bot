@@ -111,9 +111,9 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     assert card.text == "🎬 Фильм 0\n\nФильм · дата пока неизвестна\n\nОписание."
     # «Пропустить» — первой строкой, под ней листание, ниже — разделы Кино: фильм и сериал дня.
     assert _labels(card.reply_markup) == [["Пропустить"], ["◀️", "1/7", "▶️"], ["Подобрать фильм"], ["Подобрать сериал"],
-                                          ["⬅️ Назад", "#️⃣ Главная"]]
+                                          ["🎚️ Настроить фильмы и сериалы"], ["⬅️ Назад", "#️⃣ Главная"]]
     assert _callbacks(card.reply_markup) == ["lz_prem_x_k_0", "lz_prem_k_6", "noop", "lz_prem_k_1", "movie_reco",
-                                             "tv_reco", "m_leisure", "m_menu"]
+                                             "tv_reco", "movie_favorites", "m_leisure", "m_menu"]
     import telegram_runtime  # в чате: «Пропустить» красная и сверху, листание без «1/7»
     shown = telegram_runtime._enhance_markup(card.reply_markup)["inline_keyboard"]
     assert (shown[0][0]["text"], shown[0][0].get("style")) == ("Пропустить", "danger")
@@ -133,7 +133,8 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     raw = tab.text.encode("utf-16-le")
     marked = [(e.type, raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")) for e in tab.entities]
     assert ("bold", "Суд") in marked and ("text_link", "Суд") in marked  # имя — жирная ссылка
-    assert _labels(tab.reply_markup) == [["Пропустить"], ["Подобрать фильм"], ["Подобрать сериал"], ["⬅️ Назад", "#️⃣ Главная"]]  # одна — без стрелок
+    assert _labels(tab.reply_markup) == [["Пропустить"], ["Подобрать фильм"], ["Подобрать сериал"], ["🎚️ Настроить фильмы и сериалы"],
+                                         ["⬅️ Назад", "#️⃣ Главная"]]  # одна — без стрелок
 
     album = leisure_ui.premiere_card([("music", {
         "title": "Blue Rev", "artist": "Alvvays", "date": "2026-10-16", "genre_label": "Инди", "country_label": "🇨🇦 CA",
@@ -144,7 +145,8 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
                           "Мечтательный инди-поп с шумными гитарами. Третий альбом группы.")
     empty = leisure_ui.premiere_card([])
     assert empty.text == "🎬 Премьеры недели\n\nПремьер на эту неделю пока нет."
-    assert _callbacks(empty.reply_markup) == ["movie_reco", "tv_reco", "m_leisure", "m_menu"]  # разделы — и без премьер
+    assert _callbacks(empty.reply_markup) == ["movie_reco", "tv_reco", "movie_favorites", "m_leisure",
+                                              "m_menu"]  # разделы и настройки — и без премьер
 
 
 def test_premieres_feed_mixes_five_best_of_each_kind_newest_first(monkeypatch):
@@ -256,7 +258,8 @@ def test_concerts_screen_is_a_carousel_of_cards(monkeypatch):
     asyncio.run(leisure_hub.send_concerts(None, "42", "1"))
 
     assert "Placebo" in shown[0].text and "твой артист" in shown[0].text and "Muse" not in shown[0].text
-    assert _callbacks(shown[0].reply_markup) == ["lz_conc_x_0", "lz_conc_1", "noop", "lz_conc_1", "m_leisure", "m_menu"]
+    assert _callbacks(shown[0].reply_markup) == ["lz_conc_x_0", "lz_conc_1", "noop", "lz_conc_1", "a_concerts_find",
+                                               "m_leisure", "m_menu"]
     assert "Muse" in shown[1].text  # листание — следующая карточка
     for data in ("lz_concerts", "lz_conc_3"):
         assert routing.resolve_callback_handler(data)["handled"]
@@ -312,8 +315,12 @@ def test_premieres_and_library_submenus():
     assert _callbacks(library.reply_markup) == [
         "movie_favorites", "artist_favorites", "a_concerts_find", "lz_rt", "m_leisure", "m_menu",
     ]
-    for collection in ("cinema_favorites", "music_favorite_artists"):
-        assert cleanup.COLLECTIONS[collection]["back"] == "lz_lib"
+    # Настройки — в своих разделах: «Назад» из Моего кино и Моих артистов — в Кино и Музыку.
+    assert cleanup.COLLECTIONS["cinema_favorites"]["back"] == "lz_prem_movie"
+    assert cleanup.COLLECTIONS["music_favorite_artists"]["back"] == "lz_prem_music"
+    assert "lz_lib" not in _callbacks(leisure_ui.leisure_hub_kb())  # «Настроить библиотеку» в хабе нет
+    music = leisure_ui.premiere_card([("music", {"title": "SUIATSU", "artist": "Stray Kids"})], 0, "m")
+    assert "artist_favorites" in _callbacks(music.reply_markup)
 
 
 def test_every_hub_and_submenu_button_has_a_route():
@@ -991,7 +998,7 @@ def test_skip_hides_the_concert_and_shows_the_next(monkeypatch):
     assert [card["name"] for card in asyncio.run(leisure_concerts.month_concert_cards("42"))] == ["Muse"]
 
 
-def test_concerts_by_genre_filter_the_carousel(monkeypatch):
+def test_old_concert_genre_buttons_still_filter_the_carousel(monkeypatch):
     import leisure_concerts
     import leisure_events
     import leisure_hub
@@ -1018,7 +1025,7 @@ def test_concerts_by_genre_filter_the_carousel(monkeypatch):
     for arg in ("", "g", "g1_0"):
         asyncio.run(leisure_hub.send_concerts(None, "42", arg))
     first, picker, pop = shown
-    assert _labels(first.reply_markup)[2] == ["По жанру"]  # под листанием
+    assert ["По жанру"] not in _labels(first.reply_markup)  # кнопки «По жанру» нет; старые lz_conc_g — работают
     assert _callbacks(picker.reply_markup)[:3] == ["lz_conc_g0_0", "lz_conc_g1_0", "lz_conc_0"]
     assert _labels(picker.reply_markup)[:2] == [["Рок"], ["Поп"]]  # частые первыми
     assert "Dua Lipa" in pop.text and _callbacks(pop.reply_markup)[0] == "lz_conc_x_g1_0"

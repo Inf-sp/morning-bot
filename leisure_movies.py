@@ -211,7 +211,7 @@ async def send_favorite_movies(bot, cid, q=None):
     rows.append([InlineKeyboardButton(
         "📝 Выбрать предпочтения", callback_data="movie_prefs",
     )])
-    rows.append(nav_row("lz_lib"))
+    rows.append(nav_row("lz_prem_movie"))  # настройки кино — из раздела Кино
     kb = InlineKeyboardMarkup(rows)
     await rich_delivery.show(bot, cid, msg, reply_markup=kb, query=q)
 
