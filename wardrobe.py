@@ -299,25 +299,32 @@ def build_wardrobe_keyboard(cid=None):
 
 
 # «Создать образ»: повод → стили, под которые собирается образ (w_lookst_occ_<повод>); предпочтения не меняются.
+# (ключ, подпись, эмодзи заголовка образа, стили)
 OCCASIONS = (
-    ("shop", "В магазин", ("Повседневный", "Городской")),
-    ("work", "На работу", ("Классический", "Минимализм")),
-    ("walk", "На прогулку", ("Скандинавский", "Повседневный")),
-    ("date", "На свидание", ("Минимализм", "Классический")),
-    ("guests", "В гости", ("Повседневный", "Минимализм")),
-    ("dinner", "В ресторан или театр", ("Классический",)),
-    ("sport", "В спортзал", ("Спортивный",)),
+    ("shop", "В магазин", "🛍️", ("Повседневный", "Городской")),
+    ("work", "На работу", "💼", ("Классический", "Минимализм")),
+    ("walk", "На прогулку", "🧢", ("Скандинавский", "Повседневный")),
+    ("date", "На свидание", "🌹", ("Минимализм", "Классический")),
+    ("guests", "В гости", "🏡", ("Повседневный", "Минимализм")),
+    ("dinner", "В ресторан или театр", "🎭", ("Классический",)),
+    ("sport", "В спортзал", "🏋️", ("Спортивный",)),
 )
 
 
 def occasion_styles(key):
-    return next((list(styles) for occasion, _label, styles in OCCASIONS if occasion == key), None)
+    return next((list(styles) for occasion, _label, _emoji, styles in OCCASIONS if occasion == key), None)
+
+
+def occasion_title(key) -> dict:
+    """Повод → {"occasion": «На прогулку», "occasion_emoji": «🧢»} для заголовка образа; неизвестный — {}."""
+    found = next((item for item in OCCASIONS if item[0] == key), None)
+    return {"occasion": found[1], "occasion_emoji": found[2]} if found else {}
 
 
 def occasion_kb():
     """Поводы «Создать образ» в один столбец; «Назад» — снова кнопки образа (w_card)."""
     return InlineKeyboardMarkup([
-        *([InlineKeyboardButton(label, callback_data=f"w_lookst_occ_{key}")] for key, label, _styles in OCCASIONS),
+        *([InlineKeyboardButton(label, callback_data=f"w_lookst_occ_{key}")] for key, label, _emoji, _styles in OCCASIONS),
         nav_row("w_card"),
     ])
 
@@ -572,7 +579,7 @@ async def swap_item(bot, cid, index, q=None):
 async def send_looks(bot, cid, status=None, kb=None, previous_item_ids=None,
                      previous_style_tip=None, previous_weather_intro=None,
                      previous_style=None, q=None, silent=False,
-                     style=None, anchor_id=None):
+                     style=None, anchor_id=None, occasion=""):
     result_kb = kb or build_wardrobe_keyboard(cid)
     cached = None if previous_item_ids or anchor_id else _get_cached_look(cid)
     weather_now = (None, None)
@@ -708,6 +715,7 @@ async def send_looks(bot, cid, status=None, kb=None, previous_item_ids=None,
     best_sorted = sorted(best, key=outfit_display_order)
     item_ids = [it.get("id") for it in best_sorted]
     look_data = _look_data(cid, w, best_sorted, weather_ctx, flags, selected_styles, previous_style_tip)
+    look_data = {**look_data, **occasion_title(occasion)}  # «Создать образ»: в заголовке — повод, а не стиль
     text, entities = _build_look_message(look_data)
     # Порядок важен: save_outfit_feedback мутирует гардероб (use_count/last_used) и
     # бампает версию через mutate_wardrobe — кэш дня должен сохраняться ПОСЛЕ, иначе

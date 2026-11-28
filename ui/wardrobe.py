@@ -71,7 +71,10 @@ def render_wardrobe_message(look_data):
     """
     look_data = look_data or {}
     b = MessageBuilder()
-    b.section(outfit_header(outfit_group(look_data), look_data.get("trip_flag") or ""))
+    if look_data.get("occasion") and not look_data.get("trip_flag"):  # «Создать образ»: «🧢 Надень сегодня · На прогулку»
+        b.section(f"{look_data.get('occasion_emoji') or '🧢'} Надень сегодня · {look_data['occasion']}")
+    else:
+        b.section(outfit_header(outfit_group(look_data), look_data.get("trip_flag") or ""))
 
     # Носки бот не советует — это решение пользователя (сохранённые раньше рекомендации не показываются).
     items = outfit_item_names(look_data)

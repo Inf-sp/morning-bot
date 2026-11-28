@@ -728,3 +728,11 @@ def test_create_look_is_standard_color():
     import telegram_runtime
     rows = telegram_runtime._enhance_markup(wardrobe.build_wardrobe_keyboard())["inline_keyboard"]
     assert (rows[0][0]["text"], rows[0][0].get("style")) == ("Создать образ", None)
+
+
+def test_created_look_title_shows_the_occasion():
+    assert wardrobe.occasion_title("walk") == {"occasion": "На прогулку", "occasion_emoji": "🧢"}
+    assert wardrobe.occasion_title("work")["occasion_emoji"] == "💼" and wardrobe.occasion_title("x") == {}
+    look = {"items": [], "primary_style": "Повседневный", **wardrobe.occasion_title("walk")}
+    text = wardrobe._build_look_message(look)[0]
+    assert text.startswith("🧢 Надень сегодня · На прогулку") and "Повседневный" not in text.split("\n")[0]
