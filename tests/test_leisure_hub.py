@@ -110,7 +110,7 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     # Что это за карточка — первой строкой метаданных, сразу дата премьеры (у тестовых фильмов её нет).
     assert card.text == "🎬 Фильм 0\n\nФильм · дата пока неизвестна\n\nОписание."
     # Листание — выше «Пропустить», под ним — разделы Кино: фильм и сериал дня.
-    assert _labels(card.reply_markup) == [["◀️", "1/7", "▶️"], ["Пропустить"], ["Фильм"], ["Сериал"],
+    assert _labels(card.reply_markup) == [["◀️", "1/7", "▶️"], ["Пропустить"], ["Подобрать фильм"], ["Подобрать сериал"],
                                           ["⬅️ Назад", "#️⃣ Главная"]]
     assert _callbacks(card.reply_markup) == ["lz_prem_k_6", "noop", "lz_prem_k_1", "lz_prem_x_k_0", "movie_reco",
                                              "tv_reco", "m_leisure", "m_menu"]
@@ -132,7 +132,7 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     raw = tab.text.encode("utf-16-le")
     marked = [(e.type, raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")) for e in tab.entities]
     assert ("bold", "Суд") in marked and ("text_link", "Суд") in marked  # имя — жирная ссылка
-    assert _labels(tab.reply_markup) == [["Пропустить"], ["Фильм"], ["Сериал"], ["⬅️ Назад", "#️⃣ Главная"]]  # одна — без стрелок
+    assert _labels(tab.reply_markup) == [["Пропустить"], ["Подобрать фильм"], ["Подобрать сериал"], ["⬅️ Назад", "#️⃣ Главная"]]  # одна — без стрелок
 
     album = leisure_ui.premiere_card([("music", {
         "title": "Blue Rev", "artist": "Alvvays", "date": "2026-10-16", "genre_label": "Инди", "country_label": "🇨🇦 CA",
