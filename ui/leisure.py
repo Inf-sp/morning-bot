@@ -975,7 +975,7 @@ def leisure_section_kb(section):
     снова кнопки хаба (lz_kb)."""
     rows = {
         "kino": [("Премьеры", "lz_prem_movie"), ("Фильм", "movie_reco"), ("Сериал", "tv_reco")],
-        "music": [("Релизы", "lz_prem_music"), ("Артист дня", "music_reco"), ("Концерты", "lz_concerts")],
+        "music": [("Релизы", "lz_prem_music"), ("Артист дня", "music_reco"), ("Найти концерты", "lz_concerts")],
     }.get(section, [])
     return InlineKeyboardMarkup([*([InlineKeyboardButton(text, callback_data=data)] for text, data in rows),
                                  [InlineKeyboardButton("⬅️ Назад", callback_data="lz_kb"),
@@ -1188,7 +1188,7 @@ _RELEASE_TYPES = {"сингл": "Сингл", "EP": "EP"}
 
 # Под «Пропустить» в премьерах — разделы: Кино — фильм и сериал дня, Музыка — концерты и артист дня.
 _SECTION_BUTTONS = {"k": (("Подобрать фильм", "movie_reco"), ("Подобрать сериал", "tv_reco")),
-                    "m": (("Концерты", "lz_concerts"), ("Артист дня", "music_reco"))}
+                    "m": (("Найти концерты", "lz_concerts"), ("Артист дня", "music_reco"))}
 
 
 def premiere_card(feed, index=0, section="k") -> MessageSpec:
