@@ -110,7 +110,6 @@ _PREFS_RE = re.compile(r"^(?:Выбрать (?:предпочтения|язык
 _DISLIKE_TOP = ("movie_no_", "tv_no_", "book_no_", "listen_no", "nov_no_", "lz_prem_x_", "lz_conc_x_", "lz_rdone_", "w_look", "food_skip",
                 "a_learn_skip")  # «Пропустить» (a_learn_skip — только старые сообщения)
 _PAGE_COUNTER_RE = re.compile(r"^\s*\d+\s*(?:/|из)\s*\d+\s*$")  # «3/7», «3 / 7», «8 из 16» — счётчик страниц
-_CAROUSEL_SKIP = ("lz_prem_x_", "lz_conc_x_", "lz_rdone_")  # «Пропустить» в листаемых лентах — под листанием
 _BACK_HOME_RE = re.compile(r"^(?:Главная|Назад)$")
 _NAV_RE = re.compile(r"^(?:Главная|Назад|Настроить(?: .+)?|Показать списком|Показать карточками)$")
 # Синие — только «Главная», «Назад» и «Настроить»; листание и «Показать списком» стандартные.
@@ -187,12 +186,6 @@ def _enhance_markup(markup, level=2):
         index for index, row in enumerate(rows)
         if any(str(button.get("callback_data") or "").startswith(_DISLIKE_TOP) for button in row)
     }
-    # В каруселях (премьеры, концерты, статьи) листание ← n/N → — ещё выше «Пропустить».
-    pager_rows = {
-        index for index, row in enumerate(rows)
-        if any(str(button.get("text") or "").strip() in _PAGER_ARROWS for button in row)
-    } if any(str(button.get("callback_data") or "").startswith(_CAROUSEL_SKIP)
-             for row in rows for button in row) else set()
     # Счётчик страниц «3/7» в строке листания не показываем — остаются только стрелки ← →.
     for row in rows:
         if any(str(button.get("text") or "").strip() in _PAGER_ARROWS for button in row):
@@ -230,6 +223,12 @@ def _enhance_markup(markup, level=2):
                 continue
             if label is None:
                 continue
+            # «Пропустить» под карточками — красная, самой первой строкой (dislike_rows).
+            if (text.strip() == "Пропустить" and level >= 1 and "style" not in button
+                    and str(button.get("callback_data") or "").startswith(_DISLIKE_TOP)):
+                button["style"] = "danger"
+                changed = True
+                continue
             for pattern, style, bucket in (
                 (_GREEN_RE, "success", refresh_rows), (_ADD_RE, "success", add_rows),
                 (_PREFS_RE, "success", prefs_rows),
@@ -258,7 +257,7 @@ def _enhance_markup(markup, level=2):
     order = sorted(
         (index for index in range(len(rows)) if index not in prefs_rows),
         key=lambda index: (
-            index not in pager_rows, index not in dislike_rows, index not in refresh_rows, index not in add_rows,
+            index not in dislike_rows, index not in refresh_rows, index not in add_rows,
         ),
     )
     nav_at = next(
