@@ -111,7 +111,7 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     assert card.text == "🎬 Фильм 0\n\nФильм · дата пока неизвестна\n\nОписание."
     # «Пропустить» — первой строкой, под ней листание, ниже — разделы Кино: фильм и сериал дня.
     assert _labels(card.reply_markup) == [["Пропустить"], ["◀️", "1/7", "▶️"], ["Подобрать фильм"], ["Подобрать сериал"],
-                                          ["🎚️ Настроить фильмы и сериалы"], ["⬅️ Назад", "#️⃣ Главная"]]
+                                          ["🎚️ Настроить фильмотеку"], ["⬅️ Назад", "#️⃣ Главная"]]
     assert _callbacks(card.reply_markup) == ["lz_prem_x_k_0", "lz_prem_k_6", "noop", "lz_prem_k_1", "movie_reco",
                                              "tv_reco", "movie_favorites", "m_leisure", "m_menu"]
     import telegram_runtime  # в чате: «Пропустить» красная и сверху, листание без «1/7»
@@ -133,7 +133,7 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     raw = tab.text.encode("utf-16-le")
     marked = [(e.type, raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")) for e in tab.entities]
     assert ("bold", "Суд") in marked and ("text_link", "Суд") in marked  # имя — жирная ссылка
-    assert _labels(tab.reply_markup) == [["Пропустить"], ["Подобрать фильм"], ["Подобрать сериал"], ["🎚️ Настроить фильмы и сериалы"],
+    assert _labels(tab.reply_markup) == [["Пропустить"], ["Подобрать фильм"], ["Подобрать сериал"], ["🎚️ Настроить фильмотеку"],
                                          ["⬅️ Назад", "#️⃣ Главная"]]  # одна — без стрелок
 
     album = leisure_ui.premiere_card([("music", {
