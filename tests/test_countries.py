@@ -253,3 +253,15 @@ def test_wikidata_id_comes_from_musicbrainz_url_relations(monkeypatch):
     ]} if path == "artist/mbid-1" and params == {"inc": "url-rels"} else {})
 
     assert countries._wikidata_id("Tinashe") == "Q434745"
+
+
+def test_duo_does_not_get_the_country_of_a_namesake(monkeypatch):
+    import wikidata_books
+    artists = {"Suzan & Freek": [], "Suzan": [{"country": "JP"}, {"country": "NL"}],
+               "Doja Cat & SZA": [], "Doja Cat": [{"country": "US"}]}
+    monkeypatch.setattr(countries, "_musicbrainz_artists", lambda name: artists.get(name, []))
+    monkeypatch.setattr(wikidata_books, "artist_country", lambda name: {"Suzan & Freek": "NL"}.get(name, ""))
+    assert countries._artist_country("Suzan & Freek") == "NL"  # дуэт целиком — из Wikidata, не «Suzan» из Японии
+    monkeypatch.setattr(wikidata_books, "artist_country", lambda name: "")
+    assert countries._artist_country("Suzan & Freek") == ""  # тёзок несколько — лучше без страны, чем чужая
+    assert countries._artist_country("Doja Cat & SZA") == "US"  # первый артист без тёзок — его страна

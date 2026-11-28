@@ -269,16 +269,28 @@ def _known_name(name) -> str:
 
 
 def _artist_country(name):
-    """MusicBrainz, при сбое или без ответа — Wikidata (без ключа) по полному имени."""
+    """Страна по полному имени: MusicBrainz, затем Wikidata (без ключа). Дуэт «Suzan & Freek», которого MusicBrainz
+    не знает целиком, не получает страну тёзки первого имени («Suzan» — японская певица): по первому артисту —
+    только если такой артист в MusicBrainz один, иначе Wikidata по его имени или ничего."""
     import wikidata_books
-    known = _full_name(name)
+    full, main = _full_name(name), main_artist(name)
     try:
-        known = _known_name(name)
-        found = _musicbrainz_country(known)
+        found = _musicbrainz_country(full)
     except Exception:
         _log.warning("musicbrainz unavailable for %r, trying wikidata", name, exc_info=True)
-        found = ""
-    return found or wikidata_books.artist_country(known)
+        return wikidata_books.artist_country(full)
+    if found or main == full:
+        return found or wikidata_books.artist_country(full)
+    found = wikidata_books.artist_country(full)
+    if found:
+        return found
+    try:
+        matches = _musicbrainz_artists(main)
+    except Exception:
+        matches = []
+    if len(matches) == 1:  # первый артист совместного релиза — только без тёзок
+        return _musicbrainz_country(main)
+    return wikidata_books.artist_country(main) if not matches else ""
 
 
 def artist_label(name, fetch=True) -> str:
