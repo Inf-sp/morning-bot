@@ -63,7 +63,9 @@ def test_ai_menu_is_validated_and_saved_with_history(monkeypatch):
     menu_data = day_menu.get_day_menu("42", now=NOW, cuisine="italian")
 
     dishes = menu_data["dishes"]
-    assert dishes["breakfast"] == {"name": "Yogurt con frutta", "note": "йогурт с фруктами"}
+    assert {key: dishes["breakfast"][key] for key in ("name", "note")} == {"name": "Yogurt con frutta",
+                                                                          "note": "йогурт с фруктами"}
+    assert dishes["breakfast"]["minutes"] == 5  # без ответа ИИ — из проверенного словаря
     assert dishes["dinner"]["name"] != "Yogurt con frutta"  # повтор в одном меню заменён типичным блюдом
     assert dishes["dinner"]["name"] in {name for name, _ in recipe_generation.TYPICAL_DISHES["italian"]["dinner"]}
     assert "Итальянская" in prompts[0] and "яйца" not in prompts[0]  # меню дня — из любых продуктов
@@ -512,12 +514,23 @@ def test_fallback_dishes_get_short_cooking_from_dictionary(monkeypatch):
     saved = {}
     monkeypatch.setattr(day_menu.store, "_load", lambda _key: saved)
     monkeypatch.setattr(day_menu.store, "mutate_kv", lambda _key, fn: saved.update(fn(dict(saved))[0]))
-    # В словаре ещё нет — без приготовления (шаблоны по типу блюда ошибаются: «овощи» — не «щи»).
-    assert "how" not in day_menu._with_how({"name": "Пхали", "note": "овощи, грецкие орехи, чеснок"})
-    _ai(monkeypatch, {"dishes": [{"name": "Пхали", "how": "Отвари свёклу. Смешай с орехами и чесноком"},
+    # Запасное блюдо без ИИ — из проверенного словаря: время, калорийность и приготовление.
+    phali = day_menu._with_how({"name": "Пхали", "note": "овощи, грецкие орехи, чеснок"})
+    assert (phali["minutes"], phali["kcal"]) == (40, 250) and phali["how"].startswith("Отвари свёклу")
+    assert "how" not in day_menu._with_how({"name": "Неизвестное блюдо"})
+    _ai(monkeypatch, {"dishes": [{"name": "Блюдо X", "how": "Обжарь лук. Добавь рис", "minutes": 20, "kcal": 400},
                                  {"name": "Чужое", "how": "Не из списка."}]})
-    assert day_menu.extend_dish_how(["georgian"]) == 1
-    assert day_menu._with_how({"name": "Пхали", "note": ""})["how"] == "Отвари свёклу. Смешай с орехами и чесноком."
+    assert day_menu.extend_dish_how(dishes=[("Блюдо X", "")]) == 1  # не из словаря — спрашиваем ИИ
+    assert day_menu._with_how({"name": "Блюдо X"})["how"] == "Обжарь лук. Добавь рис."
+
+
+def test_every_fallback_dish_has_verified_cooking_time_and_kcal():
+    names = {name for meals in recipe_generation.TYPICAL_DISHES.values() for items in meals.values()
+             for name, _note in items}
+    base = day_menu._base_how()
+    assert all(day_menu._dish_key(name) in base for name in names)
+    assert all(day_menu.short_how(entry["how"]) and day_menu.dish_numbers(entry) == {
+        "minutes": entry["minutes"], "kcal": entry["kcal"]} for entry in base.values())
 
 
 def test_menu_asks_short_cooking_for_dishes_left_without_it(monkeypatch):
