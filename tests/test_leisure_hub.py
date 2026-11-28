@@ -119,8 +119,8 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     assert (shown[0][0]["text"], shown[0][0].get("style")) == ("Пропустить", "danger")
     assert [b["text"] for b in shown[1]] == ["←", "→"]
     music = leisure_ui.premiere_card([("music", {"title": "SUIATSU", "artist": "Stray Kids"})], 0, "m")
-    assert _labels(music.reply_markup)[:3] == [["Пропустить"], ["Концерты"], ["Артист дня"]]
-    assert _labels(leisure_ui.premiere_card([], 0, "m").reply_markup)[:2] == [["Концерты"], ["Артист дня"]]
+    assert _labels(music.reply_markup)[:3] == [["Пропустить"], ["Найти концерты"], ["Артист дня"]]
+    assert _labels(leisure_ui.premiere_card([], 0, "m").reply_markup)[:2] == [["Найти концерты"], ["Артист дня"]]
     assert not card.reply_markup.inline_keyboard[0][0].api_kwargs  # стандартного цвета
     raw = card.text.encode("utf-16-le")
     marked = [(e.type, raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")) for e in card.entities]
