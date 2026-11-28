@@ -19,8 +19,7 @@ def test_plan_has_weather_and_everything_for_tomorrow():
         "works": []})
     assert msg.text == (
         "План на завтра · Ср, 25 ноября · Alkmaar, NL 🇳🇱\n\n"
-        "❄️ Погода: облачно, от -1° до +3° · ветер до 5 м/с · наледь утром\n🌅 Светло: 08:21–16:35\n"
-        "🧤 Возьми: шапку и перчатки.\n\n"
+        "❄️ Погода: облачно, от -1° до +3° · ветер до 5 м/с · наледь утром\n\n"  # без «Светло» и «Возьми»
         "⚠️ Предупреждение: Код жёлтый KNMI — ветер, завтра с 10:00 до 18:00.\n\n"
         "🎉 Праздник: Sinterklaasavond\nВечер подарков.\n\n"  # праздник и события — в конце, с описанием
         "🏙️ Городское событие: Ice rink on Waagplein · Waagplein · до 3 января · бесплатно\n"
@@ -109,7 +108,7 @@ def test_plan_shows_bike_waste_concert_soon_release_and_works_end():
         "concerts_soon": [{"artist": "Muse", "date": "2026-11-28", "venue": "Ziggo Dome", "city": "Amsterdam"}],
         "releases": [{"artist": "Muse", "title": "Unravelling", "genre_label": "сингл"}],
         "works_end": [{"title": "Haarlem – Alkmaar"}]}).text
-    assert "🚲 Велосипед: сухо 07:00–12:00, потом дождь\n🧤 Возьми: зонт." in text
+    assert "🚲 Велосипед: сухо 07:00–12:00, потом дождь\n" in text and "Возьми" not in text and "Светло" not in text
     assert "♻️ Вывоз мусора: бумага и органика (GFT)" in text
     assert "🎫 Через 3 дня: Muse · Ziggo Dome, Amsterdam" in text
     assert "🎧 Новый сингл: Muse — «Unravelling»" in text
