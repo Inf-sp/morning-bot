@@ -459,13 +459,15 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
     rows = [(label, dishes.get(meal) or {}) for meal, label in _MEAL_NAMES]
     rows = [(label, dish) for label, dish in rows if dish.get("name")]
     # «**Завтрак — Лаваш с сыром:** Разогрей лаваш…» — приготовление той же строкой сразу после двоеточия.
+    # «**Завтрак:** Сякура-ояси · 15 мин · ~320 ккал · Отвари рис…» — подпись жирная, дальше одной строкой.
     for label, dish in rows:
         b.spacer()
-        how = _cooking_text(dish.get("how"))
         name = re.sub(r"\s*\([^)]*\)", "", str(dish["name"])).strip() or dish["name"]  # без пояснения в скобках
-        b.bold(f"{label} — {name}" + (":" if how else ""))
-        if how:
-            b.text_line(f" {how}")
+        minutes, kcal = dish.get("minutes"), dish.get("kcal")
+        parts = [name, f"{minutes} мин" if minutes else "", f"~{kcal} ккал" if kcal else "",
+                 _cooking_text(dish.get("how"))]
+        b.bold(f"{label}:")
+        b.text_line(" " + " · ".join(part for part in parts if part))
         b.newline()
     if stats:
         b.spacer()

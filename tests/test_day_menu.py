@@ -96,7 +96,7 @@ def test_other_menu_does_not_repeat_current_dishes(monkeypatch):
 def test_day_menu_screen_shows_dishes_with_short_cooking_and_no_meal_buttons():
     msg = menu_ui.day_menu({"cuisine": "italian", "dishes": {
         "breakfast": {"name": "Crostata", "note": "Песочный пирог с джемом",
-                      "how": "Раскатай тесто, выложи джем и запеки 25 минут при 180 °C."},
+                      "how": "Раскатай тесто, выложи джем и запеки 25 минут при 180 °C.", "minutes": 40, "kcal": 380},
         "lunch": {"name": "Pasta al pomodoro", "note": "паста с томатами"},
         "dinner": {"name": "Lasagna", "note": ""},
     }}, cuisine_label="Итальянская", intro="Свежие продукты и простые сочетания.",
@@ -105,10 +105,10 @@ def test_day_menu_screen_shows_dishes_with_short_cooking_and_no_meal_buttons():
     assert msg.text == (
         "🇮🇹 Меню на сегодня · Итальянская кухня\n\n"
         "Свежие продукты и простые сочетания.\n\n"
-        "Завтрак — Crostata: "
+        "Завтрак: Crostata · 40 мин · ~380 ккал · "
         "Раскатай тесто, выложи джем и запеки 25 минут при 180 °C.\n\n"
-        "Обед — Pasta al pomodoro\n\n"
-        "Ужин — Lasagna\n\n"
+        "Обед: Pasta al pomodoro\n\n"  # без времени и калорий — просто название
+        "Ужин: Lasagna\n\n"
         "Завтра — японская кухня · Кулинарное путешествие по 6 кухням мира"  # что будет завтра, а не непонятное число продуктов
     )
     rows = [[(b.text, b.callback_data) for b in row] for row in msg.reply_markup.inline_keyboard]
@@ -190,7 +190,7 @@ def test_menu_has_only_chosen_meals_and_matching_buttons(monkeypatch):
     msg = menu_ui.day_menu(menu_data, cuisine_label="Итальянская")
 
     assert list(menu_data["dishes"]) == ["dinner"]
-    assert "Завтрак" not in msg.text and "\n\nУжин — " in msg.text
+    assert "Завтрак" not in msg.text and "\n\nУжин: " in msg.text
     assert not any(b.callback_data.startswith("a_recipe_") for row in msg.reply_markup.inline_keyboard for b in row)
 
 
@@ -562,4 +562,9 @@ def test_dish_name_has_no_description_in_brackets():
     msg = menu_ui.day_menu({"cuisine": "georgian", "dishes": {
         "breakfast": {"name": "Лаваш с сыром (горячий лаваш с сулугуни)", "note": "горячий лаваш с сулугуни"}}},
         cuisine_label="Грузинская")
-    assert "Завтрак — Лаваш с сыром" in msg.text and "(" not in msg.text
+    assert "Завтрак: Лаваш с сыром" in msg.text and "(" not in msg.text
+
+
+def test_dish_numbers_keep_only_plausible_minutes_and_kcal():
+    assert day_menu.dish_numbers({"minutes": "15", "kcal": 320.4}) == {"minutes": 15, "kcal": 320}
+    assert day_menu.dish_numbers({"minutes": 0, "kcal": 99999}) == {}
