@@ -762,7 +762,7 @@ def _trip_footer(cid, cc) -> str:
 async def send_concerts(bot, cid, arg="", q=None):
     """«Концерты» в Досуге листаются, как премьеры: карточка с фото артиста — «🎫 **Muse**», «Концерт · 4 декабря
     2026 · Ziggo Dome, Amsterdam · твой артист», фраза об артисте; ← → по кругу (lz_conc_<n>). Сначала твои
-    артисты, затем популярное рядом. Под листанием — «Настроить концерты». Кнопки «По жанру» нет; старые lz_conc_g*
+    артисты, затем популярное рядом. Под листанием — «Настроить афишу». Кнопки «По жанру» нет; старые lz_conc_g*
     из истории чата по-прежнему фильтруют ленту по жанру."""
     import re
     from dataclasses import replace
@@ -804,7 +804,7 @@ async def send_concerts(bot, cid, arg="", q=None):
     prefix = f"lz_conc_g{genre_number}_" if filtered else "lz_conc_"
     msg = leisure_ui.event_card(cards, index, prefix=prefix, empty=empty, skip=True,
                                 skip_prefix=f"lz_conc_x_g{genre_number}_" if filtered else "",
-                                extra=[("🎚️ Настроить концерты", "a_concerts_find")])  # «По жанру» нет
+                                extra=[("🎚️ Настроить афишу", "a_concerts_find")])  # «По жанру» нет
     if pick and genres:  # старая «По жанру» из истории чата: та же карточка, кнопки — жанры афиши
         msg = replace(msg, reply_markup=leisure_ui.concert_genres_kb(genres))
     await _show_card(bot, cid, msg, image, q)

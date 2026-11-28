@@ -953,7 +953,7 @@ def reads_card(items, index=0) -> MessageSpec:
             InlineKeyboardButton(f"{index + 1}/{len(items)}", callback_data="noop"),
             InlineKeyboardButton("▶️", callback_data=f"lz_reads_{(index + 1) % len(items)}"),
         ])
-    rows.append([InlineKeyboardButton("🎚️ Настроить статьи", callback_data="lz_rt")])  # темы статей
+    rows.append([InlineKeyboardButton("🎚️ Настроить ленту статей", callback_data="lz_rt")])  # темы статей
     rows.append(nav_row("m_leisure"))
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
@@ -1199,8 +1199,8 @@ _RELEASE_TYPES = {"сингл": "Сингл", "EP": "EP"}
 _SECTION_BUTTONS = {"k": (("Подобрать фильм", "movie_reco"), ("Подобрать сериал", "tv_reco")),
                     "m": (("Найти концерты", "lz_concerts"), ("Подобрать исполнителя", "music_reco"))}
 # Настройки раздела — бывшая «Моя библиотека»: над «Назад | Главная» в премьерах Кино и Музыки.
-_SECTION_SETTINGS = {"k": ("🎚️ Настроить фильмы и сериалы", "movie_favorites"),
-                     "m": ("🎚️ Настроить музыку", "artist_favorites")}
+_SECTION_SETTINGS = {"k": ("🎚️ Настроить фильмотеку", "movie_favorites"),
+                     "m": ("🎚️ Настроить фонотеку", "artist_favorites")}
 
 
 def premiere_card(feed, index=0, section="k") -> MessageSpec:
