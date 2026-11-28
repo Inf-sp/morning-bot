@@ -1030,7 +1030,7 @@ def event_pick(card) -> dict:
 
 def event_card(cards, index=0, prefix="lz_ev_", empty=("🎟️ События",
                                                        "На этой неделе событий пока нет — загляни чуть позже."),
-               skip=False) -> MessageSpec:
+               skip=False, skip_prefix="", extra=()) -> MessageSpec:
     """Карточка журнала недели «🎟️ События»: «🎫 **Muse**» ссылкой, «Концерт · 4 декабря 2026 · Ziggo Dome,
     Amsterdam · твой артист» (дата — всегда), описание; ← n/N → по кругу (lz_ev_<n>), «Назад» — в хаб. Картинку
     прикладывает обработчик."""
@@ -1056,15 +1056,24 @@ def event_card(cards, index=0, prefix="lz_ev_", empty=("🎟️ События",
         b.spacer()
         b.line(_finish_sentence(about))
     # «Пропустить» у концертов (skip) — первой строкой: концерт уходит, на его месте — следующий.
-    rows = [[InlineKeyboardButton("Пропустить", callback_data=f"{prefix}x_{index}")]] if skip else []
+    rows = [[InlineKeyboardButton("Пропустить", callback_data=f"{skip_prefix or prefix + 'x_'}{index}")]] if skip else []
     if len(cards) > 1:
         rows.append([
             InlineKeyboardButton("◀️", callback_data=f"{prefix}{(index - 1) % len(cards)}"),
             InlineKeyboardButton(f"{index + 1}/{len(cards)}", callback_data="noop"),
             InlineKeyboardButton("▶️", callback_data=f"{prefix}{(index + 1) % len(cards)}"),
         ])
+    rows += [[InlineKeyboardButton(text, callback_data=data)] for text, data in extra]  # «По жанру» у концертов
     rows.append(nav_row("m_leisure"))
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
+
+
+def concert_genres_kb(genres):
+    """«По жанру» в концертах: жанры афиши в один столбец (lz_conc_g<n>_0), «Все концерты» и «Назад» — к ленте."""
+    rows = [[InlineKeyboardButton(genre, callback_data=f"lz_conc_g{number}_0")] for number, genre in enumerate(genres)]
+    rows.append([InlineKeyboardButton("Все концерты", callback_data="lz_conc_0")])
+    rows.append(nav_row("lz_conc_0"))
+    return InlineKeyboardMarkup(rows)
 
 
 def concerts_eve(concerts, day=None) -> MessageSpec:

@@ -989,3 +989,37 @@ def test_skip_hides_the_concert_and_shows_the_next(monkeypatch):
     asyncio.run(leisure_hub.send_concerts(None, "42", "x_0"))
     assert "Muse" in shown[0].text and "U2" not in shown[0].text
     assert [card["name"] for card in asyncio.run(leisure_concerts.month_concert_cards("42"))] == ["Muse"]
+
+
+def test_concerts_by_genre_filter_the_carousel(monkeypatch):
+    import leisure_concerts
+    import leisure_events
+    import leisure_hub
+    shown = []
+
+    async def lists(*_a, **_k):
+        return ([{"artist": "U2", "date": "2027-06-05", "venue": "ArenA", "city": "Amsterdam", "genre": "Рок"},
+                 {"artist": "Muse", "date": "2026-12-10", "venue": "Ahoy", "city": "Rotterdam", "genre": "Рок"}],
+                [{"artist": "Dua Lipa", "date": "2026-12-01", "venue": "Ziggo Dome", "city": "Amsterdam",
+                  "genre": "Поп"}])
+
+    async def warm(_cid):
+        return None
+
+    async def show(_bot, _cid, msg, _image, _q=None):
+        shown.append(msg)
+
+    monkeypatch.setattr(leisure_concerts, "_build_weekly_events_msg", lists)
+    monkeypatch.setattr(leisure_concerts.store, "get_profile", lambda _cid: {})
+    monkeypatch.setattr(leisure_hub, "_warm_concerts", warm)
+    monkeypatch.setattr(leisure_hub, "_show_card", show)
+    monkeypatch.setattr(leisure_events, "image_for", lambda *_a, **_k: "")
+    monkeypatch.setattr(leisure_hub.store, "get_settings", lambda _cid: {})
+    for arg in ("", "g", "g1_0"):
+        asyncio.run(leisure_hub.send_concerts(None, "42", arg))
+    first, picker, pop = shown
+    assert _labels(first.reply_markup)[2] == ["По жанру"]  # под листанием
+    assert _callbacks(picker.reply_markup)[:3] == ["lz_conc_g0_0", "lz_conc_g1_0", "lz_conc_0"]
+    assert _labels(picker.reply_markup)[:2] == [["Рок"], ["Поп"]]  # частые первыми
+    assert "Dua Lipa" in pop.text and _callbacks(pop.reply_markup)[0] == "lz_conc_x_g1_0"
+    assert routing.resolve_callback_handler("lz_conc_g")["handled"]
