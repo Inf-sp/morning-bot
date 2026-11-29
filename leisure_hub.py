@@ -48,9 +48,11 @@ def new_music(cid, cc, today) -> list[dict]:
     return items
 
 
-_WEEK_TOP = 7  # топ недели: по одному на каждый день
+_WEEK_TOP = 7  # топ недели для хаба: по одному на каждый день
+_FEED_PER_KIND = 10  # «Премьеры»: все премьеры недели каждого вида, до десяти
 
 
+_MUSIC_VERSION = 2  # выпуск музыки: 2 — новинки Deezer и до десяти альбомов (старый выпуск собирается заново)
 _FRIDAY = 4  # музыкальная неделя — с пятницы, когда выходят новые альбомы
 
 
@@ -81,7 +83,7 @@ def _popularity(item):
 
 
 _SERIES_TTL_DAYS = 7
-_SERIES_VERSION = 2  # v2 — с жанрами и популярностью
+_SERIES_VERSION = 3  # v3 — сериалы недели на стриминге страны, до десяти, с платформой
 _ALBUM_NOTES_TTL = 180 * 86400
 
 
@@ -108,7 +110,7 @@ async def _warm_series(cid):
     import movie_discovery
     items = await movie_discovery.get_series_premieres(cid)
     keep = ("id", "name", "kind", "season_number", "release_date", "overview", "url", "rating",
-            "origin_country", "original_language", "genres", "popularity", "poster", "trailer_url", "name_en", "favorite")
+            "origin_country", "original_language", "genres", "popularity", "poster", "trailer_url", "name_en", "favorite", "network")
     items = [{key: item.get(key) for key in keep} for item in items or []]
     if not items:  # TMDb не ответил или ничего не нашёл — не запоминаем пустоту на неделю
         _log.warning("series premieres: empty result cid=%s", cid)
@@ -247,18 +249,20 @@ async def _warm_details(cid, kinds=None):
 
 
 def weekly_music(cid, cc, day) -> list[dict]:
-    """Выпуск «Новой музыки» на неделю с пятницы: 7 альбомов чарта, до следующей пятницы не меняется.
+    """Выпуск «Новой музыки» на неделю с пятницы: до _FEED_PER_KIND новых альбомов (новинки Deezer, затем чарт Apple),
+    до следующей пятницы не меняется.
 
     Другие стили или страна — выпуск собирается заново сразу; чарт недоступен — остаётся прошлый.
     Сохраняется только выпуск текущей недели (прогрев «на завтра» в четверг не затирает сегодняшний).
     """
     friday = _week_start(day, _FRIDAY)
-    key = {"week": friday.isoformat(), "cc": cc, "styles": sorted(leisure_music._music_styles(cid) or [])}
+    key = {"week": friday.isoformat(), "cc": cc, "styles": sorted(leisure_music._music_styles(cid) or []),
+           "v": _MUSIC_VERSION}
     saved = (store.get_profile(cid) or {}).get("hub_music") or {}
     kept = [item for item in saved.get("items") or [] if apple_music.is_fresh_album(item)]
     if kept and len(kept) == len(saved["items"]) and all(saved.get(name) == value for name, value in key.items()):
         return kept  # выпуск с отсеянным альбомом (детский, переиздание…) собирается заново
-    items = new_music(cid, cc, day)[:_WEEK_TOP]
+    items = new_music(cid, cc, day)[:_FEED_PER_KIND]
     if not items:
         return _with_favorites(cid, kept, day)
     if friday == _week_start(_today_and_cc(cid)[0], _FRIDAY):
@@ -272,13 +276,13 @@ _DEEZER_PAUSE = 0.3  # пауза между артистами: лимит Deez
 
 def _with_favorites(cid, items, day) -> list:
     """Выпуск недели: сначала свежие релизы любимых артистов (Deezer, готовит прогрев), затем чарт без их повторов;
-    всего до _WEEK_TOP. Без сети — только сохранённое."""
+    всего до _FEED_PER_KIND. Без сети — только сохранённое."""
     saved = (store.get_profile(cid) or {}).get("hub_music_fav") or {}
     since = (day - timedelta(days=_FAVORITE_RELEASE_DAYS - 1)).isoformat()
     favorites = [item for item in saved.get("items") or [] if since <= str(item.get("date") or "") <= day.isoformat()]
     artists = {str(item.get("artist") or "").casefold() for item in favorites}
     rest = [item for item in items or [] if str(item.get("artist") or "").casefold() not in artists]
-    return (favorites + rest)[:_WEEK_TOP]
+    return (favorites + rest)[:_FEED_PER_KIND]
 
 
 _UPCOMING_RELEASE_DAYS = 7
@@ -369,10 +373,9 @@ def _pools(cid, today, fetch=False, *, music=False) -> dict:
     import movie_recommendation
     off = movie_recommendation.regions_off(cid)
     movies = [item for item in movies if countries.allowed(item, off)]
-    # Сериал без жанра или страны не попадает ни в хаб, ни в «Премьеры».
+    # Сериал без жанра или страны тоже премьера (новые местные сериалы TMDb часто без них); фильтр регионов — как у фильмов.
     series = [item for item in _cached_series(cid, today) or _cached_series(cid, today, stale=True) or []
-              if countries.allowed(item, off)
-              and item.get("genres") and countries.title_countries(item)]
+              if countries.allowed(item, off)]
     hidden_titles = _hidden(cid, "movie")  # «Пропустить» в «Премьерах» — не в ленте, не в хабе, не в «Моём дне»
     movies = this_week([item for item in movies if _identity(item.get("title")) not in hidden_titles], today,
                        movie=True)
@@ -442,17 +445,21 @@ def week_data(cid, kind, day=None, fetch=False) -> list[tuple[str, dict]]:
     """
     today = day or _today_and_cc(cid)[0]
     pool_key, field = _WEEK_POOLS[kind]
-    pool, popularity, first = _pools(cid, today, music=kind == "music")[pool_key]
+    pool, popularity, _first = _pools(cid, today, music=kind == "music")[pool_key]
+    # Все премьеры недели, самые популярные первыми (у музыки — порядок выпуска), до _FEED_PER_KIND —
+    # а не «одна в день»: в среду выходит девять фильмов, и показать надо их все.
+    items = sorted(pool, key=lambda item: -float(popularity(item) or 0)) if popularity else list(pool)
+    items = _with_labels({field: items[:_FEED_PER_KIND]}, fetch)[field] if items else []
     rows = []
-    for offset in range(7):
-        current = _week_start(today, first) + timedelta(days=offset)
-        picked = _daily(pool, current, 1, popularity, first)
-        if picked:
-            rows.append((_WEEKDAYS[current.weekday()], _with_labels({field: picked}, fetch)[field][0]))
+    for item in items:
+        try:
+            weekday = _WEEKDAYS[date.fromisoformat(_release_day(item)).weekday()]
+        except ValueError:
+            weekday = ""
+        rows.append((weekday, item))
     return rows
 
 
-_FEED_PER_KIND = 5  # «Премьеры»: пять лучших каждого вида — в Кино (фильмы и новые сезоны сериалов) и Музыке не меньше пяти
 
 
 def _release_day(item) -> str:

@@ -1,4 +1,5 @@
-"""Свежие альбомы по жанру из открытой RSS-ленты Apple Music (без ключа); резерв — чарты Deezer (без ключа).
+"""Свежие альбомы по жанру: новые релизы Deezer (редакция, без ключа) и чарт Apple Music (открытая RSS-лента, без
+ключа); резерв чарта — чарты Deezer (без ключа).
 
 Источник реальных релизов для «Новинки» в музыке: даты и названия не
 придумываются AI. Лента страны кэшируется на 6 часов в памяти процесса.
@@ -182,17 +183,57 @@ def artist_releases(artist, since, until) -> list[dict]:
     return out
 
 
+_NEW_RELEASES_DAYS = 14  # новинки Deezer — за две недели: релизы пятницы и прошлой недели
+
+
+def deezer_new_releases(genre_key, since) -> list[dict]:
+    """Новые релизы жанра на Deezer (редакция «New releases», без ключа): альбомы и EP с датой выхода не раньше since,
+    в порядке редакции; синглы, переиздания и сборники — нет. Кэш 6 ч; сбой — [] и пауза 15 минут."""
+    genre_id = _DEEZER_GENRES.get(genre_key)
+    if genre_id is None:
+        return []
+    cached = util.ttl_get("deezer_new_releases", genre_key, _TTL_SECONDS)
+    if cached is None:
+        if util.ttl_get("deezer_new_releases_failed", genre_key, _FAILED_TTL_SECONDS) is not None:
+            return []
+        try:
+            rows = _deezer_json(f"editorial/{genre_id}/releases", {"limit": 100}).get("data") or []
+        except Exception as error:
+            _log.warning("deezer new releases unavailable genre=%s: %r", genre_key, error)
+            util.ttl_set("deezer_new_releases_failed", genre_key, True)
+            return []
+        cached = []
+        for row in rows:
+            if str(row.get("record_type") or "album").lower() not in ("album", "ep"):
+                continue
+            title = " ".join(str(row.get("title") or "").split())
+            artist = " ".join(str((row.get("artist") or {}).get("name") or "").split())
+            released = str(row.get("release_date") or "")[:10]
+            if title and artist and re.fullmatch(r"\d{4}-\d{2}-\d{2}", released):
+                cached.append({"title": title, "artist": artist, "date": released,
+                               "cover": str(row.get("cover_xl") or row.get("cover_big") or ""),
+                               "url": str(row.get("link") or ""), "genre": genre_key})
+        util.ttl_set("deezer_new_releases", genre_key, cached)
+    return [item for item in cached if item["date"] >= since.isoformat() and is_fresh_album(item)]
+
+
 def new_releases(genre_key, cc="us", today=None) -> list[dict]:
-    """[{title, artist, date, cover, url, genre}] альбомов жанра за последние 90 дней, новые первыми;
-    только современные новые альбомы (`is_fresh_album`, без детской музыки по жанру Apple)."""
+    """[{title, artist, date, cover, url, genre}] альбомов жанра, новые первыми: сначала новинки Deezer за две недели
+    (это новые релизы, а не чарт), затем чарт Apple за 90 дней без повторов; только современные новые альбомы
+    (`is_fresh_album`, без детской музыки по жанру Apple). Deezer недоступен — только Apple, и наоборот."""
     wanted = GENRE_IDS.get(genre_key)
     if not wanted:
         return []
-    since = (today or util.local_today()) - timedelta(days=FRESH_DAYS)
+    today = today or util.local_today()
+    since = today - timedelta(days=FRESH_DAYS)
+    fresh = deezer_new_releases(genre_key, today - timedelta(days=_NEW_RELEASES_DAYS))
+    known = {(item["artist"].casefold(), item["title"].casefold()) for item in fresh}
     feed = _feed(str(cc or "us").lower())
     if not feed:
-        return sorted(filter(is_fresh_album, _deezer_releases(genre_key, since)), key=lambda item: item["date"], reverse=True)
-    items = []
+        chart = [item for item in filter(is_fresh_album, _deezer_releases(genre_key, since))
+                 if (item["artist"].casefold(), item["title"].casefold()) not in known]
+        return sorted([*fresh, *chart], key=lambda item: item["date"], reverse=True)
+    items = list(fresh)
     for row in feed:
         genres = {str(g.get("genreId")) for g in row.get("genres") or []} if isinstance(row, dict) else set()
         if not wanted & genres or _CHILDREN_GENRE in genres:
@@ -203,7 +244,8 @@ def new_releases(genre_key, cc="us", today=None) -> list[dict]:
             released = date.fromisoformat(str(row.get("releaseDate") or ""))
         except ValueError:
             continue
-        if title and artist and released >= since and is_fresh_album({"title": title, "artist": artist}):
+        if (title and artist and released >= since and is_fresh_album({"title": title, "artist": artist})
+                and (artist.casefold(), title.casefold()) not in known):
             items.append({
                 "title": title, "artist": artist, "date": released.isoformat(),
                 "cover": str(row.get("artworkUrl100") or "").replace("100x100bb", "600x600bb"),

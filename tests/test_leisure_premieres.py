@@ -125,7 +125,7 @@ def test_movie_premieres_keep_only_current_year_and_cache_by_country(monkeypatch
     assert saved["NL"]["expires"] == (today + timedelta(days=7)).isoformat()
 
 
-def test_movie_premieres_keep_five_most_popular_with_trailers(monkeypatch):
+def test_movie_premieres_keep_ten_most_popular_with_trailers(monkeypatch):
     saved = {}
     today = datetime.now(leisure_movies.config.TZ).date()
 
@@ -144,7 +144,7 @@ def test_movie_premieres_keep_five_most_popular_with_trailers(monkeypatch):
     monkeypatch.setattr(leisure_movies.store, "get_settings", lambda _cid: {"cc": "NL"})
     monkeypatch.setattr(leisure_movies.store, "_load", lambda _key: saved)
     monkeypatch.setattr(leisure_movies.store, "mutate_kv", lambda _key, fn: saved.update(fn(saved)[0]))
-    monkeypatch.setattr(leisure_movies.tmdb, "get_now_playing", lambda *_args: [movie(i) for i in range(10)])
+    monkeypatch.setattr(leisure_movies.tmdb, "get_now_playing", lambda *_args: [movie(i) for i in range(12)])
     monkeypatch.setattr(leisure_movies.tmdb, "get_upcoming_theatrical_releases", lambda *_args: [])
     monkeypatch.setattr(
         leisure_movies.tmdb,
@@ -158,7 +158,7 @@ def test_movie_premieres_keep_five_most_popular_with_trailers(monkeypatch):
 
     items = asyncio.run(leisure_movies.get_movie_premieres("42", refresh=True))
 
-    assert [item["title"] for item in items] == [f"Фильм {i}" for i in range(9, 4, -1)]
+    assert [item["title"] for item in items] == [f"Фильм {i}" for i in range(11, 1, -1)]  # до десяти
     assert all(item["poster"] and item["trailer_url"] for item in items)
 
 
@@ -278,7 +278,7 @@ def test_movie_premieres_put_tmdb_weekly_trend_first(monkeypatch):
     items = asyncio.run(leisure_movies.get_movie_premieres("42", refresh=True))
 
     # Тренд недели — первым (даже с низкой популярностью среди премьер страны), дальше — по популярности.
-    assert [item["id"] for item in items] == [3, 1, 9, 8, 7]
+    assert [item["id"] for item in items] == [3, 1, 9, 8, 7, 6, 5, 4, 2]
 
 
 def test_series_premieres_add_trending_new_seasons_and_skip_obscure(monkeypatch):
@@ -305,3 +305,54 @@ def test_series_premieres_add_trending_new_seasons_and_skip_obscure(monkeypatch)
 
     # Новый сезон трендового сериала — первым, затем по популярности; меньше 20 голосов — не новинка.
     assert [(item["name"], item.get("season_number")) for item in items] == [("Медведь", 5), ("Популярный", None)]
+
+
+
+def test_movie_premieres_add_streaming_films_with_platform(monkeypatch):
+    saved = {}
+    today = datetime.now(leisure_movies.config.TZ).date()
+    cinema = SimpleNamespace(id=1, title="Paper Tiger", release_date=today, genres=["Драма"], overview="Братья.",
+                             poster_url="p.jpg", popularity=50.0, vote_count=10, is_theatrical=True)
+    stream = SimpleNamespace(id=2, title="The Mosquito Bowl", release_date=today, genres=["Драма"],
+                             overview="Футбол и война.", poster_url="p.jpg", popularity=40.0, vote_count=10)
+    monkeypatch.setattr(leisure_movies.store, "get_settings", lambda _cid: {"cc": "NL"})
+    monkeypatch.setattr(leisure_movies.store, "_load", lambda _key: saved)
+    monkeypatch.setattr(leisure_movies.store, "mutate_kv", lambda _key, fn: saved.update(fn(saved)[0]))
+    monkeypatch.setattr(leisure_movies.tmdb, "get_now_playing", lambda *_args: [cinema])
+    monkeypatch.setattr(leisure_movies.tmdb, "get_upcoming_theatrical_releases", lambda *_args: [])
+    monkeypatch.setattr(leisure_movies.tmdb, "digital_releases", lambda *_args: [stream])
+    monkeypatch.setattr(leisure_movies.tmdb, "watch_provider", lambda tmdb_id, kind, cc: "Netflix")
+    monkeypatch.setattr(leisure_movies.tmdb, "trending", lambda _kind: [])
+    monkeypatch.setattr(leisure_movies.tmdb, "trailer_url", lambda *_args: "")
+    monkeypatch.setattr(leisure_movies.tmdb, "english_poster", lambda *_args: "en.jpg")
+
+    items = asyncio.run(leisure_movies.get_movie_premieres("42", refresh=True))
+
+    by_title = {item["title"]: item for item in items}
+    assert set(by_title) == {"Paper Tiger", "The Mosquito Bowl"}
+    assert by_title["The Mosquito Bowl"]["platform"] == "Netflix" and "platform" not in by_title["Paper Tiger"]
+    from ui import leisure as leisure_ui
+    assert leisure_ui.premiere_date("movie", by_title["The Mosquito Bowl"]).startswith("на Netflix с ")
+    assert leisure_ui.premiere_date("movie", by_title["Paper Tiger"]).startswith("в кино с ")
+
+
+def test_series_premieres_add_new_local_series_of_the_week_without_votes(monkeypatch):
+    today = datetime.now(leisure_movies.config.TZ).date()
+    monday = today - timedelta(days=today.weekday())
+    monkeypatch.setattr(leisure_movies.store, "get_list", lambda _key, _cid: [])
+    monkeypatch.setattr(leisure_movies.store, "get_settings", lambda _cid: {"cc": "NL"})
+    monkeypatch.setattr(leisure_movies.tmdb, "trending", lambda _kind: [])
+    monkeypatch.setattr(leisure_movies.tmdb, "upcoming_tv_releases", lambda *_args: [])
+    monkeypatch.setattr(leisure_movies.tmdb, "airing_tv", lambda *_args: [
+        {"id": 50, "name": "Missie Verhulst", "release_date": monday.isoformat(), "rating": 0, "vote_count": 0,
+         "popularity": 20},  # новый местный сериал: без оценок, постера и описания
+        {"id": 51, "name": "Провал", "release_date": monday.isoformat(), "rating": 4.0, "vote_count": 300},
+    ])
+    monkeypatch.setattr(leisure_movies.tmdb, "upcoming_tv_seasons", lambda *_args: [])
+    monkeypatch.setattr(leisure_movies.tmdb, "watch_provider", lambda *_args: "Videoland")
+    monkeypatch.setattr(leisure_movies.tmdb, "english_poster", lambda *_args: "")
+    monkeypatch.setattr(leisure_movies.tmdb, "trailer_url", lambda *_args: "")
+
+    items = asyncio.run(leisure_movies.get_series_premieres("42"))
+
+    assert [(item["name"], item["network"]) for item in items] == [("Missie Verhulst", "Videoland")]

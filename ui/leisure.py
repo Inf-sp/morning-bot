@@ -1187,7 +1187,8 @@ def _week_item(item, kind) -> tuple:
                 (_movie_genres_for_line(item).replace(", ", " · "), f"{season}-й сезон" if season > 1 else "",
                  item.get("country_label"), item.get("network")), item.get("overview"))
     return (_item_value(item, "title", ""), trailer_link(item),
-            (_movie_genres_for_line(item).replace(", ", " · "), item.get("country_label")), _item_value(item, "overview", ""))
+            (_movie_genres_for_line(item).replace(", ", " · "), item.get("country_label"), item.get("platform")),
+            _item_value(item, "overview", ""))
 
 
 def week_items(kind, rows) -> list:
@@ -1211,13 +1212,17 @@ _PREMIERE_DATE_PREFIX = {"movie": "в кино с ", "series": "с "}
 
 
 def premiere_date(kind, item) -> str:
-    """Дата премьеры — всегда: у фильма — прокат в стране пользователя («в кино с 28 ноября 2026»), у сериала —
+    """Дата премьеры — всегда: у фильма — прокат в стране пользователя («в кино с 28 ноября 2026», сразу на стриминге —
+    «на Netflix с 26 ноября 2026»), у сериала —
     старт («с 3 декабря 2026»), у альбома — день выхода; дня нет — месяц и год («декабрь 2026»), только год — год;
     совсем нет — «дата пока неизвестна»."""
     raw = next((str(_item_value(item, key, "") or "").strip() for key in _PREMIERE_DATE_KEYS.get(kind, ("date",))
                 if str(_item_value(item, key, "") or "").strip()), "")
     day = _parse_event_date(raw[:10]) if len(raw) >= 10 else None
     prefix = _PREMIERE_DATE_PREFIX.get(kind, "")
+    if kind == "movie" and (_item_value(item, "platform", "") or _item_value(item, "streaming", "")):
+        platform = str(_item_value(item, "platform", "") or "").strip()  # фильм сразу на стриминге
+        prefix = f"на {platform} с " if platform else "на стриминге с "
     if day:
         return prefix + _format_date_label(day, include_year=True)
     if re.match(r"\d{4}-(0[1-9]|1[0-2])(?!\d)", raw):  # только месяц: «с декабря 2026» / «декабрь 2026»

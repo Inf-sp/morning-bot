@@ -225,6 +225,8 @@ def _premiere_line(b: MessageBuilder, item) -> None:
     на YouTube Music), дальше жанры и страна кратко; у сериала — ещё сезон."""
     kind = item.get("kind")
     emoji, label = _PREMIERE_LABEL.get(kind, _PREMIERE_LABEL["movie"])
+    if kind == "movie" and (item.get("platform") or item.get("streaming")):
+        label = f"Премьера на {item['platform']}" if item.get("platform") else "Премьера на стриминге"
     country = str(item.get("country_label") or "").strip().partition(" ")[2]  # «🇺🇸 USA» → «USA»
     country = "" if country.upper() in _USUAL_COUNTRIES else country  # страна — только неожиданная, как в Досуге
     if kind == "music":

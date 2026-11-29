@@ -102,18 +102,19 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
 
     films = leisure_hub.week_data("42", "movie", day=monday + timedelta(days=2))
 
-    assert [weekday for weekday, _item in films] == ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
-    assert [item["title"] for _weekday, item in films] == [f"Фильм {i}" for i in range(7)]  # топ-7 по популярности
+    # Все премьеры недели, а не «одна в день»: девять фильмов четверга — все девять, популярные первыми.
+    assert [weekday for weekday, _item in films] == ["Чт"] * 9
+    assert [item["title"] for _weekday, item in films] == [f"Фильм {i}" for i in range(9)]
 
     items = leisure_ui.week_items("movie", films)
     card = leisure_ui.premiere_card([("movie", item) for item in items], 0)
-    # Карточка ленты: имя, метаданные, описание; ← 1/7 → по кругу, «Назад» — в хаб.
+    # Карточка ленты: имя, метаданные, описание; ← 1/9 → по кругу, «Назад» — в хаб.
     # Что это за карточка — первой строкой метаданных, сразу дата премьеры.
     assert card.text == "🎬 Фильм 0\n\nФильм · в кино с 15 октября 2026\n\nОписание."
     # «Пропустить» — первой строкой, под ней листание, ниже — «Подобрать фильм» и настройки.
-    assert _labels(card.reply_markup) == [["Пропустить"], ["◀️", "1/7", "▶️"], ["Подобрать фильм"],
+    assert _labels(card.reply_markup) == [["Пропустить"], ["◀️", "1/9", "▶️"], ["Подобрать фильм"],
                                           ["🎚️ Настроить фильмотеку"], ["⬅️ Назад", "#️⃣ Главная"]]
-    assert _callbacks(card.reply_markup) == ["lz_prem_x_k_0", "lz_prem_k_6", "noop", "lz_prem_k_1", "movie_reco",
+    assert _callbacks(card.reply_markup) == ["lz_prem_x_k_0", "lz_prem_k_8", "noop", "lz_prem_k_1", "movie_reco",
                                              "movie_favorites", "m_leisure", "m_menu"]
     import telegram_runtime  # в чате: «Пропустить» красная и сверху, листание без «1/7»
     shown = telegram_runtime._enhance_markup(card.reply_markup)["inline_keyboard"]
@@ -127,7 +128,7 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     marked = [(e.type, raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")) for e in card.entities]
     assert ("bold", "Фильм 0") in marked
 
-    # Сериалы — без жанра или страны не попадают.
+    # Сериалы — без даты выхода не попадают (без жанра или страны — попадают, если вышли на неделе).
     series_items = leisure_ui.week_items("series", leisure_hub.week_data("42", "series", day=monday))
     tab = leisure_ui.premiere_card([("series", item) for item in series_items], 0, "s")
     assert tab.text == "📺 Суд\n\nСериал · с 14 октября 2026 · драма · 🇺🇸 USA · HBO\n\nОписание."
@@ -225,15 +226,15 @@ def test_music_week_is_fixed_from_friday_to_thursday(monkeypatch):
     styles["value"] = ["jazz"]
     assert leisure_hub.weekly_music(cid, "NL", today["day"])[0]["title"] == "Другой"
 
-    # Пт — первый альбом выпуска, список «Премьеры → Музыка» начинается с пятницы.
+    # Все альбомы выпуска пятницы — все девять, в порядке выпуска.
     leisure_hub.store.set_profile(cid, {})
     chart["items"] = [{"title": f"Альбом {i}", "artist": f"A{i}", "date": "2026-10-16"} for i in range(9)]
     today["day"] = date(2026, 10, 18)  # воскресенье
     monkeypatch.setattr(leisure_hub.leisure_movies, "_movie_premieres_cache_get", lambda *_a, **_k: [])
     monkeypatch.setattr(leisure_hub, "_cached_series", lambda *_a, **_k: [])
     rows = leisure_hub.week_data(cid, "music")
-    assert [day for day, _item in rows] == ["Пт", "Сб", "Вс", "Пн", "Вт", "Ср", "Чт"]
-    assert [item["title"] for _day, item in rows] == [f"Альбом {i}" for i in range(7)]
+    assert [day for day, _item in rows] == ["Пт"] * 9
+    assert [item["title"] for _day, item in rows] == [f"Альбом {i}" for i in range(9)]
 
 
 def test_concerts_screen_is_a_carousel_of_cards(monkeypatch):
@@ -766,8 +767,8 @@ def test_week_music_puts_favorite_releases_first_and_chart_fills_the_rest(monkey
 
     week = leisure_hub._with_favorites("42", chart, date(2026, 10, 16))
 
-    assert [item["artist"] for item in week] == ["Tokio Hotel", "Elderbrook", "Chart 0", "Chart 1", "Chart 2",
-                                                "Chart 3", "Chart 4"]  # любимые первыми, всего 7
+    assert [item["artist"] for item in week] == ["Tokio Hotel", "Elderbrook", *(f"Chart {i}" for i in range(7))]
+    # любимые первыми, чарт без повторов артистов; всего до десяти
     pick = leisure_hub._with_favorites("42", [], date(2026, 10, 16))
     assert [item["title"] for item in pick] == ["ENCORE", "Lost in the View"]
 
@@ -1203,3 +1204,16 @@ def test_premiere_countries_are_fetched_in_background_once_a_day_per_chat(monkey
     for arg in ("movie", "k_1", "movie"):
         asyncio.run(leisure_hub.send_week_premieres(None, "42", arg))
     assert started.count("premiere countries") == 1
+
+
+
+def test_premieres_keep_a_series_of_the_week_without_genre_or_country(monkeypatch):
+    import leisure_hub
+    from datetime import date
+    series = [{"kind": "tv", "id": 7, "name": "Missie Verhulst", "release_date": "2026-11-25", "network": "Videoland",
+               "popularity": 5}]
+    monkeypatch.setattr(leisure_hub.leisure_movies, "_movie_premieres_cache_get", lambda *_a, **_k: [])
+    monkeypatch.setattr(leisure_hub, "_cached_series", lambda *_a, **_k: series)
+    monkeypatch.setattr(leisure_hub, "weekly_music", lambda *_a: [])
+    feed = leisure_hub.premieres_feed("42", day=date(2026, 11, 29))
+    assert [(kind, item["name"]) for kind, item in feed] == [("series", "Missie Verhulst")]
