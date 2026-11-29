@@ -374,6 +374,8 @@ _MEAL_TITLES = {"breakfast": "на завтрак", "lunch": "на обед", "d
 
 
 _MEAL_NAMES = (("breakfast", "Завтрак"), ("lunch", "Обед"), ("dinner", "Ужин"))
+# «Из моих продуктов» → что приготовить (как поводы в Гардеробе): приём пищи или вид блюда.
+MINE_KINDS = (*_MEAL_NAMES, ("baking", "Выпечка"), ("snack", "Закуска"), ("soup", "Суп"))
 
 
 # «Южноафриканская кухня — это …» / «Кухня Южной Африки — это …»: название уже в заголовке — не повторяем.
@@ -507,7 +509,7 @@ def food_menu(idea=None, *, meal="", from_fridge=False):
     cuisine_name = CUISINE_RU.get(cuisine_code, CUISINE_RU["international"])
     # Эмодзи кухни, как в заголовке меню дня: «🇹🇭 Ужин · Тайская кухня» (без приёма пищи — «Рецепт»).
     flag = CUISINE_FLAG.get(cuisine_code, "🍳")
-    title = f"{flag} {dict(_MEAL_NAMES).get(meal, 'Рецепт')}"
+    title = f"{flag} {dict(MINE_KINDS).get(meal, 'Рецепт')}"
     b.section(f"{title} · {cuisine_name}")
 
     name = _cooking_text(idea.get("name"))
@@ -553,7 +555,8 @@ def food_menu(idea=None, *, meal="", from_fridge=False):
         b.italic(tip)  # финальная подсказка экрана — курсивом
         b.newline()
 
-    return b.build_stripped(reply_markup=mine_recipe_kb() if from_fridge else InlineKeyboardMarkup([nav_row("m_food")]))
+    return b.build_stripped(reply_markup=mine_recipe_kb(meal) if from_fridge else
+                            InlineKeyboardMarkup([nav_row("m_food")]))
 
 
 def dish_recipe_unavailable(name, meal=""):
@@ -570,11 +573,20 @@ def dish_recipe_unavailable(name, meal=""):
     ] if meal in dict(_MEAL_NAMES) else [nav_row("m_food")]))
 
 
-def mine_recipe_kb():
-    """Под рецептом «Из моих продуктов»: «Другой рецепт» открывает выбор кухни (food_mine_pick)."""
+def mine_recipe_kb(meal=""):
+    """Под рецептом «Из моих продуктов»: «Другой рецепт» — выбор кухни для того же вида блюда (food_mine_pick_<вид>)."""
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("✨ Другой рецепт", callback_data="food_mine_pick")],
+        [InlineKeyboardButton("✨ Другой рецепт", callback_data=f"food_mine_pick_{meal}" if meal else "food_mine_pick")],
         nav_row("m_food"),
+    ])
+
+
+def mine_kinds_kb():
+    """«Из моих продуктов»: что приготовить — Завтрак, Обед, Ужин, Выпечка, Закуска, Суп в один столбец
+    (food_mine_k_<вид>); «Назад» — снова кнопки Кухни (food_card)."""
+    return InlineKeyboardMarkup([
+        *([InlineKeyboardButton(label, callback_data=f"food_mine_k_{key}")] for key, label in MINE_KINDS),
+        nav_row("food_card"),
     ])
 
 

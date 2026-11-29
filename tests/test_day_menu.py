@@ -317,12 +317,13 @@ def test_mine_recipe_uses_fridge_and_time_of_day(monkeypatch):
     # Без выбора кухни — любая (в приоритете своя кулинарная книга); заголовок — по кухне рецепта.
     assert calls == [(True, None)] and text.startswith("🇫🇷 Ужин · Французская кухня")
     assert "Не хватает:\nзелень" in text
-    assert [[b.callback_data for b in row] for row in markup.inline_keyboard] == [["food_mine_pick"], ["m_food", "m_menu"]]
+    assert [[b.callback_data for b in row] for row in markup.inline_keyboard] == [["food_mine_pick_dinner"], ["m_food", "m_menu"]]
 
     # «Другой рецепт» → кухня → новый рецепт из тех же продуктов в этой кухне; чужой код — кухня меню дня.
     kb = menu_ui.food_cuisine_kb([("italian", "🍕 Итальянская")], prefix="food_mine_go_", back="food_mine_card")
     assert [row[0].callback_data for row in kb.inline_keyboard] == ["food_mine_go_italian", "food_mine_card"]
-    for data in ("food_mine_pick", "food_mine_card", "food_mine_go_italian"):
+    for data in ("food_mine_pick", "food_mine_card", "food_mine_go_italian", "food_mine_k_soup",
+                 "food_mine_pick_soup", "food_mine_card_soup", "food_mine_m_soup_italian"):
         assert routing.resolve_callback_handler(data)["handled"]
     calls.clear()
     asyncio.run(menu.send_mine_recipe(object(), "42", status=Status(), refresh=True, cuisine="italian"))
@@ -580,3 +581,25 @@ def test_dish_name_has_no_description_in_brackets():
 def test_dish_numbers_keep_only_plausible_minutes_and_kcal():
     assert day_menu.dish_numbers({"minutes": "15", "kcal": 320.4}) == {"minutes": 15, "kcal": 320}
     assert day_menu.dish_numbers({"minutes": 0, "kcal": 99999}) == {}
+
+
+def test_mine_offers_what_to_cook_and_passes_the_choice(monkeypatch):
+    kb = menu_ui.mine_kinds_kb()
+    assert [row[0].text for row in kb.inline_keyboard[:-1]] == ["Завтрак", "Обед", "Ужин", "Выпечка", "Закуска", "Суп"]
+    assert kb.inline_keyboard[-1][0].callback_data == "food_card"
+    calls, shown = [], []
+    monkeypatch.setattr(menu.store, "get_list", lambda *_a: [{"name": "яйца", "on": True}])
+    monkeypatch.setattr(recipe_generation, "get_cooking_home_idea",
+                        lambda cid, now=None, refresh=False, cuisine=None, dish=None, meal=None: calls.append(meal) or {
+                            "name": "Шарлотка", "cuisine": "russian", "ingredients": ["мука", "яблоки"],
+                            "steps": [{"text": "Испеки пирог"}]})
+
+    class Status:
+        async def replace(self, text, **kwargs):
+            shown.append((text, kwargs["reply_markup"]))
+
+    asyncio.run(menu.send_mine_recipe(object(), "42", status=Status(), meal="baking"))
+    text, markup = shown[0]
+    assert calls == ["baking"] and text.startswith("🇷🇺 Выпечка · Русская кухня")
+    assert markup.inline_keyboard[0][0].callback_data == "food_mine_pick_baking"  # «Другой рецепт» — та же выпечка
+    assert "выпечку" in recipe_generation._HOME_MEAL_LABELS["baking"]

@@ -153,9 +153,9 @@ async def _with_food_status(bot, cid, status, q, build):
             await status.stop(delete=True)
 
 
-async def send_mine_recipe(bot, cid, status=None, refresh=False, cuisine=None):
-    """«Из моих продуктов»: рецепт из отмеченных моих продуктов, приём пищи — по времени суток.
-    cuisine — кухня из «Другого рецепта»; без неё — кухня меню дня."""
+async def send_mine_recipe(bot, cid, status=None, refresh=False, cuisine=None, meal=None):
+    """«Из моих продуктов»: рецепт из отмеченных моих продуктов. meal — выбор: завтрак, обед, ужин, выпечка,
+    закуска, суп (без выбора — по времени суток). cuisine — кухня из «Другого рецепта»; без неё — любая."""
     import recipe_generation
     from datetime import datetime
     from fridge_model import _fridge_available
@@ -168,13 +168,15 @@ async def send_mine_recipe(bot, cid, status=None, refresh=False, cuisine=None):
         return
 
     async def build(status):
-        meal = recipe_generation._home_meal_for_hour(datetime.now(config.TZ).hour)
+        kind = meal if meal in dict(menu_ui.MINE_KINDS) else recipe_generation._home_meal_for_hour(
+            datetime.now(config.TZ).hour)
         # Без выбора кухни — любая: в приоритете блюда своей кулинарной книги (борщ, плов, болоньезе) под продукты;
         # «Другой рецепт» → кухня — строго эта кухня.
         known = cuisine in dict(settings.CUISINE_OPTIONS)  # кухня из callback — только из списка
         picked = cuisine if known else None
-        idea = await asyncio.to_thread(recipe_generation.get_cooking_home_idea, cid, None, refresh, picked)
-        msg = menu_ui.food_menu(idea, meal=meal, from_fridge=True)
+        chosen = {"meal": kind} if meal == kind else {}  # без выбора — приём пищи по времени суток внутри
+        idea = await asyncio.to_thread(recipe_generation.get_cooking_home_idea, cid, None, refresh, picked, **chosen)
+        msg = menu_ui.food_menu(idea, meal=kind, from_fridge=True)
         await status.replace(msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
 
     await _with_food_status(bot, cid, status, None, build)
