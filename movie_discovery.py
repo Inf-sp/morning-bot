@@ -98,7 +98,7 @@ def _movie_premieres_cache_set(country_code, expires, items):
     store.mutate_kv(config.MOVIE_PREMIERES_CACHE_KEY, mutate)
 
 
-_PREMIERES_MAX = 10  # премьер фильмов недели в кэше: кино и стриминги вместе
+_PREMIERES_MAX = 20  # премьер фильмов в кэше (кино и стриминги, −7…+13 дней): лента недели добирает до семи
 
 
 def _movie_premiere_item(movie, today):
@@ -157,6 +157,7 @@ async def get_movie_premieres(cid, *, refresh=False):
         ),
         asyncio.to_thread(tmdb.trending, "movie"),
         # Фильмы, вышедшие сразу на стриминге страны (Netflix, Prime Video…), — их нет в кинопрокате.
+        # Неделя назад — с запасом до понедельника: премьеры всей недели, а не только с сегодняшнего дня.
         asyncio.to_thread(tmdb.digital_releases, country_code, today - timedelta(days=7), end, "ru-RU"),
     )
     digital_ids = {movie.id for movie in digital or []}
@@ -280,7 +281,7 @@ _TRENDING_SERIES = 10  # сериалов из тренда недели, у к�
 _MIN_SERIES_VOTES = 20  # не любимый сериал с меньшим числом голосов TMDb — малоизвестный
 _AIRING_SERIES = 20  # сериалов с эпизодами недели на стриминге страны, у которых ищется сезон
 _AIRING_MIN_RATING = 6.0  # такой сериал с оценками ниже — не в новинки
-_SERIES_MAX = 10  # новых сериалов и сезонов недели
+_SERIES_MAX = 15  # новых сериалов и сезонов: лента недели берёт до десяти, не меньше семи
 
 
 async def get_series_premieres(cid):
