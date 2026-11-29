@@ -780,6 +780,46 @@ def today_premiere(card) -> dict:
             "meta": [*meta, _event_date_label(card.get("date"))], "about": card.get("about") or ""}
 
 
+_TODAY_SECTION_TITLES = {"movie": "Премьеры фильмов:", "series": "Новые сериалы:",
+                         "music": "Новые музыкальные альбомы:"}
+
+
+def today_week_premiere(kind, item) -> dict:
+    """Пункт ленты раздела → строка «Досуга на сегодня»: фильм «**Название** (фильм · жанр · 🇺🇸 США · 25 ноября)»,
+    сериал «**Название · 2 сезон** (сериал · жанр · Netflix · 26 ноября)», альбом «**Альбом** (Исполнитель · жанр ·
+    27 ноября)»; ссылка — как в карточке раздела, описание — note, иначе обзор источника."""
+    item = item or {}
+    name, url, _meta, about = _week_item(item, kind)
+    date_key = next((key for key in _PREMIERE_DATE_KEYS.get(kind, ("date",)) if _item_value(item, key, "")), "")
+    when = _event_date_label(_item_value(item, date_key, "")) if date_key else ""
+    genres = [value for value in _movie_genres_for_line(item).split(", ") if value][:2]
+    if kind == "music":
+        name, meta = item.get("title"), [item.get("artist"), item.get("genre_label"), when]
+    elif kind == "series":
+        season = int(item.get("season_number") or 0)
+        name = f"{name} · {season} сезон" if season > 1 and name else name
+        meta = ["сериал", *genres, item.get("network"), when]
+    else:
+        meta = ["фильм", *genres, item.get("country_label"), when]
+    return {"kind": kind, "name": " ".join(str(name or "").split()), "url": url or "",
+            "meta": [" ".join(str(value).split()) for value in meta if str(value or "").strip()],
+            "about": item.get("note") or about or ""}
+
+
+def _premiere_line(b: MessageBuilder, pick) -> None:
+    b.text_line("• ")
+    name = " ".join(str(pick.get("name") or "").split())
+    url = str(pick.get("url") or "").strip()
+    b.bold_link(name, url) if url.startswith("http") else b.bold(name)
+    values = [" ".join(str(value).split()) for value in pick.get("meta") or () if str(value or "").strip()]
+    if values:
+        b.text_line(f" ({' · '.join(values)})")
+    about = _one_sentence(pick.get("about"))
+    if about:
+        b.text_line(f" — {about}")
+    b.newline()
+
+
 def _one_sentence(text) -> str:
     """Первое предложение описания, до _TODAY_ABOUT_MAX символов (длиннее — по слову, с «…»); не русский — ""."""
     text = _hub_about(text)
@@ -800,25 +840,19 @@ def leisure_today_screen(lineup, *, city="", library=None, reply_markup=None) ->
     lineup = lineup or {}
     if lineup.get("fact"):
         b.line(lineup["fact"])
+    sections = lineup.get("sections") or {}
+    blocks = [(_TODAY_SECTION_TITLES[kind], sections[kind]) for kind in _TODAY_SECTION_TITLES if sections.get(kind)]
     premieres = lineup.get("premieres") or []
-    if premieres:
-        if lineup.get("fact"):
+    if not blocks and premieres:  # запас: премьеры «Событий» одним блоком
+        blocks = [("Премьеры недели:", premieres)]
+    for index, (title, picks) in enumerate(blocks):
+        if index or lineup.get("fact"):
             b.spacer()
-        b.bold("Премьеры недели:")
+        b.bold(title)
         b.newline()
-        for pick in premieres:
-            b.text_line("• ")
-            name = " ".join(str(pick.get("name") or "").split())
-            url = str(pick.get("url") or "").strip()
-            b.bold_link(name, url) if url.startswith("http") else b.bold(name)
-            values = [" ".join(str(value).split()) for value in pick.get("meta") or () if str(value or "").strip()]
-            if values:
-                b.text_line(f" ({' · '.join(values)})")
-            about = _one_sentence(pick.get("about"))
-            if about:
-                b.text_line(f" — {about}")
-            b.newline()
-    if not lineup.get("fact") and not premieres:
+        for pick in picks:
+            _premiere_line(b, pick)
+    if not lineup.get("fact") and not blocks:
         b.line("Собираю премьеры недели — загляни чуть позже или открой разделы ниже.")
     if library:
         b.spacer()

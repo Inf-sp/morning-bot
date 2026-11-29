@@ -1052,3 +1052,24 @@ def test_empty_series_list_is_not_kept_for_a_week_and_screen_fetches_it(monkeypa
     monkeypatch.setattr(leisure_hub, "_refresh_favorite_releases", lambda _cid: None)
     asyncio.run(leisure_hub.send_week_premieres(None, "42", "series"))
     assert warmed == ["42"] and shown  # открытие пустых «Сериалов» само запускает сбор
+
+
+def test_today_screen_has_three_sections_of_up_to_three_and_changes_daily():
+    from datetime import date as _date
+    feed = [*[("movie", {"title": f"Фильм {n}", "release_date": "2026-11-25", "genres": ["crime", "comedy"],
+                         "country_label": "🇺🇸 США", "note": "Брэд Питт возвращается к роли."}) for n in range(5)],
+            ("series", {"name": "The Hunting Wives", "season_number": 2, "release_date": "2026-11-26",
+                        "genres": ["thriller"], "network": "Netflix", "note": "Тайны и интриги."}),
+            ("music", {"title": "Foreign Tongues", "artist": "The Rolling Stones", "genre_label": "рок",
+                       "date": "2026-11-27"})]
+    today = _date(2026, 11, 29)
+    first = leisure_hub.pick_today_sections(feed, today)
+    second = leisure_hub.pick_today_sections(feed, _date(2026, 11, 30))
+    assert len(first["movie"]) == 3 and first["movie"] != second["movie"]  # каждый день другие три
+    sections = {kind: [leisure_ui.today_week_premiere(kind, item) for item in items] for kind, items in first.items()}
+    text = leisure_ui.leisure_today_screen({"fact": "Факт.", "sections": sections}).text
+    assert "Премьеры фильмов:\n• Фильм" in text and "(фильм · криминал · комедия · 🇺🇸 США · 25 ноября)" in text
+    assert "Новые сериалы:\n• The Hunting Wives · 2 сезон (сериал · триллер · Netflix · 26 ноября) — Тайны" in text
+    assert "Новые музыкальные альбомы:\n• Foreign Tongues (The Rolling Stones · рок · 27 ноября)" in text
+    only_movies = {"movie": sections["movie"]}
+    assert "Новые сериалы" not in leisure_ui.leisure_today_screen({"sections": only_movies}).text  # пустой блок скрыт
