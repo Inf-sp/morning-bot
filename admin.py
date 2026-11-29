@@ -302,8 +302,7 @@ async def _refresh_leisure_part(cid, part, progress=None):
     Категория премьер (prem_*) — только свои источники и описания."""
     import leisure_hub
     if part == "cards":
-        import vacation
-        vacation._clear_leisure_cards(cid)  # фильм, сериал и артист дня — по-настоящему новые
+        leisure_hub.retire_day_cards(cid)  # фильм, сериал и артист дня — по-настоящему новые, не те же
     elif part == "concerts":
         import leisure_concerts
         leisure_concerts.invalidate_user_concerts_cache(cid)
@@ -406,16 +405,15 @@ async def _refresh_card_cache(cid, key, bot=None, progress=None):
         import leisure_concerts
         import leisure_hub
         import leisure_movies
-        import vacation
         leisure_concerts.invalidate_user_concerts_cache(cid)
-        vacation._clear_leisure_cards(cid)  # фильм, сериал и артист дня — по-настоящему новые
+        leisure_hub.retire_day_cards(cid)  # фильм, сериал и артист дня — по-настоящему новые, не те же
         await _step(progress, "премьеры кино", lambda: leisure_movies.warm_movie_premieres_cache(cid))
         import leisure_reads  # статьи дня — заново (набор без переводов иначе стоял бы до завтра)
         await _step(progress, "статьи дня", lambda: asyncio.to_thread(leisure_reads.build, cid, None, True))
         for part in ("premieres", "events"):  # сериалы, релизы любимых и афиша города — тоже заново
             leisure_hub.expire_part(cid, part)
         await _step(progress, "концерты", lambda: leisure_concerts.refresh_concerts_cache(cid, force=True))
-        return await leisure_hub.warm_hub_cache(cid, progress=progress)
+        return await leisure_hub.warm_hub_cache(cid, progress=progress, force=True)
     if key.startswith("lz_"):
         return await _refresh_leisure_part(cid, key[3:], progress)
     if key == "myday":

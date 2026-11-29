@@ -733,3 +733,25 @@ def test_admin_build_shows_steps_of_every_section_in_the_draft(monkeypatch):
     monkeypatch.setattr(wardrobe, "warm_home_cache", lambda _cid: asyncio.sleep(0, result=True))
     asyncio.run(admin._refresh_card_cache("42", "wardrobe", progress=progress))
     assert steps == [("образ дня", None), ("образ дня", True)]  # «… образ дня» → «✓ образ дня»
+
+
+def test_admin_build_retires_current_day_cards_so_new_ones_are_picked(monkeypatch):
+    import leisure_hub
+    import leisure_movies
+    import leisure_music
+    import movie_engine
+    shown, remembered, cleared = [], [], []
+    monkeypatch.setattr(leisure_movies, "_cached_movie",
+                        lambda _cid, kind="movie", stale=False: ({"title": f"Карточка {kind}"}, {"name": f"Карточка {kind}"}))
+    monkeypatch.setattr(leisure_music, "_cached_artist", lambda _cid, stale=False: {"artist": "Muse"})
+    monkeypatch.setattr(movie_engine, "mark_shown", lambda _cid, name: shown.append(name))
+    monkeypatch.setattr(leisure_music, "_remember_artist", lambda _cid, artist: remembered.append(artist))
+    import vacation
+    monkeypatch.setattr(vacation, "_clear_leisure_cards", lambda cid: cleared.append(cid))
+    leisure_hub._CARDS_TRIED[("42", "movie")] = "сегодня"
+
+    leisure_hub.retire_day_cards("42")
+
+    # Текущие фильм и сериал — в показанные, артист — в недавние: подбор после сброса не вернёт их же.
+    assert shown == ["Карточка movie", "Карточка tv"] and remembered == ["Muse"] and cleared == ["42"]
+    assert ("42", "movie") not in leisure_hub._CARDS_TRIED
