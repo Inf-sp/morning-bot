@@ -168,7 +168,7 @@ async def send_mine_recipe(bot, cid, status=None, refresh=False, cuisine=None, m
         return
 
     async def build(status):
-        kind = meal if meal in dict(menu_ui.MINE_KINDS) else recipe_generation._home_meal_for_hour(
+        kind = meal if meal in recipe_generation._HOME_MEAL_LABELS else recipe_generation._home_meal_for_hour(
             datetime.now(config.TZ).hour)
         # Без выбора кухни — любая: в приоритете блюда своей кулинарной книги (борщ, плов, болоньезе) под продукты;
         # «Другой рецепт» → кухня — строго эта кухня.
