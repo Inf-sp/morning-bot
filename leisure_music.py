@@ -861,10 +861,12 @@ async def favorite_artist_card(cid, artist):
         except Exception:
             return default
 
-    desc, tracks, album = await asyncio.gather(
-        safe(countries.artist_summary, ""), safe(apple_music.top_tracks, []), safe(countries.artist_latest_album, {}))
+    desc, tracks, album, tag_genre = await asyncio.gather(
+        safe(countries.artist_summary, ""), safe(apple_music.top_tracks, []), safe(countries.artist_latest_album, {}),
+        safe(countries.artist_genre, ""))
     data = await _with_country({
-        "artist": artist, "genre_label": "" if genre == "Другие артисты" else genre, "desc": desc or "",
+        # Жанр — из твоих стилей; нет его там (BTS) — по тегам MusicBrainz («K-pop»).
+        "artist": artist, "genre_label": tag_genre if genre == "Другие артисты" else genre, "desc": desc or "",
         # «С чего начать:» — самые популярные треки Deezer со ссылкой на YouTube Music.
         "tracks": [{"title": title, "url": leisure_ui.youtube_music_link(title, artist)} for title in tracks or []],
         "tracks_label": "Хиты:",  # исполнитель уже твой — не «С чего начать»

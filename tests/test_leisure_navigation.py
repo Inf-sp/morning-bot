@@ -120,6 +120,7 @@ def test_favorite_artist_card_is_full_without_ai(monkeypatch):
     monkeypatch.setattr(countries, "artist_years", lambda _a, fetch=True: "")
     monkeypatch.setattr(countries, "artist_photo", lambda _a, fetch=True: "")
     monkeypatch.setattr(leisure_music, "favorite_artist_genre", lambda _cid, _a: "Поп")
+    monkeypatch.setattr(countries, "artist_genre", lambda _a, fetch=True: "K-pop")  # без сети; свой стиль важнее
     card, _photo = asyncio.run(leisure_music.favorite_artist_card("42", "Billie Eilish"))
     assert "Поп · USA" in card.text and "Американская певица" in card.text
     assert "Последний альбом: «Hit Me Hard and Soft» · 2024" in card.text
@@ -192,3 +193,13 @@ def test_cloudflare_light_model_has_its_own_neuron_rate():
     light = api_usage.estimate_cloudflare_neurons("x" * 4000, "y" * 400, "@cf/meta/llama-3.1-8b-instruct-fast")
     heavy = api_usage.estimate_cloudflare_neurons("x" * 4000, "y" * 400, "@cf/meta/llama-3.3-70b-instruct-fp8-fast")
     assert 0 < light < heavy
+
+
+def test_artist_genre_from_musicbrainz_tags(monkeypatch):
+    import countries
+    monkeypatch.setattr(countries, "_known_name", lambda name: name)
+    monkeypatch.setattr(countries, "_musicbrainz_artists", lambda _n: [{"tags": [
+        {"name": "pop", "count": 3}, {"name": "k-pop", "count": 9}, {"name": "korean", "count": 5}]}])
+    assert countries._artist_genre("BTS") == "K-pop"  # самый частый тег — первым
+    monkeypatch.setattr(countries, "_musicbrainz_artists", lambda _n: [])
+    assert countries._artist_genre("Неизвестный") == ""
