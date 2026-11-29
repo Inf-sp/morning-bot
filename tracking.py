@@ -33,6 +33,8 @@ DAY = 86400
 _TOUCH_THROTTLE_SECONDS = 60
 INACTIVITY_REMINDER_SECONDS = 72 * 3600
 _last_touch = {}
+_last_section = {}  # (чат, раздел) → время последней записи открытия: не чаще раза в час
+_SECTION_THROTTLE_SECONDS = 3600
 _current_action = contextvars.ContextVar("current_action", default=None)
 _active_action_ids = set()
 _active_action_lock = threading.Lock()
@@ -359,6 +361,34 @@ def touch(cid) -> None:
         store.mutate_kv(config.ACTIVITY_KEY, change)
     except Exception:
         _log.debug("touch: ignored error", exc_info=True)
+
+
+def touch_section(cid, section, now=None) -> None:
+    """Отметить открытие главного раздела (`m_*`): ночной прогрев готовит только разделы, которые человек открывает."""
+    try:
+        cid, now = str(cid), time.time() if now is None else now
+        if not section or now - _last_section.get((cid, section), 0) < _SECTION_THROTTLE_SECONDS:
+            return
+        _last_section[(cid, section)] = now
+
+        def change(data):
+            rec = data.get(cid) or {}
+            rec["sections"] = {**(rec.get("sections") or {}), section: int(now)}
+            data[cid] = rec
+            return data, None
+
+        store.mutate_kv(config.ACTIVITY_KEY, change)
+    except Exception:
+        _log.debug("touch_section: ignored error", exc_info=True)
+
+
+def opened_sections(cid, days: int, *, now=None) -> set | None:
+    """Разделы, открытые за days суток; None — открытий ещё не записано (до этой версии): прогрев всех разделов."""
+    sections = (_all().get(str(cid)) or {}).get("sections")
+    if not isinstance(sections, dict) or not sections:
+        return None
+    cutoff = (time.time() if now is None else now) - days * DAY
+    return {name for name, ts in sections.items() if float(ts or 0) >= cutoff}
 
 
 def _all() -> dict:

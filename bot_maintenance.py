@@ -84,6 +84,7 @@ async def job_normalize_favorite_collections(context):
 
 
 WARM_ACTIVE_DAYS = 3  # ночной прогрев — только тем, кто открывал бота за эти дни
+WARM_SECTION_DAYS = 14  # и только разделы, которые человек открывал за эти дни (tracking.touch_section)
 
 
 @ai.background_job
@@ -122,6 +123,9 @@ async def job_warm_home_pages(context):
         )
         if scheduled_section and not finalizing_myday and not retry_missing:
             steps = tuple(step for step in steps if step[0] == scheduled_section)
+        opened = tracking.opened_sections(cid, WARM_SECTION_DAYS)
+        if opened is not None:  # раздел, который человек не открывает, соберётся при открытии
+            steps = tuple(step for step in steps if step[0] in opened)
         warmed = []
         dependency_failed = False
         for name, call in steps:
@@ -154,7 +158,8 @@ async def job_warm_home_pages(context):
                 dependency_failed = True
                 _night_failed(night, name, cid)
                 logging.exception("home cache warm failed cid=%s section=%s", cid, name)
-        if finalizing_myday and (dependency_failed or "myday" not in warmed):
+        if finalizing_myday and any(step[0] == "myday" for step in steps) and (
+                dependency_failed or "myday" not in warmed):
             retry_myday = True
         logging.info("home cache warm complete cid=%s sections=%s", cid, ",".join(warmed))
     _save_night(night)

@@ -5,6 +5,7 @@ import json
 import os
 import logging
 import re
+import time
 
 import ai
 import config
@@ -1421,6 +1422,9 @@ def _home_month_pool(profile: dict, context: dict) -> list[dict]:
     return [idea for idea in ideas if isinstance(idea, dict)]
 
 
+_TEMPLATE_RETRY = 2 * 3600  # рецепт-шаблон блюда меню (ИИ недоступен) хранится столько, потом снова ИИ
+
+
 def _idea_slot(meal, dish) -> str:
     """Рецепт блюда меню и рецепт «Из моих продуктов» хранятся отдельно: один не подменяет другой."""
     return meal if dish else f"fridge_{meal}"
@@ -1445,6 +1449,8 @@ def get_cached_cooking_home_idea(cid, now=None, fridge=False, meal=None) -> dict
             cached = legacy
     if not isinstance(cached, dict) or cached.get("signature") != context["signature"]:
         return None
+    if cached.get("retry_after") and time.time() >= float(cached["retry_after"]):
+        return None  # рецепт-шаблон без ИИ: через 2 часа следующее нажатие снова спросит ИИ
     idea = cached.get("idea")
     if not isinstance(idea, dict):
         return None
@@ -1618,7 +1624,20 @@ def get_cooking_home_idea(cid, now=None, refresh=False, cuisine=None, dish=None,
         profile["cooking_home_month_pools"] = pools
         return profile, None
 
-    if not (dish and idea.get("code_fallback")):  # рецепт-шаблон не кэшируем: следующее нажатие снова спросит ИИ
+    if dish and idea.get("code_fallback"):
+        # Рецепт-шаблон — только в слот блюда и на 2 часа: нажатия в это время не гоняют цепочку ИИ заново,
+        # в месячный пул и «последний рецепт» шаблон не попадает.
+        template_entry = {**cache_entry, "retry_after": time.time() + _TEMPLATE_RETRY}
+
+        def save_template(profile):
+            entries = profile.get("cooking_home_ideas")
+            entries = dict(entries) if isinstance(entries, dict) else {}
+            entries[slot] = template_entry
+            profile["cooking_home_ideas"] = entries
+            return profile, None
+
+        store.mutate_profile(cid, save_template)
+    else:
         store.mutate_profile(cid, save_idea)
     return idea
 

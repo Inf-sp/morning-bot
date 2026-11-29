@@ -5,6 +5,7 @@ import hashlib
 import json
 import random
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -121,6 +122,10 @@ _EXCEPTION_RE = re.compile(r"(?<![а-яё])(?:без|кроме|исключен
 _ABSOLUTE_RE = re.compile(r"(?<![а-яё])(всегда|никогда\s+не)(?![а-яё])", re.I)
 
 
+_CARD_FAILED = "_failed"  # в grammar_cards.json: {id темы: время сбоя} — сбой карточки не повторяется до суток
+_CARD_RETRY = 86400
+
+
 def lesson_card(topic_id) -> dict | None:
     """Готовая карточка темы из хранилища (без сети); нет — None."""
     saved = ((store._load(config.GRAMMAR_CARDS_KEY) or {}).get(str(topic_id)) or {})
@@ -198,6 +203,9 @@ def build_lesson_card(topic) -> dict | None:
     ready = lesson_card(topic_id)
     if ready:
         return ready
+    failed = (store._load(config.GRAMMAR_CARDS_KEY) or {}).get(_CARD_FAILED) or {}
+    if isinstance(failed, dict) and time.time() - float(failed.get(topic_id) or 0) < _CARD_RETRY:
+        return None  # сбой был недавно: ночной прогрев и открытия не спрашивают ИИ снова до суток
     import ai
     import secure
     source = {key: topic.get(key) for key in ("topic", "meaning", "explain", "details", "example", "translation")}
@@ -236,10 +244,22 @@ def build_lesson_card(topic) -> dict | None:
             }, ("meaning", "explain", "examples")),
         )
     except Exception:
-        return None
+        data = None
     card = _clean_card(data)
-    if card:
-        store.mutate_kv(config.GRAMMAR_CARDS_KEY, lambda saved: ({**(saved if isinstance(saved, dict) else {}), topic_id: card}, None))
+
+    def save(saved):
+        saved = dict(saved) if isinstance(saved, dict) else {}
+        failed = dict(saved.get(_CARD_FAILED) or {}) if isinstance(saved.get(_CARD_FAILED), dict) else {}
+        now = time.time()
+        failed = {key: ts for key, ts in failed.items() if now - float(ts or 0) < _CARD_RETRY and key != topic_id}
+        if card:
+            saved[topic_id] = card
+        else:
+            failed[topic_id] = now
+        saved[_CARD_FAILED] = failed
+        return saved, None
+
+    store.mutate_kv(config.GRAMMAR_CARDS_KEY, save)
     return card
 
 

@@ -759,3 +759,59 @@ def test_mine_kinds_are_dish_types_and_dessert_is_really_dessert():
     fridge = menu_ui.food_menu({"name": "Плов", "cuisine": "russian"}, meal="dinner", from_fridge=True)
     day = menu_ui.food_menu({"name": "Плов", "cuisine": "russian"}, meal="dinner")
     assert fridge.text.startswith("🇷🇺 Горячее") and day.text.startswith("🇷🇺 Ужин")
+
+
+def test_rejected_dish_how_and_cuisine_facts_are_not_asked_again_for_a_week(monkeypatch):
+    saved = {}
+    monkeypatch.setattr(day_menu.store, "_load", lambda key: saved.get(key))
+    monkeypatch.setattr(day_menu.store, "mutate_kv",
+                        lambda key, fn: saved.__setitem__(key, fn(saved.get(key))[0]))
+    prompts = _ai(monkeypatch, {"dishes": [{"name": "Блюдо Y", "how": "Cook it well."}]})  # не по-русски — отклонено
+    assert day_menu.extend_dish_how(dishes=[("Блюдо Y", "")]) == 0 and len(prompts) == 1
+    assert day_menu.extend_dish_how(dishes=[("Блюдо Y", "")]) == 0 and len(prompts) == 1  # неделю не спрашиваем
+    week_later = day_menu.time.time() + 8 * 86400
+    monkeypatch.setattr(day_menu.time, "time", lambda: week_later)
+    day_menu.extend_dish_how(dishes=[("Блюдо Y", "")])
+    assert len(prompts) == 2  # через неделю — снова
+    assert day_menu._with_how({"name": "Блюдо Y"}).get("how") is None
+
+    cuisine = next(iter(day_menu._base_facts()))
+    prompts = _ai(monkeypatch, {"facts": ["Only English here."]})
+    assert day_menu.extend_cuisine_facts(cuisine) == 0 and len(prompts) == 1
+    assert day_menu.extend_cuisine_facts(cuisine) == 0 and len(prompts) == 1
+
+
+def test_shared_dish_builds_run_once_per_night_not_per_user(monkeypatch):
+    import settings
+    calls = []
+    monkeypatch.setattr(day_menu, "_SHARED_DONE", {})
+    monkeypatch.setattr(day_menu, "get_day_menu", lambda _cid, now=None: {"cuisine": "georgian", "dishes": {}})
+    monkeypatch.setattr(settings, "cuisines", lambda _cid: [])
+    monkeypatch.setattr(day_menu, "extend_cuisine_facts", lambda cuisine: calls.append(("facts", cuisine)) or 0)
+    monkeypatch.setattr(day_menu, "extend_dish_how", lambda *_a, **_k: calls.append("how") or 0)
+    for cid in ("1", "2", "3"):
+        day_menu.warm_day_menu(cid)
+    assert calls.count("how") == 1 and len([call for call in calls if call != "how"]) <= 1
+
+
+def test_menu_dish_template_recipe_is_kept_for_two_hours(monkeypatch):
+    import store
+    cid = "dish-template"
+    store.set_settings(cid, 52.6, 4.75, "Alkmaar", "Нидерланды", "NL")
+    asked = []
+    monkeypatch.setattr(recipe_generation, "_recipe_sources", lambda *_a, **_k: [])
+
+    def down(*_a, **_k):
+        asked.append(1)
+        raise RuntimeError("all providers down")
+
+    monkeypatch.setattr(recipe_generation.ai, "llm_json", down)
+    dish = {"name": "Омлет с сыром", "note": "яйца, сыр"}
+    idea = recipe_generation.get_cooking_home_idea(cid, cuisine="french", dish=dish)
+    assert idea.get("code_fallback") and len(asked) == 1
+    assert recipe_generation.get_cooking_home_idea(cid, cuisine="french", dish=dish)["name"] == "Омлет с сыром"
+    assert len(asked) == 1  # шаблон из кэша — цепочка ИИ не гоняется на каждое нажатие
+    later = recipe_generation.time.time() + 2 * 3600 + 1
+    monkeypatch.setattr(recipe_generation.time, "time", lambda: later)
+    recipe_generation.get_cooking_home_idea(cid, cuisine="french", dish=dish)
+    assert len(asked) == 2  # через 2 часа — снова ИИ

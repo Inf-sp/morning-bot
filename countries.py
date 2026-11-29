@@ -19,6 +19,7 @@ _log = logging.getLogger(__name__)
 
 _TABLE_TTL = 90 * 86400
 _PERSON_TTL = 180 * 86400
+_EMPTY_TTL = 7 * 86400  # страна артиста не нашлась — неделю не ищем снова (MusicBrainz и Wikidata)
 _TIMEOUT = 12
 _DATASET_URL = "https://raw.githubusercontent.com/mledoze/countries/master/countries.json"
 _MUSICBRAINZ_GAP = 1.1  # правила MusicBrainz: не чаще запроса в секунду
@@ -153,18 +154,20 @@ def title_label(tm) -> str:
 
 # ---------- страна артиста: MusicBrainz ----------
 
-def _person_cache(key, name, loader, fetch=True, keep_empty=False, ttl=_PERSON_TTL):
+def _person_cache(key, name, loader, fetch=True, keep_empty=False, ttl=_PERSON_TTL, empty_ttl=0):
     """Значение из кэша; fetch=False — только кэш, без сети (экран Досуга не ждёт).
 
-    keep_empty — пустой ответ тоже окончательный (у сольного артиста лет активности нет) и не перепроверяется."""
+    keep_empty — пустой ответ тоже окончательный (у сольного артиста лет активности нет) и не перепроверяется;
+    empty_ttl — пустой ответ не перепроверяется столько секунд, потом спрашиваем снова."""
     norm = " ".join(str(name or "").split()).casefold()
     if not norm:
         return ""
     saved = store._load(key) or {}
     entry = saved.get(norm) if isinstance(saved, dict) else None
     fresh = isinstance(entry, dict) and time.time() - float(entry.get("ts") or 0) < ttl
-    # «Не нашли» не держим полгода: прогрев и «Запустить сборку» (fetch=True) спрашивают снова.
-    if fresh and (entry.get("value") or not fetch or keep_empty):
+    # «Не нашли» не держим полгода: прогрев и «Запустить сборку» (fetch=True) спрашивают снова (после empty_ttl).
+    if fresh and (entry.get("value") or not fetch or keep_empty
+                  or 0 <= time.time() - float(entry.get("ts") or 0) < empty_ttl):
         return entry.get("value") or ""
     if not fetch:
         return ""
@@ -323,7 +326,8 @@ def _artist_country(name):
 
 def artist_label(name, fetch=True) -> str:
     """«🇬🇧 UK» для артиста (у совместного релиза, которого нет целиком, — первого) или ""."""
-    return label(_person_cache(config.ARTIST_COUNTRY_KEY, _full_name(name), _artist_country, fetch))
+    return label(_person_cache(config.ARTIST_COUNTRY_KEY, _full_name(name), _artist_country, fetch,
+                               empty_ttl=_EMPTY_TTL))
 
 
 _ALBUM_TTL = 30 * 86400  # новый альбом выходит нечасто, но и не раз в полгода

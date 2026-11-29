@@ -7,6 +7,7 @@
 """
 import logging
 import re
+import time
 from datetime import datetime
 from difflib import SequenceMatcher
 
@@ -141,7 +142,8 @@ def extend_cuisine_facts(cuisine) -> int:
     """Ночной прогрев: дописать факты кухни до _FACTS_TARGET одним AI-запросом через общую цепочку. Только
     общеизвестное и проверяемое; сбой — без изменений. Возвращает, сколько добавлено."""
     facts = cuisine_facts(cuisine)
-    if not facts or len(facts) >= _FACTS_TARGET or str(cuisine).startswith(LOCAL_PREFIX):
+    if not facts or len(facts) >= _FACTS_TARGET or str(cuisine).startswith(LOCAL_PREFIX) \
+            or _tried_recently(store._load(config.CUISINE_FACTS_KEY) or {}, str(cuisine)):
         return 0
     want = _FACTS_TARGET - len(facts)
     prompt = (
@@ -169,6 +171,7 @@ def extend_cuisine_facts(cuisine) -> int:
             known.add(key)
             added.append(fact if fact[-1] in ".!?…" else f"{fact}.")
     if not added:
+        _mark_tried(config.CUISINE_FACTS_KEY, [str(cuisine)])
         return 0
     extra = ((store._load(config.CUISINE_FACTS_KEY) or {}).get(str(cuisine)) or {})
     old = extra.get("facts") or [] if extra.get("v") == _FACTS_VERSION else []
@@ -311,6 +314,29 @@ def _fallback_dish(cuisine, meal, day, avoided, restrictions=(), shown=()):
 
 _HOW_BATCH = 50  # ночной прогрев: столько запасных блюд за один AI-запрос, до _HOW_BATCHES запросов за ночь
 _HOW_BATCHES = 2
+_TRIED = "_tried"  # в dish_how.json и cuisine_facts.json: {ключ: время попытки} — отклонённое ИИ не спрашиваем заново
+_TRIED_TTL = 7 * 86400
+_SHARED_DONE = {}  # общая ночная сборка (факты кухни, приготовление) → день: раз за ночь, а не на каждого пользователя
+
+
+def _tried_recently(saved, key, now=None) -> bool:
+    tried = (saved.get(_TRIED) if isinstance(saved, dict) else None) or {}
+    return (now or time.time()) - float(tried.get(key) or 0) < _TRIED_TTL if isinstance(tried, dict) else False
+
+
+def _mark_tried(kv_key, keys):
+    """Ответ ИИ по этим ключам отклонён: неделю не спрашиваем снова (общая отметка для всех пользователей)."""
+    keys, now = [str(key) for key in keys if key], time.time()
+    if not keys:
+        return
+
+    def mutate(saved):
+        saved = saved if isinstance(saved, dict) else {}
+        tried = saved.get(_TRIED) if isinstance(saved.get(_TRIED), dict) else {}
+        tried = {key: ts for key, ts in tried.items() if now - float(ts or 0) < _TRIED_TTL}
+        return {**saved, _TRIED: {**tried, **dict.fromkeys(keys, now)}}, None
+
+    store.mutate_kv(kv_key, mutate)
 
 
 def dish_name(name) -> str:
@@ -432,8 +458,9 @@ def extend_dish_how(cuisines=(), dishes=()) -> int:
     import recipe_generation
     saved = store._load(config.DISH_HOW_KEY) or {}
     saved = saved if isinstance(saved, dict) else {}
-    def ready(key):  # есть в проверенном словаре или полная запись ИИ; старая строка — дописываем время и ккал
-        return key in _base_how() or isinstance(saved.get(key), dict)
+    def ready(key):  # есть в проверенном словаре или полная запись ИИ; старая строка — дописываем время и ккал;
+        # ответ ИИ по блюду недавно отклонён — неделю не спрашиваем
+        return key in _base_how() or isinstance(saved.get(key), dict) or _tried_recently(saved, key)
 
     missing = {_dish_key(name): (name, note) for name, note in dishes if not ready(_dish_key(name))}
     for cuisine in cuisines:
@@ -470,6 +497,7 @@ def extend_dish_how(cuisines=(), dishes=()) -> int:
         how = short_how(row.get("how")) if key else ""
         if key in wanted and how and re.search(r"[а-яё]", how, re.I) and not re.search(r"\bты\b", how, re.I):
             added[key] = {"how": how, **dish_numbers(row)}
+    _mark_tried(config.DISH_HOW_KEY, wanted - set(added))
     if not added:
         return 0
 
@@ -841,14 +869,20 @@ def warm_day_menu(cid, now=None) -> bool:
         wanted = [str((menu or {}).get("cuisine") or ""), *(user_settings.cuisines(cid) or [])]
     except Exception:
         wanted = [str((menu or {}).get("cuisine") or "")]
+    # Факты и приготовление общие для всех: каждая сборка — раз за ночь, а не на каждого пользователя.
+    today = _today(now).isoformat()
     for cuisine in dict.fromkeys(item for item in wanted if item in _base_facts()):
-        extend_cuisine_facts(cuisine)
+        if _SHARED_DONE.get(("facts", cuisine)) != today:
+            _SHARED_DONE[("facts", cuisine)] = today
+            extend_cuisine_facts(cuisine)
     try:  # короткое приготовление запасных блюд — сначала кухни меню и Настроек, потом остальные
         import recipe_generation
         order = list(dict.fromkeys([*wanted, *recipe_generation.TYPICAL_DISHES]))
-        for _batch in range(_HOW_BATCHES):
-            if not extend_dish_how(order):
-                break
+        if _SHARED_DONE.get("dish_how") != today:
+            _SHARED_DONE["dish_how"] = today
+            for _batch in range(_HOW_BATCHES):
+                if not extend_dish_how(order):
+                    break
     except Exception:
         _log.warning("dish how warm failed", exc_info=True)
     return bool(menu)

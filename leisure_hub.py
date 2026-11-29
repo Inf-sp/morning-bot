@@ -983,6 +983,7 @@ async def send_holidays(bot, cid, q=None):
 
 
 _PREMIERE_NOTES_WAIT = 10  # описания ленты при открытии ждём не дольше; не успели — дописываются в фоне
+_COUNTRIES_RUN = {}  # чат → день фоновой сборки стран премьер (premieres_feed fetch=True)
 _NOTES_TASKS = {}  # запрос описаний чата уже идёт: листание не плодит запросы к AI
 
 
@@ -1042,7 +1043,9 @@ async def send_week_premieres(bot, cid, arg="", q=None):
         feed[index] = (kind, item)
     image = await _premiere_image(kind, item) if feed else ""
     await _show_card(bot, cid, leisure_ui.premiere_card(feed, index, section), image, q)
-    if any(not item.get("country_label") for _kind, item in full):  # страна — в фоне, к следующему открытию
+    today = datetime.now(config.TZ).date().isoformat()
+    if any(not item.get("country_label") for _kind, item in full) and _COUNTRIES_RUN.get(str(cid)) != today:
+        _COUNTRIES_RUN[str(cid)] = today  # страна — в фоне, к следующему открытию; раз в день, а не на каждое листание
         util.background(asyncio.to_thread(premieres_feed, cid, None, True), "premiere countries")
     _refresh_favorite_releases(cid)  # релизы любимых сегодня ещё не проверялись — в фоне, к следующему открытию
 

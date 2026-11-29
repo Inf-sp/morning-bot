@@ -1175,3 +1175,29 @@ def test_failed_attempts_are_not_repeated_on_every_open(monkeypatch):
     # Поиск событий не ответил — пауза, прежние события остаются.
     local_events._FAILED["k"] = local_events.time.time()
     assert local_events._paused("k") and not local_events._paused("other")
+
+
+def test_premiere_countries_are_fetched_in_background_once_a_day_per_chat(monkeypatch):
+    feed = [("movie", {"title": "Wicked", "date": "2026-11-25"})]
+    started = []
+    monkeypatch.setattr(leisure_hub, "_COUNTRIES_RUN", {})
+    monkeypatch.setattr(leisure_hub, "premieres_feed", lambda *_a, **_k: list(feed))
+    monkeypatch.setattr(leisure_hub, "describe_premieres", lambda _feed: asyncio.sleep(0))
+    monkeypatch.setattr(leisure_hub, "_refresh_favorite_releases", lambda _cid: None)
+
+    def background(coro, name):
+        coro.close()
+        started.append(name)
+
+    async def show(*_a, **_k):
+        return None
+
+    async def no_image(*_a):
+        return ""
+
+    monkeypatch.setattr(leisure_hub.util, "background", background)
+    monkeypatch.setattr(leisure_hub, "_show_card", show)
+    monkeypatch.setattr(leisure_hub, "_premiere_image", no_image)
+    for arg in ("movie", "k_1", "movie"):
+        asyncio.run(leisure_hub.send_week_premieres(None, "42", arg))
+    assert started.count("premiere countries") == 1

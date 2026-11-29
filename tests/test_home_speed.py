@@ -75,6 +75,31 @@ def test_retry_warm_is_noop_when_all_caches_exist(monkeypatch):
     assert calls == []
 
 
+def test_night_warm_builds_only_sections_opened_in_two_weeks(monkeypatch):
+    calls = []
+    _patch_warm_steps(monkeypatch, calls)
+    monkeypatch.setattr(bot.tracking, "recently_active", lambda cids, _days: list(cids))
+    monkeypatch.setattr(bot.home_cache, "is_ready", lambda _section, _cid: False)
+    monkeypatch.setattr(bot.tracking, "opened_sections", lambda _cid, _days: None)
+    asyncio.run(bot.job_warm_home_pages(_Context("")))
+    assert calls == ["wardrobe", "cooking", "learning", "leisure", "myday"]  # открытий ещё не записано — все
+
+    calls.clear()
+    monkeypatch.setattr(bot.tracking, "opened_sections", lambda _cid, _days: {"cooking", "leisure"})
+    retries = []
+    monkeypatch.setattr(bot_maintenance, "_schedule_myday_warm_retry", lambda *_a, **_k: retries.append(1))
+    asyncio.run(bot.job_warm_home_pages(_Context("")))
+    assert calls == ["cooking", "leisure"] and retries == []  # «Мой день» не открывают — и повтор не нужен
+
+
+def test_section_opens_are_recorded_with_a_window(monkeypatch):
+    monkeypatch.setattr(tracking, "_last_section", {})
+    assert tracking.opened_sections("open-1", 14) is None
+    tracking.touch_section("open-1", "wardrobe", now=1_000_000)
+    tracking.touch_section("open-1", "cooking", now=1_000_000 + 20 * 86400)
+    assert tracking.opened_sections("open-1", 14, now=1_000_000 + 20 * 86400) == {"cooking"}
+
+
 def test_retry_warm_jobs_are_scheduled_at_three_and_six(monkeypatch):
     monkeypatch.setattr(bot.config, "TELEGRAM_TOKEN", "123456:TESTTOKEN")
 
