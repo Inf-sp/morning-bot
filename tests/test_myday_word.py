@@ -17,7 +17,7 @@ def test_myday_inline_open_builds_a_missing_daily_cache(monkeypatch):
         async def replace(self, text, **kwargs):
             self.replaced = (text, kwargs)
 
-    monkeypatch.setattr(myday, "_load_day_cache", lambda *_args: None)
+    monkeypatch.setattr(myday, "_load_day_cache", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(myday, "_build_day_text", lambda *_args, **_kwargs: ("Сводка готова", []))
     monkeypatch.setattr(
         myday,

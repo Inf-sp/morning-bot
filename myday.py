@@ -370,12 +370,17 @@ def _weather_period():
     return weather.current_period_label(datetime.now(TZ))
 
 
-def _load_day_cache(cid, today):
+_WEATHER_FRESH = 30 * 60  # открытие «Моего дня»: погода в сводке не старше получаса — туман и дождь меняются быстро
+
+
+def _load_day_cache(cid, today, fresh_weather=False):
+    """Сводка дня из кэша; fresh_weather — открытие экрана: сводка старше _WEATHER_FRESH собирается заново."""
+    import time as _time
     period = _weather_period()
     cached = _day_cache.get(str(cid))
     if (cached and cached.get("date") == today and cached.get("version") == _DAY_CACHE_VERSION
             and cached.get("period") == period):
-        return cached
+        return cached if not fresh_weather or _time.time() - float(cached.get("ts") or 0) < _WEATHER_FRESH else None
     prof = store.get_profile(cid)
     saved = prof.get("myday_home_cache")
     if (not isinstance(saved, dict) or saved.get("date") != today
@@ -391,7 +396,7 @@ def _load_day_cache(cid, today):
         "ts": saved.get("ts", 0),
     }
     _day_cache[str(cid)] = cached
-    return cached
+    return cached if not fresh_weather or _time.time() - float(cached.get("ts") or 0) < _WEATHER_FRESH else None
 
 
 def _daily_literary_quote(cid):
@@ -598,10 +603,10 @@ def _build_day_text(cid, *, refresh_current=False):
         if not on("weather"):
             raise _BlockOff()
         data = weather.fetch_weather(s["lat"], s["lon"], 2)
-        if refresh_current:
-            current = weather.fetch_current_conditions(s["lat"], s["lon"])
-            if current:
-                data = {**data, "current": current}
+        # Текущее состояние (туман, дождь, снег) — всегда свежее (кэш 10 мин): в прогнозе оно до 3 часов старое.
+        current = weather.fetch_current_conditions(s["lat"], s["lon"])
+        if current and data:
+            data = {**data, "current": {**(data.get("current") or {}), **current}}
         weather_error = None
     except Exception as e:
         _log.warning("myday: fetch_weather failed: %s", e)
@@ -742,7 +747,7 @@ async def send_plany(bot, cid, force=False, show_loading=True, status=None, repl
     reply_markup — свои кнопки (утренняя рассылка в отпуске: «Настроить уведомления | Главная»)."""
     import time as _time
     today = datetime.now(TZ).strftime("%Y-%m-%d")
-    cache = None if force else _load_day_cache(cid, today)
+    cache = None if force else _load_day_cache(cid, today, fresh_weather=True)
     if cache is not None and _cache_misses_ready_sections(cache, cid):
         cache = None
     stale = cache is None
