@@ -1063,9 +1063,15 @@ def test_today_screen_has_three_sections_of_up_to_three_and_changes_daily():
             ("music", {"title": "Foreign Tongues", "artist": "The Rolling Stones", "genre_label": "рок",
                        "date": "2026-11-27"})]
     today = _date(2026, 11, 29)
-    first = leisure_hub.pick_today_sections(feed, today)
-    second = leisure_hub.pick_today_sections(feed, _date(2026, 11, 30))
-    assert len(first["movie"]) == 3 and first["movie"] != second["movie"]  # каждый день другие три
+    feed[3][1]["popularity"] = 99  # самый интересный фильм недели — в понедельник
+    monday = leisure_hub.pick_today_sections(feed, _date(2026, 11, 30))
+    tuesday = leisure_hub.pick_today_sections(feed, _date(2026, 12, 1))
+    assert [item["title"] for item in monday["movie"]] == ["Фильм 3"]  # по одной премьере вида в день
+    assert monday["movie"] != tuesday["movie"] and len(monday["series"]) == len(monday["music"]) == 1
+    week = {leisure_hub.pick_today_sections(feed, _date(2026, 11, 30 + n) if n < 1 else _date(2026, 12, n))["movie"][0]
+            ["title"] for n in range(5)}
+    assert len(week) == 5  # за неделю — все пять фильмов, без повторов подряд
+    first = leisure_hub.pick_today_sections(feed, today, count=3)
     sections = {kind: [leisure_ui.today_week_premiere(kind, item) for item in items] for kind, items in first.items()}
     text = leisure_ui.leisure_today_screen({"fact": "Факт.", "sections": sections}).text
     assert "Премьеры фильмов:\n• Фильм" in text and "(фильм · криминал · комедия · 🇺🇸 США · 25 ноября)" in text

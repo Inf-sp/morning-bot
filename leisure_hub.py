@@ -524,17 +524,28 @@ def pick_premieres(cards, today, count=_TODAY_PREMIERES_MAX) -> list:
 TODAY_SECTIONS = ("movie", "series", "music")  # «Досуг на сегодня»: премьеры фильмов, новые сериалы, альбомы
 
 
-def pick_today_sections(feed, today, count=_TODAY_PREMIERES_MAX) -> dict:
-    """{вид: [пункт]} — до трёх премьер каждого вида из ленты разделов (premieres_feed) по кругу: каждый день следующие
-    три, новые пункты недели встают в круг сами; вида без премьер нет."""
+_TODAY_PER_SECTION = 1  # «Досуг на сегодня»: по одной премьере каждого вида в день
+
+
+def _interest(item) -> tuple:
+    """Насколько премьера интересна: любимый сериал или артист — первым, затем популярность и оценка."""
+    def number(key):
+        try:
+            return float(item.get(key) or 0)
+        except (TypeError, ValueError):
+            return 0.0
+    return (bool(item.get("favorite")), number("popularity"), number("rating"))
+
+
+def pick_today_sections(feed, today, count=_TODAY_PER_SECTION) -> dict:
+    """{вид: [пункт]} — план недели: премьеры каждого вида (лента разделов, premieres_feed) по интересу, в понедельник
+    самая интересная, дальше по дню недели следующая; премьер меньше семи — по кругу. Вида без премьер нет."""
     sections = {}
     for kind in TODAY_SECTIONS:
-        items = [item for entry_kind, item in feed if entry_kind == kind]
-        if len(items) > count:
-            start = today.toordinal() * count % len(items)
-            items = [items[(start + offset) % len(items)] for offset in range(count)]
+        items = sorted((item for entry_kind, item in feed if entry_kind == kind), key=_interest, reverse=True)
         if items:
-            sections[kind] = items
+            start = today.weekday() * count % len(items)
+            sections[kind] = [items[(start + offset) % len(items)] for offset in range(min(count, len(items)))]
     return sections
 
 
