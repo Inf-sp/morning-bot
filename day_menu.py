@@ -32,7 +32,7 @@ def home_meals(meals) -> list:
     """Из выбранных приёмов пищи — один, блюдо дня: ужин, иначе обед, иначе завтрак."""
     chosen = list(meals or MEALS)
     return [next((meal for meal in DISH_OF_DAY_ORDER if meal in chosen), chosen[0])]
-_HOME_MENU_VERSION = 8  # 8 — дома ИИ собирает одно блюдо дня, а не три; 7 — 7 — название по-русски, оригинал в скобках латиницей; 6 — 6 — приготовление развёрнуто до 3–4 предложений; 5 — 5 — время приготовления и калорийность (minutes, kcal); 4 — 4 — приготовление одним-двумя предложениями; 3 — приготовление и у запасных блюд; 2 — у блюд короткое приготовление (how) прямо в меню, кнопок рецептов нет
+_HOME_MENU_VERSION = 9  # 9 — блюдо дня из выверенной базы data/dish_of_day.json, ИИ — только запас; 8 — 8 — дома ИИ собирает одно блюдо дня, а не три; 7 — 7 — название по-русски, оригинал в скобках латиницей; 6 — 6 — приготовление развёрнуто до 3–4 предложений; 5 — 5 — время приготовления и калорийность (minutes, kcal); 4 — 4 — приготовление одним-двумя предложениями; 3 — приготовление и у запасных блюд; 2 — у блюд короткое приготовление (how) прямо в меню, кнопок рецептов нет
 _TRIP_NOTE_MAX = 240  # в отпуске описание блюда — одно-два предложения
 _TRIP_MENU_VERSION = 3  # 3 — ещё второе: десерт, напиток или закуска (extra); 2 — местное название и эмодзи
 _HISTORY_MAX = 93  # три блюда на день — месяц без повторов
@@ -360,6 +360,55 @@ def _base_how() -> dict:
     return _BASE_HOW
 
 
+_DISH_OF_DAY = None
+_RUSSIAN_NAME_RE = re.compile(r"[А-ЯЁа-яё][А-ЯЁа-яё\s-]*")
+# Название блюда от ИИ: русские или латинские буквы, без смеси алфавитов в одном слове («Бурі», «Бурi», «鶏の照り焼き»).
+_AI_NAME_RE = re.compile(r"[А-ЯЁа-яёA-Za-z][А-ЯЁа-яёA-Za-z\s'’.,!&-]*")
+_MIXED_SCRIPT_RE = re.compile(r"[А-ЯЁа-яё][A-Za-z]|[A-Za-z][А-ЯЁа-яё]")
+
+
+def _ai_name_ok(name) -> bool:
+    return bool(_AI_NAME_RE.fullmatch(name)) and not _MIXED_SCRIPT_RE.search(name)
+
+
+def _dish_of_day_base() -> dict:
+    """Выверенные блюда дня (data/dish_of_day.json): {кухня: [{name, original, meals, minutes, kcal, how}]}."""
+    global _DISH_OF_DAY
+    if _DISH_OF_DAY is None:
+        import json
+        import os
+        try:
+            with open(os.path.join(os.path.dirname(__file__), "data", "dish_of_day.json"), encoding="utf-8") as file:
+                raw = json.load(file)
+        except (OSError, ValueError):
+            raw = {}
+        _DISH_OF_DAY = {
+            cuisine: [{"name": name, "original": original,
+                       "meals": ("breakfast",) if kind == "b" else ("lunch", "dinner"),
+                       "minutes": minutes, "kcal": kcal, "how": how}
+                      for name, original, kind, minutes, kcal, how in items]
+            for cuisine, items in raw.items() if not cuisine.startswith("_")}
+    return _DISH_OF_DAY
+
+
+def _base_dish(cuisine, meal, day, avoided, restrictions=(), shown=()) -> dict:
+    """Блюдо дня из выверенной базы: подходит к приёму пищи и ограничениям; сначала не показанные (по кругу дней),
+    все показаны — давнее всех. Нет подходящих — {} (тогда ИИ и запасной список)."""
+    pool = [dish for dish in _dish_of_day_base().get(cuisine, ())
+            if meal in dish["meals"] and fits_meal(dish, meal)
+            and fits_restrictions({"name": dish["name"], "note": dish["how"]}, restrictions)]
+    if not pool:
+        return {}
+    fresh = [dish for dish in pool if dish["name"].casefold() not in avoided]
+    if fresh:
+        chosen = fresh[day.toordinal() % len(fresh)]
+    else:
+        last_seen = {str(value).casefold(): index for index, value in enumerate(shown)}
+        chosen = min(pool, key=lambda dish: last_seen.get(dish["name"].casefold(), -1))
+    dish = {key: chosen[key] for key in ("name", "minutes", "kcal", "how")}
+    return {**dish, "original": chosen["original"]} if chosen["original"] else dish
+
+
 def _with_how(dish) -> dict:
     """Запасное блюдо с коротким приготовлением, временем и калорийностью из словаря (dish_how.json: строка — старый
     вид, только приготовление; словарь — {how, minutes, kcal}); в словаре ещё нет — без них."""
@@ -625,6 +674,15 @@ def build_day_menu(cid, now=None, cuisine=None, avoid=()) -> dict:
     if not trip:  # дома на экране одно блюдо дня — его одно и просим у ИИ (втрое короче ответ и меньше токенов)
         meals = home_meals(meals)
     label = vacation.local_cuisine_label(cid) if cuisine.startswith(LOCAL_PREFIX) else ""
+    if not trip and not label:  # дома — выверенное блюдо из базы: без ошибок ИИ в названии и рецепте
+        dishes, used = {}, set()
+        for meal in meals:
+            dish = _base_dish(cuisine, meal, day, avoided | used, restrictions, shown)
+            if dish:
+                used.add(dish["name"].casefold())
+                dishes[meal] = dish
+        if len(dishes) == len(meals):
+            return {"date": day.isoformat(), "cuisine": cuisine, "dishes": dishes, "v": _HOME_MENU_VERSION}
     data = _ai_dishes(cid, cuisine, available, avoided_names, meals, _settings().food_restrictions_prompt(cid), label,
                       trip)
     def has_dishes(value):
@@ -642,8 +700,8 @@ def build_day_menu(cid, now=None, cuisine=None, avoid=()) -> dict:
         raw = data.get(meal) if isinstance(data.get(meal), dict) else {}
         name, note = _clean(raw.get("name"), _NAME_MAX), _clean(raw.get("note"), _TRIP_NOTE_MAX if trip else _NOTE_MAX)
         name = dish_name(name)  # «Лаваш с сыром (горячий лаваш с сулугуни)» → «Лаваш с сыром»
-        if not trip and name and not re.search(r"[а-яёa-z]", name, re.I):
-            name = ""  # «鶏の照り焼き» вместо русского названия — не принимаем, берём запасное блюдо
+        if not trip and name and not _ai_name_ok(name):
+            name = ""  # «鶏の照り焼き», «Бурі» — не по-русски — не принимаем, берём запасное блюдо
         fits = (bool(name) and fits_restrictions({"name": name, "note": note}, restrictions)
                 and (trip or fits_meal({"name": name}, meal)))  # завтрак — не дольше 10 минут
         if label and fits and name.casefold() not in used:
