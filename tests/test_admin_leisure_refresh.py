@@ -1,4 +1,4 @@
-"""«Обновить карточки → Досуг» по частям: каждая часть собирается заново, итог — честный."""
+"""«Запустить сборку → Досуг» по частям: каждая часть собирается заново, итог — честный."""
 import asyncio
 import os
 from datetime import datetime
@@ -57,14 +57,16 @@ def test_part_with_nothing_to_show_is_not_reported_as_updated(monkeypatch):
 
 def test_events_and_premieres_expire_their_day_caches_before_warming(monkeypatch):
     profile = _profile(monkeypatch)
-    profile.update({"hub_series": {"date": "x"}, "hub_music_fav": {"date": "x"}, "keep": 1})
+    profile.update({"hub_series": {"date": "x"}, "hub_music_fav": {"date": "x"}, "keep": 1,
+                    "hub_music": {"week": "2026-11-20", "items": [{"title": "A"}]}})
     expired = []
     monkeypatch.setattr(local_events, "expire", lambda cid: expired.append(cid))
 
     leisure_hub.expire_part("42", "premieres")
     leisure_hub.expire_part("42", "events")
 
-    assert profile == {"keep": 1} and expired == ["42"]
+    # Выпуск альбомов собирается заново, прежние альбомы — запас, если чарт не ответит.
+    assert profile == {"keep": 1, "hub_music": {"week": "", "items": [{"title": "A"}]}} and expired == ["42"]
 
 
 def test_local_events_expire_keeps_events_as_fallback(monkeypatch):
@@ -96,3 +98,14 @@ def test_concerts_part_checks_every_artist_now(monkeypatch):
 
     assert asyncio.run(admin._refresh_card_cache("42", "lz_concerts")) is True
     assert seen["force"] == ["Muse", "Kehlani"]  # не раз в месяц, а все сейчас
+
+
+def test_premieres_build_reports_each_kind_honestly(monkeypatch):
+    from datetime import date
+    day = date(2026, 11, 26)
+    feed = [("movie", {}), ("movie", {}), ("series", {}), ("music", {})]
+    monkeypatch.setattr(leisure_hub, "premieres_feed", lambda *_a, **_k: feed)
+    assert admin.premieres_summary("42", day) == (True, "23–29 ноября: фильмов 2 · сериалов 1 · альбомов 1")
+    feed[:] = [("movie", {})]
+    ok, text = admin.premieres_summary("42", day)
+    assert not ok and text == "нет сериалов, альбомов — источник не ответил"  # не «✅ собрано»

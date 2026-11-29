@@ -125,8 +125,8 @@ def notice(title, text):
     return b.build_stripped()
 
 
-def card_refresh_menu(status="", *, title="🔄 Обновить карточки",
-                      hint="Раздел соберётся заново, без сохранённого — если там пусто или устарело."):
+def card_refresh_menu(status="", *, title="🔄 Запуск сборки",
+                      hint="Соберёт раздел заново прямо сейчас, как ночной прогрев, без сохранённого."):
     b = MessageBuilder()
     b.bold(title)
     b.newline()

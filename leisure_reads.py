@@ -318,7 +318,7 @@ def _texts_ru_batch(items) -> dict:
 
 def build(cid, now=None, force=False) -> dict:
     """Набор статей дня (ночной прогрев, сеть и AI — вне обработчика). Уже собран сегодня — как есть; у статей без
-    анонса (AI не ответил при сборке) он дописывается. force — «Обновить карточки» в админке: собрать заново."""
+    анонса (AI не ответил при сборке) он дописывается. force — «Запустить сборку» в админке: собрать заново."""
     now = now or datetime.now(config.TZ)
     saved = (store.get_profile(cid) or {}).get(PROFILE_KEY) or {}
     if not force and (saved.get("date") == now.date().isoformat() and saved.get("items") and saved.get("v") == _VERSION

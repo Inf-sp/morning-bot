@@ -64,7 +64,7 @@ def test_old_system_callback_opens_admin_home_without_system_button(monkeypatch)
     assert "API работают" not in bot.sent[0]["text"]
     assert all(button.text != "🛠 Система" for row in markup for button in row)
     assert [[button.text for button in row] for row in markup] == [
-        ["🩺 Проверить API"], ["🔄 Обновить карточки"], ["👥 Пользователи"], ["#️⃣ Главная"],
+        ["🩺 Проверить API"], ["🔄 Запустить сборку"], ["👥 Пользователи"], ["#️⃣ Главная"],
     ]  # админка — все кнопки в один столбец
     assert all(button.callback_data != "adm_logs" for row in markup for button in row)  # ошибок нет — нет и кнопки
 
@@ -79,7 +79,7 @@ def test_admin_card_refresh_menu_has_all_cards():
         "☀️ Мой день", "👔 Гардероб", "🥣 Кухня", "🧠 Обучение", "🍿 Досуг",
     ]
     assert all(len(row) == 1 for row in markup)  # один столбец, «Назад» и «Главная» — отдельными строками
-    assert bot.sent[0]["text"].startswith("🔄 Обновить карточки")
+    assert bot.sent[0]["text"].startswith("🔄 Запуск сборки")
 
 
 def test_admin_refresh_card_reports_success(monkeypatch):
@@ -95,7 +95,7 @@ def test_admin_refresh_card_reports_success(monkeypatch):
     asyncio.run(admin.refresh_card(bot, "42", "leisure"))
 
     assert calls == [("42", "leisure")]
-    assert "✅ 🍿 Досуг обновлена." in bot.sent[0]["text"]
+    assert "✅ 🍿 Досуг — собрано." in bot.sent[0]["text"]
 
 
 def test_logs_have_only_clear_and_navigation_rows(monkeypatch):
@@ -453,7 +453,7 @@ def test_admin_refresh_card_names_failed_leisure_steps(monkeypatch):
 
     asyncio.run(admin.refresh_card(bot, "42", "leisure"))
 
-    assert "⚠️ 🍿 Досуг: не обновились — концерты, артист дня" in bot.sent[0]["text"]
+    assert "⚠️ 🍿 Досуг: не собралось — концерты, артист дня" in bot.sent[0]["text"]
 
 
 def test_night_line_lists_failed_sections_and_reserve_artist(monkeypatch):
@@ -528,7 +528,7 @@ def test_refresh_my_day_sends_fresh_card(monkeypatch):
     monkeypatch.setattr(admin, "send_card_refresh_menu", menu)
     monkeypatch.setattr(myday, "send_plany", plany)
     asyncio.run(admin.refresh_card(object(), "42", "myday"))
-    assert calls == [("refresh", "myday", True), ("menu", "✅ ☀️ Мой день обновлена."), ("plany", "42")]
+    assert calls == [("refresh", "myday", True), ("menu", "✅ ☀️ Мой день — собрано."), ("plany", "42")]
 
 
 def test_admin_home_says_what_to_fix_and_folds_quiet_services(monkeypatch):
@@ -625,6 +625,30 @@ def test_admin_refreshes_one_leisure_part_like_reads(monkeypatch):
     asyncio.run(admin.refresh_card(bot, "42", "lz_reads"))
 
     assert forced == [True] and ran == []  # только статьи, заново; концерты не трогаем
-    assert "✅ 🍿 Статьи — обновлено." in bot.sent[0]["text"]
+    assert "✅ 🍿 Статьи — собрано." in bot.sent[0]["text"]
     callbacks = [b.callback_data for row in bot.sent[0]["reply_markup"].inline_keyboard for b in row]
     assert callbacks[:3] == ["adm_refresh_card_leisure", "adm_refresh_card_lz_cards", "adm_refresh_card_lz_reads"]
+
+
+def test_admin_builds_week_premieres_and_shows_counts(monkeypatch):
+    import leisure_hub
+    import leisure_movies
+    steps = []
+
+    async def warm_movies(_cid):
+        steps.append("movies")
+
+    async def warm(_cid, only=None):
+        steps.append(tuple(only))
+        return True
+
+    monkeypatch.setattr(leisure_movies, "warm_movie_premieres_cache", warm_movies)
+    monkeypatch.setattr(leisure_hub, "expire_part", lambda _cid, part: steps.append(("expire", part)))
+    monkeypatch.setattr(leisure_hub, "warm_hub_cache", warm)
+    monkeypatch.setattr(admin, "premieres_summary", lambda _cid: (True, "23–29 ноября: фильмов 5 · сериалов 3 · альбомов 2"))
+    bot = RecordingBot()
+
+    asyncio.run(admin.refresh_card(bot, "42", "lz_premieres"))
+
+    assert steps[:2] == ["movies", ("expire", "premieres")] and steps[2] == leisure_hub.WARM_PARTS["premieres"]
+    assert "✅ 🍿 Премьеры недели — собрано: 23–29 ноября: фильмов 5 · сериалов 3 · альбомов 2" in bot.sent[0]["text"]

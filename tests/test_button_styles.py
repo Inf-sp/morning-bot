@@ -240,7 +240,7 @@ def test_main_section_actions_have_standard_color():
     labels = ("✨ Новый образ", "✨ Новый рецепт", "✨ Другое меню на сегодня", "✨ Другой рецепт", "✨ Другой фильм",
               "✨ Другая книга", "✨ Другой артист", "✨ Другой сериал", "🎯 Запустить тренировку", "✨ Новая тема",
               "🕵️ Угадай слово", "🎬 Фильмы и сериалы", "📚 Книги", "🎧 Музыка",
-              "🔄 Обновить карточки")
+              "🔄 Запустить сборку")
     markup = InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=f"x{i}")]
                                    for i, label in enumerate(labels)])
     rows = telegram_runtime._enhance_markup(markup)["inline_keyboard"]

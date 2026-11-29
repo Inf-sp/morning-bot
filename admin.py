@@ -136,7 +136,7 @@ async def send_home(bot, cid, q=None):
         # Ошибки за сутки — кнопкой с числом, только когда они есть; сами строки — на экране ошибок.
         *([[InlineKeyboardButton(f"⚠️ Ошибки · {errors_today}", callback_data="adm_logs")]] if errors_today else []),
         [InlineKeyboardButton("🩺 Проверить API", callback_data="adm_api_check")],
-        [InlineKeyboardButton("🔄 Обновить карточки", callback_data="adm_refresh_cards")],
+        [InlineKeyboardButton("🔄 Запустить сборку", callback_data="adm_refresh_cards")],
         [InlineKeyboardButton("👥 Пользователи", callback_data="adm_users")],
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ])
@@ -263,9 +263,9 @@ _REFRESH_CARDS = (
 
 # Досуг по частям: «Весь Досуг» и отдельные части (leisure_hub.WARM_PARTS).
 _LEISURE_PARTS = (
-    ("cards", "Фильм, сериал и артист"),
+    ("cards", "Карточки дня: фильм, сериал, артист"),
     ("reads", "Статьи"),
-    ("premieres", "Премьеры"),
+    ("premieres", "Премьеры недели"),
     ("concerts", "Концерты"),
     ("events", "События"),
 )
@@ -284,12 +284,13 @@ async def send_card_refresh_menu(bot, cid, q=None, *, status=""):
 
 
 async def send_leisure_refresh_menu(bot, cid, q=None, *, status=""):
-    """«Обновить карточки → Досуг»: весь Досуг или одна часть — статьи, премьеры и т. п."""
+    """«Запустить сборку → Досуг»: весь Досуг или одна часть — статьи, премьеры недели и т. п."""
     rows = [[InlineKeyboardButton("Весь Досуг", callback_data="adm_refresh_card_leisure")]]
     rows += [[InlineKeyboardButton(label, callback_data=f"adm_refresh_card_lz_{key}")] for key, label in _LEISURE_PARTS]
     rows.append(nav_row("adm_refresh_cards"))
-    await _show(bot, cid, ui.card_refresh_menu(status, title="🍿 Обновить Досуг",
-                                               hint="Весь Досуг или одна часть — соберётся заново, без сохранённого."),
+    await _show(bot, cid, ui.card_refresh_menu(status, title="🍿 Сборка Досуга",
+                                               hint="Весь Досуг или одна часть — соберётся заново прямо сейчас, "
+                                                    "без сохранённого."),
                 InlineKeyboardMarkup(rows), q)
 
 
@@ -313,10 +314,33 @@ async def _refresh_leisure_part(cid, part):
     leisure_hub.expire_part(cid, part)
     ok = await leisure_hub.warm_hub_cache(cid, only=leisure_hub.WARM_PARTS[part])
     if ok and not await asyncio.to_thread(_leisure_part_built, cid, part):
-        # Прогрев прошёл без ошибок, но показать нечего (источники или ИИ не ответили) — не «✅ обновлено».
+        # Прогрев прошёл без ошибок, но показать нечего (источники или ИИ не ответили) — не «✅ собрано».
         leisure_hub.failed_steps[str(cid)] = ["ничего не собралось, источники не ответили"]
         return False
     return ok
+
+
+_BUILT_NOTES = {}  # итог сборки для админа: «фильмов 5 · сериалов 3 · альбомов 2»
+_PREMIERE_COUNTS = (("movie", "фильмов"), ("series", "сериалов"), ("music", "альбомов"))
+
+
+def premieres_summary(cid, day=None) -> tuple[bool, str]:
+    """Сколько премьер недели увидит пользователь (premieres_feed — с фильтром текущей недели): (все три вида есть,
+    «23–29 ноября: фильмов 5 · сериалов 3 · альбомов 2» или «нет сериалов»)."""
+    import leisure_hub
+    from datetime import timedelta
+    from ui.leisure import _format_date_label
+    today = day or leisure_hub._today_and_cc(cid)[0]
+    feed = leisure_hub.premieres_feed(cid, today)
+    counts = {kind: sum(1 for entry_kind, _item in feed if entry_kind == kind) for kind, _label in _PREMIERE_COUNTS}
+    monday = leisure_hub._week_start(today)
+    sunday = monday + timedelta(days=6)
+    week = (f"{monday.day}–{_format_date_label(sunday)}" if monday.month == sunday.month
+            else f"{_format_date_label(monday)} – {_format_date_label(sunday)}")
+    missing = [label for kind, label in _PREMIERE_COUNTS if not counts[kind]]
+    if missing:
+        return False, f"нет {', '.join(missing)} — источник не ответил"
+    return True, f"{week}: " + " · ".join(f"{label} {counts[kind]}" for kind, label in _PREMIERE_COUNTS)
 
 
 def _leisure_part_built(cid, part) -> bool:
@@ -328,7 +352,11 @@ def _leisure_part_built(cid, part) -> bool:
         import leisure_reads
         return bool(leisure_reads.ranked(cid))
     if part == "premieres":
-        return bool(leisure_hub.premieres_feed(cid))
+        ok, text = premieres_summary(cid)
+        _BUILT_NOTES[str(cid)] = text
+        if not ok:
+            leisure_hub.failed_steps[str(cid)] = [text]
+        return ok
     if part == "events":
         import leisure_events
         return bool(leisure_events.feed(cid))
@@ -382,7 +410,7 @@ async def refresh_card(bot, cid, key, q=None):
     if q is not None:
         # Зелёная плашка ожидания под меню, как в разделах, пока карточка собирается.
         status = await util.StatusManager.start_inline(
-            q, bot=bot, cid=cid, stages=((0, f"Обновляю «{label.split(' ', 1)[-1]}»..."),),
+            q, bot=bot, cid=cid, stages=((0, f"Собираю «{label.split(' ', 1)[-1]}»..."),),
             preserve_message=True,
         )
     refreshed = False
@@ -390,14 +418,16 @@ async def refresh_card(bot, cid, key, q=None):
         result = await _refresh_card_cache(cid, key, bot)
         if result is False:
             raise RuntimeError("card cache is incomplete")
-        outcome = f"✅ {label} — обновлено." if key.startswith("lz_") else f"✅ {label} обновлена."
+        note = _BUILT_NOTES.pop(str(cid), "")
+        outcome = f"✅ {label} — собрано" + (f": {note}" if note else ".")
         refreshed = True
     except Exception:
         _log.exception("admin card refresh failed cid=%s card=%s", cid, key)
         import leisure_hub
         failed = leisure_hub.failed_steps.get(str(cid)) if key in ("leisure", "myday") or key.startswith("lz_") \
             else None
-        outcome = f"⚠️ {label}: не обновились — {', '.join(failed)}" if failed else f"⚠️ {label} не обновилась."
+        _BUILT_NOTES.pop(str(cid), None)
+        outcome = f"⚠️ {label}: не собралось — {', '.join(failed)}" if failed else f"⚠️ {label}: не собралось."
     if status is not None:
         await status.stop(delete=True)
     if key == "leisure" or key.startswith("lz_"):
