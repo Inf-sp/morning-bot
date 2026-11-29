@@ -548,11 +548,12 @@ def test_menu_asks_short_cooking_for_dishes_left_without_it(monkeypatch):
     assert dish["how"] == "Отвари потроха 40 минут. Обжарь с луком и орехами."
 
 
-def test_short_cooking_is_one_or_two_sentences():
-    assert day_menu.short_how("Обжарь лук 5 минут. Добавь рис и залей водой. Вари 15 минут") == (
-        "Обжарь лук 5 минут. Добавь рис и залей водой.")
+def test_short_cooking_is_up_to_four_sentences():
+    assert day_menu.short_how("Обжарь лук 5 минут. Добавь рис и залей водой. Вари 15 минут. Посыпь зеленью. "
+                              "Подавай горячим") == (
+        "Обжарь лук 5 минут. Добавь рис и залей водой. Вари 15 минут. Посыпь зеленью.")  # до четырёх предложений
     assert day_menu.short_how("Запеки 20 минут") == "Запеки 20 минут."
-    assert day_menu.short_how("Очень " * 60) == ""
+    assert day_menu.short_how("Очень " * 100) == ""
 
 
 def test_tomorrow_never_repeats_todays_cuisine_after_skip(monkeypatch):
@@ -605,11 +606,9 @@ def test_mine_offers_what_to_cook_and_passes_the_choice(monkeypatch):
     assert "выпечку" in recipe_generation._HOME_MEAL_LABELS["baking"]
 
 
-def test_dish_of_day_cooking_is_never_longer_than_two_sentences():
+def test_dish_of_day_cooking_is_never_longer_than_four_sentences():
     long_how = ("Очисти рыбу и посоли. Обжарь по 4 минуты с каждой стороны. Влей соус терияки и туши 2 минуты. "
                 "Сбрызни лимонным соком. Подавай с рисом.")
     msg = menu_ui.day_menu({"cuisine": "japanese", "dishes": {
         "dinner": {"name": "Кабаяки", "how": long_how, "minutes": 12, "kcal": 400}}}, cuisine_label="Японская")
-    assert "Очисти рыбу и посоли. Обжарь по 4 минуты с каждой стороны.\n" in msg.text or \
-        msg.text.endswith("Очисти рыбу и посоли. Обжарь по 4 минуты с каждой стороны.")
-    assert "терияки" not in msg.text
+    assert "Сбрызни лимонным соком." in msg.text and "Подавай с рисом" not in msg.text  # до четырёх предложений
