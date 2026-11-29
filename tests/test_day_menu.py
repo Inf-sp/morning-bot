@@ -603,3 +603,13 @@ def test_mine_offers_what_to_cook_and_passes_the_choice(monkeypatch):
     assert calls == ["baking"] and text.startswith("🇷🇺 Выпечка · Русская кухня")
     assert markup.inline_keyboard[0][0].callback_data == "food_mine_pick_baking"  # «Другой рецепт» — та же выпечка
     assert "выпечку" in recipe_generation._HOME_MEAL_LABELS["baking"]
+
+
+def test_dish_of_day_cooking_is_never_longer_than_two_sentences():
+    long_how = ("Очисти рыбу и посоли. Обжарь по 4 минуты с каждой стороны. Влей соус терияки и туши 2 минуты. "
+                "Сбрызни лимонным соком. Подавай с рисом.")
+    msg = menu_ui.day_menu({"cuisine": "japanese", "dishes": {
+        "dinner": {"name": "Кабаяки", "how": long_how, "minutes": 12, "kcal": 400}}}, cuisine_label="Японская")
+    assert "Очисти рыбу и посоли. Обжарь по 4 минуты с каждой стороны.\n" in msg.text or \
+        msg.text.endswith("Очисти рыбу и посоли. Обжарь по 4 минуты с каждой стороны.")
+    assert "терияки" not in msg.text

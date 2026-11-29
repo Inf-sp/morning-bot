@@ -363,6 +363,16 @@ _COOKING_EMOJI_RE = re.compile(
 )
 
 
+_SHORT_SENTENCES = 2  # приготовление блюда дня — одно-два предложения, что бы ни пришло в данных
+
+
+def _short_cooking(value) -> str:
+    """Короткое приготовление на экране: первые два предложения (длинный ответ ИИ или старый кэш — обрезаем)."""
+    text = _cooking_text(value)
+    sentences = [part for part in re.split(r"(?<=[.!?…])\s+", text) if part]
+    return " ".join(sentences[:_SHORT_SENTENCES])
+
+
 def _cooking_text(value) -> str:
     value = html.unescape(str(value or ""))
     value = value.replace("**", "").replace("\\-", "-")
@@ -473,7 +483,7 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
         minutes, kcal = dish.get("minutes"), dish.get("kcal")
         head = " · ".join(part for part in (name, f"{minutes} мин" if minutes else "",
                                              f"~{kcal} ккал" if kcal else "") if part)
-        how = _cooking_text(dish.get("how"))
+        how = _short_cooking(dish.get("how"))
         b.bold(f"{head}:" if how else head)
         b.newline()
         if how:
