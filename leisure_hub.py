@@ -521,6 +521,23 @@ def pick_premieres(cards, today, count=_TODAY_PREMIERES_MAX) -> list:
     return [mixed[(start + offset) % len(mixed)] for offset in range(count)]
 
 
+TODAY_SECTIONS = ("movie", "series", "music")  # «Досуг на сегодня»: премьеры фильмов, новые сериалы, альбомы
+
+
+def pick_today_sections(feed, today, count=_TODAY_PREMIERES_MAX) -> dict:
+    """{вид: [пункт]} — до трёх премьер каждого вида из ленты разделов (premieres_feed) по кругу: каждый день следующие
+    три, новые пункты недели встают в круг сами; вида без премьер нет."""
+    sections = {}
+    for kind in TODAY_SECTIONS:
+        items = [item for entry_kind, item in feed if entry_kind == kind]
+        if len(items) > count:
+            start = today.toordinal() * count % len(items)
+            items = [items[(start + offset) % len(items)] for offset in range(count)]
+        if items:
+            sections[kind] = items
+    return sections
+
+
 def leisure_fact(today) -> str:
     """Факт дня о кино, музыке, книгах и играх под заголовком хаба — проверенный список, по кругу по дням."""
     import json
@@ -549,14 +566,26 @@ def today_options(cid, today) -> dict:
         group = card["kind"] if card["kind"] in ("concert", "premiere") else "event"
         if len(groups[group]) < _ROTATION_DEPTH:
             groups[group].append(leisure_ui.event_pick(card))
-    premieres = [leisure_ui.today_premiere(card)
-                 for card in pick_premieres([card for card in cards if card["kind"] == "premiere"], today)]
-    return {kind: picks for kind, picks in (*groups.items(), ("premieres", premieres)) if picks}
+    try:  # три блока «Досуга на сегодня» — из той же ленты, что разделы Фильмы / Сериалы / Музыка (только кэш)
+        week = premieres_feed(cid, today)
+    except Exception:
+        _log.warning("leisure today: premieres feed unavailable cid=%s", cid, exc_info=True)
+        week = []
+    sections = {kind: [leisure_ui.today_week_premiere(kind, item) for item in items]
+                for kind, items in pick_today_sections(week, today).items()}
+    sections = {kind: [pick for pick in picks if pick.get("name")] for kind, picks in sections.items()}
+    # Запас: лента разделов ещё пуста — прежние премьеры «Событий» одним блоком.
+    premieres = [] if any(sections.values()) else [
+        leisure_ui.today_premiere(card)
+        for card in pick_premieres([card for card in cards if card["kind"] == "premiere"], today)]
+    return {kind: picks for kind, picks in (*groups.items(), ("premieres", premieres), ("sections", sections))
+            if picks}
 
 
 def today_lineup(data, options, today=None) -> dict:
     """«🍿 Досуг на сегодня»: факт дня и до трёх премьер недели. Нет премьер — их блока нет."""
     return {"fact": leisure_fact(today) if today else "",
+            "sections": {kind: picks for kind, picks in (options.get("sections") or {}).items() if picks},
             "premieres": [pick for pick in options.get("premieres") or [] if pick.get("name")]}
 
 
@@ -654,6 +683,12 @@ async def send_hub(bot, cid, q=None):
     today = _today_and_cc(cid)[0]
     options = await asyncio.to_thread(today_options, cid, today)
     picks = today_lineup(data, options, today)  # факт дня и премьеры; статьи, фильм и музыка — кнопками
+    if any(not pick.get("about") for items in picks["sections"].values() for pick in items):
+        # Описаний премьер ещё нет — фоном, как в разделах: следующее открытие покажет их у каждого пункта.
+        task = _NOTES_TASKS.get(str(cid))
+        if task is None or task.done():
+            full = await asyncio.to_thread(premieres_feed, cid, today)
+            _NOTES_TASKS[str(cid)] = util.background(describe_premieres(full), "premiere notes")
     msg = leisure_ui.leisure_today_screen(
         picks, city=data["city"], library=data["library"],
         reply_markup=leisure_ui.leisure_hub_kb(),
