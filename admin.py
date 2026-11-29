@@ -106,7 +106,27 @@ def activity_line() -> str:
         parts.append(f"ИИ {requests_today} {_plural(requests_today, 'запрос', 'запроса', 'запросов')}")
     if tokens_today:
         parts.append(f"{_tokens_label(tokens_today)} токенов")
+    top = top_ai_sections(usage)
+    if top:  # где уходит ИИ: «больше всего — Кухня 40, Досуг 31, Обучение 12»
+        parts.append("больше всего — " + ", ".join(f"{label} {count}" for label, count in top))
     return " · ".join(parts)
+
+
+_AI_SECTION_LABELS = (("food", "Кухня"), ("cooking", "Кухня"), ("recipe", "Кухня"), ("wardrobe", "Гардероб"),
+                      ("leisure", "Досуг"), ("music", "Досуг"), ("movie", "Досуг"), ("learning", "Обучение"),
+                      ("dictionary", "Обучение"), ("assistant", "Ассистент"), ("myday", "Мой день"),
+                      ("weather", "Мой день"), ("concert", "Досуг"))
+
+
+def top_ai_sections(usage, limit=3) -> list:
+    """Три раздела с наибольшим числом запросов к ИИ за день: [(«Кухня», 40), …]; модули — по разделам бота."""
+    totals = {}
+    for module, row in (usage or {}).items():
+        name = str(module or "").casefold()
+        label = next((title for prefix, title in _AI_SECTION_LABELS if name.startswith(prefix)), "Прочее")
+        totals[label] = totals.get(label, 0) + int((row or {}).get("req") or 0)
+    ranked = sorted(((label, count) for label, count in totals.items() if count), key=lambda item: -item[1])
+    return ranked[:limit]
 
 
 async def send_home(bot, cid, q=None):

@@ -70,6 +70,7 @@ def groq_model_service(model: str) -> str:
 # Нейроны Workers AI на миллион токенов (вход, выход) — по опубликованным тарифам моделей; бесплатно — 10 000 в день.
 _CF_NEURON_RATES = {
     "gpt-oss-20b": (18182, 27273),
+    "llama-3.1-8b-instruct-fast": (4119, 34868),  # модель по умолчанию; примерно, по тарифу Workers AI
     "llama-3.3-70b-instruct-fp8-fast": (26668, 204805),
 }
 
