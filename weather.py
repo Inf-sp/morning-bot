@@ -58,6 +58,9 @@ DESC = {0: "ясно", 1: "малооблачно", 2: "переменно об�
 RAIN_WEATHER_CODES = {51, 53, 55, 61, 63, 65, 80, 81, 82}
 
 
+FOG_CODES = (45, 48)  # туман и изморозь
+
+
 def current_precipitation_text(code):
     if code in (51, 53, 55):
         return "Морось сейчас"
