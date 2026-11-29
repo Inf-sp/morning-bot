@@ -385,7 +385,9 @@ _MEAL_TITLES = {"breakfast": "на завтрак", "lunch": "на обед", "d
 
 _MEAL_NAMES = (("breakfast", "Завтрак"), ("lunch", "Обед"), ("dinner", "Ужин"))
 # «Из моих продуктов» → что приготовить (как поводы в Гардеробе): приём пищи или вид блюда.
-MINE_KINDS = (*_MEAL_NAMES, ("baking", "Выпечка"), ("snack", "Закуска"), ("soup", "Суп"))
+# Один принцип — что хочу приготовить; «Горячее» — ключ dinner (горячее блюдо), «Обед» — только старые кнопки.
+MINE_KINDS = (("breakfast", "Завтрак"), ("dinner", "Горячее"), ("soup", "Суп"), ("snack", "Салат или закуска"),
+              ("baking", "Выпечка"), ("dessert", "Десерт"))
 
 
 # «Южноафриканская кухня — это …» / «Кухня Южной Африки — это …»: название уже в заголовке — не повторяем.
@@ -521,7 +523,8 @@ def food_menu(idea=None, *, meal="", from_fridge=False, cuisine=""):
     cuisine_name = CUISINE_RU.get(cuisine_code, CUISINE_RU["international"])
     # Эмодзи кухни, как в заголовке меню дня: «🇹🇭 Ужин · Тайская кухня» (без приёма пищи — «Рецепт»).
     flag = CUISINE_FLAG.get(cuisine_code, "🍳")
-    title = f"{flag} {dict(MINE_KINDS).get(meal, 'Рецепт')}"
+    names = {**dict(_MEAL_NAMES), **dict(MINE_KINDS)} if from_fridge else {**dict(MINE_KINDS), **dict(_MEAL_NAMES)}
+    title = f"{flag} {names.get(meal, 'Рецепт')}"  # «Горячее» из моих продуктов, «Ужин» у блюда меню дня
     b.section(f"{title} · {cuisine_name}")
 
     name = _cooking_text(idea.get("name"))

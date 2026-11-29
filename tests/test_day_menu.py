@@ -327,7 +327,7 @@ def test_mine_recipe_uses_fridge_and_time_of_day(monkeypatch):
 
     text, markup = shown[0]
     # Без выбора кухни — любая (в приоритете своя кулинарная книга); заголовок — по кухне рецепта.
-    assert calls == [(True, None)] and text.startswith("🇫🇷 Ужин · Французская кухня")
+    assert calls == [(True, None)] and text.startswith("🇫🇷 Горячее · Французская кухня")
     assert "Не хватает:\nзелень" in text
     assert [[b.callback_data for b in row] for row in markup.inline_keyboard] == [
         ["food_mine_m_dinner_any"], ["food_mine_pick_dinner_any"], ["food_mine", "m_menu"]]
@@ -600,7 +600,7 @@ def test_dish_numbers_keep_only_plausible_minutes_and_kcal():
 
 def test_mine_offers_what_to_cook_and_passes_the_choice(monkeypatch):
     kb = menu_ui.mine_kinds_kb()
-    assert [row[0].text for row in kb.inline_keyboard[:-1]] == ["Завтрак", "Обед", "Ужин", "Выпечка", "Закуска", "Суп"]
+    assert [row[0].text for row in kb.inline_keyboard[:-1]] == ["Завтрак", "Горячее", "Суп", "Салат или закуска", "Выпечка", "Десерт"]
     assert kb.inline_keyboard[-1][0].callback_data == "food_card"
     calls, shown = [], []
     monkeypatch.setattr(menu.store, "get_list", lambda *_a: [{"name": "яйца", "on": True}])
@@ -744,3 +744,18 @@ def test_mine_recipe_buttons_say_what_they_do():
     for data in ("food_mine_pick_soup_georgian", "food_mine_card_soup_georgian", "food_mine_card_soup",
                  "food_mine_m_soup_any"):
         assert routing.resolve_callback_handler(data)["handled"], data
+
+
+def test_mine_kinds_are_dish_types_and_dessert_is_really_dessert():
+    labels = [row[0].text for row in menu_ui.mine_kinds_kb().inline_keyboard[:-1]]
+    assert labels == ["Завтрак", "Горячее", "Суп", "Салат или закуска", "Выпечка", "Десерт"]
+    fits = recipe_generation.fits_meal
+    assert fits({"name": "Печёные яблоки с мёдом"}, "dessert") and fits({"name": "Панна-котта"}, "dessert")
+    assert not fits({"name": "Свинина с яблоками"}, "dessert") and not fits({"name": "Плов"}, "dessert")
+    assert not fits({"name": "Куриная печень"}, "dessert")
+    assert recipe_generation.fits_meal(recipe_generation._KIND_LOCAL["dessert"], "dessert")
+    for data in ("food_mine_k_dessert", "food_mine_k_lunch", "food_mine_m_dessert_any"):
+        assert routing.resolve_callback_handler(data)["handled"], data
+    fridge = menu_ui.food_menu({"name": "Плов", "cuisine": "russian"}, meal="dinner", from_fridge=True)
+    day = menu_ui.food_menu({"name": "Плов", "cuisine": "russian"}, meal="dinner")
+    assert fridge.text.startswith("🇷🇺 Горячее") and day.text.startswith("🇷🇺 Ужин")
