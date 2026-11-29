@@ -103,13 +103,13 @@ def build(city) -> list:
     return facts
 
 
-def facts(city, fetch=True) -> list:
-    """Факты о городе из кэша (месяц); fetch=False — без сети."""
+def facts(city, fetch=True, force=False) -> list:
+    """Факты о городе из кэша (месяц); fetch=False — без сети; force — «Запустить сборку»: заново, мимо кэша."""
     key = " ".join(str(city or "").split()).casefold()
     if not key:
         return []
     saved = (store._load(config.CBS_FACTS_KEY) or {}).get(key) or {}
-    if (saved.get("v") == _VERSION and time.time() - float(saved.get("ts") or 0) < _TTL) or not fetch:
+    if (not force and saved.get("v") == _VERSION and time.time() - float(saved.get("ts") or 0) < _TTL) or not fetch:
         return list(saved.get("facts") or [])
     found = build(city)
     if found is None:

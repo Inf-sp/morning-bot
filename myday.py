@@ -768,26 +768,27 @@ async def send_plany(bot, cid, force=False, show_loading=True, status=None, repl
     )
 
 
-async def warm_day_cache(cid, bot=None):
-    """Фоново собирает «Мой день» один раз и сохраняет переживающий рестарт кэш."""
+async def warm_day_cache(cid, bot=None, force=False):
+    """Фоново собирает «Мой день» один раз и сохраняет переживающий рестарт кэш; force — «Запустить сборку» в
+    админке: события, город в цифрах и текущая погода — заново, мимо кэшей."""
     import time as _time
     today = datetime.now(TZ).strftime("%Y-%m-%d")
     try:
         import local_events
         # Местные события города — раз в неделю (кэш), до сборки сводки.
-        await asyncio.to_thread(local_events.events, cid, True)
+        await asyncio.to_thread(local_events.events, cid, True, force)
     except Exception:
         _log.warning("myday warm: local events failed cid=%s", cid, exc_info=True)
     try:
         import cbs
         place = store.get_settings(cid) or {}
         if str(place.get("cc") or "").upper() == "NL":  # город в цифрах — раз в месяц (кэш)
-            await asyncio.to_thread(cbs.facts, place.get("city"), True)
+            await asyncio.to_thread(cbs.facts, place.get("city"), True, force)
     except Exception:
         _log.warning("myday warm: cbs failed cid=%s", cid, exc_info=True)
     cached = _load_day_cache(cid, today)
-    if cached is not None and not _cache_misses_ready_sections(cached, cid):
+    if cached is not None and not force and not _cache_misses_ready_sections(cached, cid):
         return True
-    text, entities = await asyncio.to_thread(_build_day_text, cid)
+    text, entities = await asyncio.to_thread(_build_day_text, cid, refresh_current=force)
     _save_day_cache(cid, today, text, entities, _time.time())
     return True

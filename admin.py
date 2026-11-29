@@ -414,6 +414,7 @@ async def _refresh_card_cache(cid, key, bot=None, progress=None):
         await _step(progress, "статьи дня", lambda: asyncio.to_thread(leisure_reads.build, cid, None, True))
         for part in ("premieres", "events"):  # сериалы, релизы любимых и афиша города — тоже заново
             leisure_hub.expire_part(cid, part)
+        await _step(progress, "концерты", lambda: leisure_concerts.refresh_concerts_cache(cid, force=True))
         return await leisure_hub.warm_hub_cache(cid, progress=progress)
     if key.startswith("lz_"):
         return await _refresh_leisure_part(cid, key[3:], progress)
@@ -432,7 +433,9 @@ async def _refresh_card_cache(cid, key, bot=None, progress=None):
                 await progress(label, ok is not False)
         import myday
         myday.reset_day_cache(cid)
-        return await myday.warm_day_cache(cid, bot)  # с bot — и образ дня готовится заново
+        # Всё содержимое «Моего дня» — заново: события города и город в цифрах мимо кэшей, текущая погода.
+        return await _step(progress, "погода, события и город в цифрах",
+                           lambda: myday.warm_day_cache(cid, bot, force=True))
     raise ValueError("unknown admin card")
 
 

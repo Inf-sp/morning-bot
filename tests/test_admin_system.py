@@ -435,8 +435,12 @@ def test_admin_refresh_leisure_resets_cards_of_the_day(monkeypatch):
     monkeypatch.setattr(leisure_concerts, "invalidate_user_concerts_cache", lambda _cid: None)
     monkeypatch.setattr(leisure_movies, "warm_movie_premieres_cache", lambda _cid: asyncio.sleep(0))
     monkeypatch.setattr(leisure_hub, "warm_hub_cache", lambda _cid, **_k: asyncio.sleep(0, result=True))
+    concerts = []
+    monkeypatch.setattr(leisure_concerts, "refresh_concerts_cache",
+                        lambda _cid, force=False: concerts.append(force) or asyncio.sleep(0, result={}))
 
     assert asyncio.run(admin._refresh_card_cache("42", "leisure")) is True
+    assert concerts == [True]  # Досуг целиком — и концерты заново
     assert admin.store._load(admin.config.MOVIE_RECO_CACHE_KEY) == {"7": {"item": "x"}}
     assert admin.store._load(admin.config.MUSIC_RECO_CACHE_KEY) == {}
 
@@ -698,7 +702,10 @@ def test_myday_build_reuses_ready_sections(monkeypatch):
     monkeypatch.setattr(home_cache, "is_ready", lambda section, _cid: section != "cooking")
     monkeypatch.setattr(myday, "reset_day_cache", lambda _cid: None)
 
-    async def warm(_cid, _bot=None):
+    forced = []
+
+    async def warm(_cid, _bot=None, force=False):
+        forced.append(force)
         return True
 
     monkeypatch.setattr(myday, "warm_day_cache", warm)
@@ -712,6 +719,7 @@ def test_myday_build_reuses_ready_sections(monkeypatch):
         return await original("42", "myday")
 
     assert asyncio.run(run()) is True and built == ["cooking"]  # только раздел без кэша
+    assert forced == [True]  # содержимое «Моего дня» — заново, мимо кэшей событий и города
 
 
 def test_admin_build_shows_steps_of_every_section_in_the_draft(monkeypatch):
