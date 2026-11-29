@@ -665,10 +665,11 @@ def test_my_day_weather_shows_fog_now_instead_of_clear(monkeypatch):
     today = myday.datetime.now(myday.config.TZ).date().isoformat()
     data = {"daily": {"time": [today], "weathercode": [0], "temperature_2m_min": [1], "temperature_2m_max": [4],
                       "precipitation_probability_max": [0], "precipitation_sum": [0], "windspeed_10m_max": [4]},
-            "current": {"weathercode": 45}}
+            "current": {"weathercode": 0}}  # в прогнозе (до 3 ч) — ясно, свежий запрос — туман
     monkeypatch.setattr(myday, "_vacation_blocks", lambda _cid: {})
     monkeypatch.setattr(myday.store, "get_settings", lambda _cid: {"city": "Alkmaar", "lat": 1, "lon": 1, "cc": "NL"})
     monkeypatch.setattr(myday.weather, "fetch_weather", lambda *_a, **_k: data)
+    monkeypatch.setattr(myday.weather, "fetch_current_conditions", lambda *_a: {"weathercode": 45})
     monkeypatch.setattr(myday.store, "learning_is_enabled", lambda _cid: False)
     monkeypatch.setattr(myday, "_daily_literary_quote", lambda _cid: {})
     monkeypatch.setattr(myday, "_rail_works", lambda _cid: [])
@@ -677,3 +678,29 @@ def test_my_day_weather_shows_fog_now_instead_of_clear(monkeypatch):
     text, _entities = myday._build_day_text("42")
     line = next(row for row in text.split("\n") if "Погода" in row)
     assert line.startswith("🌫️") and "туман сейчас" in line and "ясно" not in line
+
+
+
+def test_my_day_open_rebuilds_weather_older_than_half_an_hour(monkeypatch):
+    import asyncio
+    import myday
+    builds = []
+    monkeypatch.setattr(myday, "_build_day_text", lambda _cid, **_k: builds.append(1) or ("Сводка", []))
+    monkeypatch.setattr(myday, "_day_menu_kb", lambda _cid=None: None)
+
+    class Bot:
+        async def send_chat_action(self, **_k):
+            return None
+
+        async def send_message(self, **_k):
+            return None
+
+    myday.reset_day_cache("fresh-1")
+    asyncio.run(myday.send_plany(Bot(), "fresh-1"))
+    asyncio.run(myday.send_plany(Bot(), "fresh-1"))
+    assert len(builds) == 1  # свежая сводка — из кэша
+    import time
+    now = time.time() + 31 * 60
+    monkeypatch.setattr(time, "time", lambda: now)
+    asyncio.run(myday.send_plany(Bot(), "fresh-1"))
+    assert len(builds) == 2  # старше получаса — погода заново
