@@ -173,8 +173,9 @@ def test_premieres_feed_mixes_five_best_of_each_kind_newest_first(monkeypatch):
     # До пяти лучших каждого вида; вышедшие — от самых новых, ещё не вышедший — в конце.
     names = [item.get("title") if kind != "series" else item["name"] for kind, item in feed]
     by_kind = {kind: sum(1 for entry_kind, _item in feed if entry_kind == kind) for kind in ("movie", "series", "music")}
-    # Только премьеры текущей недели (12–18 октября): сериал 1 октября и альбомы 2 и 9 октября не попадают.
-    assert by_kind == {"movie": 5, "series": 3, "music": 2}
+    # Все премьеры недели (12–18 октября); меньше семи — добираются ближайшие: фильмы 10–11 октября, сериал
+    # 1 октября, альбомы 2 и 9 октября.
+    assert by_kind == {"movie": 7, "series": 4, "music": 4}
     assert by_kind["movie"] + by_kind["series"] >= 5  # Кино — минимум пять, новые сезоны считаются
     assert names[0] in ("Альбом 1", "Фильм 6") and names[-1] == "Сериал 1"  # 14 октября — оба
     days = [item.get("release_date") or item.get("date") for _kind, item in feed]
@@ -1128,7 +1129,9 @@ def test_premieres_are_this_week_this_year_and_not_rereleases():
              {"title": "Повторный прокат", "date": "2026-11-25", "first_release": "1999-03-31"},
              {"title": "Прошлый год", "date": "2025-11-25"},
              {"title": "Следующая неделя", "date": "2026-12-02"}]
-    assert [item["title"] for item in leisure_hub.this_week(items, today, movie=True)] == ["Новый"]
+    assert [item["title"] for item in leisure_hub.this_week(items, today, movie=True, minimum=1)] == ["Новый"]
+    # Меньше семи — добираются ближайшие (следующая неделя), но не повторный прокат и не прошлый год.
+    assert [item["title"] for item in leisure_hub.this_week(items, today, movie=True)] == ["Новый", "Следующая неделя"]
     # В неделе нет — ближайшие этого года, а не пустой блок.
     near = [{"title": "Неделю назад", "date": "2026-11-18"}, {"title": "Прошлый год", "date": "2025-11-18"}]
     assert [item["title"] for item in leisure_hub.this_week(near, today)] == ["Неделю назад"]

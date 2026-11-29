@@ -50,9 +50,10 @@ def new_music(cid, cc, today) -> list[dict]:
 
 _WEEK_TOP = 7  # топ недели для хаба: по одному на каждый день
 _FEED_PER_KIND = 10  # «Премьеры»: все премьеры недели каждого вида, до десяти
+_FEED_MIN = 7  # и не меньше семи: на неделе мало — ближайшие до и после
 
 
-_MUSIC_VERSION = 2  # выпуск музыки: 2 — новинки Deezer и до десяти альбомов (старый выпуск собирается заново)
+_MUSIC_VERSION = 3  # 3 — лента не меньше семи; выпуск музыки: 2 — новинки Deezer и до десяти альбомов (старый выпуск собирается заново)
 _FRIDAY = 4  # музыкальная неделя — с пятницы, когда выходят новые альбомы
 
 
@@ -83,7 +84,7 @@ def _popularity(item):
 
 
 _SERIES_TTL_DAYS = 7
-_SERIES_VERSION = 3  # v3 — сериалы недели на стриминге страны, до десяти, с платформой
+_SERIES_VERSION = 4  # v4 — до пятнадцати (лента — не меньше семи); v3 — сериалы недели на стриминге страны, с платформой
 _ALBUM_NOTES_TTL = 180 * 86400
 
 
@@ -342,9 +343,10 @@ async def _warm_album_notes(cid):
 _NEAR_WEEK_DAYS = 14  # в неделе нет премьер вида — ближайшие этого года: до двух недель назад и неделя вперёд
 
 
-def this_week(items, today, movie=False) -> list:
+def this_week(items, today, movie=False, minimum=None) -> list:
     """Премьеры текущей недели (понедельник — воскресенье) с датой выхода в этом году; у фильма — только новый фильм,
-    а не повторный прокат (is_new_release). В неделе нет ни одной — ближайшие этого года, чтобы блок не пустовал."""
+    а не повторный прокат (is_new_release). Меньше minimum (по умолчанию _FEED_MIN) — добираются ближайшие по дате
+    (до двух недель назад и неделя вперёд), чтобы в каждой категории было что листать."""
     monday = _week_start(today)
     sunday = monday + timedelta(days=6)
 
@@ -358,8 +360,13 @@ def this_week(items, today, movie=False) -> list:
     fitting = [(item, day) for item, day in fitting
                if day and day.year == today.year and (not movie or is_new_release(item))]
     week = [item for item, day in fitting if monday <= day <= sunday]
-    return week or [item for item, day in fitting
-                    if monday - timedelta(days=_NEAR_WEEK_DAYS) <= day <= sunday + timedelta(days=7)]
+    minimum = _FEED_MIN if minimum is None else minimum
+    if len(week) >= minimum:
+        return week
+    near = sorted(((item, day) for item, day in fitting if not monday <= day <= sunday
+                   and monday - timedelta(days=_NEAR_WEEK_DAYS) <= day <= sunday + timedelta(days=7)),
+                  key=lambda pair: abs((pair[1] - today).days))
+    return week + [item for item, _day in near[:minimum - len(week)]]
 
 
 def _pools(cid, today, fetch=False, *, music=False) -> dict:
@@ -381,8 +388,9 @@ def _pools(cid, today, fetch=False, *, music=False) -> dict:
                        movie=True)
     series = this_week([item for item in series if _identity(item.get("name")) not in hidden_titles], today)
     pools = {
-        "movies": ([m for m in movies if m.get("overview")] or movies, _popularity, 0),
-        "series": ([s for s in series if s.get("overview")] or series, _popularity, 0),
+        # С описанием — первыми, без описания — тоже в ленте (раньше выпадали, и фильмов оставалось три).
+        "movies": (sorted(movies, key=lambda m: not m.get("overview")), _popularity, 0),
+        "series": (sorted(series, key=lambda s: not s.get("overview")), _popularity, 0),
     }
     if music:
         notes, hidden_albums = _album_notes(), _hidden(cid, "album")

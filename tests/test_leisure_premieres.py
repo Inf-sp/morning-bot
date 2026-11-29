@@ -158,7 +158,7 @@ def test_movie_premieres_keep_ten_most_popular_with_trailers(monkeypatch):
 
     items = asyncio.run(leisure_movies.get_movie_premieres("42", refresh=True))
 
-    assert [item["title"] for item in items] == [f"Фильм {i}" for i in range(11, 1, -1)]  # до десяти
+    assert [item["title"] for item in items] == [f"Фильм {i}" for i in range(11, -1, -1)]  # все, до двадцати
     assert all(item["poster"] and item["trailer_url"] for item in items)
 
 
