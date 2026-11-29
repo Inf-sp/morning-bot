@@ -1258,3 +1258,39 @@ def test_back_from_a_photo_card_replaces_it_with_the_hub_menu():
 
     asyncio.run(rich_delivery.show(Bot(), "42", MessageSpec("Экран"), query=TextQuery()))
     assert deleted == [1, 1]  # текстовое сообщение не трогаем
+
+
+def test_premiere_notes_cover_the_whole_feed_in_batches_and_admin_skips_the_pause(monkeypatch):
+    import re
+    import leisure_hub
+    feed = [("movie", {"id": i, "title": f"Фильм {i}", "overview": "Описание фильма."}) for i in range(25)]
+    asked, saved = [], {}
+
+    async def answer(prompt, *_a, **_k):
+        ids = [int(value) for value in re.findall(r'"id": (\d+)', prompt)]
+        asked.append(len(ids))
+        return {"items": [{"id": index, "about": "Короткое описание."} for index in range(len(ids))]}
+
+    monkeypatch.setattr(leisure_hub.ai, "allm_json", answer)
+    monkeypatch.setattr(leisure_hub, "_notes", lambda _key: dict(saved))
+    monkeypatch.setattr(leisure_hub.store, "mutate_kv",
+                        lambda _key, change: saved.update(change(dict(saved))[0]))
+    monkeypatch.setattr(leisure_hub, "_NOTES_TRIED", {})
+    import tmdb
+    monkeypatch.setattr(tmdb, "english_overview", lambda *_a: "")
+    asyncio.run(leisure_hub.describe_premieres(feed))
+    assert asked == [12, 12, 1] and len(saved) == 25  # вся лента, а не первые двенадцать
+
+    saved.clear()
+    asked.clear()
+
+    async def down(*_a, **_k):
+        raise RuntimeError("AI down")
+
+    monkeypatch.setattr(leisure_hub.ai, "allm_json", down)
+    asyncio.run(leisure_hub.describe_premieres(feed[:1]))
+    monkeypatch.setattr(leisure_hub.ai, "allm_json", answer)
+    asyncio.run(leisure_hub.describe_premieres(feed[:1]))
+    assert asked == []  # пауза после неудачи
+    asyncio.run(leisure_hub.describe_premieres(feed[:1], force=True))
+    assert asked == [1]  # «Запустить сборку» — мимо паузы

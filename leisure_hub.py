@@ -156,13 +156,23 @@ _NOTES_PAUSE = 6 * 3600  # ИИ не дал описания премьеры �
 _NOTES_TRIED = {}  # ключ премьеры → время последней попытки
 
 
-async def describe_premieres(feed):
-    """Описания ленты «Премьеры»: одно-два понятных предложения по-русски на каждую премьеру — один AI-запрос на
-    новые, хранятся полгода; премьеру без описания после попытки не спрашиваем снова _NOTES_PAUSE."""
+_NOTES_BATCH = 12  # премьер в одном AI-запросе описаний
+_NOTES_BATCHES = 3  # запросов за раз: лента — до 30 премьер (по десять фильмов, сериалов и альбомов)
+
+
+async def describe_premieres(feed, force=False):
+    """Описания ленты «Премьеры»: одно-два понятных предложения по-русски на каждую премьеру — AI-запросы по
+    _NOTES_BATCH, пока вся лента не описана (до _NOTES_BATCHES); хранятся полгода. Премьеру без описания после
+    попытки не спрашиваем снова _NOTES_PAUSE; force — «Запустить сборку» в админке: пауза не в счёт."""
     known = _notes(config.PREMIERE_NOTES_KEY)
     now = time.time()
     missing = [(kind, item) for kind, item in feed if _premiere_key(kind, item) not in known
-               and now - _NOTES_TRIED.get(_premiere_key(kind, item), 0) >= _NOTES_PAUSE][:12]
+               and (force or now - _NOTES_TRIED.get(_premiere_key(kind, item), 0) >= _NOTES_PAUSE)]
+    for start in range(0, min(len(missing), _NOTES_BATCH * _NOTES_BATCHES), _NOTES_BATCH):
+        await _describe_premiere_batch(missing[start:start + _NOTES_BATCH], now)
+
+
+async def _describe_premiere_batch(missing, now):
     if not missing:
         return
     for kind, item in missing:
@@ -830,6 +840,24 @@ async def read_done(bot, cid, arg="", q=None):
 _CARDS_TASKS = {}  # сборка карточек чата уже идёт
 
 
+def retire_day_cards(cid):
+    """«Запустить сборку» в админке: текущие фильм, сериал и артист дня — в показанные, затем кэш карточек сброшен.
+    Подбор детерминированный: без этого после сброса возвращались те же карточки. Попытки дня тоже не в счёт."""
+    import movie_engine
+    import vacation
+    for kind in ("movie", "tv"):
+        cached = leisure_movies._cached_movie(cid, kind, stale=True)
+        if cached:
+            item, tm = cached
+            movie_engine.mark_shown(cid, (tm or {}).get("name") or item.get("title"))
+    artist = (leisure_music._cached_artist(cid, stale=True) or {}).get("artist")
+    if artist:
+        leisure_music._remember_artist(cid, artist)
+    vacation._clear_leisure_cards(cid)
+    for kind in ("movie", "tv", "music"):
+        _CARDS_TRIED.pop((str(cid), kind), None)
+
+
 def refresh_cards(cid, force=False):
     """Собрать фоном недостающие карточки дня (фильм, сериал, артист) — одна сборка на чат; задача — для ожидания.
     force — карточки только что сброшены (отпуск): сегодняшние попытки не в счёт."""
@@ -1229,11 +1257,12 @@ async def _report(progress, name, ok):
         _log.debug("warm progress not shown step=%s", name, exc_info=True)
 
 
-async def warm_hub_cache(cid, only=None, *, kinds=None, progress=None):
+async def warm_hub_cache(cid, only=None, *, kinds=None, progress=None, force=False):
     """Ночной прогрев хаба и карточки «Что посмотреть»; сеть только для устаревших кэшей.
 
     only — шаги одной части (WARM_PARTS) из админки; статьи тогда собираются заново. kinds — виды премьер для
-    стран и описаний (одна категория); progress(название шага, ok) — после каждого шага (живой ход сборки).
+    стран и описаний (одна категория); progress(название шага, ok) — после каждого шага (живой ход сборки);
+    force — «Запустить сборку» в админке (и любая часть only): описания премьер мимо паузы после неудачи.
     Ошибка одного источника не мешает остальным; False — хотя бы один не обновился
     (их названия — в failed_steps[cid]).
     """
@@ -1249,7 +1278,8 @@ async def warm_hub_cache(cid, only=None, *, kinds=None, progress=None):
         ("favorite_releases", lambda: _warm_favorite_releases(cid)),  # до описаний: им тоже нужна фраза
         ("album_notes", lambda: _warm_album_notes(cid)),
         ("details", lambda: _warm_details(cid, kinds)),
-        ("premiere_notes", lambda: _warm_premiere_notes(cid, kinds)),  # после стран и релизов: лента уже готова
+        # После стран и релизов: лента уже готова; из админки — мимо паузы после неудачи.
+        ("premiere_notes", lambda: _warm_premiere_notes(cid, kinds, force=force or only is not None)),
         ("reads", lambda: asyncio.to_thread(_reads_build, cid, bool(only))),
         ("trip_afisha", lambda: _warm_trip_afisha(cid)),
         ("city_events", lambda: asyncio.to_thread(_city_events, cid)),
@@ -1280,10 +1310,11 @@ def _reads_build(cid, force=False):
     return leisure_reads.build(cid, force=force)
 
 
-async def _warm_premiere_notes(cid, kinds=None):
-    """Описания ленты «Премьеры» — заранее, чтобы открытие не ждало AI; kinds — только этих видов."""
+async def _warm_premiere_notes(cid, kinds=None, force=False):
+    """Описания ленты «Премьеры» — заранее, чтобы открытие не ждало AI; kinds — только этих видов; force — из
+    админки, мимо паузы после неудачи."""
     feed = await asyncio.to_thread(premieres_feed, cid)
-    await describe_premieres([entry for entry in feed if not kinds or entry[0] in kinds])
+    await describe_premieres([entry for entry in feed if not kinds or entry[0] in kinds], force=force)
 
 
 async def _warm_trip_afisha(cid):
