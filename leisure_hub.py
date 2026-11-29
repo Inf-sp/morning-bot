@@ -92,7 +92,9 @@ def _cached_series(cid, today, stale=False):
     if saved.get("v") != _SERIES_VERSION:  # старый список без жанров — пересобирает ночной прогрев
         return None
     try:
-        fresh = (today - date.fromisoformat(str(saved.get("date") or ""))).days < _SERIES_TTL_DAYS
+        built = date.fromisoformat(str(saved.get("date") or ""))
+        # Новая неделя — новый список: ночной прогрев в понедельник собирает премьеры наступившей недели.
+        fresh = (today - built).days < _SERIES_TTL_DAYS and _week_start(built) == _week_start(today)
     except ValueError:
         fresh = False
     # Пустой список не храним неделю: сбор не удался — следующее открытие или прогрев соберут заново.
@@ -324,6 +326,29 @@ async def _warm_album_notes(cid):
     await describe_albums(albums)
 
 
+_NEAR_WEEK_DAYS = 14  # в неделе нет премьер вида — ближайшие этого года: до двух недель назад и неделя вперёд
+
+
+def this_week(items, today, movie=False) -> list:
+    """Премьеры текущей недели (понедельник — воскресенье) с датой выхода в этом году; у фильма — только новый фильм,
+    а не повторный прокат (is_new_release). В неделе нет ни одной — ближайшие этого года, чтобы блок не пустовал."""
+    monday = _week_start(today)
+    sunday = monday + timedelta(days=6)
+
+    def released(item):
+        try:
+            return date.fromisoformat(_release_day(item))
+        except ValueError:
+            return None
+
+    fitting = [(item, released(item)) for item in items or []]
+    fitting = [(item, day) for item, day in fitting
+               if day and day.year == today.year and (not movie or is_new_release(item))]
+    week = [item for item, day in fitting if monday <= day <= sunday]
+    return week or [item for item, day in fitting
+                    if monday - timedelta(days=_NEAR_WEEK_DAYS) <= day <= sunday + timedelta(days=7)]
+
+
 def _pools(cid, today, fetch=False, *, music=False) -> dict:
     """Пулы недели из кэшей с фильтрами хаба: {kind: (items, popularity, первый день недели)}.
 
@@ -340,8 +365,9 @@ def _pools(cid, today, fetch=False, *, music=False) -> dict:
               if countries.allowed(item, off)
               and item.get("genres") and countries.title_countries(item)]
     hidden_titles = _hidden(cid, "movie")  # «Пропустить» в «Премьерах» — не в ленте, не в хабе, не в «Моём дне»
-    movies = [item for item in movies if _identity(item.get("title")) not in hidden_titles]
-    series = [item for item in series if _identity(item.get("name")) not in hidden_titles]
+    movies = this_week([item for item in movies if _identity(item.get("title")) not in hidden_titles], today,
+                       movie=True)
+    series = this_week([item for item in series if _identity(item.get("name")) not in hidden_titles], today)
     pools = {
         "movies": ([m for m in movies if m.get("overview")] or movies, _popularity, 0),
         "series": ([s for s in series if s.get("overview")] or series, _popularity, 0),
@@ -349,7 +375,7 @@ def _pools(cid, today, fetch=False, *, music=False) -> dict:
     if music:
         notes, hidden_albums = _album_notes(), _hidden(cid, "album")
         pools["music"] = ([{**item, "about": notes.get(_album_key(item), "")}
-                           for item in weekly_music(cid, cc, today)
+                           for item in this_week(weekly_music(cid, cc, today), today)
                            if _identity(item.get("title")) not in hidden_albums], None, _FRIDAY)
     return pools
 
