@@ -362,8 +362,8 @@ def _favorite_artist_style_labels(cid):
 def _favorite_artist_added_kb():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("✅ Добавить ещё", callback_data="as_loveadd_artists")],
-        [InlineKeyboardButton("🎚️ Мои артисты", callback_data="artist_favorites")],
-        nav_row("lz_lib"),
+        [InlineKeyboardButton("🎚️ Настроить мою музыку", callback_data="artist_favorites")],
+        nav_row("lz_prem_music"),
     ])
 
 
@@ -388,7 +388,7 @@ def _listen_kb():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("Пропустить", callback_data="listen_no")],
         [InlineKeyboardButton("Выбрать жанр", callback_data="music_pick")],
-        nav_row("m_leisure"),
+        nav_row("lz_prem_music"),  # «Назад» — в Музыку
     ])
 
 

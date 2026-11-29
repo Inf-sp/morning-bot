@@ -808,7 +808,7 @@ async def send_concerts(bot, cid, arg="", q=None):
     prefix = f"lz_conc_g{genre_number}_" if filtered else "lz_conc_"
     msg = leisure_ui.event_card(cards, index, prefix=prefix, empty=empty, skip=True,
                                 skip_prefix=f"lz_conc_x_g{genre_number}_" if filtered else "",
-                                extra=[("🎚️ Настроить афишу", "a_concerts_find")])  # «По жанру» нет
+                                extra=[("🎚️ Настроить афишу", "a_concerts_find")], back="lz_prem_music")
     if pick and genres:  # старая «По жанру» из истории чата: та же карточка, кнопки — жанры афиши
         msg = replace(msg, reply_markup=leisure_ui.concert_genres_kb(genres))
     await _show_card(bot, cid, msg, image, q)

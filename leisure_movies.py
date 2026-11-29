@@ -35,6 +35,13 @@ _ANIMATION_GENRE_ID = 16  # TMDb: «Анимация» у фильмов и у �
 
 
 def _favorite_movie_genre(metadata):
+    """Главная папка фильма — первая из его папок (_favorite_movie_genres)."""
+    return _favorite_movie_genres(metadata)[0]
+
+
+def _favorite_movie_genres(metadata):
+    """Все папки «Моей фильмотеки» для фильма — по его жанрам TMDb, без повторов: «фантастика, ужасы, драма» →
+    Фантастика, Ужасы, Драма. Анимация — всегда своя папка; жанра нет — «Драма»."""
     genres = [
         part.strip().casefold()
         for part in str((metadata or {}).get("genres") or "").split(",")
@@ -43,7 +50,7 @@ def _favorite_movie_genre(metadata):
     # Аниме и мультфильмы — в «Анимацию», даже если TMDb ставит её не первым жанром («комедия, анимация»).
     if (_ANIMATION_GENRE_ID in ((metadata or {}).get("genre_ids") or [])
             or any(genre in ("анимация", "animation", "мультфильм", "аниме", "anime") for genre in genres)):
-        return "Анимация"
+        return ["Анимация"]
     aliases = {
         "комедия": "Комедия", "comedy": "Комедия",
         "ужасы": "Ужасы", "horror": "Ужасы",
@@ -56,7 +63,7 @@ def _favorite_movie_genre(metadata):
         "драма": "Драма", "история": "Драма", "документальный": "Драма",
         "drama": "Драма", "history": "Драма", "documentary": "Драма",
     }
-    return next((aliases[genre] for genre in genres if genre in aliases), "Драма")
+    return list(dict.fromkeys(aliases[genre] for genre in genres if genre in aliases)) or ["Драма"]
 _CINEMA_REBUSES = monthly_rebuses.local_pool("movies")
 
 def _display_title(it, tm):
@@ -104,11 +111,17 @@ async def _added_movie_open_callback(cid, title):
     return "mfg:{}:{}:{}".format(*position) if position else None
 
 
-async def open_favorite_movie(bot, cid, title):
-    """Сразу карточка фильма из «Моего кино» (постер, описание, «Удалить»); False — его там нет."""
+async def open_favorite_movie(bot, cid, title, from_chat=False):
+    """Сразу карточка фильма из «Моей фильмотеки» (постер, описание, «Удалить»); False — его там нет.
+    from_chat — добавлен сообщением в чате: без листания, только «Удалить», «Настроить фильмотеку» и «Главная»."""
     position = await _favorite_movie_position(cid, title)
     if not position:
         return False
+    if from_chat:
+        token, genre_index, page = position
+        item = _favorite_movie_view(cid, token)["genres"][genre_index][1][page]
+        await send_favorite_movie_card(bot, cid, token, item["id"][:8], genre_index, page, from_chat=True)
+        return True
     await send_favorite_movie_genre(bot, cid, *position)
     return True
 
@@ -156,12 +169,13 @@ async def _favorite_movie_records(cid):
                     metadata = None
         metadata = dict(metadata or {})
         display_title = str(metadata.get("name") or title or value).strip()
-        genre = _favorite_movie_genre(metadata)
+        genres = _favorite_movie_genres(metadata)
         return {
             "id": str(record.get("id") or ""),
             "value": value,
             "title": display_title,
-            "genre": genre,
+            "genre": genres[0],
+            "genres": genres,  # фильм — во всех своих папках
             "tm": metadata,
         }
 
@@ -176,7 +190,8 @@ def _new_favorite_movie_view(cid, records):
     token = secrets.token_hex(3)
     genres = {}
     for record in records:
-        genres.setdefault(record["genre"], []).append(record)
+        for genre in record.get("genres") or [record["genre"]]:  # во всех своих папках
+            genres.setdefault(genre, []).append(record)
     for items in genres.values():
         items.sort(key=lambda item: item["title"].casefold())
     ordered_genres = [genre for genre in _FAVORITE_MOVIE_GENRES if genre in genres]
@@ -203,7 +218,7 @@ async def send_favorite_movies(bot, cid, q=None):
     records = await _favorite_movie_records(cid)
     token, view = _new_favorite_movie_view(cid, records)
     msg = leisure_ui.favorite_movies_home(len(records))
-    rows = [[InlineKeyboardButton("✅ Добавить фильм", callback_data="as_loveadd_movies")]]
+    rows = [[InlineKeyboardButton("✅ Добавить фильм или сериал", callback_data="as_loveadd_movies")]]
     rows.extend([
         [InlineKeyboardButton(f"{genre} · {len(items)}", callback_data=f"mfl:{token}:{index}:0")]
         for index, (genre, items) in enumerate(view["genres"])
@@ -287,16 +302,19 @@ def _favorite_movie_from_view(cid, token, short_id):
                  if item["id"].startswith(short_id)), None)
 
 
-async def send_favorite_movie_card(bot, cid, token, short_id, genre_index, page):
+async def send_favorite_movie_card(bot, cid, token, short_id, genre_index, page, from_chat=False):
     item = _favorite_movie_from_view(cid, token, short_id)
     if item is None:
         await send_favorite_movies(bot, cid)
         return
     _title, msg = _movie_card({"title": item["title"]}, item["tm"])
+    delete = [InlineKeyboardButton("❌ Удалить", callback_data=f"mfd:{token}:{short_id}:{genre_index}:{page}")]
     kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("❌ Удалить", callback_data=f"mfd:{token}:{short_id}:{genre_index}:{page}")],
-        nav_row(f"mfg:{token}:{genre_index}:{page}"),
-    ])
+        delete,
+        # Добавлен из чата: без листания и «Назад» — «Настроить фильмотеку» (синяя) и «Главная».
+        [InlineKeyboardButton("🎚️ Настроить фильмотеку", callback_data="movie_favorites")],
+        [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
+    ] if from_chat else [delete, nav_row(f"mfg:{token}:{genre_index}:{page}")])
     poster = item["tm"].get("poster")
     if poster:
         try:
@@ -313,9 +331,11 @@ async def delete_favorite_movie(bot, cid, token, short_id, genre_index=None, pag
     if item is not None:
         store.remove_from_list_by_ids(config.FAVORITE_MOVIES_KEY, cid, [item["id"]])
     view = _favorite_movie_view(cid, token)
+    if view is not None:  # фильм лежал в нескольких папках — убираем отовсюду, пустые папки — тоже
+        for _genre, folder in view["genres"]:
+            folder[:] = [value for value in folder if not value["id"].startswith(short_id)]
     if view is not None and genre_index is not None and 0 <= genre_index < len(view["genres"]):
         _genre, items = view["genres"][genre_index]
-        items[:] = [value for value in items if not value["id"].startswith(short_id)]
         if items:
             await send_favorite_movie_genre(
                 bot, cid, token, genre_index, min(int(page), len(items) - 1), q=q,
@@ -336,8 +356,8 @@ def _movie_kb(i, category=None, kind="movie"):
         [InlineKeyboardButton("Пропустить", callback_data=f"{prefix}_no_{i}")],
         # «По жанру» меняет кнопки под карточкой на выбор жанра (*_pick_*).
         [InlineKeyboardButton("Выбрать жанр", callback_data=f"{prefix}_pick_{i}")],
-    ]  # «Настроить» на карточке нет — библиотека настраивается из хаба
-    rows.append(nav_row("m_leisure"))
+    ]  # «Настроить» на карточке нет — фильмотека настраивается в разделах Фильмы и Сериалы
+    rows.append(nav_row("lz_prem_series" if kind == "tv" else "lz_prem_movie"))  # «Назад» — в свой раздел
     return InlineKeyboardMarkup(rows)
 
 

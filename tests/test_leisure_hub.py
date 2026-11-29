@@ -260,7 +260,7 @@ def test_concerts_screen_is_a_carousel_of_cards(monkeypatch):
 
     assert "Placebo" in shown[0].text and "твой артист" in shown[0].text and "Muse" not in shown[0].text
     assert _callbacks(shown[0].reply_markup) == ["lz_conc_x_0", "lz_conc_1", "noop", "lz_conc_1", "a_concerts_find",
-                                               "m_leisure", "m_menu"]
+                                               "lz_prem_music", "m_menu"]
     assert "Muse" in shown[1].text  # листание — следующая карточка
     for data in ("lz_concerts", "lz_conc_3"):
         assert routing.resolve_callback_handler(data)["handled"]

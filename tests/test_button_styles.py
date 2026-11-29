@@ -179,12 +179,12 @@ def test_preferences_button_is_green_right_under_add():
     markup = InlineKeyboardMarkup([
         [InlineKeyboardButton("🎬 Мои фильмы", callback_data="list")],
         [InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="movie_prefs")],
-        [InlineKeyboardButton("✅ Добавить фильм", callback_data="add")],
+        [InlineKeyboardButton("✅ Добавить фильм или сериал", callback_data="add")],
         [InlineKeyboardButton("⬅️ Назад", callback_data="m_leisure")],
     ])
     rows = telegram_runtime._enhance_markup(markup)["inline_keyboard"]
     assert [(row[0]["text"], row[0].get("style")) for row in rows] == [
-        ("Добавить фильм", "success"), ("Выбрать предпочтения", "success"),
+        ("Добавить фильм или сериал", "success"), ("Выбрать предпочтения", "success"),
         ("Мои фильмы", None), ("Назад", "primary"),
     ]
     no_add = InlineKeyboardMarkup([
@@ -318,3 +318,10 @@ def test_skip_is_red_and_on_top():
     ])
     rows = telegram_runtime._enhance_markup(markup)["inline_keyboard"]
     assert (rows[0][0]["text"], rows[0][0].get("style")) == ("Пропустить", "danger")
+
+
+def test_choose_genre_is_standard_color():
+    markup = InlineKeyboardMarkup([[InlineKeyboardButton("Выбрать жанр", callback_data="movie_pick_0")],
+                                   [InlineKeyboardButton("⬅️ Назад", callback_data="lz_prem_movie")]])
+    rows = telegram_runtime._enhance_markup(markup)["inline_keyboard"]
+    assert (rows[0][0]["text"], rows[0][0].get("style")) == ("Выбрать жанр", None)

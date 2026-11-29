@@ -267,7 +267,7 @@ def test_artist_list_keeps_add_above_navigation_without_edit_button(monkeypatch)
     }
     monkeypatch.setattr(
         cleanup, "_view_items",
-        lambda *_args: ("🎚️ Мои артисты", [("artist-1", "Артист")], "m_music"),
+        lambda *_args: ("🎚️ Моя музыка", [("artist-1", "Артист")], "m_music"),
     )
 
     bot = RecordingBot()
@@ -296,7 +296,7 @@ def test_movie_list_keeps_add_above_navigation_without_edit_button(monkeypatch):
     }
     monkeypatch.setattr(
         cleanup, "_view_items",
-        lambda *_args: ("🎚️ Моё кино", [("movie-1", "Фильм")], "m_movie"),
+        lambda *_args: ("🎚️ Моя фильмотека", [("movie-1", "Фильм")], "m_movie"),
     )
 
     bot = RecordingBot()
@@ -306,7 +306,7 @@ def test_movie_list_keeps_add_above_navigation_without_edit_button(monkeypatch):
         cleanup._views.pop(view_id, None)
 
     rows = _labels(bot.message["reply_markup"])
-    assert rows[0] == ["✅ Добавить фильм"]
+    assert rows[0] == ["✅ Добавить фильм или сериал"]
     assert ["📝 Выбрать предпочтения"] in rows
     assert all("✏️ Изменить" not in row for row in rows)
 
@@ -340,8 +340,8 @@ def test_favorite_movies_open_genre_and_poster_card(monkeypatch):
     asyncio.run(leisure_movies.send_favorite_movies(bot, "42"))
 
     labels = _labels(bot.messages[0]["reply_markup"])
-    assert bot.messages[0]["text"].startswith("🎚️ Моё кино · 2 фильма/сериала\n\n")
-    assert labels[0] == ["✅ Добавить фильм"]
+    assert bot.messages[0]["text"].startswith("🎚️ Моя фильмотека · 2 фильма/сериала\n\n")
+    assert labels[0] == ["✅ Добавить фильм или сериал"]
     assert ["📝 Выбрать предпочтения"] in labels
     genre_callback = next(
         row[0].callback_data
@@ -829,7 +829,7 @@ def test_recommendation_cards_have_no_refresh_label():
         second = keyboard.inline_keyboard[1][0]
         assert (second.text, second.callback_data) == (other, callback)
         assert all("По жанру" not in b.text for row in keyboard.inline_keyboard for b in row)
-        assert keyboard.inline_keyboard[-1][0].callback_data == "m_leisure"
+        assert keyboard.inline_keyboard[-1][0].callback_data in ("lz_prem_movie", "lz_prem_music")  # в свой раздел
     # «Пропустить» — красная, первой строкой, вместо «Добавить в Моё…».
     for keyboard, callback in (
         (leisure_movies._movie_kb(3), "movie_no_3"),
@@ -865,8 +865,8 @@ def test_leisure_preference_choices_use_one_column():
 
 def test_favorite_movies_home_shows_title_and_one_hint():
     ui = leisure_movies.leisure_ui
-    assert ui.favorite_movies_home(3).text == "🎚️ Моё кино · 3 фильма/сериала\n\nПо любимым фильмам и сериалам подбираю похожее."
-    assert ui.favorite_movies_home(0).text.startswith("🎚️ Моё кино · 0 фильмов/сериалов\n\nДобавь")
+    assert ui.favorite_movies_home(3).text == "🎚️ Моя фильмотека · 3 фильма/сериала\n\nПо любимым фильмам и сериалам подбираю похожее."
+    assert ui.favorite_movies_home(0).text.startswith("🎚️ Моя фильмотека · 0 фильмов/сериалов\n\nДобавь")
 
 
 def test_recommendation_subscreens_return_to_their_category_home():

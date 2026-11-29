@@ -2,7 +2,7 @@
 
 «Какие носки мне купить?» → вещи «Моего шкафа» с цветами и стиль; «что приготовить
 без мяса» → продукты в наличии, кухни и ограничения; «что посмотреть похожего» →
-«Моё кино», «Мои артисты». Раздел ограничен по длине, чтобы не
+«Моя фильмотека», «Моя музыка». Раздел ограничен по длине, чтобы не
 раздувать запрос; без подходящей темы ничего не добавляется.
 """
 import logging
@@ -93,8 +93,8 @@ def _titles(key, cid, *, russian=False):
 
 def _leisure(cid):
     lines = []
-    for label, key, russian in (("Моё кино", config.FAVORITE_MOVIES_KEY, False),
-                                ("Мои артисты", config.FAVORITE_ARTISTS_KEY, False)):
+    for label, key, russian in (("Моя фильмотека", config.FAVORITE_MOVIES_KEY, False),
+                                ("Моя музыка", config.FAVORITE_ARTISTS_KEY, False)):
         titles = _titles(key, cid, russian=russian)
         if titles:
             lines.append(f"{label}: {', '.join(titles)}")

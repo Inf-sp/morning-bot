@@ -45,7 +45,7 @@ def test_movie_add_prompt_names_movie_collection():
 
     asyncio.run(personal_collections.love_add_start(bot, "42", "movies"))
 
-    assert bot.messages[0]["text"] == "Напиши фильм или сериал — добавлю в 🎚️ Моё кино."
+    assert bot.messages[0]["text"] == "Напиши фильм или сериал — добавлю в 🎚️ Мою фильмотеку."
     personal_collections.store.pending_input.pop("42", None)
 
 
@@ -85,7 +85,7 @@ def test_movie_recommendation_add_does_not_fail_when_markup_is_unchanged(monkeyp
 
 def test_artist_add_prompt_names_its_collection():
     for key, expected in (
-        ("artists", "Напиши артиста — добавлю в 🎚️ Мои артисты."),
+        ("artists", "Напиши артиста — добавлю в 🎚️ Мою музыку."),
     ):
         bot = _Bot()
         asyncio.run(personal_collections.love_add_start(bot, "42", key))
@@ -102,12 +102,12 @@ def test_manual_artist_add_shows_a_card_and_collection_link(monkeypatch):
 
     message = bot.messages[0]
     assert message["text"] == (
-        "✅ Добавлен в «Мои артисты»\n\n"
+        "✅ Добавлен в «Мою музыку»\n\n"
         "The National\n\n"
         "Учту в подборках: Инди · Рок"
     )
     assert _labels(message["reply_markup"]) == [
-        ["✅ Добавить ещё"], ["🎚️ Мои артисты"], ["⬅️ Назад", "#️⃣ Главная"],
+        ["✅ Добавить ещё"], ["🎚️ Настроить мою музыку"], ["⬅️ Назад", "#️⃣ Главная"],
     ]
 
 
@@ -121,10 +121,10 @@ def test_manual_movie_add_uses_verified_metadata_when_available(monkeypatch):
     asyncio.run(leisure_movies.send_favorite_movies_added_card(bot, "42", ["Arrival"]))
 
     message = bot.messages[0]
-    assert "✅ Добавлен в «Моё кино»" in message["text"]
+    assert "✅ Добавлен в «Мою фильмотеку»" in message["text"]
     assert "Прибытие · 2016 · Фильм · фантастика, драма" in message["text"]
     labels = _labels(message["reply_markup"])
-    assert ["🎚️ Моё кино"] not in labels
+    assert ["🎚️ Моя фильмотека"] not in labels
     assert labels[-1] == ["⬅️ Назад", "#️⃣ Главная"]
     assert message["reply_markup"].inline_keyboard[-1][0].callback_data == "movie_favorites"
 
