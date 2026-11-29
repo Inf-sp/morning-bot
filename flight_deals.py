@@ -87,13 +87,26 @@ def parse_feed(xml_text, source):
     return out
 
 
+_REFUSED_PAUSE = 6 * 3600  # лента отказала (403/404/410) — не стучимся в неё и не шумим в логе 6 часов
+_refused_until = {}
+
+
 def fetch_feed(source, url):
-    """Публикации одной ленты; None — источник не ответил (состояние тогда не трогаем)."""
+    """Публикации одной ленты; None — источник не ответил (состояние тогда не трогаем). Лента отказала прямо
+    (4xx) — пауза _REFUSED_PAUSE: проверка раз в 10 минут не бьёт в закрытый для роботов источник."""
+    if time.time() < _refused_until.get(source, 0):
+        return None
     try:
         response = requests.get(url, headers=_HEADERS, timeout=_TIMEOUT_SECONDS)
         response.raise_for_status()
     except requests.RequestException as error:
-        _log.warning("flight_deals: feed unavailable source=%s error=%s", source, type(error).__name__)
+        status = getattr(getattr(error, "response", None), "status_code", None)
+        if status in (401, 403, 404, 410):
+            _refused_until[source] = time.time() + _REFUSED_PAUSE
+            _log.warning("flight_deals: feed refused source=%s status=%s; paused %sh", source, status,
+                         _REFUSED_PAUSE // 3600)
+        else:
+            _log.warning("flight_deals: feed unavailable source=%s error=%s", source, type(error).__name__)
         return None
     items = parse_feed(response.content, source)
     if not items:

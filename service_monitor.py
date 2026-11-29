@@ -603,6 +603,8 @@ LIVE_CHECK_TIMEOUT = 15  # секунд на один сервис; весь п�
 # Cloudflare probe — реальный вызов модели (тратит нейроны): состояние обновляют
 # только реальные запросы.
 _LIVE_CHECK_REAL_ONLY = ("cloudflare",)
+# Проверка ключа плюс состояние реальных запросов модели: «🩺 Проверить API» не показывает 🟢, пока модель на паузе.
+_LIVE_CHECK_REAL_TOO = ("gemini", "groq", "github", "openrouter")
 # Админ только что нажал кнопку — Telegram заведомо отвечает.
 _LIVE_CHECK_EXCLUDED = ("telegram",)
 
@@ -631,9 +633,16 @@ def live_check(service: str) -> dict | None:
             return result("ok", storage_driver.query_latency())
         except Exception:
             return result("fail", detail="нет подключения")
+    before = provider_runtime.get_state(service) if service in _LIVE_CHECK_REAL_TOO else {}
     started = time.monotonic()
     ok = probe(service)
     seconds = time.monotonic() - started
+    if ok and before:
+        # Ключ отвечает, но список моделей ничего не говорит о самой модели: реальные запросы сейчас на паузе
+        # после 429 — показываем это (⚠️), а не 🟢.
+        if int(before.get("cooldown_until") or 0) > time.time():  # реальные запросы на паузе после 429
+            reason = before.get("last_error") or "слишком много запросов"
+            return result("limit", seconds, f"ключ рабочий; реальные запросы: {reason}")
     if ok:
         return result("ok", seconds)
     # probe() уже записал дружелюбную причину; сырые ошибки сюда не попадают.

@@ -146,3 +146,35 @@ def test_ai_reserve_pacing_and_timeouts(monkeypatch):
     monkeypatch.setattr(ai, "_is_background", lambda: True)
     ai._groq_pace()
     assert slept and 0 < slept[0] <= ai._GROQ_BACKGROUND_GAP  # фоновый — с паузой
+
+
+def test_refused_flight_feed_is_paused_instead_of_hit_every_10_minutes(monkeypatch):
+    import requests
+    import flight_deals
+    calls = []
+
+    class Response:
+        status_code = 403
+
+        def raise_for_status(self):
+            raise requests.HTTPError(response=self)
+
+    monkeypatch.setattr(flight_deals.requests, "get", lambda url, **_k: calls.append(url) or Response())
+    flight_deals._refused_until.clear()
+    assert flight_deals.fetch_feed("Secret Flying", "https://x/feed") is None
+    assert flight_deals.fetch_feed("Secret Flying", "https://x/feed") is None
+    assert calls == ["https://x/feed"]  # второй раз — пауза, без запроса
+    flight_deals._refused_until.clear()
+
+
+def test_api_check_does_not_show_green_while_real_requests_are_paused(monkeypatch):
+    import time as _time
+    import service_monitor
+    monkeypatch.setattr(service_monitor, "_configured", lambda _s: True)
+    monkeypatch.setattr(service_monitor, "probe", lambda _s: True)
+    monkeypatch.setattr(service_monitor.provider_runtime, "get_state", lambda _s: {
+        "cooldown_until": _time.time() + 600, "error_type": "rate_limit", "last_error": "слишком много запросов"})
+    row = service_monitor.live_check("groq")
+    assert row["status"] == "limit" and "реальные запросы: слишком много запросов" in row["detail"]
+    monkeypatch.setattr(service_monitor.provider_runtime, "get_state", lambda _s: {})
+    assert service_monitor.live_check("groq")["status"] == "ok"
