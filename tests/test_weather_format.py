@@ -110,9 +110,9 @@ def test_daily_rain_code_without_real_rain_gives_no_rain_icon():
 
 def test_period_icon_follows_period_rain_and_clouds():
     assert weather._period_weather_icon("Днём", 61, 20, 0, 6, 0) == "☁️"
-    assert weather._period_weather_icon("Ночью", 0, 15, 0, 2, 0) == "✨"  # ясная ночь — без луны
+    assert weather._period_weather_icon("Ночью", 0, 15, 0, 2, 0) == "🌙"  # ясная ночь — луна
     assert weather._period_weather_icon("Ночью", 61, 15, 90, 2, 4) == "🌧️"
-    assert weather._period_weather_icon("Вечером", 0, 15, 0, 2, 0) == "✨"  # ясно
+    assert weather._period_weather_icon("Вечером", 0, 15, 0, 2, 0) == "🌙"  # ясно
     assert weather._period_weather_icon("Вечером", 3, 15, 0, 9, 0) == "💨"  # ветер — знаком погоды
     assert weather._period_weather_icon("Вечером", 61, 15, 90, 2, 4) == "🌧️"  # дождь — как был
     assert weather._period_weather_icon("Вечером", 73, -2, 90, 2, 4) == "❄️"  # снег — как был
@@ -643,5 +643,5 @@ def test_full_forecast_golden_hour_is_its_own_line_and_advice_is_italic_last():
 def test_clear_evening_sky_is_clear_not_sunny():
     assert weather.sky_word(10, 0) == "солнечно"
     assert weather.sky_word(10, 0, "Вечером") == "ясно" and weather.sky_word(10, 0, "Ночью") == "ясно"
-    assert weather.evening_icon("☀️", "Вечером") == "✨"
+    assert weather.evening_icon("☀️", "Вечером") == "🌙"
     assert weather.sky_word(50, 1, "Вечером") == "малооблачно"

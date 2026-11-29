@@ -644,7 +644,7 @@ def _build_day_text(cid, *, refresh_current=False):
         else:
             rain_when = "".join(rain_p)
         period = _weather_period()
-        weather_icon = weather.evening_icon(icon, period)  # вечером и ночью — без солнца: ✨ или ☁️
+        weather_icon = weather.evening_icon(icon, period)  # вечером и ночью — без солнца: 🌙 или ☁️
         if current_precipitation:
             rain_part = current_precipitation
             if rain_when:

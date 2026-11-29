@@ -16,7 +16,10 @@ import sys
 
 
 def _read_postgres(url):
-    import psycopg2
+    try:
+        import psycopg2  # в requirements.txt нет: нужен только этому разовому переносу
+    except ImportError:
+        sys.exit("Нужен psycopg2: python -m pip install psycopg2-binary")
 
     connection = psycopg2.connect(url, connect_timeout=10)
     try:
