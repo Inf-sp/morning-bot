@@ -480,6 +480,8 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
     if dish:
         b.spacer()
         name = re.sub(r"\s*\([^)]*\)", "", str(dish["name"])).strip() or dish["name"]  # без пояснения в скобках
+        if dish.get("original"):  # «Курица терияки (Tori no teriyaki)» — по-русски, в скобках оригинал
+            name = f"{name} ({dish['original']})"
         minutes, kcal = dish.get("minutes"), dish.get("kcal")
         head = " · ".join(part for part in (name, f"{minutes} мин" if minutes else "",
                                              f"~{kcal} ккал" if kcal else "") if part)

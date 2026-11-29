@@ -24,7 +24,7 @@ _NAME_MAX = 60
 _NOTE_MAX = 100
 _HOW_MAX = 480  # приготовление блюда дня — три-четыре предложения: на экране одно блюдо, места хватает
 _HOW_SENTENCES = 4
-_HOME_MENU_VERSION = 6  # 6 — приготовление развёрнуто до 3–4 предложений; 5 — 5 — время приготовления и калорийность (minutes, kcal); 4 — 4 — приготовление одним-двумя предложениями; 3 — приготовление и у запасных блюд; 2 — у блюд короткое приготовление (how) прямо в меню, кнопок рецептов нет
+_HOME_MENU_VERSION = 7  # 7 — название по-русски, оригинал в скобках латиницей; 6 — 6 — приготовление развёрнуто до 3–4 предложений; 5 — 5 — время приготовления и калорийность (minutes, kcal); 4 — 4 — приготовление одним-двумя предложениями; 3 — приготовление и у запасных блюд; 2 — у блюд короткое приготовление (how) прямо в меню, кнопок рецептов нет
 _TRIP_NOTE_MAX = 240  # в отпуске описание блюда — одно-два предложения
 _TRIP_MENU_VERSION = 3  # 3 — ещё второе: десерт, напиток или закуска (extra); 2 — местное название и эмодзи
 _HISTORY_MAX = 93  # три блюда на день — месяц без повторов
@@ -495,7 +495,7 @@ def _prompt(cuisine, available, avoided_names, meals=MEALS, restrictions_text=""
     limits = (f"Обязательные ограничения в еде: {restrictions_text}. Блюдо, которое их нарушает, — ошибка.\n"
               if restrictions_text else "")
     dish_shape = '{"name":"","original":"","emoji":"","note":""}' if trip else \
-        '{"name":"","note":"","how":"","minutes":0,"kcal":0}'
+        '{"name":"","original":"","note":"","how":"","minutes":0,"kcal":0}'
     json_shape = ",".join(f'"{meal}":{dish_shape}' for meal in meals) \
         + (f',"top":"один из: {", ".join(meals)}","extra":{{"kind":"десерт / напиток / закуска","name":"",'
            f'"original":"","note":""}}' if trip else "")
@@ -525,8 +525,9 @@ def _prompt(cuisine, available, avoided_names, meals=MEALS, restrictions_text=""
            "традиционные блюда не из примеров.\n" if avoided_names else "") +
         f"{limits}{fridge}{avoid}"
         + (_TRIP_DISH_RULES + _TRIP_EXTRA_RULE if trip else
-           "name — настоящее общепринятое название блюда, как в кулинарной книге, без пояснений в скобках и выдуманных добавок (для "
-           "итальянской, французской и мексиканской кухни — оригинальное латиницей, для остальных — по-русски); "
+           "name — настоящее общепринятое название блюда ПО-РУССКИ, как в кулинарной книге, без пояснений в скобках и "
+           "выдуманных добавок («Курица терияки», «Паста карбонара»); original — как блюдо называют в стране, "
+           "латиницей («Tori no teriyaki», «Pasta alla carbonara»); совпадает с name — пусто; "
            "note — пояснение в скобках после названия, по-русски строчными, без точки: простое блюдо — 2–3 основных "
            "ингредиента через запятую («помидоры, сыр, базилик»), сложное — коротко вкус или соус («курица в "
            "чесночно-сливочном соусе»); не повторяй то, что и так ясно из name; грамотно и верно по сути, не "
@@ -584,7 +585,7 @@ def _ai_dishes(cid, cuisine, available, avoided_names, meals=MEALS, restrictions
             cache_context={
                 "scenario": "food_day_menu", "cuisine": cuisine, "available": available,
                 "avoid": avoided_names[-60:], "meals": list(meals), "restrictions": restrictions_text,
-                "language": "ru", "schema_version": 11, "trip": trip,
+                "language": "ru", "schema_version": 12, "trip": trip,
             },
         )
     except Exception as error:
@@ -625,6 +626,8 @@ def build_day_menu(cid, now=None, cuisine=None, avoid=()) -> dict:
         raw = data.get(meal) if isinstance(data.get(meal), dict) else {}
         name, note = _clean(raw.get("name"), _NAME_MAX), _clean(raw.get("note"), _TRIP_NOTE_MAX if trip else _NOTE_MAX)
         name = dish_name(name)  # «Лаваш с сыром (горячий лаваш с сулугуни)» → «Лаваш с сыром»
+        if not trip and name and not re.search(r"[а-яёa-z]", name, re.I):
+            name = ""  # «鶏の照り焼き» вместо русского названия — не принимаем, берём запасное блюдо
         fits = (bool(name) and fits_restrictions({"name": name, "note": note}, restrictions)
                 and (trip or fits_meal({"name": name}, meal)))  # завтрак — не дольше 10 минут
         if label and fits and name.casefold() not in used:
@@ -643,6 +646,9 @@ def build_day_menu(cid, now=None, cuisine=None, avoid=()) -> dict:
                     "emoji": emoji if 0 < len(emoji) <= 4 and not re.search(r"\w", emoji) else ""}
         else:  # описание без пересказа названия: «Блины с творогом, тонкие блины с творогом» → только название
             dish = {"name": name, "note": "" if note_repeats_name(name, note) else note}
+            original = dish_name(_clean(raw.get("original"), _NAME_MAX))
+            if original and original.casefold() != name.casefold() and re.fullmatch(r"[A-Za-zÀ-ÿĀ-ž\s'’.,&-]+", original):
+                dish["original"] = original  # «Курица терияки (Tori no teriyaki)»
             how = short_how(raw.get("how"))
             dish.update(dish_numbers(raw))  # «15 мин · ~320 ккал»
             if how:
