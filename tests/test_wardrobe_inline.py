@@ -731,7 +731,7 @@ def test_create_look_is_standard_color():
 
 
 def test_created_look_title_shows_the_occasion():
-    assert wardrobe.occasion_title("walk") == {"occasion": "На прогулку", "occasion_emoji": "🧢"}
+    assert wardrobe.occasion_title("walk") == {"occasion": "На прогулку", "occasion_emoji": "🧢", "occasion_key": "walk"}
     assert wardrobe.occasion_title("work")["occasion_emoji"] == "💼" and wardrobe.occasion_title("x") == {}
     look = {"items": [], "primary_style": "Повседневный", **wardrobe.occasion_title("walk")}
     text = wardrobe._build_look_message(look)[0]

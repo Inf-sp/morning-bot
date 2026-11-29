@@ -318,7 +318,7 @@ def occasion_styles(key):
 def occasion_title(key) -> dict:
     """Повод → {"occasion": «На прогулку», "occasion_emoji": «🧢»} для заголовка образа; неизвестный — {}."""
     found = next((item for item in OCCASIONS if item[0] == key), None)
-    return {"occasion": found[1], "occasion_emoji": found[2]} if found else {}
+    return {"occasion": found[1], "occasion_emoji": found[2], "occasion_key": found[0]} if found else {}
 
 
 def occasion_kb():
@@ -589,6 +589,10 @@ async def send_looks(bot, cid, status=None, kb=None, previous_item_ids=None,
         current = weather_signature(*weather_now)
         saved = (cached.get("look_data") or {}).get("weather")
         if current is not None and current != saved:
+            # Погода сменилась — образ собираем заново, но повод дня («На прогулку») сохраняется.
+            kept = (cached.get("look_data") or {}).get("occasion_key") or ""
+            if kept and not style and not occasion:
+                occasion, style = kept, occasion_styles(kept)
             cached = None
     if cached:
         if silent:
