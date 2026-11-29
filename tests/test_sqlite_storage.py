@@ -99,7 +99,7 @@ def test_delete_removes_value(sqlite_db):
 
 def test_old_database_url_without_path_refuses_to_start(monkeypatch):
     monkeypatch.setattr(config, "DATABASE_PATH", "")
-    monkeypatch.setattr(config, "DATABASE_URL", "postgresql://railway")
+    monkeypatch.setattr(config, "DATABASE_URL", "postgresql://old")
     monkeypatch.setattr(storage_driver, "_read_cache", {})
 
     with pytest.raises(storage_driver.StorageUnavailableError, match="migrate_to_sqlite"):

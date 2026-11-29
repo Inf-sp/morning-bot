@@ -2085,10 +2085,9 @@ def _chat_stream(provider, history, system, emit, timeout_cap=None):
 
 def _log_free_chat_route(*, served_by="", outcome=""):
     _log.info(
-        "AI route scenario=%s tier=%s provider_chain=%s served_by=%s version=%s deployment=%s replica=%s pid=%s route_version=%s outcome=%s",
+        "AI route scenario=%s tier=%s provider_chain=%s served_by=%s version=%s pid=%s route_version=%s outcome=%s",
         FREE_CHAT_SCENARIO, FREE_CHAT_TIER, ",".join(CHAT_ORDER), served_by or "-",
-        config.APP_VERSION or "-", config.RAILWAY_DEPLOYMENT_ID or "local",
-        getattr(config, "RAILWAY_REPLICA_ID", "") or "local", os.getpid(),
+        config.APP_VERSION or "-", os.getpid(),
         FREE_CHAT_ROUTE_VERSION, outcome or "-",
     )
 

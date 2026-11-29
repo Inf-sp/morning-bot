@@ -80,7 +80,7 @@ CHAT_ID = os.environ.get("CHAT_ID", "")
 DATABASE_PATH = os.environ.get("DATABASE_PATH", "").strip()  # SQLite-файл KV на VM
 BACKUP_DIR = os.environ.get("BACKUP_DIR", "/var/backups/morning-bot")  # ежедневные копии базы на VM
 SERVICE_NAME = os.environ.get("SERVICE_NAME", "morning-bot")  # systemd-сервис бота (перезапуск из админки)
-# Старая PostgreSQL на Railway: нужна только скрипту tools/migrate_to_sqlite.py.
+# Старая PostgreSQL: нужна только скрипту tools/migrate_to_sqlite.py.
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip().strip("\"'")  # пробел, перевод строки или кавычки из env — не часть ключа
 # GitHub Models: токен GitHub с правом models:read.
@@ -123,10 +123,6 @@ def _read_text_file(path, default=""):
 
 
 APP_VERSION = os.environ.get("APP_VERSION", "").strip() or _read_text_file("VERSION")
-RAILWAY_DEPLOYMENT_ID = os.environ.get("RAILWAY_DEPLOYMENT_ID", "").strip()
-RAILWAY_ENVIRONMENT = os.environ.get("RAILWAY_ENVIRONMENT", "").strip()
-RAILWAY_SERVICE_NAME = os.environ.get("RAILWAY_SERVICE_NAME", "").strip()
-RAILWAY_REPLICA_ID = os.environ.get("RAILWAY_REPLICA_ID", "").strip()
 
 API_USAGE_KEY = "api_usage.json"
 AI_MODULE_USAGE_KEY = "ai_module_usage.json"

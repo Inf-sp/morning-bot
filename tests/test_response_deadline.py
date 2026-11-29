@@ -186,8 +186,6 @@ def test_free_chat_route_log_identifies_deployment_and_serving_provider(monkeypa
     records = []
     monkeypatch.setattr(ai._log, "info", lambda message, *args: records.append(message % args))
     monkeypatch.setattr(ai.config, "APP_VERSION", "1.16.236")
-    monkeypatch.setattr(ai.config, "RAILWAY_DEPLOYMENT_ID", "deployment-42")
-    monkeypatch.setattr(ai.config, "RAILWAY_REPLICA_ID", "replica-2")
 
     ai._log_free_chat_route(served_by="openrouter", outcome="success")
 
@@ -197,7 +195,6 @@ def test_free_chat_route_log_identifies_deployment_and_serving_provider(monkeypa
     assert "provider_chain=gemini,groq,cf,github,openrouter" in line
     assert "served_by=openrouter" in line
     assert "version=1.16.236" in line
-    assert "deployment=deployment-42" in line
 
 
 def test_finished_action_is_no_longer_active():

@@ -14,7 +14,7 @@ ROWS = [("profile.json", {"42": {"name": "Света"}}), ("dict.json", {"42": [
 
 
 def _run(monkeypatch, path, *args):
-    monkeypatch.setenv("DATABASE_URL", "postgresql://railway")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://old")
     monkeypatch.setenv("DATABASE_PATH", str(path))
     monkeypatch.setattr(migrate, "_read_postgres", lambda _url: list(ROWS))
     monkeypatch.setattr(sys, "argv", ["migrate_to_sqlite.py", *args])

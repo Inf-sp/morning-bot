@@ -16,8 +16,6 @@ def process_identity(started_at=None):
         "pid": os.getpid(),
         "hostname": socket.gethostname(),
         "started_at": started_at or datetime.now(timezone.utc).isoformat(),
-        "deployment": os.environ.get("RAILWAY_DEPLOYMENT_ID", "") or "local",
-        "replica": os.environ.get("RAILWAY_REPLICA_ID", "") or "local",
     }
 
 

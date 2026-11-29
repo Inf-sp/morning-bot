@@ -192,7 +192,7 @@ def cooldown_remaining(provider: str, now: int | None = None) -> int:
     """Seconds left in a persisted provider cooldown.
 
     This state is shared through the store, so requests from another task or
-    Railway replica do not keep hitting a service after a 429 was observed.
+    after a restart do not keep hitting a service after a 429 was observed.
     """
     state = get_state(provider)
     current = int(now or time.time())
@@ -263,7 +263,7 @@ def reset_date_label(reset_at: int | None) -> str:
 def tavily_monthly_quota_exhausted(now: int | None = None) -> bool:
     """True only while Tavily's confirmed calendar-month quota is blocked.
 
-    The state lives in the shared store, so a request on another Railway replica
+    The state lives in the shared store, so a request from another task or after a restart
     also skips Tavily without making a network request. The first real request
     after the reset is deliberately left to verify the new month.
     """

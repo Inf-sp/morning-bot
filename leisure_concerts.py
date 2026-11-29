@@ -76,7 +76,7 @@ def _ticketmaster_get(url, params, timeout=15):
     """GET с retry на 5xx, но никогда на 429.
 
     Cooldown сохраняется в общем runtime-state, поэтому следующие задачи и
-    реплики Railway видят rate limit до начала сетевого запроса.
+    процесс после рестарта видят rate limit до начала сетевого запроса.
     """
     import requests
     remaining = _ticketmaster_cooldown_remaining()
