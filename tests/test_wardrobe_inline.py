@@ -735,4 +735,4 @@ def test_created_look_title_shows_the_occasion():
     assert wardrobe.occasion_title("work")["occasion_emoji"] == "💼" and wardrobe.occasion_title("x") == {}
     look = {"items": [], "primary_style": "Повседневный", **wardrobe.occasion_title("walk")}
     text = wardrobe._build_look_message(look)[0]
-    assert text.startswith("🧢 Надень сегодня · На прогулку") and "Повседневный" not in text.split("\n")[0]
+    assert text.startswith("🧢 Гардероб сегодня · На прогулку") and "Повседневный" not in text.split("\n")[0]
