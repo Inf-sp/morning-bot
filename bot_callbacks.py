@@ -551,7 +551,17 @@ ROUTES = (
     R("lz_conc_*", lambda c: leisure_hub.send_concerts(c.bot, c.cid, c.data.removeprefix("lz_conc_"), q=c.q)),
     R("lz_holidays", lambda c: leisure_hub.send_holidays(c.bot, c.cid, q=c.q)),  # «Праздники» в хабе
     R("vac_train", lambda c: vacation.send_quiz(c.bot, c.cid)),
-    R("food_mine", lambda c: c.status(lambda status: menu.send_mine_recipe(c.bot, c.cid, status=status))),
+    # «Из моих продуктов»: кнопки меняются на выбор — завтрак, обед, ужин, выпечка, закуска, суп.
+    R("food_mine", _swap_kb(lambda c: menu_ui.mine_kinds_kb())),
+    R("food_mine_k_*", lambda c: c.status(lambda status: menu.send_mine_recipe(
+        c.bot, c.cid, status=status, meal=c.data.removeprefix("food_mine_k_")))),
+    R("food_mine_pick_*", _swap_kb(lambda c: menu_ui.food_cuisine_kb(
+        settings.CUISINE_OPTIONS, prefix=f"food_mine_m_{c.data.removeprefix('food_mine_pick_')}_",
+        back=f"food_mine_card_{c.data.removeprefix('food_mine_pick_')}"))),
+    R("food_mine_card_*", _swap_kb(lambda c: menu_ui.mine_recipe_kb(c.data.removeprefix("food_mine_card_")))),
+    R("food_mine_m_*", _picked(lambda c: c.status(lambda status: menu.send_mine_recipe(
+        c.bot, c.cid, status=status, refresh=True, meal=c.data.removeprefix("food_mine_m_").split("_", 1)[0],
+        cuisine=c.data.removeprefix("food_mine_m_").split("_", 1)[-1])))),
     # «Другой рецепт» из моих продуктов: кухня → новый рецепт из тех же продуктов на месте прежнего.
     # food_mine_new — старые кнопки: новый рецепт в кухне меню дня.
     R("food_mine_pick", _swap_kb(lambda c: menu_ui.food_cuisine_kb(

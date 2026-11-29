@@ -614,6 +614,10 @@ _HOME_MEAL_LABELS = {
     "breakfast": "завтрак",
     "lunch": "обед",
     "dinner": "ужин",
+    # «Из моих продуктов» → выбор: что приготовить кроме приёма пищи.
+    "baking": "выпечку",
+    "snack": "закуску",
+    "soup": "суп",
 }
 # Что едят на этот приём пищи — подсказка модели; блюда, которые на завтрак не едят, отклоняются кодом.
 _HOME_MEAL_RULES = {
@@ -625,6 +629,9 @@ _HOME_MEAL_RULES = {
                   "(яйца, хлеб, молоко…) укажи в missing."),
     "lunch": "Это ОБЕД: суп, сытный салат, паста, крупа или мясо с гарниром. Не предлагай десерты и выпечку к кофе.",
     "dinner": "Это УЖИН: горячее блюдо — мясо, рыба, паста, овощи или крупа. Не предлагай кашу, сырники и десерты.",
+    "baking": "Это ВЫПЕЧКА: пирог, кекс, печенье, булочки, киш, пирожки или хлеб — популярный и проверенный рецепт.",
+    "snack": "Это ЗАКУСКА: лёгкое блюдо или закуска к столу — брускетты, хумус, салат, рулетики, тарталетки.",
+    "soup": "Это СУП: популярный домашний суп — борщ, крем-суп, куриный суп, минестроне, том-ям.",
 }
 _NOT_BREAKFAST_RE = re.compile(
     r"(?:паст[аыу]|спагетти|лазань|ризотто|суп|борщ|щи\b|солянк|плов|стейк|жарко|рагу|гуляш|бургер|пицц|"
@@ -1141,7 +1148,7 @@ def _home_idea_complete(idea) -> bool:
     return bool(idea.get("reason") and idea.get("tip"))
 
 
-def _home_idea_context(cid, now=None, cuisine=None) -> dict:
+def _home_idea_context(cid, now=None, cuisine=None, meal=None) -> dict:
     """cuisine — разовый выбор кухни из «Новый рецепт»: меняет подсказку модели,
     но не подпись кэша, поэтому новый рецепт становится рецептом дня этого приёма пищи."""
     now = now or datetime.now(TZ)
@@ -1159,7 +1166,7 @@ def _home_idea_context(cid, now=None, cuisine=None) -> dict:
     if not isinstance(raw_memory_prefs, list):
         raw_memory_prefs = [raw_memory_prefs]
     memory_prefs = [str(item).strip() for item in raw_memory_prefs if str(item).strip()][:20]
-    meal = _home_meal_for_hour(now.hour)
+    meal = meal if meal in _HOME_MEAL_LABELS else _home_meal_for_hour(now.hour)  # выбор «Из моих продуктов»
     import settings as cooking_settings
     cuisine_codes = cooking_settings.cuisines(cid)
     signature_data = {
@@ -1241,8 +1248,10 @@ def _home_idea_prompt(context: dict, sources=None) -> str:
             + ("Нужно популярное и по-настоящему вкусное блюдо — такое, что не стыдно подать, если придут гости: паста "
                "с креветками, плов, курица в духовке, болоньезе, тушёная говядина. Полноценное основное блюдо, а не "
                "перекус и не «что-нибудь из остатков»; известное, проверенное сочетание вкусов.\n"
-               if context.get("meal") != "breakfast" else
-               "Нужен популярный вкусный завтрак (сырники, омлет, блины, шакшука), а не случайное сочетание.\n")
+               if context.get("meal") in ("lunch", "dinner") else
+               "Нужен популярный вкусный завтрак (сырники, омлет, блины, шакшука), а не случайное сочетание.\n"
+               if context.get("meal") == "breakfast" else
+               "Нужно популярное и по-настоящему вкусное блюдо этого вида — известное, проверенное сочетание вкусов.\n")
             + f"Продукты пользователя: {secure.wrap_untrusted('; '.join(available) or 'нет', 'продукты пользователя')}.\n"
             + (f"Не используй: {secure.wrap_untrusted(', '.join(unavailable), 'исключённые продукты')}.\n"
                if unavailable else "")
@@ -1346,13 +1355,13 @@ def _idea_slot(meal, dish) -> str:
     return meal if dish else f"fridge_{meal}"
 
 
-def get_cached_cooking_home_idea(cid, now=None, fridge=False) -> dict | None:
+def get_cached_cooking_home_idea(cid, now=None, fridge=False, meal=None) -> dict | None:
     """Возвращает готовый рецепт без AI и без побочных эффектов.
 
     Кэш раздельный для завтрака, обеда и ужина (и отдельно — «Из моих продуктов», fridge=True).
     Подпись включает дату, холодильник и предпочтения, поэтому устаревший рецепт не показывается.
     """
-    context = _home_idea_context(cid, now=now)
+    context = _home_idea_context(cid, now=now, **({"meal": meal} if meal else {}))
     profile = store.get_profile(cid)
     entries = profile.get("cooking_home_ideas") or {}
     cached = entries.get(_idea_slot(context["meal"], not fridge)) if isinstance(entries, dict) else None
@@ -1374,14 +1383,15 @@ def get_cached_cooking_home_idea(cid, now=None, fridge=False) -> dict | None:
     return normalized if _home_idea_complete(normalized) else None
 
 
-def get_cooking_home_idea(cid, now=None, refresh=False, cuisine=None, dish=None) -> dict:
+def get_cooking_home_idea(cid, now=None, refresh=False, cuisine=None, dish=None, meal=None) -> dict:
     """Одна стабильная идея для текущего приёма пищи и актуального холодильника.
 
     dish — {name, note} блюда из меню дня: тогда нужен рецепт именно этого блюда (из любых продуктов).
     Без dish — «Из моих продуктов»: cuisine — кухня меню дня; готовый рецепт другой кухни не
     показывается, собирается новый.
     """
-    context = _home_idea_context(cid, now=now, cuisine=cuisine)
+    picked_meal = {"meal": meal} if meal else {}  # meal — выбор «Из моих продуктов»; без него — по времени суток
+    context = _home_idea_context(cid, now=now, cuisine=cuisine, **picked_meal)
     if dish:
         # Блюдо меню дня — из любых продуктов: холодильник не ограничивает рецепт.
         context = {**context, "available": [], "unavailable": [], "has_fridge": False}
@@ -1397,7 +1407,7 @@ def get_cooking_home_idea(cid, now=None, refresh=False, cuisine=None, dish=None)
     if isinstance(cached, dict):
         previous_name = str((cached.get("idea") or {}).get("name") or "")
     if not refresh:
-        ready = get_cached_cooking_home_idea(cid, now=now, fridge=not dish)
+        ready = get_cached_cooking_home_idea(cid, now=now, fridge=not dish, **picked_meal)
         if ready is not None and (ready.get("dish") == dish["name"] if dish
                                   else cuisine_matches(ready.get("cuisine"), cuisine)):
             return ready
