@@ -1,5 +1,7 @@
 import asyncio
 import os
+
+import pytest
 from datetime import date, datetime
 from types import SimpleNamespace
 
@@ -14,6 +16,13 @@ import routing
 from ui import menu as menu_ui
 
 NOW = datetime(2026, 10, 9, 9, 0, tzinfo=config.TZ)
+_REAL_BASE = day_menu._dish_of_day_base
+
+
+@pytest.fixture(autouse=True)
+def _no_base(monkeypatch):
+    """Старые тесты проверяют запасной путь через ИИ: база блюд дня в них пустая."""
+    monkeypatch.setattr(day_menu, "_dish_of_day_base", lambda: {})
 
 
 def _profile(monkeypatch, profile=None, fridge=("яйца", "мука")):
@@ -677,3 +686,45 @@ def test_home_menu_asks_ai_for_the_dish_of_day_only(monkeypatch):
     menu_data = day_menu.build_day_menu("42", now=NOW, cuisine="japanese")
     assert list(menu_data["dishes"]) == ["dinner"] and '"breakfast"' not in prompts[0]
     assert day_menu.home_meals(["breakfast", "lunch"]) == ["lunch"] and day_menu.home_meals(["breakfast"]) == ["breakfast"]
+
+
+def test_dish_of_day_base_is_clean_for_every_cuisine():
+    import re as _re
+    import settings
+    base = _REAL_BASE()
+    names = set()
+    for cuisine, _label in settings.CUISINE_OPTIONS:
+        dishes = base[cuisine]
+        assert sum("dinner" in d["meals"] for d in dishes) >= 14 and sum("breakfast" in d["meals"] for d in dishes) >= 5
+        for dish in dishes:
+            name = dish["name"]
+            assert day_menu._RUSSIAN_NAME_RE.fullmatch(name), name  # только русские буквы: без «Бурі»
+            assert not dish["original"] or _re.fullmatch(r"[A-Za-zÀ-ÿĀ-ž\s'’-]+", dish["original"]), name
+            assert day_menu.short_how(dish["how"]) == dish["how"], name  # до 4 предложений и 480 символов
+            assert day_menu.dish_numbers(dish) == {"minutes": dish["minutes"], "kcal": dish["kcal"]}, name
+            assert "breakfast" not in dish["meals"] or (dish["minutes"] <= 10
+                                                         and recipe_generation.fits_meal(dish, "breakfast")), name
+            assert (cuisine, name.casefold()) not in names, name
+            names.add((cuisine, name.casefold()))
+
+
+def test_home_dish_of_day_comes_from_base_without_ai(monkeypatch):
+    import settings
+    monkeypatch.setattr(day_menu, "_dish_of_day_base", _REAL_BASE)
+    from datetime import timedelta
+    _profile(monkeypatch)
+    monkeypatch.setattr(day_menu.ai, "llm_json", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("ИИ не нужен")))
+    monkeypatch.setattr(settings, "food_meals", lambda _cid: ["dinner"])
+    monkeypatch.setattr(settings, "food_restrictions", lambda _cid: [])
+    first = day_menu.build_day_menu("42", now=NOW, cuisine="japanese")["dishes"]["dinner"]
+    second = day_menu.build_day_menu("42", now=NOW + timedelta(days=1), cuisine="japanese")["dishes"]["dinner"]
+    assert first["original"] and first["how"] and first["minutes"] and first["name"] != second["name"]
+    monkeypatch.setattr(settings, "food_restrictions", lambda _cid: ["vegetarian"])
+    veg = day_menu.build_day_menu("42", now=NOW, cuisine="georgian")["dishes"]["dinner"]
+    assert day_menu.fits_restrictions({"name": veg["name"], "note": veg["how"]}, ["vegetarian"])
+
+
+def test_ai_dish_name_with_foreign_letters_is_rejected():
+    assert day_menu._ai_name_ok("Курица терияки") and day_menu._ai_name_ok("Pasta carbonara")
+    assert not day_menu._ai_name_ok("Бурі в соусе терияки") and not day_menu._ai_name_ok("Бурi в соусе")
+    assert not day_menu._ai_name_ok("鶏の照り焼き")
