@@ -178,3 +178,17 @@ def test_api_check_does_not_show_green_while_real_requests_are_paused(monkeypatc
     assert row["status"] == "limit" and "реальные запросы: слишком много запросов" in row["detail"]
     monkeypatch.setattr(service_monitor.provider_runtime, "get_state", lambda _s: {})
     assert service_monitor.live_check("groq")["status"] == "ok"
+
+
+def test_admin_shows_where_ai_requests_go():
+    import admin
+    usage = {"food": {"req": 30}, "recipe_home": {"req": 10}, "leisure_music": {"req": 25}, "learning_explain": {"req": 5},
+             "assistant/free_chat": {"req": 1}}
+    assert admin.top_ai_sections(usage) == [("Кухня", 40), ("Досуг", 25), ("Обучение", 5)]
+
+
+def test_cloudflare_light_model_has_its_own_neuron_rate():
+    import api_usage
+    light = api_usage.estimate_cloudflare_neurons("x" * 4000, "y" * 400, "@cf/meta/llama-3.1-8b-instruct-fast")
+    heavy = api_usage.estimate_cloudflare_neurons("x" * 4000, "y" * 400, "@cf/meta/llama-3.3-70b-instruct-fp8-fast")
+    assert 0 < light < heavy
