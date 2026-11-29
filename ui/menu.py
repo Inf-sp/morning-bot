@@ -437,6 +437,9 @@ def _trip_menu(dish, *, cuisine_label, intro, flag, fact, trip_stats=None, eatin
     ]))
 
 
+DISH_OF_DAY_ORDER = ("dinner", "lunch", "breakfast")
+
+
 def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=None, trip=False, trip_dish=None,
              fact="", trip_stats=None, eating_out="", trip_extra=None):
     """Главный экран Кухни: кухня дня, тон меню под заголовком, блюда без рецептов, статистика внизу.
@@ -451,24 +454,28 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
         return _trip_menu(trip_dish, cuisine_label=cuisine_label, intro=intro, flag=flag, fact=fact,
                           trip_stats=trip_stats, eating_out=eating_out, extra=trip_extra)
     b = MessageBuilder()
-    b.section(f"{flag} Меню на сегодня · {cuisine_label} кухня")
-    if intro:  # тон и настроение меню — сразу под заголовком, обычным текстом
+    from .constants import CUISINE_COUNTRY
+    cuisine = str((menu or {}).get("cuisine") or "")
+    country = CUISINE_COUNTRY.get(cuisine) or f"{cuisine_label} кухня"
+    b.section(f"{flag} Кухня дня · {country}")  # «🇯🇵 Кухня дня · Япония»
+    if intro:  # факт о кухне — сразу под заголовком, обычным текстом
         b.spacer()
         b.line(intro)
+    # Одно блюдо дня — самое сытное из меню: ужин, иначе обед, иначе завтрак (выбранные приёмы пищи).
+    # «**Набэ · 15 мин · ~250 ккал:**», ниже обычным текстом — короткое приготовление.
     dishes = (menu or {}).get("dishes") or {}
-    rows = [(label, dishes.get(meal) or {}) for meal, label in _MEAL_NAMES]
-    rows = [(label, dish) for label, dish in rows if dish.get("name")]
-    # «**Завтрак — Лаваш с сыром:** Разогрей лаваш…» — приготовление той же строкой сразу после двоеточия.
-    # «**Завтрак:** Сякура-ояси · 15 мин · ~320 ккал · Отвари рис…» — подпись жирная, дальше одной строкой.
-    for label, dish in rows:
+    dish = next((dishes[meal] for meal in DISH_OF_DAY_ORDER if (dishes.get(meal) or {}).get("name")), None)
+    if dish:
         b.spacer()
         name = re.sub(r"\s*\([^)]*\)", "", str(dish["name"])).strip() or dish["name"]  # без пояснения в скобках
         minutes, kcal = dish.get("minutes"), dish.get("kcal")
-        parts = [name, f"{minutes} мин" if minutes else "", f"~{kcal} ккал" if kcal else "",
-                 _cooking_text(dish.get("how"))]
-        b.bold(f"{label}:")
-        b.text_line(" " + " · ".join(part for part in parts if part))
+        head = " · ".join(part for part in (name, f"{minutes} мин" if minutes else "",
+                                             f"~{kcal} ккал" if kcal else "") if part)
+        how = _cooking_text(dish.get("how"))
+        b.bold(f"{head}:" if how else head)
         b.newline()
+        if how:
+            b.line(how)
     if stats:
         b.spacer()
         b.italic(tomorrow_line(stats.get("tomorrow"), stats.get("favorites")))
