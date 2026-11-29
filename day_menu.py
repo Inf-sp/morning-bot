@@ -688,11 +688,7 @@ def build_day_menu(cid, now=None, cuisine=None, avoid=()) -> dict:
     def has_dishes(value):
         return any(isinstance(value.get(meal), dict) and _clean(value[meal].get("name"), _NAME_MAX) for meal in meals)
 
-    if label and not has_dishes(data):
-        # Кухни страны отпуска нет во встроенном списке блюд: ещё одна попытка AI; домашнюю кухню в отпуске
-        # не подставляем — не вышло, экран честно скажет «сейчас недоступно», а следующее открытие повторит.
-        data = _ai_dishes(cid, cuisine, available, avoided_names, meals, _settings().food_restrictions_prompt(cid),
-                          label, trip)
+    # Второй попытки ИИ подряд нет (она удваивала расход при сбое цепочки): запас без ИИ — блюда страны поездки.
     if label and not has_dishes(data):
         data = _guide_dishes(cid, meals, avoided, restrictions)  # запас без AI: знаковые блюда страны на поездку
     dishes, used, from_ai = {}, set(), set()

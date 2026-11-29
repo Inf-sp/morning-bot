@@ -171,6 +171,14 @@ def expire(cid):
     store.mutate_kv(config.LOCAL_EVENTS_KEY, mutate)
 
 
+_FAIL_PAUSE = 6 * 3600  # поиск событий не ответил — следующая попытка не раньше: Tavily и ИИ не жжём на каждом открытии
+_FAILED = {}  # ключ кэша → время неудачного поиска (в памяти процесса)
+
+
+def _paused(key) -> bool:
+    return time.time() - _FAILED.get(key, 0) < _FAIL_PAUSE
+
+
 def events(cid, fetch=True) -> list:
     """События города из Настроек (в отпуске — города поездки) из недельного кэша; fetch=False — без сети."""
     city, cc, key = _place(cid)
@@ -178,7 +186,7 @@ def events(cid, fetch=True) -> list:
         return []
     saved = (store._load(config.LOCAL_EVENTS_KEY) or {}).get(key) or {}
     fresh = saved and saved.get("v") == _EVENTS_VERSION and time.time() - float(saved.get("ts") or 0) < _TTL
-    if fresh or not fetch:
+    if fresh or not fetch or _paused(key):
         return list(saved.get("events") or [])
     today = datetime.now(config.TZ).date()
     country = store.get_settings(cid).get("country") or cc
@@ -189,7 +197,8 @@ def events(cid, fetch=True) -> list:
         found = _extract(city, rows, today, horizon)
     except Exception:
         _log.warning("local events: search failed city=%s", city, exc_info=True)
-        return list(saved.get("events") or [])  # сбой сети не запоминаем
+        _FAILED[key] = time.time()  # прежние события — запас; новая попытка — через _FAIL_PAUSE
+        return list(saved.get("events") or [])
 
     def mutate(data):
         data = data if isinstance(data, dict) else {}
@@ -372,7 +381,7 @@ def agenda(cid, start, end, fetch=True) -> list:
     saved = (store._load(config.LOCAL_EVENTS_KEY) or {}).get(key) or {}
     fresh = saved and saved.get("v") == _AGENDA_VERSION and time.time() - float(saved.get("ts") or 0) < _AGENDA_TTL
     found = list(saved.get("events") or [])
-    if fetch and not fresh:
+    if fetch and not fresh and not _paused(key):
         country = store.get_settings(cid).get("country") or cc
         months = sorted({start.strftime("%B %Y"), end.strftime("%B %Y")})
         try:
@@ -384,6 +393,7 @@ def agenda(cid, start, end, fetch=True) -> list:
             found = _with_images(_agenda_extract(city, rows, start, end))
         except Exception:
             _log.warning("agenda: search failed city=%s", city, exc_info=True)
+            _FAILED[key] = time.time()
         else:
             def mutate(data):
                 data = data if isinstance(data, dict) else {}

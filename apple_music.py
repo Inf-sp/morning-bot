@@ -40,16 +40,22 @@ def is_fresh_album(item) -> bool:
                 or _NOT_FRESH_RE.search(str(item.get("artist") or "")))
 
 
+_FAILED_TTL_SECONDS = 15 * 60  # сбой чарта Apple — пауза перед новой попыткой
+
+
 def _feed(cc) -> list[dict]:
     cached = util.ttl_get("apple_music_albums", cc, _TTL_SECONDS)
     if cached is not None:
         return cached
+    if util.ttl_get("apple_music_albums_failed", cc, _FAILED_TTL_SECONDS) is not None:
+        return []  # чарт только что не ответил — не спрашиваем его на каждый стиль и каждое открытие
     try:
         response = requests.get(_URL.format(cc=cc), timeout=_TIMEOUT_SECONDS)
         response.raise_for_status()
         rows = (response.json().get("feed") or {}).get("results") or []
     except Exception as error:
         _log.warning("apple music feed unavailable cc=%s: %r", cc, error)
+        util.ttl_set("apple_music_albums_failed", cc, True)
         return []
     util.ttl_set("apple_music_albums", cc, rows)
     return rows
