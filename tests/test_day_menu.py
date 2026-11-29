@@ -633,3 +633,18 @@ def test_snack_is_a_light_dish_not_a_main_course():
         assert not recipe_generation.fits_meal({"name": name}, "snack"), name
     local = recipe_generation._home_local_idea({"meal": "snack", "available": ["рис"]})
     assert recipe_generation.fits_meal(local, "snack")
+
+
+def test_dish_name_is_russian_with_latin_original_in_brackets(monkeypatch):
+    import settings
+    _profile(monkeypatch)
+    monkeypatch.setattr(settings, "food_meals", lambda _cid: ["lunch", "dinner"])
+    monkeypatch.setattr(settings, "food_restrictions", lambda _cid: [])
+    _ai(monkeypatch, {"dinner": {"name": "Курица терияки", "original": "Tori no teriyaki", "how": "Обжарь курицу",
+                                 "minutes": 25, "kcal": 440},
+                      "lunch": {"name": "鶏の照り焼き", "original": "", "how": "Обжарь"}})
+    menu_data = day_menu.build_day_menu("42", now=NOW, cuisine="japanese")
+    assert menu_data["dishes"]["dinner"]["original"] == "Tori no teriyaki"
+    assert menu_data["dishes"]["lunch"]["name"] != "鶏の照り焼き"  # без русского названия — запасное блюдо
+    msg = menu_ui.day_menu(menu_data, cuisine_label="Японская")
+    assert "Курица терияки (Tori no teriyaki) · 25 мин · ~440 ккал:" in msg.text
