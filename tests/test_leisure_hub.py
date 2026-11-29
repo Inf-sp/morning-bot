@@ -557,6 +557,8 @@ def _today_picks(monkeypatch):
     monkeypatch.setattr(leisure_hub.store, "get_list", lambda key, _cid: ["a"] * {
         leisure_hub.config.FAVORITE_MOVIES_KEY: 55}.get(key, 42))
     monkeypatch.setattr(leisure_hub.movie_recommendation, "runtime_limit", lambda _kind, day=None: 130)
+    import countries
+    monkeypatch.setattr(countries, "_table", lambda: {"NL": ["Нидерланды", "europe"]})  # заголовок — страна дома
     return leisure_hub.today_data("42", day=date(2026, 10, 13))
 
 
@@ -566,9 +568,9 @@ def test_today_screen_has_fact_premieres_and_library(monkeypatch):
                 "meta": ["фильм", "приключения", "анимация", "🇺🇸 USA", "25 ноября"],
                 "about": "Билли открывает в себе магию и попадает в Хекс, мир ведьм. Второе предложение."}
     msg = leisure_ui.leisure_today_screen({"fact": "Tuschinski открылся в 1921 году.", "sections": {"movie": [premiere]}},
-                                          city=data["city"], library=data["library"])
+                                          place=data["country"], library=data["library"])
     assert msg.text == (
-        "🍿 Досуг на сегодня · Alkmaar\n\n"
+        "🍿 Досуг сегодня · Нидерланды\n\n"
         "Tuschinski открылся в 1921 году.\n\n"
         "Премьеры фильмов:\n"
         "• Билли и мир магии (фильм · приключения · анимация · 🇺🇸 USA · 25 ноября) — Билли открывает в себе магию "
@@ -632,7 +634,7 @@ def test_hub_open_reads_caches_without_network_or_ai(monkeypatch):
     asyncio.run(leisure_hub.send_hub(bot, "42"))
 
     text = bot.sent[0]["text"]
-    assert text.startswith("🍿 Досуг на сегодня · Alkmaar\n\n") and "Восставший" not in text  # фильм — кнопкой
+    assert text.startswith("🍿 Досуг сегодня · Нидерланды\n\n") and "Восставший" not in text  # фильм — кнопкой
     assert _callbacks(bot.sent[0]["reply_markup"])[0] == "lz_prem_movie"  # Кино — сразу премьеры
 
 

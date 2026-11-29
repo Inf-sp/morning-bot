@@ -831,12 +831,12 @@ def _one_sentence(text) -> str:
     return _finish_sentence(text)
 
 
-def leisure_today_screen(lineup, *, city="", library=None, reply_markup=None) -> MessageSpec:
-    """«🍿 Досуг на сегодня · Alkmaar», ниже обычным текстом факт дня (кино, музыка, книги, игры), «**Премьеры
+def leisure_today_screen(lineup, *, place="", library=None, reply_markup=None) -> MessageSpec:
+    """«🍿 Досуг сегодня · Нидерланды» (страна дома), ниже обычным текстом факт дня (кино, музыка, книги, игры), «**Премьеры
     недели:**» — до трёх пунктов «• **Имя** (вид · жанры · страна · дата) — описание»; внизу курсивом библиотека.
     Фильм, сериал, музыка и статьи — кнопками разделов."""
     b = MessageBuilder()
-    b.title("🍿 Досуг на сегодня" + (f" · {str(city).strip()}" if str(city or "").strip() else ""))
+    b.title("🍿 Досуг сегодня" + (f" · {str(place).strip()}" if str(place or "").strip() else ""))
     lineup = lineup or {}
     if lineup.get("fact"):
         b.line(lineup["fact"])
