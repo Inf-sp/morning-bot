@@ -624,6 +624,7 @@ def test_week_icon_ignores_night_rain_with_local_hourly():
 
 
 def test_home_menu_drops_notes_that_repeat_the_name_and_fixes_typos(monkeypatch):
+    monkeypatch.setattr(day_menu, "home_meals", lambda meals: list(meals))  # правила каждого приёма пищи
     import language_tool
     _setup(monkeypatch, {
         "breakfast": {"name": "Омлет с сыром", "note": "омлет с сыром внутри"},
@@ -648,6 +649,7 @@ def test_home_menu_drops_notes_that_repeat_the_name_and_fixes_typos(monkeypatch)
 
 
 def test_home_menu_drops_a_note_with_an_unclear_mistake(monkeypatch):
+    monkeypatch.setattr(day_menu, "home_meals", lambda meals: list(meals))  # правила каждого приёма пищи
     import language_tool
     _setup(monkeypatch, {"lunch": {"name": "Уха", "note": "суп из сважей рыбы"}})
     monkeypatch.setattr(vacation, "active", lambda _cid: False)
