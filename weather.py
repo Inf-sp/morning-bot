@@ -95,6 +95,36 @@ def fog_warning(place, now):
     return None, None
 
 
+def fog_period_label(hour) -> str:
+    """Часть суток полного прогноза для часа: «Утром» 08–12, «Днём» 12–18, «Вечером» 18–24, иначе «Ночью»."""
+    return "Утром" if 8 <= hour < 12 else "Днём" if 12 <= hour < 18 else "Вечером" if hour >= 18 else "Ночью"
+
+
+def mark_fog(periods, current, place, now) -> dict:
+    """Туман в частях суток не только по модели: видимость сейчас меньше километра или код тумана — в текущей части,
+    предупреждение KNMI — в части, когда оно действует (модель туман часто не видит: «ясно» при видимости 200 м).
+    Меняет periods на месте (fog, значок 🌫️ без осадков); возвращает {"label": часть суток, "level": «жёлтый»}
+    предупреждения KNMI или {}."""
+    alert, item = fog_warning(place, now)
+    current = current or {}
+    labels = set()
+    if periods and fog_now(current) and not current_precipitation_text(current.get("weathercode")):
+        labels.add(periods[0]["label"])
+    knmi = ""
+    if alert == "now" and periods:
+        knmi = periods[0]["label"]
+    elif alert == "later" and item.get("onset"):
+        knmi = fog_period_label(item["onset"].hour)
+    if knmi:
+        labels.add(knmi)
+    for period in periods:
+        if period["label"] in labels:
+            period["fog"] = True
+            if period.get("icon") not in PRECIPITATION_ICONS:
+                period["icon"] = "🌫️"
+    return {"label": knmi, "level": item.get("level_ru") or "жёлтый"} if knmi else {}
+
+
 def current_precipitation_text(code):
     if code in (51, 53, 55):
         return "Морось сейчас"
@@ -620,6 +650,14 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
         place = f"{s['city']}{f', {cc}' if cc else ''}{f' {flag}' if flag else ''}"
         header = f"Полный прогноз · {_WEEKDAY_SHORT[dt.weekday()]}, {dt.day} {_MONTHS[dt.month-1]} · {place}"
         raw_periods = forecast_periods(data, dt)
+        # Туман — как в «Моём дне»: и текущая видимость, и предупреждение KNMI, а не только почасовая модель.
+        try:
+            current = await asyncio.to_thread(fetch_current_conditions, s["lat"], s["lon"])
+        except Exception:
+            _log.warning("full forecast: current conditions unavailable cid=%s", cid, exc_info=True)
+            current = None
+        fog_item = await asyncio.to_thread(
+            mark_fog, raw_periods, {**(data.get("current") or {}), **(current or {})}, s, now)
         # Часть суток — одной строкой: «❄️ Утром: -1° · ветер 5–6 м/с»; дождь — только реальный
         # («· 🌧️ дождь 70%»), с минусом ещё «· гололёд»; без дождя весь день — одной фразой внизу.
         periods = []
@@ -633,6 +671,8 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
                 parts.append("гололёд")
             if p.get("fog"):
                 parts.append("туман")
+                if fog_item.get("label") == p["label"]:  # официальное предупреждение — в его части суток
+                    parts.append(f"{fog_item['level']} код KNMI")
             periods.append({"icon": icon, "label": label, "value": " · ".join(parts)})
         dry = raw_periods and not any(_rain_real(p["rain"], p["rain_mm"]) for p in raw_periods)
         import vacation
