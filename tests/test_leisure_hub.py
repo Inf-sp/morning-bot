@@ -1031,3 +1031,24 @@ def test_old_concert_genre_buttons_still_filter_the_carousel(monkeypatch):
     assert _labels(picker.reply_markup)[:2] == [["Рок"], ["Поп"]]  # частые первыми
     assert "Dua Lipa" in pop.text and _callbacks(pop.reply_markup)[0] == "lz_conc_x_g1_0"
     assert routing.resolve_callback_handler("lz_conc_g")["handled"]
+
+
+def test_empty_series_list_is_not_kept_for_a_week_and_screen_fetches_it(monkeypatch):
+    from datetime import date
+    profile = {"hub_series": {"v": leisure_hub._SERIES_VERSION, "date": "2026-11-28", "items": []}}
+    monkeypatch.setattr(leisure_hub.store, "get_profile", lambda _cid: profile)
+    assert leisure_hub._cached_series("42", date(2026, 11, 29)) is None  # пустота — не кэш, собрать снова
+    warmed, shown = [], []
+
+    async def warm(cid):
+        warmed.append(cid)
+
+    async def show(_bot, _cid, msg, _image, _q=None):
+        shown.append(msg)
+
+    monkeypatch.setattr(leisure_hub, "_warm_series", warm)
+    monkeypatch.setattr(leisure_hub, "premieres_feed", lambda *_a, **_k: [])
+    monkeypatch.setattr(leisure_hub, "_show_card", show)
+    monkeypatch.setattr(leisure_hub, "_refresh_favorite_releases", lambda _cid: None)
+    asyncio.run(leisure_hub.send_week_premieres(None, "42", "series"))
+    assert warmed == ["42"] and shown  # открытие пустых «Сериалов» само запускает сбор
