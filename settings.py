@@ -20,7 +20,6 @@ NOTIF_TYPES = [
     ("daily_words",     "Обучение языку"),
     ("evening_weather", "План на завтра"),  # погода и всё, что завтра: KNMI, праздники, события, премьеры
     ("ns_disruptions",  "Поезда NS"),
-    ("bus_disruptions", "Автобусы"),  # сбои автобусов у вокзала города (OVapi), вместе с проверкой NS
     ("flight_deals",    "Дешёвые билеты"),
     ("week_holidays",   "Праздники и мероприятия"),  # по понедельникам: праздники и события города на неделю
     ("trip_day",        "План дня в отпуске"),  # только в отпуске (notification_available)
@@ -124,7 +123,7 @@ NOTIF_TIMES = {
 _NOTIF_TITLES = {
     "weather_warn": "Погодное предупреждение", "daily_words": "Обучение языку",
     "evening_weather": "План на завтра",
-    "weekend_events": "Концерты недели", "ns_disruptions": "Поезда NS", "bus_disruptions": "Автобусы",
+    "weekend_events": "Концерты недели", "ns_disruptions": "Поезда NS",
     "flight_deals": "Дешёвые билеты", "holidays": "Праздники и концерты",
     "week_holidays": "Праздники и мероприятия", "trip_day": "План дня в отпуске",
 }
@@ -206,7 +205,7 @@ def next_notification(cid, now=None) -> str:
 def user_notif_label(cid, kind) -> str:
     """«Обучение языку · 11:00» с временем, выбранным пользователем."""
     title = _NOTIF_TITLES.get(kind, kind)
-    if kind in ("ns_disruptions", "bus_disruptions"):
+    if kind == "ns_disruptions":
         return f"{title} · при сбое"
     if kind == "flight_deals":
         return f"{title} · из Амстердама"
@@ -234,7 +233,7 @@ def notif_on(cid, kind):
     # До появления переключателя погодные предупреждения приходили всем.
     # Сохраняем это поведение для старых профилей, пока пользователь сам их
     # не отключит.
-    if kind in ("weather_warn", "ns_disruptions", "bus_disruptions", "holidays", "trip_day", "week_holidays"):  # план дня в отпуске — тоже
+    if kind in ("weather_warn", "ns_disruptions", "holidays", "trip_day", "week_holidays"):  # план дня в отпуске — тоже
         # Сбои NS включены по умолчанию: без города в Нидерландах они всё равно молчат.
         return True
     for legacy_kind in _LEGACY_NOTIF_KINDS.get(kind, ()):
@@ -571,9 +570,6 @@ async def _send_scheduled_notification(bot, cid, kind):
     elif kind == "ns_disruptions":
         import ns_alerts
         await ns_alerts.check_user(bot, cid)
-    elif kind == "bus_disruptions":
-        import bus_alerts
-        await bus_alerts.check_user(bot, cid)
     elif kind == "flight_deals":
         import flight_deals
         await flight_deals.check_user(bot, cid)
@@ -692,7 +688,6 @@ _ADMIN_NOTIFICATION_META = {
     "daily_words":     ("11:00", "Обучение языку"),
     "evening_weather": (EVENING_WEATHER_TIME, "План на завтра"),
     "ns_disruptions":  ("06:00–23:00, при сбое", "Поезда NS · сбои"),
-    "bus_disruptions": ("06:00–23:00, при сбое", "Автобусы · сбои у вокзала"),
     "flight_deals":    ("07:00–23:00, при публикации", "Дешёвые билеты · из Амстердама"),
     "week_holidays":   ("пн 10:00", "Праздники и мероприятия"),
     "trip_day":        ("08:00, в отпуске", "План дня в отпуске"),
@@ -726,7 +721,7 @@ def notification_available(cid, kind) -> bool:
     if kind == "trip_day":
         import vacation
         return vacation.active(cid)
-    if kind in ("ns_disruptions", "bus_disruptions", "flight_deals"):
+    if kind in ("ns_disruptions", "flight_deals"):
         return str((store.get_settings(cid) or {}).get("cc") or "").upper() == "NL"
     return True
 

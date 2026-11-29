@@ -413,8 +413,7 @@ async def job_ns_disruptions(context: ContextTypes.DEFAULT_TYPE):
     if not config.NS_API_KEY or not ns_alerts.is_active_time():
         return
     for cid in access.get_allowed_cids():
-        # Тем же проходом — сбои автобусов у вокзала (OVapi, без ключа).
-        for kind in (ns_alerts.KIND, "bus_disruptions"):
+        for kind in (ns_alerts.KIND,):
             if not settings.notif_on(cid, kind) or not settings.notification_available(cid, kind):
                 continue
             try:
