@@ -119,6 +119,8 @@ def _adapt_openweather(current_payload, hourly_payload, daily_payload, alerts=No
         "relativehumidity_2m": [],
         "uv_index": [],
         "cloudcover": [],
+        "weathercode": [],  # туман по часам (WMO 45/48) — для прогноза по частям суток
+        "visibility": [],
     }
     for h in hourly:
         hourly_out["time"].append(_owm_iso(h.get("dt", 0)))
@@ -133,6 +135,9 @@ def _adapt_openweather(current_payload, hourly_payload, daily_payload, alerts=No
         hourly_out["relativehumidity_2m"].append(h.get("humidity"))
         hourly_out["uv_index"].append(h.get("uvi"))
         hourly_out["cloudcover"].append(h.get("clouds"))
+        hourly_out["weathercode"].append(_owm_weathercode(((h.get("weather") or [{}])[0] or {}).get("id"))
+                                         if h.get("weather") else None)
+        hourly_out["visibility"].append(h.get("visibility"))
 
     daily_out = {
         "time": [],
@@ -455,7 +460,7 @@ def _fetch_alert_details(alert_ids, timeout=15):
 _OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 _OPEN_METEO_HOURLY = ("temperature_2m", "apparent_temperature", "precipitation_probability", "precipitation",
                       "windspeed_10m", "windgusts_10m", "winddirection_10m", "relativehumidity_2m",
-                      "uv_index", "cloudcover")
+                      "uv_index", "cloudcover", "weathercode", "visibility")
 _OPEN_METEO_DAILY = ("weathercode", "temperature_2m_max", "temperature_2m_min", "precipitation_probability_max",
                      "precipitation_sum", "windspeed_10m_max", "windgusts_10m_max", "winddirection_10m_dominant",
                      "uv_index_max", "sunrise", "sunset")

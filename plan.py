@@ -113,14 +113,18 @@ def weather_day(periods) -> dict:
     high = max(period["tmax"] for period in periods)
     wind = max((value for period in periods for value in period.get("winds") or []), default=0)
     temps = f"около {_degrees(high)}" if _degrees(low) == _degrees(high) else f"от {_degrees(low)} до {_degrees(high)}"
-    parts = [f"{'дождь ' + _labels([p['label'] for p in wet]) if wet else sky}, {temps}",
+    fog = [period["label"] for period in periods if period.get("fog")]
+    lead = ("дождь " + _labels([p["label"] for p in wet]) if wet
+            else "туман " + _labels(fog) if fog else sky)  # туман — вместо неба: «туман утром»
+    parts = [f"{lead}, {temps}",
              f"{'сильный ветер' if wind > 10 else 'ветер'} до {wind:.0f} м/с"]
     if ice:
         parts.append(f"{'гололёд' if wet else 'наледь'} {_labels(ice)}")
     take = (["шапку", "перчатки"] if low <= 0 else ["шарф"] if low <= SCARF_TMIN else []) + (["зонт"] if wet else [])
     # ❄️ — только снег или мороз весь день (не выше 0°); в плюс без снега — знак дождя или неба.
     snowy = any(weather.snowfall(period) for period in periods) or round(high) <= 0
-    icon = ("❄️" if snowy else max(wet, key=lambda period: period["rain"])["icon"] if wet else main["icon"])
+    icon = ("❄️" if snowy else max(wet, key=lambda period: period["rain"])["icon"] if wet
+            else "🌫️" if fog else main["icon"])
     return {"icon": icon, "line": " · ".join(parts), "take": take}
 
 

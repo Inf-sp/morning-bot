@@ -635,6 +635,7 @@ def _build_day_text(cid, *, refresh_current=False):
         clouds = weather._mean(weather._daytime_values(data, day_str, "cloudcover"))
         # Те же периоды, что в «Полном прогнозе»: оставшаяся часть дня, а не всё окно 08–20.
         outlook = weather.today_outlook(data, datetime.now(config.TZ))
+        fog_p = list((outlook or {}).get("fog_periods") or [])  # туман по прогнозу в оставшиеся части дня
         if outlook:
             tmax, rain, rain_mm = outlook["tmax"], outlook["rain"], outlook["rain_mm"]
             display_wind_ms, rain_p, clouds = outlook["wind_ms"], outlook["rain_periods"], outlook["clouds"]
@@ -647,6 +648,8 @@ def _build_day_text(cid, *, refresh_current=False):
             icon = "🌫️"
         else:
             icon = weather.weather_icon(code, tmax, rain, display_wind_ms, rain_mm, clouds)
+            if fog_p and fog_p[0] == _weather_period().lower() and icon not in weather.PRECIPITATION_ICONS:
+                icon = "🌫️"  # туман по прогнозу в текущую часть дня
         if len(rain_p) > 1:
             rain_when = ", ".join(rain_p[:-1]) + " и " + rain_p[-1]
         else:
@@ -664,7 +667,9 @@ def _build_day_text(cid, *, refresh_current=False):
         wind_part = _day_wind_text(display_wind_ms)
         # «облачно, до +2° · ветер до 7 м/с»: сначала небо, затем температура; после «·» — со строчной.
         # С дождём — он главный: «дождь днём, до +8° · ветер до 9 м/с».
-        lead = rain_part or ("туман сейчас" if fog_now else weather.sky_word(clouds, code, period))
+        fog_when = ", ".join(fog_p[:-1]) + " и " + fog_p[-1] if len(fog_p) > 1 else "".join(fog_p)
+        lead = rain_part or ("туман сейчас" if fog_now else f"туман {fog_when}" if fog_p
+                             else weather.sky_word(clouds, code, period))
         weather_line = f"{lead[:1].lower()}{lead[1:]}, до {tmax:+.0f}° · {wind_part}"
         import vacation
         local = vacation.local_tz(cid)  # в отпуске — часовой пояс места поездки, не Амстердама
