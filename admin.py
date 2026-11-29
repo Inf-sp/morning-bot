@@ -439,24 +439,6 @@ async def _refresh_card_cache(cid, key, bot=None, progress=None):
     raise ValueError("unknown admin card")
 
 
-async def _build_progress(bot, cid, label):
-    """Живой ход сборки черновиком в чате (sendMessageDraft, как пишет ассистент): «✓ Сериалы недели», «… Описания
-    премьер». Черновик исчезает сам; где он недоступен — None, остаётся плашка ожидания."""
-    import rich_delivery
-    if bot is None:
-        return None
-    draft = await rich_delivery.start_draft(bot, cid)
-    if draft is None:
-        return None
-    lines = {}
-
-    async def progress(step, ok):
-        lines[step] = "…" if ok is None else "✓" if ok else "✗"
-        text = "\n".join([f"Собираю «{label.split(' ', 1)[-1]}»", *(f"{mark} {name}" for name, mark in lines.items())])
-        await draft.text(text)
-    return progress
-
-
 async def refresh_card(bot, cid, key, q=None):
     labels = {**dict(_REFRESH_CARDS), **{f"lz_{part}": f"🍿 {name}" for part, name in _LEISURE_PARTS}}
     label = labels.get(key)
@@ -471,10 +453,9 @@ async def refresh_card(bot, cid, key, q=None):
             q, bot=bot, cid=cid, stages=((0, f"Собираю «{label.split(' ', 1)[-1]}»..."),),
             preserve_message=True,
         )
-    progress = await _build_progress(bot, cid, label)
     refreshed = False
     try:
-        result = await _refresh_card_cache(cid, key, bot, progress=progress)
+        result = await _refresh_card_cache(cid, key, bot)
         if result is False:
             raise RuntimeError("card cache is incomplete")
         note = _BUILT_NOTES.pop(str(cid), "")

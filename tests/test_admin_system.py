@@ -658,7 +658,7 @@ def test_admin_builds_week_premieres_and_shows_counts(monkeypatch):
     assert "✅ 🍿 Премьеры недели целиком — собрано: 23–29 ноября: фильмов 5 · сериалов 3 · альбомов 2" in bot.sent[0]["text"]
 
 
-def test_series_category_builds_only_series_and_shows_live_progress(monkeypatch):
+def test_series_category_builds_only_series_without_chat_draft(monkeypatch):
     import leisure_hub
     import leisure_movies
     drafts, calls = [], []
@@ -672,8 +672,7 @@ def test_series_category_builds_only_series_and_shows_live_progress(monkeypatch)
 
     async def warm(_cid, only=None, kinds=None, progress=None):
         calls.append((tuple(only), kinds))
-        await progress("сериалы недели", None)
-        await progress("сериалы недели", True)
+        assert progress is None  # хода сборки в чате нет
         return True
 
     monkeypatch.setattr(leisure_movies, "warm_movie_premieres_cache", no_movies)
@@ -685,7 +684,7 @@ def test_series_category_builds_only_series_and_shows_live_progress(monkeypatch)
     asyncio.run(admin.refresh_card(bot, "42", "lz_prem_series"))
 
     assert calls == [("expire", "prem_series"), (leisure_hub.WARM_PARTS["prem_series"], ("series",))]
-    assert drafts[-1] == "Собираю «Новые сериалы»\n✓ сериалы недели"  # живой ход сборки
+    assert drafts == []  # черновика «Собираю…» в чате нет
     assert "✅ 🍿 Новые сериалы — собрано: 23–29 ноября: сериалов 3 ('series',)" in bot.sent[-1]["text"]
 
 
