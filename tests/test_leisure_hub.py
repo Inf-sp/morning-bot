@@ -109,11 +109,11 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     # Карточка ленты: имя, метаданные, описание; ← 1/7 → по кругу, «Назад» — в хаб.
     # Что это за карточка — первой строкой метаданных, сразу дата премьеры (у тестовых фильмов её нет).
     assert card.text == "🎬 Фильм 0\n\nФильм · дата пока неизвестна\n\nОписание."
-    # «Пропустить» — первой строкой, под ней листание, ниже — разделы Кино: фильм и сериал дня.
-    assert _labels(card.reply_markup) == [["Пропустить"], ["◀️", "1/7", "▶️"], ["Подобрать фильм"], ["Подобрать сериал"],
+    # «Пропустить» — первой строкой, под ней листание, ниже — «Подобрать фильм» и настройки.
+    assert _labels(card.reply_markup) == [["Пропустить"], ["◀️", "1/7", "▶️"], ["Подобрать фильм"],
                                           ["🎚️ Настроить фильмотеку"], ["⬅️ Назад", "#️⃣ Главная"]]
     assert _callbacks(card.reply_markup) == ["lz_prem_x_k_0", "lz_prem_k_6", "noop", "lz_prem_k_1", "movie_reco",
-                                             "tv_reco", "movie_favorites", "m_leisure", "m_menu"]
+                                             "movie_favorites", "m_leisure", "m_menu"]
     import telegram_runtime  # в чате: «Пропустить» красная и сверху, листание без «1/7»
     shown = telegram_runtime._enhance_markup(card.reply_markup)["inline_keyboard"]
     assert (shown[0][0]["text"], shown[0][0].get("style")) == ("Пропустить", "danger")
@@ -128,13 +128,13 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
 
     # Сериалы — без жанра или страны не попадают.
     series_items = leisure_ui.week_items("series", leisure_hub.week_data("42", "series", day=monday))
-    tab = leisure_ui.premiere_card([("series", item) for item in series_items])
+    tab = leisure_ui.premiere_card([("series", item) for item in series_items], 0, "s")
     assert tab.text == "📺 Суд\n\nСериал · с 14 октября 2026 · драма · 🇺🇸 USA · HBO\n\nОписание."
     raw = tab.text.encode("utf-16-le")
     marked = [(e.type, raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")) for e in tab.entities]
     assert ("bold", "Суд") in marked and ("text_link", "Суд") in marked  # имя — жирная ссылка
-    assert _labels(tab.reply_markup) == [["Пропустить"], ["Подобрать фильм"], ["Подобрать сериал"], ["🎚️ Настроить фильмотеку"],
-                                         ["⬅️ Назад", "#️⃣ Главная"]]  # одна — без стрелок
+    assert _labels(tab.reply_markup) == [["Пропустить"], ["Подобрать сериал"], ["🎚️ Настроить фильмотеку"],
+                                         ["⬅️ Назад", "#️⃣ Главная"]]  # одна — без стрелок; Сериалы — свой экран
 
     album = leisure_ui.premiere_card([("music", {
         "title": "Blue Rev", "artist": "Alvvays", "date": "2026-10-16", "genre_label": "Инди", "country_label": "🇨🇦 CA",
@@ -145,8 +145,9 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
                           "Мечтательный инди-поп с шумными гитарами. Третий альбом группы.")
     empty = leisure_ui.premiere_card([])
     assert empty.text == "🎬 Премьеры недели\n\nПремьер на эту неделю пока нет."
-    assert _callbacks(empty.reply_markup) == ["movie_reco", "tv_reco", "movie_favorites", "m_leisure",
-                                              "m_menu"]  # разделы и настройки — и без премьер
+    assert _callbacks(empty.reply_markup) == ["movie_reco", "movie_favorites", "m_leisure",
+                                              "m_menu"]  # раздел и настройки — и без премьер
+    assert leisure_ui.premiere_card([], 0, "s").text.startswith("📺 Сериалы недели")
 
 
 def test_premieres_feed_mixes_five_best_of_each_kind_newest_first(monkeypatch):
@@ -598,7 +599,7 @@ def test_without_film_series_is_main_and_premieres_button_is_first(monkeypatch):
     assert data["picks"][1]["meta"][:2] == ["2025", "драма"]  # сериал — год и жанр, без канала
 
     kb = leisure_ui.leisure_hub_kb()
-    assert _labels(kb)[:3] == [["🎬 Кино"], ["🎧 Музыка"], ["📰 Статьи"]]  # в один столбец
+    assert _labels(kb)[:4] == [["🎬 Фильмы"], ["📺 Сериалы"], ["🎧 Музыка"], ["📰 Статьи"]]  # в один столбец
     assert [len(row) for row in leisure_ui.leisure_section_kb("kino").inline_keyboard][:3] == [1, 1, 1]
     assert _callbacks(leisure_ui.leisure_section_kb("kino"))[:3] == ["lz_prem_movie", "movie_reco", "tv_reco"]
     assert _callbacks(leisure_ui.leisure_section_kb("music"))[:3] == ["lz_prem_music", "music_reco", "lz_concerts"]
@@ -949,11 +950,11 @@ def test_movie_premieres_and_music_releases_are_separate_screens(monkeypatch):
 
     monkeypatch.setattr(leisure_hub, "_show_card", show)
     monkeypatch.setattr(leisure_hub, "_premiere_image", no_image)
-    for arg in ("movie", "k_1", "music"):
+    for arg in ("movie", "series", "music"):
         asyncio.run(leisure_hub.send_week_premieres(None, "42", arg))
-    kino, kino_next, music = (msg.text for msg in shown)
-    assert "Wicked" in kino and "1/2" in str(_labels(shown[0].reply_markup))
-    assert "Нили" in kino_next and "SUIATSU" not in kino + kino_next  # в Кино музыки нет
+    films, series, music = (msg.text for msg in shown)
+    assert "Wicked" in films and "Нили" not in films and "SUIATSU" not in films  # Фильмы — только фильмы
+    assert "Нили" in series and "Wicked" not in series  # Сериалы — свой экран
     assert "SUIATSU" in music and "Wicked" not in music
     assert _callbacks(shown[2].reply_markup)[0] == "lz_prem_x_m_0"
     assert leisure_hub._premiere_section("3") == ("k", "3", False)  # старые кнопки из истории — Кино
