@@ -821,14 +821,14 @@ def test_preferences_summary_lists_every_section(monkeypatch):
 def test_recommendation_cards_have_no_refresh_label():
     assert "✨ Обновить" not in sum(_labels(leisure_movies._movie_kb(0)), [])
     assert "✨ Обновить" not in sum(_labels(leisure_music._listen_kb()), [])
-    # «По жанру» открывает выбор жанра под карточкой; кнопки «Выбрать жанр» нет.
+    # «Выбрать жанр» (бывшая «По жанру») открывает выбор жанра под карточкой.
     for keyboard, other, callback in (
-        (leisure_movies._movie_kb(0), "По жанру", "movie_pick_0"),
-        (leisure_music._listen_kb(), "По жанру", "music_pick"),
+        (leisure_movies._movie_kb(0), "Выбрать жанр", "movie_pick_0"),
+        (leisure_music._listen_kb(), "Выбрать жанр", "music_pick"),
     ):
         second = keyboard.inline_keyboard[1][0]
         assert (second.text, second.callback_data) == (other, callback)
-        assert all("Выбрать жанр" not in b.text for row in keyboard.inline_keyboard for b in row)
+        assert all("По жанру" not in b.text for row in keyboard.inline_keyboard for b in row)
         assert keyboard.inline_keyboard[-1][0].callback_data == "m_leisure"
     # «Пропустить» — красная, первой строкой, вместо «Добавить в Моё…».
     for keyboard, callback in (

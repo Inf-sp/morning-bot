@@ -387,7 +387,7 @@ async def send_favorite_artists_added_card(bot, cid, artists):
 def _listen_kb():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("Пропустить", callback_data="listen_no")],
-        [InlineKeyboardButton("По жанру", callback_data="music_pick")],
+        [InlineKeyboardButton("Выбрать жанр", callback_data="music_pick")],
         nav_row("m_leisure"),
     ])
 

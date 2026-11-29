@@ -335,7 +335,7 @@ def _movie_kb(i, category=None, kind="movie"):
         # «Пропустить» — первой: в чёрный список, сразу следующая рекомендация.
         [InlineKeyboardButton("Пропустить", callback_data=f"{prefix}_no_{i}")],
         # «По жанру» меняет кнопки под карточкой на выбор жанра (*_pick_*).
-        [InlineKeyboardButton("По жанру", callback_data=f"{prefix}_pick_{i}")],
+        [InlineKeyboardButton("Выбрать жанр", callback_data=f"{prefix}_pick_{i}")],
     ]  # «Настроить» на карточке нет — библиотека настраивается из хаба
     rows.append(nav_row("m_leisure"))
     return InlineKeyboardMarkup(rows)

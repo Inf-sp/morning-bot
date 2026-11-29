@@ -476,7 +476,7 @@ def test_old_series_list_without_genres_is_rebuilt():
 
 def test_series_card_and_genre_menu_stay_in_series():
     card = leisure_movies._movie_kb(3, kind="tv")
-    assert _labels(card)[:2] == [["Пропустить"], ["По жанру"]]
+    assert _labels(card)[:2] == [["Пропустить"], ["Выбрать жанр"]]
     assert _callbacks(card)[:2] == ["tv_no_3", "tv_pick_3"]
     menu = leisure_movies._movie_genre_menu_kb(back="tv_card_3", kind="tv")
     assert _callbacks(menu) == ["tv_g_35", "tv_g_18", "tv_g_10765", "tv_g_9648", "tv_g_80", "tv_g_10759", "tv_g_16",
