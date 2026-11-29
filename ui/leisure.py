@@ -302,6 +302,10 @@ def artist_card(data):
     if str(data.get("desc") or "").strip():
         b.spacer()
         b.line(" ".join(str(data["desc"]).split()))
+    album = album_meta(data.get("album"))  # [«Альбом», дата или год]
+    if album:
+        b.spacer()
+        b.labeled_line("Последний альбом", " · ".join(album), lowercase=False)
     tracks = data.get("tracks") or []
     if isinstance(tracks, list) and tracks:
         b.spacer()

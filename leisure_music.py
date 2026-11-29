@@ -849,20 +849,30 @@ async def _with_country(data):
 async def favorite_artist_card(cid, artist):
     """Карточка артиста из «Моих артистов»: как в «Музыке» — флаг, имя, жанр · страна · годы, описание без AI
     и фото сверху; сбой источников — без этих строк. Возвращает (MessageSpec, фото)."""
+    import apple_music
     import countries
     artist = str(artist or "").strip()
     genre = favorite_artist_genre(cid, artist)
 
-    def lookup():
-        return countries.artist_summary(artist)
+    async def safe(fn, default):
+        # Источник не успел — без его строки; поток доработает и сохранит в кэш к следующему открытию.
+        try:
+            return await asyncio.wait_for(asyncio.to_thread(fn, artist), _FAVORITE_CARD_WAIT)
+        except Exception:
+            return default
 
-    try:
-        desc = await asyncio.wait_for(asyncio.to_thread(lookup), 6)
-    except Exception:
-        desc = ""
-    data = await _with_country({"artist": artist, "genre_label": "" if genre == "Другие артисты" else genre,
-                                "desc": desc or ""})
+    desc, tracks, album = await asyncio.gather(
+        safe(countries.artist_summary, ""), safe(apple_music.top_tracks, []), safe(countries.artist_latest_album, {}))
+    data = await _with_country({
+        "artist": artist, "genre_label": "" if genre == "Другие артисты" else genre, "desc": desc or "",
+        # «С чего начать:» — самые популярные треки Deezer со ссылкой на YouTube Music.
+        "tracks": [{"title": title, "url": leisure_ui.youtube_music_link(title, artist)} for title in tracks or []],
+        "album": album or {},
+    })
     return leisure_ui.artist_card(data), data.get("photo") or ""
+
+
+_FAVORITE_CARD_WAIT = 10  # карточка артиста из «Моей музыки» ждёт источники не дольше
 
 
 _CAPTION_MAX = 1024  # лимит подписи к фото в Telegram
