@@ -641,7 +641,14 @@ def _build_day_text(cid, *, refresh_current=False):
             display_wind_ms, rain_p, clouds = outlook["wind_ms"], outlook["rain_periods"], outlook["clouds"]
         current_code = (data.get("current") or {}).get("weathercode")
         current_precipitation = weather.current_precipitation_text(current_code)
-        fog_now = not current_precipitation and current_code in weather.FOG_CODES
+        # Туман: текущий код или видимость меньше километра, а в Нидерландах ещё и предупреждение KNMI — модели
+        # туман часто не видят («ясно» при видимости 200 м).
+        fog_alert, fog_item = weather.fog_warning(s, datetime.now(config.TZ))
+        fog_now = not current_precipitation and (weather.fog_now(data.get("current")) or fog_alert == "now")
+        if fog_alert == "later" and fog_item.get("onset"):
+            hour = fog_item["onset"].hour
+            label = "утром" if 8 <= hour < 12 else "днём" if 12 <= hour < 18 else "вечером" if hour >= 18 else "ночью"
+            fog_p = fog_p if label in fog_p else [*fog_p, label]
         if current_precipitation:  # осадки идут сейчас — значок по текущему коду
             icon = weather.weather_icon(current_code, tmax, 100, display_wind_ms)
         elif fog_now:  # туман сейчас: облачность в тумане бывает низкой — иначе выходило «ясно»
@@ -655,7 +662,7 @@ def _build_day_text(cid, *, refresh_current=False):
         else:
             rain_when = "".join(rain_p)
         period = _weather_period()
-        weather_icon = weather.evening_icon(icon, period)  # вечером и ночью — без солнца: 🌙 или ☁️
+        weather_icon = weather.evening_icon(icon, period)  # вечером и ночью — без солнца: ☁️
         if current_precipitation:
             rain_part = current_precipitation
             if rain_when:
@@ -671,6 +678,8 @@ def _build_day_text(cid, *, refresh_current=False):
         lead = rain_part or ("туман сейчас" if fog_now else f"туман {fog_when}" if fog_p
                              else weather.sky_word(clouds, code, period))
         weather_line = f"{lead[:1].lower()}{lead[1:]}, до {tmax:+.0f}° · {wind_part}"
+        if fog_alert and fog_item:  # официальное предупреждение — коротко: «· жёлтый код KNMI»
+            weather_line += f" · {fog_item.get('level_ru') or 'жёлтый'} код KNMI"
         import vacation
         local = vacation.local_tz(cid)  # в отпуске — часовой пояс места поездки, не Амстердама
         golden = (sun.evening_golden_range(s.get("lat"), s.get("lon"), datetime.now(local).date(), local)
@@ -781,6 +790,9 @@ async def send_plany(bot, cid, force=False, show_loading=True, status=None, repl
     )
 
 
+_SOURCE_WAIT = 20  # сек: источник сводки (события, город в цифрах) при сборке ждём не дольше
+
+
 async def warm_day_cache(cid, bot=None, force=False):
     """Фоново собирает «Мой день» один раз и сохраняет переживающий рестарт кэш; force — «Запустить сборку» в
     админке: события, город в цифрах и текущая погода — заново, мимо кэшей."""
@@ -788,15 +800,16 @@ async def warm_day_cache(cid, bot=None, force=False):
     today = datetime.now(TZ).strftime("%Y-%m-%d")
     try:
         import local_events
-        # Местные события города — раз в неделю (кэш), до сборки сводки.
-        await asyncio.to_thread(local_events.events, cid, True, force)
+        # Местные события города — раз в неделю (кэш), до сборки сводки; не ждём дольше _SOURCE_WAIT — иначе
+        # «Запустить сборку» висела на поиске событий: не успели — прежние события, свежие — к следующему разу.
+        await asyncio.wait_for(asyncio.to_thread(local_events.events, cid, True, force), _SOURCE_WAIT)
     except Exception:
         _log.warning("myday warm: local events failed cid=%s", cid, exc_info=True)
     try:
         import cbs
         place = store.get_settings(cid) or {}
         if str(place.get("cc") or "").upper() == "NL":  # город в цифрах — раз в месяц (кэш)
-            await asyncio.to_thread(cbs.facts, place.get("city"), True, force)
+            await asyncio.wait_for(asyncio.to_thread(cbs.facts, place.get("city"), True, force), _SOURCE_WAIT)
     except Exception:
         _log.warning("myday warm: cbs failed cid=%s", cid, exc_info=True)
     cached = _load_day_cache(cid, today)

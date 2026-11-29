@@ -688,7 +688,7 @@ def test_series_category_builds_only_series_without_chat_draft(monkeypatch):
     assert "✅ 🍿 Новые сериалы — собрано: 23–29 ноября: сериалов 3 ('series',)" in bot.sent[-1]["text"]
 
 
-def test_myday_build_reuses_ready_sections(monkeypatch):
+def test_myday_build_does_not_rebuild_other_sections(monkeypatch):
     import home_cache
     import myday
     built = []
@@ -717,7 +717,7 @@ def test_myday_build_reuses_ready_sections(monkeypatch):
         monkeypatch.setattr(admin, "_refresh_card_cache", nested)
         return await original("42", "myday")
 
-    assert asyncio.run(run()) is True and built == ["cooking"]  # только раздел без кэша
+    assert asyncio.run(run()) is True and built == []  # соседние разделы не пересобираются — сборка не висит
     assert forced == [True]  # содержимое «Моего дня» — заново, мимо кэшей событий и города
 
 

@@ -698,6 +698,7 @@ def fetch_current_conditions(lat, lon):
             "temperature_2m": current.get("temp"),
             "apparent_temperature": current.get("feels_like"),
             "weathercode": _owm_weathercode(weather_id),
+            "visibility": current.get("visibility"),  # метры: меньше километра — туман, даже если код «ясно»
         }
         _CURRENT_CACHE[key] = (time.time(), result)
         return deepcopy(result)

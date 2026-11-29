@@ -103,7 +103,8 @@ def warnings_for(lat, lon, cc="NL", now=None) -> list | None:
             seen.add(key)
             level_ru, level_emoji = LEVELS.get(level, LEVELS[2])
             type_ru, type_emoji = TYPES.get(kind, ("непогода", "⚠️"))
-            found.append({"level": level, "level_ru": level_ru, "level_emoji": level_emoji, "type_ru": type_ru,
+            found.append({"level": level, "kind": kind, "level_ru": level_ru, "level_emoji": level_emoji,
+                          "type_ru": type_ru,
                           "emoji": type_emoji, "onset": onset, "expires": expires})
     return sorted(found, key=lambda item: (-item["level"], item["onset"] or now))
 

@@ -60,6 +60,39 @@ RAIN_WEATHER_CODES = {51, 53, 55, 61, 63, 65, 80, 81, 82}
 
 FOG_CODES = (45, 48)  # туман и изморозь
 FOG_VISIBILITY_M = 1000  # видимость меньше километра — туман (как у метеослужб)
+FOG_WARNING_KIND = 4  # MeteoAlarm awareness_type «Fog»
+
+
+def fog_now(current) -> bool:
+    """Туман сейчас по текущей погоде: код тумана или видимость меньше километра."""
+    current = current or {}
+    try:
+        visibility = float(current.get("visibility"))
+    except (TypeError, ValueError):
+        visibility = None
+    return current.get("weathercode") in FOG_CODES or (visibility is not None and visibility < FOG_VISIBILITY_M)
+
+
+def fog_warning(place, now):
+    """Официальное предупреждение KNMI о тумане для координат из Настроек (MeteoAlarm, кэш 15 мин): действующее —
+    ("now", item), начинается сегодня позже — ("later", item), нет или сервис не ответил — (None, None)."""
+    if str((place or {}).get("cc") or "").upper() != "NL" or (place or {}).get("lat") is None:
+        return None, None
+    import meteoalarm
+    try:
+        items = meteoalarm.warnings_for(float(place["lat"]), float(place["lon"]), "NL", now=now) or []
+    except Exception:
+        _log.warning("weather: meteoalarm fog check failed", exc_info=True)
+        return None, None
+    for item in items:
+        if item.get("kind") != FOG_WARNING_KIND:
+            continue
+        onset = item.get("onset")
+        if not onset or onset <= now:
+            return "now", item
+        if onset.date() == now.date():
+            return "later", item
+    return None, None
 
 
 def current_precipitation_text(code):
@@ -116,7 +149,7 @@ def _sky(clouds, code):
 
 
 def sky_word(clouds, code, label=None):
-    """Небо словом; вечером и ночью солнца нет — «ясно», как 🌙 в evening_icon."""
+    """Небо словом; вечером и ночью солнца нет — «ясно» вместо «солнечно»."""
     sky = _sky(clouds, code)
     return "ясно" if sky == "sunny" and label in ("Вечером", "Ночью") else _SKY_WORDS[sky]
 
@@ -395,11 +428,11 @@ def _clock(value, tz=None):
 PRECIPITATION_ICONS = ("🌧️", "☀️🌧️", "❄️", "🌩️")  # дождь, ливень в жару, снег, гроза — их вечером не заменяем
 
 
-_DARK_ICONS = {"☀️": "🌙", "🌤️": "☁️"}  # вечером и ночью солнца нет: ясно — 🌙, переменная облачность — ☁️
+_DARK_ICONS = {"☀️": "☁️", "🌤️": "☁️"}  # вечером и ночью солнца нет: без осадков — ☁️ (без луны)
 
 
 def evening_icon(icon, label):
-    """Вечером и ночью — знак погоды без солнца (ясно 🌙, облачно ☁️, ветер, осадки — как есть)."""
+    """Вечером и ночью — знак погоды без солнца (без осадков — ☁️, ветер, осадки и туман — как есть; без луны)."""
     return _DARK_ICONS.get(icon, icon) if label in ("Вечером", "Ночью") else icon
 
 
@@ -424,7 +457,7 @@ def snowflake(period) -> bool:
 
 def period_title(period) -> str:
     """Заголовок части суток одним знаком погоды: снег или мороз всю часть суток — ❄️, иначе знак погоды периода
-    (в плюс без снега снежинки нет): «❄️ Ночью», «🌧️ Днём», «🌙 Вечером»."""
+    (в плюс без снега снежинки нет): «❄️ Ночью», «🌧️ Днём», «☁️ Вечером»."""
     icon = period["icon"]
     if snowflake(period):
         icon = icon if icon == "🌩️" else "❄️"

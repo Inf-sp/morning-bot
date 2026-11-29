@@ -704,3 +704,36 @@ def test_my_day_open_rebuilds_weather_older_than_half_an_hour(monkeypatch):
     monkeypatch.setattr(time, "time", lambda: now)
     asyncio.run(myday.send_plany(Bot(), "fresh-1"))
     assert len(builds) == 2  # старше получаса — погода заново
+
+
+def test_my_day_sees_fog_from_knmi_warning_and_low_visibility(monkeypatch):
+    from datetime import timedelta
+    import myday
+    import meteoalarm
+    today = myday.datetime.now(myday.config.TZ)
+    data = {"daily": {"time": [today.date().isoformat()], "weathercode": [0], "temperature_2m_min": [1],
+                      "temperature_2m_max": [4], "precipitation_probability_max": [0], "precipitation_sum": [0],
+                      "windspeed_10m_max": [4]}, "current": {"weathercode": 0}}
+    monkeypatch.setattr(myday, "_vacation_blocks", lambda _cid: {})
+    monkeypatch.setattr(myday.store, "get_settings", lambda _cid: {"city": "Alkmaar", "lat": 52.6, "lon": 4.7, "cc": "NL"})
+    monkeypatch.setattr(myday.weather, "fetch_weather", lambda *_a, **_k: data)
+    monkeypatch.setattr(myday.store, "learning_is_enabled", lambda _cid: False)
+    monkeypatch.setattr(myday, "_daily_literary_quote", lambda _cid: {})
+    monkeypatch.setattr(myday, "_rail_works", lambda _cid: [])
+    monkeypatch.setattr(myday, "_holidays", lambda _s, _cid=None: [])
+    monkeypatch.setattr(myday, "_premiere_of_day", lambda _cid: None)
+
+    def weather_line():
+        text, _entities = myday._build_day_text("42")
+        return next(row for row in text.split("\n") if "Погода" in row)
+
+    # Модель видит «ясно», но видимость 300 м — туман.
+    monkeypatch.setattr(myday.weather, "fetch_current_conditions", lambda *_a: {"weathercode": 0, "visibility": 300})
+    monkeypatch.setattr(meteoalarm, "warnings_for", lambda *_a, **_k: [])
+    assert weather_line().startswith("🌫️") and "туман сейчас" in weather_line()
+    # Код и видимость — «ясно», но действует жёлтый код KNMI о тумане.
+    monkeypatch.setattr(myday.weather, "fetch_current_conditions", lambda *_a: {"weathercode": 0, "visibility": 20000})
+    monkeypatch.setattr(meteoalarm, "warnings_for", lambda *_a, **_k: [
+        {"level": 2, "kind": 4, "level_ru": "жёлтый", "onset": today - timedelta(hours=1), "expires": None}])
+    line = weather_line()
+    assert line.startswith("🌫️") and "туман сейчас" in line and "жёлтый код KNMI" in line
