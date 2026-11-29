@@ -1124,7 +1124,7 @@ _WARM_STEP_LABELS = {
 failed_steps = {}
 
 
-# Части Досуга для «Обновить карточки → Досуг» в админке: шаги прогрева каждой части.
+# Части Досуга для «Запустить сборку → Досуг» в админке: шаги прогрева каждой части.
 WARM_PARTS = {
     "cards": ("movie_reco", "tv_reco", "artist_reco"),
     "reads": ("reads",),
@@ -1138,8 +1138,12 @@ WARM_PARTS = {
 def expire_part(cid, part):
     """Админка: кэши части Досуга устарели — прогрев соберёт её заново (а не вернёт дневной кэш)."""
     if part == "premieres":
-        store.mutate_profile(cid, lambda profile: (
-            {key: value for key, value in profile.items() if key not in ("hub_series", "hub_music_fav")}, None))
+        def change(profile):
+            profile = {key: value for key, value in profile.items() if key not in ("hub_series", "hub_music_fav")}
+            if isinstance(profile.get("hub_music"), dict):  # выпуск альбомов — заново; прежний остаётся запасом
+                profile["hub_music"] = {**profile["hub_music"], "week": ""}
+            return profile, None
+        store.mutate_profile(cid, change)
     elif part == "events":
         import local_events
         local_events.expire(cid)

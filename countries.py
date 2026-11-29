@@ -163,7 +163,7 @@ def _person_cache(key, name, loader, fetch=True, keep_empty=False, ttl=_PERSON_T
     saved = store._load(key) or {}
     entry = saved.get(norm) if isinstance(saved, dict) else None
     fresh = isinstance(entry, dict) and time.time() - float(entry.get("ts") or 0) < ttl
-    # «Не нашли» не держим полгода: прогрев и «Обновить карточки» (fetch=True) спрашивают снова.
+    # «Не нашли» не держим полгода: прогрев и «Запустить сборку» (fetch=True) спрашивают снова.
     if fresh and (entry.get("value") or not fetch or keep_empty):
         return entry.get("value") or ""
     if not fetch:
