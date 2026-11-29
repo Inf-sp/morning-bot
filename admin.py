@@ -265,7 +265,10 @@ _REFRESH_CARDS = (
 _LEISURE_PARTS = (
     ("cards", "Карточки дня: фильм, сериал, артист"),
     ("reads", "Статьи"),
-    ("premieres", "Премьеры недели"),
+    ("premieres", "Премьеры недели целиком"),
+    ("prem_movie", "Премьеры фильмов"),
+    ("prem_series", "Новые сериалы"),
+    ("prem_music", "Новые альбомы"),
     ("concerts", "Концерты"),
     ("events", "События"),
 )
@@ -294,8 +297,9 @@ async def send_leisure_refresh_menu(bot, cid, q=None, *, status=""):
                 InlineKeyboardMarkup(rows), q)
 
 
-async def _refresh_leisure_part(cid, part):
-    """Часть Досуга — по-настоящему заново: кэш части сбрасывается до прогрева (иначе прогрев отдал бы дневной)."""
+async def _refresh_leisure_part(cid, part, progress=None):
+    """Часть Досуга — по-настоящему заново: кэш части сбрасывается до прогрева (иначе прогрев отдал бы дневной).
+    Категория премьер (prem_*) — только свои источники и описания."""
     import leisure_hub
     if part == "cards":
         import vacation
@@ -308,11 +312,16 @@ async def _refresh_leisure_part(cid, part):
             leisure_hub.failed_steps[str(cid)] = ["концерты"]
             return False
         return True
-    elif part == "premieres":
+    elif part in ("premieres", "prem_movie"):
         import leisure_movies
-        await leisure_movies.warm_movie_premieres_cache(cid)
+        if progress is not None:
+            await progress("премьеры кино", None)
+        await leisure_movies.warm_movie_premieres_cache(cid)  # кэш кино — заново, шаг прогрева его уже не тронет
+        if progress is not None:
+            await progress("премьеры кино", True)
     leisure_hub.expire_part(cid, part)
-    ok = await leisure_hub.warm_hub_cache(cid, only=leisure_hub.WARM_PARTS[part])
+    ok = await leisure_hub.warm_hub_cache(cid, only=leisure_hub.WARM_PARTS[part],
+                                          kinds=leisure_hub.PART_KINDS.get(part), progress=progress)
     if ok and not await asyncio.to_thread(_leisure_part_built, cid, part):
         # Прогрев прошёл без ошибок, но показать нечего (источники или ИИ не ответили) — не «✅ собрано».
         leisure_hub.failed_steps[str(cid)] = ["ничего не собралось, источники не ответили"]
@@ -324,7 +333,7 @@ _BUILT_NOTES = {}  # итог сборки для админа: «фильмов
 _PREMIERE_COUNTS = (("movie", "фильмов"), ("series", "сериалов"), ("music", "альбомов"))
 
 
-def premieres_summary(cid, day=None) -> tuple[bool, str]:
+def premieres_summary(cid, day=None, kinds=None) -> tuple[bool, str]:
     """Сколько премьер недели увидит пользователь (premieres_feed — с фильтром текущей недели): (все три вида есть,
     «23–29 ноября: фильмов 5 · сериалов 3 · альбомов 2» или «нет сериалов»)."""
     import leisure_hub
@@ -337,10 +346,11 @@ def premieres_summary(cid, day=None) -> tuple[bool, str]:
     sunday = monday + timedelta(days=6)
     week = (f"{monday.day}–{_format_date_label(sunday)}" if monday.month == sunday.month
             else f"{_format_date_label(monday)} – {_format_date_label(sunday)}")
-    missing = [label for kind, label in _PREMIERE_COUNTS if not counts[kind]]
+    shown = [(kind, label) for kind, label in _PREMIERE_COUNTS if not kinds or kind in kinds]
+    missing = [label for kind, label in shown if not counts[kind]]
     if missing:
         return False, f"нет {', '.join(missing)} — источник не ответил"
-    return True, f"{week}: " + " · ".join(f"{label} {counts[kind]}" for kind, label in _PREMIERE_COUNTS)
+    return True, f"{week}: " + " · ".join(f"{label} {counts[kind]}" for kind, label in shown)
 
 
 def _leisure_part_built(cid, part) -> bool:
@@ -351,8 +361,8 @@ def _leisure_part_built(cid, part) -> bool:
     if part == "reads":
         import leisure_reads
         return bool(leisure_reads.ranked(cid))
-    if part == "premieres":
-        ok, text = premieres_summary(cid)
+    if part == "premieres" or part in leisure_hub.PART_KINDS:
+        ok, text = premieres_summary(cid, kinds=leisure_hub.PART_KINDS.get(part))
         _BUILT_NOTES[str(cid)] = text
         if not ok:
             leisure_hub.failed_steps[str(cid)] = [text]
@@ -363,7 +373,7 @@ def _leisure_part_built(cid, part) -> bool:
     return True
 
 
-async def _refresh_card_cache(cid, key, bot=None):
+async def _refresh_card_cache(cid, key, bot=None, progress=None):
     if key == "wardrobe":
         import wardrobe
         store.clear_wardrobe_daylook(cid)
@@ -389,14 +399,42 @@ async def _refresh_card_cache(cid, key, bot=None):
             leisure_hub.expire_part(cid, part)
         return await leisure_hub.warm_hub_cache(cid)
     if key.startswith("lz_"):
-        return await _refresh_leisure_part(cid, key[3:])
+        return await _refresh_leisure_part(cid, key[3:], progress)
     if key == "myday":
+        # Только сводка из готовых разделов; раздел собирается заново, лишь если его кэша нет — полная пересборка
+        # разделов идёт их кнопками и не тратит ИИ и лимиты на всё сразу.
+        import home_cache
         for dependency in ("wardrobe", "cooking", "learning", "leisure"):
-            await _refresh_card_cache(cid, dependency)
+            if home_cache.is_ready(dependency, cid):
+                continue
+            label = dict(_REFRESH_CARDS)[dependency]
+            if progress is not None:
+                await progress(label, None)
+            ok = await _refresh_card_cache(cid, dependency)
+            if progress is not None:
+                await progress(label, ok is not False)
         import myday
         myday.reset_day_cache(cid)
         return await myday.warm_day_cache(cid, bot)  # с bot — и образ дня готовится заново
     raise ValueError("unknown admin card")
+
+
+async def _build_progress(bot, cid, label):
+    """Живой ход сборки черновиком в чате (sendMessageDraft, как пишет ассистент): «✓ Сериалы недели», «… Описания
+    премьер». Черновик исчезает сам; где он недоступен — None, остаётся плашка ожидания."""
+    import rich_delivery
+    if bot is None:
+        return None
+    draft = await rich_delivery.start_draft(bot, cid)
+    if draft is None:
+        return None
+    lines = {}
+
+    async def progress(step, ok):
+        lines[step] = "…" if ok is None else "✓" if ok else "✗"
+        text = "\n".join([f"Собираю «{label.split(' ', 1)[-1]}»", *(f"{mark} {name}" for name, mark in lines.items())])
+        await draft.text(text)
+    return progress
 
 
 async def refresh_card(bot, cid, key, q=None):
@@ -413,9 +451,10 @@ async def refresh_card(bot, cid, key, q=None):
             q, bot=bot, cid=cid, stages=((0, f"Собираю «{label.split(' ', 1)[-1]}»..."),),
             preserve_message=True,
         )
+    progress = await _build_progress(bot, cid, label)
     refreshed = False
     try:
-        result = await _refresh_card_cache(cid, key, bot)
+        result = await _refresh_card_cache(cid, key, bot, progress=progress)
         if result is False:
             raise RuntimeError("card cache is incomplete")
         note = _BUILT_NOTES.pop(str(cid), "")

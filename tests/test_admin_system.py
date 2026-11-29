@@ -85,7 +85,7 @@ def test_admin_card_refresh_menu_has_all_cards():
 def test_admin_refresh_card_reports_success(monkeypatch):
     calls = []
 
-    async def refresh(cid, key, bot=None):
+    async def refresh(cid, key, bot=None, progress=None):
         calls.append((cid, key))
         return True
 
@@ -444,7 +444,7 @@ def test_admin_refresh_leisure_resets_cards_of_the_day(monkeypatch):
 def test_admin_refresh_card_names_failed_leisure_steps(monkeypatch):
     import leisure_hub
 
-    async def refresh(cid, key, bot=None):
+    async def refresh(cid, key, bot=None, progress=None):
         leisure_hub.failed_steps[cid] = ["концерты", "артист дня"]
         return False
 
@@ -514,7 +514,7 @@ def test_refresh_my_day_sends_fresh_card(monkeypatch):
     import myday
     calls = []
 
-    async def refresh(cid, key, bot=None):
+    async def refresh(cid, key, bot=None, progress=None):
         calls.append(("refresh", key, bot is not None))
         return True
 
@@ -638,17 +638,77 @@ def test_admin_builds_week_premieres_and_shows_counts(monkeypatch):
     async def warm_movies(_cid):
         steps.append("movies")
 
-    async def warm(_cid, only=None):
+    async def warm(_cid, only=None, **_k):
         steps.append(tuple(only))
         return True
 
     monkeypatch.setattr(leisure_movies, "warm_movie_premieres_cache", warm_movies)
     monkeypatch.setattr(leisure_hub, "expire_part", lambda _cid, part: steps.append(("expire", part)))
     monkeypatch.setattr(leisure_hub, "warm_hub_cache", warm)
-    monkeypatch.setattr(admin, "premieres_summary", lambda _cid: (True, "23–29 ноября: фильмов 5 · сериалов 3 · альбомов 2"))
+    monkeypatch.setattr(admin, "premieres_summary", lambda _cid, **_k: (True, "23–29 ноября: фильмов 5 · сериалов 3 · альбомов 2"))
     bot = RecordingBot()
 
     asyncio.run(admin.refresh_card(bot, "42", "lz_premieres"))
 
     assert steps[:2] == ["movies", ("expire", "premieres")] and steps[2] == leisure_hub.WARM_PARTS["premieres"]
-    assert "✅ 🍿 Премьеры недели — собрано: 23–29 ноября: фильмов 5 · сериалов 3 · альбомов 2" in bot.sent[0]["text"]
+    assert "✅ 🍿 Премьеры недели целиком — собрано: 23–29 ноября: фильмов 5 · сериалов 3 · альбомов 2" in bot.sent[0]["text"]
+
+
+def test_series_category_builds_only_series_and_shows_live_progress(monkeypatch):
+    import leisure_hub
+    import leisure_movies
+    drafts, calls = [], []
+
+    class DraftBot(RecordingBot):
+        async def send_message_draft(self, chat_id, draft_id, text=""):
+            drafts.append(text)
+
+    async def no_movies(_cid):
+        calls.append("movies")  # кино в сборке сериалов не трогаем
+
+    async def warm(_cid, only=None, kinds=None, progress=None):
+        calls.append((tuple(only), kinds))
+        await progress("сериалы недели", None)
+        await progress("сериалы недели", True)
+        return True
+
+    monkeypatch.setattr(leisure_movies, "warm_movie_premieres_cache", no_movies)
+    monkeypatch.setattr(leisure_hub, "expire_part", lambda _cid, part: calls.append(("expire", part)))
+    monkeypatch.setattr(leisure_hub, "warm_hub_cache", warm)
+    monkeypatch.setattr(admin, "premieres_summary", lambda _cid, kinds=None: (True, f"23–29 ноября: сериалов 3 {kinds}"))
+    bot = DraftBot()
+
+    asyncio.run(admin.refresh_card(bot, "42", "lz_prem_series"))
+
+    assert calls == [("expire", "prem_series"), (leisure_hub.WARM_PARTS["prem_series"], ("series",))]
+    assert drafts[-1] == "Собираю «Новые сериалы»\n✓ сериалы недели"  # живой ход сборки
+    assert "✅ 🍿 Новые сериалы — собрано: 23–29 ноября: сериалов 3 ('series',)" in bot.sent[-1]["text"]
+
+
+def test_myday_build_reuses_ready_sections(monkeypatch):
+    import home_cache
+    import myday
+    built = []
+
+    async def refresh_section(cid, key, bot=None, progress=None):
+        built.append(key)
+        return True
+
+    original = admin._refresh_card_cache
+    monkeypatch.setattr(home_cache, "is_ready", lambda section, _cid: section != "cooking")
+    monkeypatch.setattr(myday, "reset_day_cache", lambda _cid: None)
+
+    async def warm(_cid, _bot=None):
+        return True
+
+    monkeypatch.setattr(myday, "warm_day_cache", warm)
+
+    async def run():
+        async def nested(cid, key, bot=None, progress=None):
+            if key == "myday":
+                return await original(cid, key, bot, progress)
+            return await refresh_section(cid, key, bot, progress)
+        monkeypatch.setattr(admin, "_refresh_card_cache", nested)
+        return await original("42", "myday")
+
+    assert asyncio.run(run()) is True and built == ["cooking"]  # только раздел без кэша

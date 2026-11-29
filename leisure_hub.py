@@ -231,9 +231,10 @@ JSON: {{"items":[{{"id":0,"about":""}}]}}
         store.mutate_kv(config.ALBUM_NOTES_KEY, mutate)
 
 
-async def _warm_details(cid):
-    """Страна, студия сериала, страна автора и артиста — для всех пунктов недели во «Всех премьерах»."""
-    for kind in _WEEK_POOLS:
+async def _warm_details(cid, kinds=None):
+    """Страна, студия сериала, страна автора и артиста — для всех пунктов недели во «Всех премьерах»; kinds — только
+    этих видов (сборка одной категории в админке)."""
+    for kind in kinds or _WEEK_POOLS:
         await asyncio.to_thread(week_data, cid, kind, None, True)
 
 
@@ -1124,12 +1125,18 @@ _WARM_STEP_LABELS = {
 failed_steps = {}
 
 
+# Вид премьер одной категории сборки: шаги «страны» и «описания» идут только по нему.
+PART_KINDS = {"prem_movie": ("movie",), "prem_series": ("series",), "prem_music": ("music",)}
 # Части Досуга для «Запустить сборку → Досуг» в админке: шаги прогрева каждой части.
 WARM_PARTS = {
     "cards": ("movie_reco", "tv_reco", "artist_reco"),
     "reads": ("reads",),
     "premieres": ("movie_premieres", "series", "new_music", "favorite_releases", "album_notes", "details",
                   "premiere_notes"),
+    # Одна категория премьер — только её источники и описания, без чужих лимитов.
+    "prem_movie": ("movie_premieres", "details", "premiere_notes"),
+    "prem_series": ("series", "details", "premiere_notes"),
+    "prem_music": ("new_music", "favorite_releases", "album_notes", "details", "premiere_notes"),
     "concerts": ("concerts",),
     "events": ("city_events", "agenda", "event_images"),
 }
@@ -1137,10 +1144,13 @@ WARM_PARTS = {
 
 def expire_part(cid, part):
     """Админка: кэши части Досуга устарели — прогрев соберёт её заново (а не вернёт дневной кэш)."""
-    if part == "premieres":
+    if part in ("premieres", "prem_series", "prem_music"):
+        drop = {"premieres": ("hub_series", "hub_music_fav"), "prem_series": ("hub_series",),
+                "prem_music": ("hub_music_fav",)}[part]
+
         def change(profile):
-            profile = {key: value for key, value in profile.items() if key not in ("hub_series", "hub_music_fav")}
-            if isinstance(profile.get("hub_music"), dict):  # выпуск альбомов — заново; прежний остаётся запасом
+            profile = {key: value for key, value in profile.items() if key not in drop}
+            if part != "prem_series" and isinstance(profile.get("hub_music"), dict):  # выпуск альбомов — заново; прежний остаётся запасом
                 profile["hub_music"] = {**profile["hub_music"], "week": ""}
             return profile, None
         store.mutate_profile(cid, change)
@@ -1149,10 +1159,19 @@ def expire_part(cid, part):
         local_events.expire(cid)
 
 
-async def warm_hub_cache(cid, only=None):
+async def _report(progress, name, ok):
+    """Ход сборки в админке; сбой черновика не мешает сборке."""
+    try:
+        await progress(_WARM_STEP_LABELS.get(name, name), ok)
+    except Exception:
+        _log.debug("warm progress not shown step=%s", name, exc_info=True)
+
+
+async def warm_hub_cache(cid, only=None, *, kinds=None, progress=None):
     """Ночной прогрев хаба и карточки «Что посмотреть»; сеть только для устаревших кэшей.
 
-    only — шаги одной части (WARM_PARTS) из админки; статьи тогда собираются заново.
+    only — шаги одной части (WARM_PARTS) из админки; статьи тогда собираются заново. kinds — виды премьер для
+    стран и описаний (одна категория); progress(название шага, ok) — после каждого шага (живой ход сборки).
     Ошибка одного источника не мешает остальным; False — хотя бы один не обновился
     (их названия — в failed_steps[cid]).
     """
@@ -1167,8 +1186,8 @@ async def warm_hub_cache(cid, only=None):
         ("series", lambda: _warm_series(cid)),
         ("favorite_releases", lambda: _warm_favorite_releases(cid)),  # до описаний: им тоже нужна фраза
         ("album_notes", lambda: _warm_album_notes(cid)),
-        ("details", lambda: _warm_details(cid)),
-        ("premiere_notes", lambda: _warm_premiere_notes(cid)),  # после стран и релизов: лента уже готова
+        ("details", lambda: _warm_details(cid, kinds)),
+        ("premiere_notes", lambda: _warm_premiere_notes(cid, kinds)),  # после стран и релизов: лента уже готова
         ("reads", lambda: asyncio.to_thread(_reads_build, cid, bool(only))),
         ("trip_afisha", lambda: _warm_trip_afisha(cid)),
         ("city_events", lambda: asyncio.to_thread(_city_events, cid)),
@@ -1179,11 +1198,17 @@ async def warm_hub_cache(cid, only=None):
     for name, call in steps:
         if only is not None and name not in only:
             continue
+        if progress is not None:
+            await _report(progress, name, None)  # шаг начат
         try:
             await call()
+            ok = True
         except Exception:
+            ok = False
             failed.append(_WARM_STEP_LABELS[name])
             _log.exception("leisure hub warm failed cid=%s step=%s", cid, name)
+        if progress is not None:
+            await _report(progress, name, ok)
     failed_steps[str(cid)] = failed
     return not failed
 
@@ -1193,9 +1218,10 @@ def _reads_build(cid, force=False):
     return leisure_reads.build(cid, force=force)
 
 
-async def _warm_premiere_notes(cid):
-    """Описания ленты «Премьеры» — заранее, чтобы открытие не ждало AI."""
-    await describe_premieres(await asyncio.to_thread(premieres_feed, cid))
+async def _warm_premiere_notes(cid, kinds=None):
+    """Описания ленты «Премьеры» — заранее, чтобы открытие не ждало AI; kinds — только этих видов."""
+    feed = await asyncio.to_thread(premieres_feed, cid)
+    await describe_premieres([entry for entry in feed if not kinds or entry[0] in kinds])
 
 
 async def _warm_trip_afisha(cid):
