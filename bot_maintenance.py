@@ -96,6 +96,8 @@ async def job_warm_home_pages(context):
     собирает сводку.
     """
     scheduled_section = str(getattr(getattr(context, "job", None), "data", "") or "")
+    scheduled_section, _sep, attempt = scheduled_section.partition(":")  # «myday:2» — вторая повторная попытка
+    attempt = int(attempt) if attempt.isdigit() else 0
     finalizing_myday = scheduled_section in ("", "myday")
     retry_missing = scheduled_section == "retry"
     retry_myday = False
@@ -129,7 +131,9 @@ async def job_warm_home_pages(context):
                 break
             if name == "myday" and dependency_failed and not retry_missing:
                 break
-            if retry_missing and home_cache.is_ready(name, cid):
+            # Повтор и финальный проход «Моего дня» не пересобирают разделы, уже готовые сегодня (00:00–00:15):
+            # раньше 00:20 и каждый повтор тратили ИИ и лимиты на всё заново.
+            if (retry_missing or (finalizing_myday and name != "myday")) and home_cache.is_ready(name, cid):
                 continue
             await asyncio.sleep(0)
             try:
@@ -155,7 +159,7 @@ async def job_warm_home_pages(context):
         logging.info("home cache warm complete cid=%s sections=%s", cid, ",".join(warmed))
     _save_night(night)
     if retry_myday:
-        _schedule_myday_warm_retry(context)
+        _schedule_myday_warm_retry(context, attempt=attempt)
 
 
 def _night_failed(night, name, cid):
@@ -179,10 +183,17 @@ def _save_night(night):
     store.mutate_kv(config.NIGHT_WARM_KEY, mutate)
 
 
-def _schedule_myday_warm_retry(context, delay_seconds=15 * 60):
-    """Повторяет всю финальную цепочку, если прогрев был прерван или неполон."""
+MYDAY_RETRY_MAX = 3  # повторов финальной цепочки за ночь не больше: упавший источник не жжёт лимиты весь день
+
+
+def _schedule_myday_warm_retry(context, delay_seconds=15 * 60, attempt=0):
+    """Повторяет финальную цепочку (только неготовые разделы), если прогрев был прерван или неполон; не больше
+    MYDAY_RETRY_MAX раз — дальше до следующей ночи, экраны соберутся при открытии."""
     job_queue = getattr(context, "job_queue", None)
     if job_queue is None:
+        return False
+    if attempt >= MYDAY_RETRY_MAX:
+        logging.warning("home cache warm: retries exhausted (%s), next — tomorrow night", attempt)
         return False
     job_name = "warm_home_myday_retry"
     get_jobs_by_name = getattr(job_queue, "get_jobs_by_name", None)
@@ -191,7 +202,7 @@ def _schedule_myday_warm_retry(context, delay_seconds=15 * 60):
     job_queue.run_once(
         job_warm_home_pages,
         when=delay_seconds,
-        data="myday",
+        data=f"myday:{attempt + 1}",
         **_job_options(job_name),
     )
     return True
