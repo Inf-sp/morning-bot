@@ -66,7 +66,7 @@ def favorite_genre_list(icon, genre, titles, page, *, prompt, card_cb, list_cb, 
 
 def favorite_movies_home(total):
     b = MessageBuilder()
-    b.title(f"🎚️ Моё кино · {total} {_pluralize_titles(total)}")
+    b.title(f"🎚️ Моя фильмотека · {total} {_pluralize_titles(total)}")
     if not total:
         b.spacer()
         b.line("Добавь любимые фильмы и сериалы — подбор станет точнее.")
@@ -345,7 +345,7 @@ def favorite_artist_added_card(artist, style_labels, data=None):
     artist = str(artist or "Артист").strip() or "Артист"
     data = data if isinstance(data, dict) else {}
     b = MessageBuilder()
-    b.line("✅ Добавлен в «Мои артисты»")
+    b.line("✅ Добавлен в «Мою музыку»")
     b.spacer()
     b.bold(artist)
     description = clip(str(data.get("desc") or ""), limit=170)
@@ -366,7 +366,7 @@ def favorite_artists_added_card(artists, style_labels):
     """Одна компактная карточка, когда пользователь добавил несколько артистов."""
     artists = [str(artist or "").strip() for artist in artists or [] if str(artist or "").strip()]
     b = MessageBuilder()
-    b.line("✅ Добавлены в «Мои артисты»")
+    b.line("✅ Добавлены в «Мою музыку»")
     for artist in artists[:8]:
         b.newline()
         b.bold(artist)
@@ -387,7 +387,7 @@ def favorite_movie_added_card(title, tm=None):
     kind = str(tm.get("kind") or "").strip()
     type_label = "Сериал" if kind == "tv" else ("Фильм" if kind == "movie" else "")
     b = MessageBuilder()
-    b.line("✅ Добавлен в «Моё кино»")
+    b.line("✅ Добавлен в «Мою фильмотеку»")
     b.spacer()
     b.bold(shown_title)
     details = [part for part in (year, type_label, genres) if part]
@@ -402,7 +402,7 @@ def favorite_movies_added_card(titles):
     """Подтверждение пакетного добавления без серии лишних запросов к TMDb."""
     titles = [str(title or "").strip() for title in titles or [] if str(title or "").strip()]
     b = MessageBuilder()
-    b.line("✅ Добавлены в «Моё кино»")
+    b.line("✅ Добавлены в «Мою фильмотеку»")
     for title in titles[:8]:
         b.newline()
         b.bold(title)
@@ -1030,7 +1030,7 @@ def event_pick(card) -> dict:
 
 def event_card(cards, index=0, prefix="lz_ev_", empty=("🎟️ События",
                                                        "На этой неделе событий пока нет — загляни чуть позже."),
-               skip=False, skip_prefix="", extra=()) -> MessageSpec:
+               skip=False, skip_prefix="", extra=(), back="m_leisure") -> MessageSpec:
     """Карточка журнала недели «🎟️ События»: «🎫 **Muse**» ссылкой, «Концерт · 4 декабря 2026 · Ziggo Dome,
     Amsterdam · твой артист» (дата — всегда), описание; ← n/N → по кругу (lz_ev_<n>), «Назад» — в хаб. Картинку
     прикладывает обработчик."""
@@ -1064,7 +1064,7 @@ def event_card(cards, index=0, prefix="lz_ev_", empty=("🎟️ События",
             InlineKeyboardButton("▶️", callback_data=f"{prefix}{(index + 1) % len(cards)}"),
         ])
     rows += [[InlineKeyboardButton(text, callback_data=data)] for text, data in extra]  # «По жанру» у концертов
-    rows.append(nav_row("m_leisure"))
+    rows.append(nav_row(back))  # концерты — «Назад» в Музыку
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
 

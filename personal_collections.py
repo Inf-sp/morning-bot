@@ -217,9 +217,9 @@ async def love_add_start(bot, cid, key, origin="base"):
         "artists": "артиста",
     }[key]
     if key == "movies":
-        text = "Напиши фильм или сериал — добавлю в 🎚️ Моё кино."
+        text = "Напиши фильм или сериал — добавлю в 🎚️ Мою фильмотеку."
     elif key == "artists":
-        text = "Напиши артиста — добавлю в 🎚️ Мои артисты."
+        text = "Напиши артиста — добавлю в 🎚️ Мою музыку."
     else:
         text = f"Напиши {name} — добавлю в любимые."
     await bot.send_message(chat_id=cid, text=text)
@@ -430,7 +430,12 @@ async def love_add_done(bot, cid, key, text, origin="base", *, confirmed=False):
         return
     import cleanup
 
-    await cleanup.open_collection(bot, cid, collection_id, back="lz_lib")
+    await cleanup.open_collection(bot, cid, collection_id, back=_section_back(collection_id))
+
+
+def _section_back(collection_id) -> str:
+    """«Назад» из коллекции — в её раздел Досуга: кино → Фильмы, артисты → Музыка."""
+    return "lz_prem_music" if str(collection_id).startswith("music") else "lz_prem_movie"
 
 
 async def _open_legacy_collection(bot, cid, key):
@@ -442,7 +447,7 @@ async def _open_legacy_collection(bot, cid, key):
         return
     import cleanup
 
-    await cleanup.open_collection(bot, cid, collection[1], back="lz_lib")
+    await cleanup.open_collection(bot, cid, collection[1], back=_section_back(collection[1]))
 
 
 async def handle_collection_callback(bot, cid, q, data):
