@@ -434,7 +434,7 @@ def test_admin_refresh_leisure_resets_cards_of_the_day(monkeypatch):
     _put(admin.config.MUSIC_RECO_CACHE_KEY, {"42": {"item": "artist"}})
     monkeypatch.setattr(leisure_concerts, "invalidate_user_concerts_cache", lambda _cid: None)
     monkeypatch.setattr(leisure_movies, "warm_movie_premieres_cache", lambda _cid: asyncio.sleep(0))
-    monkeypatch.setattr(leisure_hub, "warm_hub_cache", lambda _cid: asyncio.sleep(0, result=True))
+    monkeypatch.setattr(leisure_hub, "warm_hub_cache", lambda _cid, **_k: asyncio.sleep(0, result=True))
 
     assert asyncio.run(admin._refresh_card_cache("42", "leisure")) is True
     assert admin.store._load(admin.config.MOVIE_RECO_CACHE_KEY) == {"7": {"item": "x"}}
@@ -712,3 +712,17 @@ def test_myday_build_reuses_ready_sections(monkeypatch):
         return await original("42", "myday")
 
     assert asyncio.run(run()) is True and built == ["cooking"]  # только раздел без кэша
+
+
+def test_admin_build_shows_steps_of_every_section_in_the_draft(monkeypatch):
+    import admin
+    import wardrobe
+    steps = []
+
+    async def progress(step, ok):
+        steps.append((step, ok))
+
+    monkeypatch.setattr(admin.store, "clear_wardrobe_daylook", lambda _cid: None)
+    monkeypatch.setattr(wardrobe, "warm_home_cache", lambda _cid: asyncio.sleep(0, result=True))
+    asyncio.run(admin._refresh_card_cache("42", "wardrobe", progress=progress))
+    assert steps == [("образ дня", None), ("образ дня", True)]  # «… образ дня» → «✓ образ дня»

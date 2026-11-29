@@ -373,18 +373,35 @@ def _leisure_part_built(cid, part) -> bool:
     return True
 
 
+async def _step(progress, name, call):
+    """Шаг сборки с живым ходом в черновике: «… образ дня» → «✓ образ дня» (или «✗»)."""
+    if progress is not None:
+        await progress(name, None)
+    try:
+        result = await call()
+    except Exception:
+        if progress is not None:
+            await progress(name, False)
+        raise
+    if progress is not None:
+        await progress(name, result is not False)
+    return result
+
+
 async def _refresh_card_cache(cid, key, bot=None, progress=None):
     if key == "wardrobe":
         import wardrobe
         store.clear_wardrobe_daylook(cid)
-        return await wardrobe.warm_home_cache(cid)
+        return await _step(progress, "образ дня", lambda: wardrobe.warm_home_cache(cid))
     if key == "cooking":
         import day_menu
-        return await asyncio.to_thread(day_menu.get_day_menu, cid, None, True)
+        return await _step(progress, "меню дня",
+                           lambda: asyncio.to_thread(day_menu.get_day_menu, cid, None, True))
     if key == "learning":
         import learning
         learning.reset_daily_material_cache(cid)
-        return await asyncio.to_thread(learning.warm_home_cache, cid)
+        return await _step(progress, "материал дня и карточки тем",
+                           lambda: asyncio.to_thread(learning.warm_home_cache, cid))
     if key == "leisure":
         import leisure_concerts
         import leisure_hub
@@ -392,12 +409,12 @@ async def _refresh_card_cache(cid, key, bot=None, progress=None):
         import vacation
         leisure_concerts.invalidate_user_concerts_cache(cid)
         vacation._clear_leisure_cards(cid)  # фильм, сериал и артист дня — по-настоящему новые
-        await leisure_movies.warm_movie_premieres_cache(cid)
+        await _step(progress, "премьеры кино", lambda: leisure_movies.warm_movie_premieres_cache(cid))
         import leisure_reads  # статьи дня — заново (набор без переводов иначе стоял бы до завтра)
-        await asyncio.to_thread(leisure_reads.build, cid, None, True)
+        await _step(progress, "статьи дня", lambda: asyncio.to_thread(leisure_reads.build, cid, None, True))
         for part in ("premieres", "events"):  # сериалы, релизы любимых и афиша города — тоже заново
             leisure_hub.expire_part(cid, part)
-        return await leisure_hub.warm_hub_cache(cid)
+        return await leisure_hub.warm_hub_cache(cid, progress=progress)
     if key.startswith("lz_"):
         return await _refresh_leisure_part(cid, key[3:], progress)
     if key == "myday":
