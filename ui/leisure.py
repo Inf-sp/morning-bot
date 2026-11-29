@@ -959,11 +959,11 @@ def reads_card(items, index=0) -> MessageSpec:
 
 
 def leisure_hub_kb():
-    """Кино | Музыка | Статьи: Кино и Музыка меняют кнопки на свои разделы на месте (lz_kb_kino, lz_kb_music),
-    Статьи — сразу лента. Старые кнопки (lz_prem, movie_reco, tv_reco, music_reco) работают."""
+    """Фильмы | Сериалы | Музыка | Статьи в один столбец: первые три сразу открывают свои премьеры (под «Пропустить» —
+    кнопки раздела), Статьи — ленту. Старые кнопки (lz_kb*, lz_prem, movie_reco, tv_reco, music_reco) работают."""
     return InlineKeyboardMarkup([
-        # Кино и Музыка сразу открывают свои премьеры; под «Пропустить» — кнопки раздела.
-        [InlineKeyboardButton("🎬 Кино", callback_data="lz_prem_movie")],  # в один столбец
+        [InlineKeyboardButton("🎬 Фильмы", callback_data="lz_prem_movie")],  # в один столбец
+        [InlineKeyboardButton("📺 Сериалы", callback_data="lz_prem_series")],
         [InlineKeyboardButton("🎧 Музыка", callback_data="lz_prem_music")],
         [InlineKeyboardButton("📰 Статьи", callback_data="lz_reads")],
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],  # настройки — внутри Кино, Музыки и Статей
@@ -1196,10 +1196,11 @@ _RELEASE_TYPES = {"сингл": "Сингл", "EP": "EP"}
 
 
 # Под «Пропустить» в премьерах — разделы: Кино — фильм и сериал дня, Музыка — концерты и артист дня.
-_SECTION_BUTTONS = {"k": (("Подобрать фильм", "movie_reco"), ("Подобрать сериал", "tv_reco")),
+_SECTION_BUTTONS = {"k": (("Подобрать фильм", "movie_reco"),), "s": (("Подобрать сериал", "tv_reco"),),
                     "m": (("Найти концерты", "lz_concerts"), ("Подобрать исполнителя", "music_reco"))}
 # Настройки раздела — бывшая «Моя библиотека»: над «Назад | Главная» в премьерах Кино и Музыки.
 _SECTION_SETTINGS = {"k": ("🎚️ Настроить фильмотеку", "movie_favorites"),
+                     "s": ("🎚️ Настроить фильмотеку", "movie_favorites"),
                      "m": ("🎚️ Настроить мою музыку", "artist_favorites")}
 
 
@@ -1210,8 +1211,11 @@ def premiere_card(feed, index=0, section="k") -> MessageSpec:
     (lz_prem_<раздел>_<n>), «Назад» — в хаб. Картинку (постер, обложку) прикладывает обработчик."""
     b = MessageBuilder()
     if not feed:
-        b.title("🎧 Релизы недели" if section == "m" else "🎬 Премьеры недели")
-        b.line("Новых релизов на этой неделе пока нет." if section == "m" else "Премьер на эту неделю пока нет.")
+        title, line = {"m": ("🎧 Релизы недели", "Новых релизов на этой неделе пока нет."),
+                       "s": ("📺 Сериалы недели", "Новых сериалов и сезонов на этой неделе пока нет.")}.get(
+            section, ("🎬 Премьеры недели", "Премьер на эту неделю пока нет."))
+        b.title(title)
+        b.line(line)
         return b.build_stripped(reply_markup=InlineKeyboardMarkup([  # разделы — и без премьер
             *([InlineKeyboardButton(text, callback_data=data)] for text, data in _SECTION_BUTTONS.get(section, ())),
             *([[InlineKeyboardButton(_SECTION_SETTINGS[section][0], callback_data=_SECTION_SETTINGS[section][1])]]

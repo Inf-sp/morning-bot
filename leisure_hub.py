@@ -863,19 +863,20 @@ _PREMIERE_NOTES_WAIT = 10  # описания ленты при открытии
 _NOTES_TASKS = {}  # запрос описаний чата уже идёт: листание не плодит запросы к AI
 
 
-PREMIERE_SECTIONS = {"k": ("movie", "series"), "m": ("music",)}  # Кино — фильмы и сериалы, Музыка — релизы
+# Фильмы, Сериалы (премьеры и новые сезоны) и Музыка (релизы) — отдельные экраны.
+PREMIERE_SECTIONS = {"k": ("movie",), "s": ("series",), "m": ("music",)}
 
 
 def _premiere_section(arg) -> tuple:
-    """lz_prem_* → (раздел, номер, пропустить): «movie» / «series» / «k_3» — Кино, «music» / «m_3» — Музыка,
-    «x_k_3» — «Пропустить»; старые «3», «x_3» и голая lz_prem — Кино."""
+    """lz_prem_* → (раздел, номер, пропустить): «movie» / «k_3» — Фильмы, «series» / «s_3» — Сериалы, «music» /
+    «m_3» — Музыка, «x_k_3» — «Пропустить»; старые «3», «x_3» и голая lz_prem — Фильмы."""
     skip = arg.startswith("x_")
     arg = arg[2:] if skip else arg
     head, _sep, rest = arg.partition("_")
-    if head in ("k", "m"):
+    if head in PREMIERE_SECTIONS:
         return head, rest, skip
-    if head == "music":
-        return "m", "", skip
+    if head in ("music", "series"):
+        return {"music": "m", "series": "s"}[head], "", skip
     return "k", arg if arg.isdigit() else "", skip
 
 
