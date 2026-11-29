@@ -555,10 +555,12 @@ ROUTES = (
     R("food_mine", _swap_kb(lambda c: menu_ui.mine_kinds_kb())),
     R("food_mine_k_*", lambda c: c.status(lambda status: menu.send_mine_recipe(
         c.bot, c.cid, status=status, meal=c.data.removeprefix("food_mine_k_")))),
+    # food_mine_pick_<вид>[_<кухня>] — список кухонь; «Назад» — прежние кнопки рецепта (food_mine_card_<вид>_<кухня>).
     R("food_mine_pick_*", _swap_kb(lambda c: menu_ui.food_cuisine_kb(
-        settings.CUISINE_OPTIONS, prefix=f"food_mine_m_{c.data.removeprefix('food_mine_pick_')}_",
+        settings.CUISINE_OPTIONS, prefix=f"food_mine_m_{c.data.removeprefix('food_mine_pick_').split('_', 1)[0]}_",
         back=f"food_mine_card_{c.data.removeprefix('food_mine_pick_')}"))),
-    R("food_mine_card_*", _swap_kb(lambda c: menu_ui.mine_recipe_kb(c.data.removeprefix("food_mine_card_")))),
+    R("food_mine_card_*", _swap_kb(lambda c: menu_ui.mine_recipe_kb(
+        *c.data.removeprefix("food_mine_card_").split("_", 1)))),
     R("food_mine_m_*", _picked(lambda c: c.status(lambda status: menu.send_mine_recipe(
         c.bot, c.cid, status=status, refresh=True, meal=c.data.removeprefix("food_mine_m_").split("_", 1)[0],
         cuisine=c.data.removeprefix("food_mine_m_").split("_", 1)[-1])))),

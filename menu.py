@@ -176,7 +176,7 @@ async def send_mine_recipe(bot, cid, status=None, refresh=False, cuisine=None, m
         picked = cuisine if known else None
         chosen = {"meal": kind} if meal == kind else {}  # без выбора — приём пищи по времени суток внутри
         idea = await asyncio.to_thread(recipe_generation.get_cooking_home_idea, cid, None, refresh, picked, **chosen)
-        msg = menu_ui.food_menu(idea, meal=kind, from_fridge=True)
+        msg = menu_ui.food_menu(idea, meal=kind, from_fridge=True, cuisine=picked or "")
         await status.replace(msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
 
     await _with_food_status(bot, cid, status, None, build)

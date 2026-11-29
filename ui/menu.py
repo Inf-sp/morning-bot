@@ -509,7 +509,7 @@ def tomorrow_line(tomorrow, favorites=0) -> str:
     return f"Завтра — {label} кухня · {tail}" if label else tail
 
 
-def food_menu(idea=None, *, meal="", from_fridge=False):
+def food_menu(idea=None, *, meal="", from_fridge=False, cuisine=""):
     """Полный рецепт блюда из меню дня для выбранного приёма пищи.
 
     from_fridge — рецепт «Из моих продуктов»: строка «Не хватает» и кнопка «Другой рецепт»;
@@ -567,7 +567,7 @@ def food_menu(idea=None, *, meal="", from_fridge=False):
         b.italic(tip)  # финальная подсказка экрана — курсивом
         b.newline()
 
-    return b.build_stripped(reply_markup=mine_recipe_kb(meal) if from_fridge else
+    return b.build_stripped(reply_markup=mine_recipe_kb(meal, cuisine) if from_fridge else
                             InlineKeyboardMarkup([nav_row("m_food")]))
 
 
@@ -585,11 +585,17 @@ def dish_recipe_unavailable(name, meal=""):
     ] if meal in dict(_MEAL_NAMES) else [nav_row("m_food")]))
 
 
-def mine_recipe_kb(meal=""):
-    """Под рецептом «Из моих продуктов»: «Другой рецепт» — выбор кухни для того же вида блюда (food_mine_pick_<вид>)."""
+def mine_recipe_kb(meal="", cuisine=""):
+    """Под рецептом «Из моих продуктов»: «Другой рецепт» — сразу новый рецепт того же вида и кухни
+    (food_mine_m_<вид>_<кухня>, без выбранной кухни — any), «Выбрать кухню» — список кухонь для того же вида,
+    «Назад» — снова выбор вида блюда (food_mine). Без вида — старые кнопки из истории чата."""
+    if not meal:
+        return InlineKeyboardMarkup([[InlineKeyboardButton("✨ Другой рецепт", callback_data="food_mine_pick")],
+                                     nav_row("m_food")])
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("✨ Другой рецепт", callback_data=f"food_mine_pick_{meal}" if meal else "food_mine_pick")],
-        nav_row("m_food"),
+        [InlineKeyboardButton("✨ Другой рецепт", callback_data=f"food_mine_m_{meal}_{cuisine or 'any'}")],
+        [InlineKeyboardButton("Выбрать кухню", callback_data=f"food_mine_pick_{meal}_{cuisine or 'any'}")],
+        nav_row("food_mine"),
     ])
 
 
