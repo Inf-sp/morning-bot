@@ -612,3 +612,15 @@ def test_dish_of_day_cooking_is_never_longer_than_four_sentences():
     msg = menu_ui.day_menu({"cuisine": "japanese", "dishes": {
         "dinner": {"name": "Кабаяки", "how": long_how, "minutes": 12, "kcal": 400}}}, cuisine_label="Японская")
     assert "Сбрызни лимонным соком." in msg.text and "Подавай с рисом" not in msg.text  # до четырёх предложений
+
+
+def test_baking_and_soup_must_really_be_baking_and_soup():
+    assert not recipe_generation.fits_meal({"name": "Роллы с лососем и тунцом"}, "baking")
+    assert recipe_generation.fits_meal({"name": "Шарлотка с яблоками"}, "baking")
+    assert recipe_generation.fits_meal({"name": "Крем-суп из тыквы"}, "soup")
+    assert not recipe_generation.fits_meal({"name": "Салат с тунцом"}, "soup")
+    local = recipe_generation._home_local_idea({"meal": "baking", "available": ["рис", "лосось"]})
+    assert recipe_generation.fits_meal(local, "baking")
+    prompt = recipe_generation._home_idea_prompt({"meal": "baking", "available": ["мука"], "has_fridge": True,
+                                                  "cuisines": "японская"})
+    assert prompt.startswith("Сейчас нужна ВЫПЕЧКА.") and "Кухня — любая" in prompt and "японская" not in prompt
