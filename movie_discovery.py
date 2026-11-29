@@ -98,6 +98,9 @@ def _movie_premieres_cache_set(country_code, expires, items):
     store.mutate_kv(config.MOVIE_PREMIERES_CACHE_KEY, mutate)
 
 
+_PREMIERES_MAX = 10  # премьер фильмов недели в кэше: кино и стриминги вместе
+
+
 def _movie_premiere_item(movie, today):
     release = getattr(movie, "release_date", None)
     if release is None or release.year != today.year:
@@ -146,19 +149,24 @@ async def get_movie_premieres(cid, *, refresh=False):
         # дальше все открытия снова читают недельный кэш.
         refresh = True
     end = today + timedelta(days=13)
-    now_playing, upcoming, trending = await asyncio.gather(
+    now_playing, upcoming, trending, digital = await asyncio.gather(
         asyncio.to_thread(tmdb.get_now_playing, country_code, "ru-RU", 30),
         asyncio.to_thread(
             tmdb.get_upcoming_theatrical_releases,
             country_code, today, end, "ru-RU",
         ),
         asyncio.to_thread(tmdb.trending, "movie"),
+        # Фильмы, вышедшие сразу на стриминге страны (Netflix, Prime Video…), — их нет в кинопрокате.
+        asyncio.to_thread(tmdb.digital_releases, country_code, today - timedelta(days=7), end, "ru-RU"),
     )
+    digital_ids = {movie.id for movie in digital or []}
     items, seen = [], set()
-    for movie in [*(now_playing or []), *(upcoming or [])]:
+    for movie in [*(now_playing or []), *(upcoming or []), *(digital or [])]:
         item = _movie_premiere_item(movie, today)
         if not item:
             continue
+        if movie.id in digital_ids and not getattr(movie, "is_theatrical", False):
+            item["streaming"] = True
         try:
             release = datetime.fromisoformat(item["date"]).date()
         except ValueError:
@@ -177,7 +185,15 @@ async def get_movie_premieres(cid, *, refresh=False):
         -int(item.get("vote_count") or 0),
         item["date"],
     ))
-    items = [item for item in items if item.get("overview")][:5]
+    # До десяти: в среду в кино выходит до десятка фильмов; без описания — только если с описанием не хватает.
+    items = ([item for item in items if item.get("overview")]
+             + [item for item in items if not item.get("overview")])[:_PREMIERES_MAX]
+    platforms = await asyncio.gather(*(asyncio.to_thread(tmdb.watch_provider, item.get("id"), "movie", country_code)
+                                       if item.get("streaming") else asyncio.sleep(0, result="")
+                                       for item in items))
+    for item, platform in zip(items, platforms):
+        if platform:
+            item["platform"] = platform  # «на Netflix с 26 ноября»
     poster_urls, trailer_urls = await asyncio.gather(
         asyncio.gather(*(asyncio.to_thread(tmdb.english_poster, item.get("id"), "movie")
                          for item in items)),
@@ -262,6 +278,9 @@ async def show_movie_premiere_page(cid, q, page):
 
 _TRENDING_SERIES = 10  # сериалов из тренда недели, у которых ищется премьера или новый сезон
 _MIN_SERIES_VOTES = 20  # не любимый сериал с меньшим числом голосов TMDb — малоизвестный
+_AIRING_SERIES = 20  # сериалов с эпизодами недели на стриминге страны, у которых ищется сезон
+_AIRING_MIN_RATING = 6.0  # такой сериал с оценками ниже — не в новинки
+_SERIES_MAX = 10  # новых сериалов и сезонов недели
 
 
 async def get_series_premieres(cid):
@@ -292,15 +311,31 @@ async def get_series_premieres(cid):
             return [item]
         return await asyncio.to_thread(tmdb.upcoming_tv_seasons, item.get("id"), new_series_start, end)
 
-    favorite_groups, new_series, trending = await asyncio.gather(
+    cc = str(store.get_settings(cid).get("cc") or "NL").upper()
+    week_start = today - timedelta(days=today.weekday())
+    week_end = week_start + timedelta(days=6)
+
+    async def airing_seasons(item):
+        """Эпизоды на стриминге страны на этой неделе: новый сериал — как есть, иначе сезон, стартующий в неделе."""
+        if week_start.isoformat() <= str(item.get("release_date") or "")[:10] <= week_end.isoformat():
+            return [{**item, "airing": True}]
+        seasons = await asyncio.to_thread(tmdb.upcoming_tv_seasons, item.get("id"), week_start, week_end)
+        return [{**season, "airing": True} for season in seasons]
+
+    favorite_groups, new_series, trending, airing = await asyncio.gather(
         asyncio.gather(*(favorite_seasons(value) for value in favorites)),
         asyncio.to_thread(tmdb.upcoming_tv_releases, new_series_start, end),
         asyncio.to_thread(tmdb.trending, "tv"),
+        asyncio.to_thread(tmdb.airing_tv, week_start, week_end, cc),
     )
     trend = {str(item.get("id")): rank for rank, item in enumerate(trending or [])}
-    trend_groups = await asyncio.gather(*(trending_seasons(item) for item in (trending or [])[:_TRENDING_SERIES]))
+    trend_groups, airing_groups = await asyncio.gather(
+        asyncio.gather(*(trending_seasons(item) for item in (trending or [])[:_TRENDING_SERIES])),
+        asyncio.gather(*(airing_seasons(item) for item in (airing or [])[:_AIRING_SERIES])),
+    )
     candidates = [item for group in favorite_groups for item in group]
     candidates.extend(item for group in trend_groups for item in group)
+    candidates.extend(item for group in airing_groups for item in group)
     candidates.extend(new_series or [])
     result, seen = [], set()
     favorite_ids = {
@@ -312,10 +347,17 @@ async def get_series_premieres(cid):
         key = (str(item.get("id") or item.get("name") or ""), int(item.get("season_number") or 0))
         if not item.get("favorite") and str(item.get("id")) in favorite_ids:
             continue
-        if rating <= 7 or not item.get("poster") or not item.get("overview") or key in seen:
+        if key in seen:
             continue
-        if not item.get("favorite") and int(item.get("vote_count") or 0) < _MIN_SERIES_VOTES:
-            continue  # малоизвестный сериал — не в новинки
+        votes = int(item.get("vote_count") or 0)
+        if item.get("airing"):
+            # Выходит на стриминге страны на этой неделе: новый сериал без оценок проходит; с оценками — не провальный.
+            if votes >= _MIN_SERIES_VOTES and rating < _AIRING_MIN_RATING:
+                continue
+        elif rating <= 7 or not item.get("poster") or not item.get("overview"):
+            continue
+        elif not item.get("favorite") and votes < _MIN_SERIES_VOTES:
+            continue  # малоизвестный сериал из общего тренда — не в новинки
         seen.add(key)
         result.append(item)
     result.sort(key=lambda item: (
@@ -323,7 +365,12 @@ async def get_series_premieres(cid):
         trend.get(str(item.get("id")), len(trend)),  # затем тренд недели TMDb
         -float(item.get("popularity") or 0),
     ))
-    result = result[:5]
+    result = result[:_SERIES_MAX]
+    platforms = await asyncio.gather(*(asyncio.to_thread(tmdb.watch_provider, item.get("id"), "tv", cc)
+                                       for item in result))
+    for item, platform in zip(result, platforms):
+        if platform and not item.get("network"):
+            item["network"] = platform  # «Netflix», «Videoland»
     posters, trailers = await asyncio.gather(
         asyncio.gather(*(asyncio.to_thread(
             tmdb.english_poster, item.get("id"), "tv",
@@ -332,9 +379,9 @@ async def get_series_premieres(cid):
         asyncio.gather(*(asyncio.to_thread(tmdb.trailer_url, item.get("id"), "tv") for item in result)),
     )
     for item, poster, trailer in zip(result, posters, trailers):
-        item["poster"] = str(poster or "").strip()
+        item["poster"] = str(poster or "").strip() or str(item.get("poster") or "")
         item["trailer_url"] = str(trailer or "").strip()
-    return [item for item in result if item.get("poster")]
+    return result  # без постера — карточка без картинки, но премьера в ленте
 
 
 def _series_premieres_view(items, page=0):

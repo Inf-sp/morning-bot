@@ -151,3 +151,45 @@ def test_movie_novelty_only_offers_films_already_in_cinemas(monkeypatch):
     items = asyncio.run(leisure_novelty._items("42", "movie"))
 
     assert [item["title"] for item in items] == ["Вышел"]
+
+
+def test_new_releases_put_deezer_new_albums_first_and_fall_back_to_apple_chart(monkeypatch):
+    class Response:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self.payload
+
+    deezer = {"data": [
+        {"title": "Foreign Tongues, Loose Lips", "artist": {"name": "The Rolling Stones"}, "release_date": "2026-11-27",
+         "record_type": "album", "cover_xl": "stones.jpg", "link": "https://deezer/1"},
+        {"title": "Single", "artist": {"name": "X"}, "release_date": "2026-11-27", "record_type": "single"},  # не альбом
+        {"title": "Greatest Hits", "artist": {"name": "Y"}, "release_date": "2026-11-27", "record_type": "album"},
+        {"title": "Old", "artist": {"name": "Z"}, "release_date": "2026-09-01", "record_type": "album"},  # не новинка
+    ]}
+    apple = {"feed": {"results": [
+        {"name": "Chart Hit", "artistName": "Charli XCX", "releaseDate": "2026-11-20", "genres": [{"genreId": "21"}]},
+        {"name": "Foreign Tongues, Loose Lips", "artistName": "The Rolling Stones", "releaseDate": "2026-11-27",
+         "genres": [{"genreId": "21"}]},  # уже есть из Deezer — без повтора
+    ]}}
+    monkeypatch.setattr(apple_music.util, "ttl_get", lambda *_a: None)
+    monkeypatch.setattr(apple_music.util, "ttl_set", lambda *_a: None)
+    monkeypatch.setattr(apple_music.requests, "get",
+                        lambda url, **_k: Response(deezer if "deezer" in url else apple))
+
+    items = apple_music.new_releases("rock", "nl", today=date(2026, 11, 29))
+    assert [(item["artist"], item["title"]) for item in items] == [
+        ("The Rolling Stones", "Foreign Tongues, Loose Lips"), ("Charli XCX", "Chart Hit")]
+
+    def deezer_down(url, **_k):
+        if "deezer" in url:
+            raise OSError("offline")
+        return Response(apple)
+
+    monkeypatch.setattr(apple_music.requests, "get", deezer_down)
+    assert [item["title"] for item in apple_music.new_releases("rock", "nl", today=date(2026, 11, 29))] == [
+        "Foreign Tongues, Loose Lips", "Chart Hit"]  # Deezer недоступен — только чарт Apple

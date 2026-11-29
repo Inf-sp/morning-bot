@@ -578,6 +578,32 @@ def upcoming_tv_releases(start, end, page=1):
     return items
 
 
+def airing_tv(start, end, country_code, pages=2):
+    """Сериалы, у которых в окне выходят эпизоды на стриминге страны по подписке (новые сезоны и новые шоу,
+    в том числе местные — Videoland, SkyShowtime), популярные первыми; кэш 6 ч, сбой — без кэша."""
+    if not config.TMDB_API_KEY:
+        return []
+    cc = (country_code or "").upper()
+    start_value = start.isoformat() if hasattr(start, "isoformat") else str(start)
+    end_value = end.isoformat() if hasattr(end, "isoformat") else str(end)
+    items = []
+    for page in range(1, pages + 1):
+        params = {"air_date.gte": start_value, "air_date.lte": end_value, "watch_region": cc,
+                  "with_watch_monetization_types": "flatrate", "sort_by": "popularity.desc", "page": page}
+        ck = "airing_tv|" + "|".join(f"{key}={value}" for key, value in sorted(params.items()))
+        cached = util.ttl_get("tmdb_airing_tv", ck, 21600)
+        if cached is None:
+            data = _get("/discover/tv", params)
+            if not isinstance(data, dict):
+                break
+            cached = _clean(data.get("results", []), "tv")
+            util.ttl_set("tmdb_airing_tv", ck, cached)
+        items.extend(cached)
+        if len(cached) < 20:
+            break
+    return items
+
+
 def upcoming_tv_seasons(tmdb_id, start, end):
     """Будущие сезоны конкретного сериала по официальным датам TMDb."""
     if not config.TMDB_API_KEY or not tmdb_id:
@@ -697,6 +723,68 @@ def _regional_theatrical_release_date(movie_id, country_code):
     result = min(dates) if dates else None
     util.ttl_set("tmdb_theatrical_release", key, result.isoformat() if result else False)
     return result
+
+
+def _regional_digital_release_date(movie_id, country_code):
+    """Дата цифрового релиза фильма в стране (тип TMDb 4 — стриминг/цифровой прокат); нет — None. Кэш сутки."""
+    cc = (country_code or "").upper()
+    key = f"{movie_id}|{cc}"
+    cached = util.ttl_get("tmdb_digital_release", key, 24 * 3600)
+    if cached is not None:
+        return _parse_date(cached) if cached else None
+    data = _get(f"/movie/{movie_id}/release_dates", {}, timeout=15, language="en-US")
+    if not isinstance(data, dict):
+        return None
+    dates = [parsed for region in data.get("results") or [] if str(region.get("iso_3166_1") or "").upper() == cc
+             for release in region.get("release_dates") or [] if release.get("type") == 4
+             if (parsed := _parse_date(str(release.get("release_date") or "")[:10]))]
+    result = min(dates) if dates else None
+    util.ttl_set("tmdb_digital_release", key, result.isoformat() if result else False)
+    return result
+
+
+def digital_releases(country_code, start_date, end_date, language=_LANG):
+    """Фильмы, вышедшие в окне на стриминге страны (подписка: Netflix, Prime Video…), популярные первыми.
+    Дата — цифровой релиз в стране; first_release — мировая премьера (перевыпуск старого фильма не новинка)."""
+    if not config.TMDB_API_KEY:
+        return []
+    cc = (country_code or "").upper()
+    params = {"region": cc, "watch_region": cc, "with_watch_monetization_types": "flatrate",
+              "with_release_type": 4, "release_date.gte": start_date.isoformat(),
+              "release_date.lte": end_date.isoformat(), "sort_by": "popularity.desc"}
+    ck = "digital|" + "|".join(f"{key}={value}" for key, value in sorted(params.items())) + f"|{language}"
+    cached = util.ttl_get("tmdb_digital", ck, 21600)
+    if cached is None:
+        data = _get("/discover/movie", params, timeout=15, language=language)
+        if not isinstance(data, dict):
+            return []  # сбой не кэшируем
+        cached = [m for x in data.get("results") or [] if x.get("id") and (m := _cinema_movie(x, cc)) is not None]
+        util.ttl_set("tmdb_digital", ck, cached)
+    out = []
+    for movie in cached[:20]:
+        local = _regional_digital_release_date(movie.id, cc)
+        if local and start_date <= local <= end_date:
+            out.append(replace(movie, release_date=local, first_release=movie.release_date or local))
+    return out
+
+
+def watch_provider(tmdb_id, kind, country_code) -> str:
+    """Стриминг по подписке в стране: «Netflix», «Prime Video»; нет — "". Кэш неделю, сбой — без кэша."""
+    if not config.TMDB_API_KEY or not tmdb_id or kind not in ("movie", "tv"):
+        return ""
+    cc = (country_code or "").upper()
+    key = f"{kind}|{tmdb_id}|{cc}"
+    cached = util.ttl_get("tmdb_watch_provider", key, 7 * 86400)
+    if cached is not None:
+        return cached
+    data = _get(f"/{kind}/{tmdb_id}/watch/providers", {}, timeout=10)
+    if not isinstance(data, dict):
+        return ""
+    flatrate = ((data.get("results") or {}).get(cc) or {}).get("flatrate") or []
+    name = str((flatrate[0] or {}).get("provider_name") or "") if flatrate else ""
+    name = {"Amazon Prime Video": "Prime Video", "Apple TV Plus": "Apple TV+"}.get(name, name)
+    util.ttl_set("tmdb_watch_provider", key, name)
+    return name
 
 
 def get_now_playing(country_code, language=_LANG, max_results=10):
