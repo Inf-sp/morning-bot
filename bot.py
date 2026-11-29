@@ -603,8 +603,8 @@ async def global_error_handler(update, context):
     if isinstance(error, Conflict):
         context.application.bot_data["polling_conflict"] = True
         _log.critical(
-            "Telegram polling conflict; stopping this process pid=%s hostname=%s deployment=%s",
-            identity["pid"], identity["hostname"], identity["deployment"],
+            "Telegram polling conflict; stopping this process pid=%s hostname=%s",
+            identity["pid"], identity["hostname"],
         )
         context.application.stop_running()
         return
@@ -756,8 +756,8 @@ def main():
     identity = process_identity(_PROCESS_STARTED_AT)
     version = get_app_version()
     _log.info(
-        "Process starting version=%s deployment=%s replica=%s pid=%s ai_route_version=%s hostname=%s started_at=%s",
-        version, identity["deployment"], identity["replica"], identity["pid"],
+        "Process starting version=%s pid=%s ai_route_version=%s hostname=%s started_at=%s",
+        version, identity["pid"],
         ai.FREE_CHAT_ROUTE_VERSION,
         identity["hostname"], identity["started_at"],
     )
@@ -771,14 +771,14 @@ def main():
     try:
         app = _build_application()
         _log.info(
-            "Polling starting pid=%s hostname=%s deployment=%s application=%s",
-            identity["pid"], identity["hostname"], identity["deployment"], id(app),
+            "Polling starting pid=%s hostname=%s application=%s",
+            identity["pid"], identity["hostname"], id(app),
         )
         app.run_polling(drop_pending_updates=True, bootstrap_retries=0)
     finally:
         _log.info(
-            "Process stopping pid=%s hostname=%s deployment=%s",
-            identity["pid"], identity["hostname"], identity["deployment"],
+            "Process stopping pid=%s hostname=%s",
+            identity["pid"], identity["hostname"],
         )
         lease.release()
 

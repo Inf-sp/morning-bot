@@ -19,8 +19,8 @@
 - Не раскрывай пользователю внутренние модели, провайдеры, id, traceback и raw errors.
 - При изменении поведения обновляй соответствующий `docs/*.md`.
 - `RELEASE_NOTES.md` в проекте не используется и не создаётся.
-- После проверок изменения коммитятся и сразу пушатся в `main` (fast-forward). Это деплой: таймер VM подтягивает
-  `main` за 5 минут. VM и Railway вручную не трогать.
+- После проверок изменения коммитятся и сразу пушатся в `main` (fast-forward), в каждой сессии, без отдельного
+  вопроса. Это деплой: таймер VM подтягивает `main` за 5 минут.
 
 ## Команды
 
@@ -50,7 +50,7 @@ sudo install -m 644 /opt/morning-bot/deploy/gce/morning-bot-update.service \
 sudo systemctl daemon-reload && sudo systemctl enable --now morning-bot-update.timer
 ```
 
-Не деплой и не меняй VM и Railway без прямой просьбы.
+Деплой — только пушем в `main`; саму VM (ssh, systemctl, env, переустановка `deploy/gce/*`) без прямой просьбы не трогай.
 Не запускай полный `pytest` после небольших правок. Не хардкодь секреты, токены,
 лимиты и настройки из env, `config.py`, `settings.py` или runtime-слоя.
 
@@ -59,8 +59,8 @@ sudo systemctl daemon-reload && sudo systemctl enable --now morning-bot-update.t
 - `bot.py`, `bot_callbacks.py` — вход и маршрутизация. Новый callback — запись
   `R(...)` в `bot_callbacks.ROUTES`/`ACTIONS` (порядок важен, ключи и `sub` — только
   литералы: их читает `routing.py`).
-- Feature-модули (`myday.py`, `wardrobe.py`, `cooking.py`, `learning*.py`,
-  `leisure_*.py`) — сценарии и бизнес-логика.
+- Feature-модули (`myday.py`, `wardrobe.py`, `cooking.py`, `day_menu.py`, `recipe_generation.py`,
+  `learning*.py`, `live_language.py`, `leisure_*.py`) — сценарии и бизнес-логика.
 - `ui/*.py` — только текст, форматирование и кнопки; без store, AI, сети и решений.
 - `store.py`, `storage_driver.py`, `repositories.py` — хранение.
 - `provider_runtime.py`, `ai.py` — централизованный выбор AI, fallback, cooldown,
@@ -233,4 +233,7 @@ UI не обращается к store/AI, AI идёт через общий сл
 
 Проверено:
 - ...
+
+Запушено:
+- main · <коммит>
 ```

@@ -154,7 +154,7 @@ def test_cloudflare_accepts_openai_compatible_choices(monkeypatch):
     assert ai._gen_cf("Верни JSON", 50) == '{"ok":true}'
 
 
-def test_cloudflare_accepts_short_railway_variable_names(monkeypatch):
+def test_cloudflare_accepts_short_variable_names(monkeypatch):
     monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
     monkeypatch.delenv("CLOUDFLARE_ACCOUNT_ID", raising=False)
     monkeypatch.setenv("CF_API_TOKEN", "token")

@@ -424,7 +424,7 @@ def record_gemini_fallback(*, target: str = "local", reason: str = "") -> None:
 def should_log_gemini_limit(dedup_token: str) -> bool:
     """Персистентная дедупликация лог-записей о лимите Gemini.
 
-    Переживает рестарт процесса: без этого каждый деплой/рестарт Railway
+    Переживает рестарт процесса: без этого каждый деплой/рестарт
     сбрасывал бы in-memory дедуп и плодил дубли записей об одном и том же
     ещё не истёкшем cooldown.
     """

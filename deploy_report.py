@@ -108,12 +108,11 @@ async def maybe_send_admin_deploy_notification(bot):
     sent_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     release_notes, source = load_release_notes()
     log_data = (
-        version, version, source, config.RAILWAY_ENVIRONMENT,
-        config.RAILWAY_SERVICE_NAME, started_at,
+        version, version, source, started_at,
     )
     if not config.ADMIN_CHAT_ID:
         logging.warning(
-            "Deploy report skipped: admin chat id is not configured app_version=%s deploy_key=%s release_notes_source=%s railway_environment=%s railway_service=%s started_at=%s result=skipped",
+            "Deploy report skipped: admin chat id is not configured app_version=%s deploy_key=%s release_notes_source=%s started_at=%s result=skipped",
             *log_data,
         )
         return
