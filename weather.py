@@ -111,8 +111,10 @@ def _sky(clouds, code):
     return "sunny" if code in (0, 1) else "partly" if code == 2 else "cloudy"
 
 
-def sky_word(clouds, code):
-    return _SKY_WORDS[_sky(clouds, code)]
+def sky_word(clouds, code, label=None):
+    """Небо словом; вечером и ночью солнца нет — «ясно», как ✨ в evening_icon."""
+    sky = _sky(clouds, code)
+    return "ясно" if sky == "sunny" and label in ("Вечером", "Ночью") else _SKY_WORDS[sky]
 
 
 SNOW_CODE_TMAX = 3  # °C: снежный код дня при максимуме выше — днём уже дождь (снег был ночью или в горах)

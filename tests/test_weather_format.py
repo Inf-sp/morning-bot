@@ -638,3 +638,10 @@ def test_full_forecast_golden_hour_is_its_own_line_and_advice_is_italic_last():
     italic = [raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le") for e in msg.entities
               if e.type == "italic"]
     assert italic == ["Без дождя. Завтра будет прохладно, тёплый слой пригодится."]
+
+
+def test_clear_evening_sky_is_clear_not_sunny():
+    assert weather.sky_word(10, 0) == "солнечно"
+    assert weather.sky_word(10, 0, "Вечером") == "ясно" and weather.sky_word(10, 0, "Ночью") == "ясно"
+    assert weather.evening_icon("☀️", "Вечером") == "✨"
+    assert weather.sky_word(50, 1, "Вечером") == "малооблачно"
