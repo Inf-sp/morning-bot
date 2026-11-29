@@ -624,3 +624,12 @@ def test_baking_and_soup_must_really_be_baking_and_soup():
     prompt = recipe_generation._home_idea_prompt({"meal": "baking", "available": ["мука"], "has_fridge": True,
                                                   "cuisines": "японская"})
     assert prompt.startswith("Сейчас нужна ВЫПЕЧКА.") and "Кухня — любая" in prompt and "японская" not in prompt
+
+
+def test_snack_is_a_light_dish_not_a_main_course():
+    for name in ("Брускетты с томатами", "Хумус с паприкой", "Рулетики из баклажанов", "Гёдза"):
+        assert recipe_generation.fits_meal({"name": name}, "snack"), name
+    for name in ("Плов с бараниной", "Борщ", "Шарлотка", "Паста карбонара"):
+        assert not recipe_generation.fits_meal({"name": name}, "snack"), name
+    local = recipe_generation._home_local_idea({"meal": "snack", "available": ["рис"]})
+    assert recipe_generation.fits_meal(local, "snack")
