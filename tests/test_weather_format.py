@@ -665,3 +665,22 @@ def test_fog_in_forecast_hours_shows_in_periods_and_tomorrow_line():
     day = plan.weather_day(periods)
     assert day["icon"] == "🌫️" and day["line"].startswith("туман утром, ")
     assert "🌫️ туман" in dict(weather._period_lines(morning))["Осадки"]
+
+
+def test_full_forecast_fog_from_visibility_and_knmi_not_only_model(monkeypatch):
+    from datetime import datetime, timedelta
+    import config
+    import weather
+    now = datetime(2026, 11, 29, 19, 0, tzinfo=config.TZ)
+    place = {"cc": "NL", "lat": 52.6, "lon": 4.7}
+    periods = [{"label": "Вечером", "icon": "☁️"}, {"label": "Ночью", "icon": "☁️"}]
+    # Модель тумана не видит, а видимость сейчас 300 м — туман в текущей части суток.
+    monkeypatch.setattr(weather, "fog_warning", lambda *_a: (None, None))
+    assert weather.mark_fog(periods, {"weathercode": 3, "visibility": 300}, place, now) == {}
+    assert periods[0]["fog"] and periods[0]["icon"] == "🌫️" and not periods[1].get("fog")
+    # Предупреждение KNMI с 02:00 — туман ночью, с кодом KNMI.
+    periods = [{"label": "Вечером", "icon": "☁️"}, {"label": "Ночью", "icon": "☁️"}]
+    later = {"onset": now.replace(hour=2) + timedelta(days=1), "level_ru": "жёлтый"}
+    monkeypatch.setattr(weather, "fog_warning", lambda *_a: ("later", later))
+    assert weather.mark_fog(periods, {"visibility": 20000}, place, now) == {"label": "Ночью", "level": "жёлтый"}
+    assert periods[1]["fog"] and not periods[0].get("fog")
