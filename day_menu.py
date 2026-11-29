@@ -24,7 +24,15 @@ _NAME_MAX = 60
 _NOTE_MAX = 100
 _HOW_MAX = 480  # приготовление блюда дня — три-четыре предложения: на экране одно блюдо, места хватает
 _HOW_SENTENCES = 4
-_HOME_MENU_VERSION = 7  # 7 — название по-русски, оригинал в скобках латиницей; 6 — 6 — приготовление развёрнуто до 3–4 предложений; 5 — 5 — время приготовления и калорийность (minutes, kcal); 4 — 4 — приготовление одним-двумя предложениями; 3 — приготовление и у запасных блюд; 2 — у блюд короткое приготовление (how) прямо в меню, кнопок рецептов нет
+# Блюдо дня — самое сытное из выбранных приёмов пищи (как на экране, ui/menu.DISH_OF_DAY_ORDER).
+DISH_OF_DAY_ORDER = ("dinner", "lunch", "breakfast")
+
+
+def home_meals(meals) -> list:
+    """Из выбранных приёмов пищи — один, блюдо дня: ужин, иначе обед, иначе завтрак."""
+    chosen = list(meals or MEALS)
+    return [next((meal for meal in DISH_OF_DAY_ORDER if meal in chosen), chosen[0])]
+_HOME_MENU_VERSION = 8  # 8 — дома ИИ собирает одно блюдо дня, а не три; 7 — 7 — название по-русски, оригинал в скобках латиницей; 6 — 6 — приготовление развёрнуто до 3–4 предложений; 5 — 5 — время приготовления и калорийность (minutes, kcal); 4 — 4 — приготовление одним-двумя предложениями; 3 — приготовление и у запасных блюд; 2 — у блюд короткое приготовление (how) прямо в меню, кнопок рецептов нет
 _TRIP_NOTE_MAX = 240  # в отпуске описание блюда — одно-два предложения
 _TRIP_MENU_VERSION = 3  # 3 — ещё второе: десерт, напиток или закуска (extra); 2 — местное название и эмодзи
 _HISTORY_MAX = 93  # три блюда на день — месяц без повторов
@@ -253,7 +261,7 @@ def get_cached_day_menu(cid, now=None) -> dict | None:
     dishes = menu.get("dishes") or {}
     if "top" in menu:  # набор отпуска: приём пищи без блюда пропускается, но хоть одно блюдо должно быть
         return menu if trip_dish(menu).get("name") else None
-    meals = _settings().food_meals(cid)
+    meals = home_meals(_settings().food_meals(cid))  # на экране одно блюдо дня — его и проверяем
     if menu.get("v") != _HOME_MENU_VERSION:
         return None  # меню старого вида — без короткого приготовления — собрать заново
     for dish in (menu.get("dishes") or {}).values():  # длинное приготовление в кэше — одно-два предложения
@@ -574,6 +582,11 @@ def _guide_dishes(cid, meals, avoided, restrictions) -> dict:
     return {**data, "top": meals[0]} if data else {}
 
 
+def _food_budget():
+    from recipe_generation import FOOD_AI_BUDGET
+    return FOOD_AI_BUDGET
+
+
 def _ai_dishes(cid, cuisine, available, avoided_names, meals=MEALS, restrictions_text="", label="", trip=False) -> dict:
     try:
         data = ai.llm_json(
@@ -581,6 +594,7 @@ def _ai_dishes(cid, cuisine, available, avoided_names, meals=MEALS, restrictions
             # обрывали JSON у моделей с рассуждением — вся цепочка падала, блюда не было.
             _prompt(cuisine, available, avoided_names, meals, restrictions_text, label, trip), 2400 if trip else 1400,
             tier="cheap", module="food",
+            budget_seconds=None if trip else _food_budget(),  # меню дня — большой ответ, до 14 с
             fallback_allowed=True, privacy_level="personal", allow_personal_openrouter=True,
             cache_context={
                 "scenario": "food_day_menu", "cuisine": cuisine, "available": available,
@@ -608,6 +622,8 @@ def build_day_menu(cid, now=None, cuisine=None, avoid=()) -> dict:
     restrictions = _settings().food_restrictions(cid)
     import vacation
     trip = vacation.active(cid)  # в отпуске — что попробовать в стране, а не что приготовить дома
+    if not trip:  # дома на экране одно блюдо дня — его одно и просим у ИИ (втрое короче ответ и меньше токенов)
+        meals = home_meals(meals)
     label = vacation.local_cuisine_label(cid) if cuisine.startswith(LOCAL_PREFIX) else ""
     data = _ai_dishes(cid, cuisine, available, avoided_names, meals, _settings().food_restrictions_prompt(cid), label,
                       trip)

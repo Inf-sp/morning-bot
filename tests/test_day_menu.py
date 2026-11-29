@@ -53,6 +53,7 @@ def test_cuisine_of_the_day_rotates_through_preferences(monkeypatch):
 
 
 def test_ai_menu_is_validated_and_saved_with_history(monkeypatch):
+    monkeypatch.setattr(day_menu, "home_meals", lambda meals: list(meals))  # правила каждого приёма пищи
     profile = _profile(monkeypatch)
     prompts = _ai(monkeypatch, {
         "breakfast": {"name": "Yogurt con frutta", "note": "йогурт с фруктами."},
@@ -75,6 +76,7 @@ def test_ai_menu_is_validated_and_saved_with_history(monkeypatch):
 
 
 def test_menu_without_ai_uses_typical_dishes(monkeypatch):
+    monkeypatch.setattr(day_menu, "home_meals", lambda meals: list(meals))  # правила каждого приёма пищи
     _profile(monkeypatch)
     _ai(monkeypatch, RuntimeError("AI down"))
 
@@ -207,6 +209,7 @@ def test_ai_how_is_saved_with_a_period_and_old_menu_is_rebuilt(monkeypatch):
 
 
 def test_vegetarian_menu_replaces_meat_dishes(monkeypatch):
+    monkeypatch.setattr(day_menu, "home_meals", lambda meals: list(meals))  # правила каждого приёма пищи
     import settings
     _profile(monkeypatch)
     prompts = _ai(monkeypatch, {
@@ -365,6 +368,7 @@ def test_other_menu_keeps_screen_cuisine_and_skips_near_repeats(monkeypatch):
 
 
 def test_same_cuisine_again_and_again_rotates_dishes_without_ai(monkeypatch):
+    monkeypatch.setattr(day_menu, "home_meals", lambda meals: list(meals))  # правила каждого приёма пищи
     _profile(monkeypatch)
     _ai(monkeypatch, RuntimeError("AI down"))
     seen = []
@@ -636,6 +640,7 @@ def test_snack_is_a_light_dish_not_a_main_course():
 
 
 def test_dish_name_is_russian_with_latin_original_in_brackets(monkeypatch):
+    monkeypatch.setattr(day_menu, "home_meals", lambda meals: list(meals))  # правила каждого приёма пищи
     import settings
     _profile(monkeypatch)
     monkeypatch.setattr(settings, "food_meals", lambda _cid: ["lunch", "dinner"])
@@ -659,3 +664,16 @@ def test_saved_recipe_of_wrong_kind_is_not_shown_again(monkeypatch):
         recipe_generation._idea_slot("baking", False): {"signature": "s", "idea": rolls}}})
     monkeypatch.setattr(recipe_generation, "_normalize_home_idea", lambda idea, _context: idea)
     assert recipe_generation.get_cached_cooking_home_idea("42", fridge=True, meal="baking") is None
+
+
+def test_home_menu_asks_ai_for_the_dish_of_day_only(monkeypatch):
+    import settings
+    _profile(monkeypatch)
+    prompts = []
+    monkeypatch.setattr(day_menu.ai, "llm_json", lambda prompt, *_a, **_k: prompts.append(prompt) or {
+        "dinner": {"name": "Курица терияки", "how": "Обжарь курицу", "minutes": 25, "kcal": 440}})
+    monkeypatch.setattr(settings, "food_meals", lambda _cid: ["breakfast", "lunch", "dinner"])
+    monkeypatch.setattr(settings, "food_restrictions", lambda _cid: [])
+    menu_data = day_menu.build_day_menu("42", now=NOW, cuisine="japanese")
+    assert list(menu_data["dishes"]) == ["dinner"] and '"breakfast"' not in prompts[0]
+    assert day_menu.home_meals(["breakfast", "lunch"]) == ["lunch"] and day_menu.home_meals(["breakfast"]) == ["breakfast"]

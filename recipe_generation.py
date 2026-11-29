@@ -296,6 +296,7 @@ TYPICAL_DISHES = {
               for meal, dishes in by_meal.items()}
     for cuisine, by_meal in TYPICAL_DISHES.items()
 }
+FOOD_AI_BUDGET = 14  # рецепт и меню дня: ИИ ждём до 14 с (действие Кухни — 15 с), а не 8 с живого окна
 BREAKFAST_MINUTES = 10  # завтрак — максимально лёгкий: не дольше 10 минут
 # Завтраки — только быстрые (до BREAKFAST_MINUTES): без теста, выпечки и долгой варки; выпечку из списков выше
 # (кростата, бомболони, блины, хачапури…) на завтрак больше не предлагаем.
@@ -1521,6 +1522,7 @@ def get_cooking_home_idea(cid, now=None, refresh=False, cuisine=None, dish=None,
             result = ai.llm_json(
                 prompt, 1100, tier="cheap", module="food",
                 fallback_allowed=True, privacy_level="personal", allow_personal_openrouter=True,
+                budget_seconds=FOOD_AI_BUDGET,  # большой ответ: 8 с живого окна не хватало, в пределах 15 с действия
                 cache_context={
                     "scenario": "food_home_idea",
                     "meal": context["meal"],
