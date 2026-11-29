@@ -181,8 +181,8 @@ def test_vacation_cuisine_known_or_local_without_home_fallback(monkeypatch):
     attempts = []
     monkeypatch.setattr(day_menu, "_ai_dishes", lambda *_a, **_k: attempts.append(1) or {})
     empty = day_menu.build_day_menu("42", cuisine="local_za")
-    # В отпуске домашнюю кухню не подставляем: та же кухня страны, без блюд, ещё одна попытка AI.
-    assert empty["cuisine"] == "local_za" and empty["dishes"] == {} and len(attempts) == 2
+    # В отпуске домашнюю кухню не подставляем: та же кухня страны, без блюд; одна попытка AI, без повтора подряд.
+    assert empty["cuisine"] == "local_za" and empty["dishes"] == {} and len(attempts) == 1
 
 
 def test_country_block_and_summary_lines():

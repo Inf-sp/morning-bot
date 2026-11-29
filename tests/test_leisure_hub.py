@@ -1138,3 +1138,40 @@ def test_series_list_is_rebuilt_on_monday_of_a_new_week(monkeypatch):
     assert leisure_hub._cached_series("42", date(2026, 11, 29)) == [{"name": "S"}]  # воскресенье — та же неделя
     assert leisure_hub._cached_series("42", date(2026, 11, 30)) is None  # понедельник — ночной прогрев соберёт новую
     assert leisure_hub._cached_series("42", date(2026, 11, 30), stale=True) == [{"name": "S"}]  # запас
+
+
+def test_failed_attempts_are_not_repeated_on_every_open(monkeypatch):
+    import local_events
+    import apple_music
+    from datetime import date
+    # Описания премьер: после попытки та же премьера ждёт паузу, а не новый запрос ИИ на каждом листании.
+    asked = []
+
+    async def fake_json(prompt, *_a, **_k):
+        asked.append(prompt)
+        raise RuntimeError("ai down")
+
+    monkeypatch.setattr(leisure_hub.ai, "allm_json", fake_json)
+    monkeypatch.setattr(leisure_hub, "_notes", lambda _key: {})
+    leisure_hub._NOTES_TRIED.clear()
+    feed = [("music", {"title": "Album", "artist": "A"})]
+    asyncio.run(leisure_hub.describe_premieres(feed))
+    asyncio.run(leisure_hub.describe_premieres(feed))
+    assert len(asked) == 1
+    # Карточки дня: только недостающие виды, без стилей музыки — без артиста; неудача — раз в день.
+    monkeypatch.setattr(leisure_hub.leisure_movies, "_cached_movie", lambda _cid, kind, stale=False: kind == "movie")
+    monkeypatch.setattr(leisure_hub.leisure_music, "_music_styles", lambda _cid: [])
+    leisure_hub._CARDS_TRIED.clear()
+    today = date(2026, 11, 29)
+    assert leisure_hub._missing_cards("42", today) == ["tv"]
+    leisure_hub._CARDS_TRIED[("42", "tv")] = today
+    assert leisure_hub._missing_cards("42", today) == []
+    # Чарт Apple не ответил — 15 минут без новых запросов.
+    calls = []
+    monkeypatch.setattr(apple_music.requests, "get", lambda *_a, **_k: calls.append(1) or (_ for _ in ()).throw(OSError()))
+    apple_music.util.ttl_set("apple_music_albums_failed", "zz", None)
+    apple_music.util._TTL_CACHE.pop(("apple_music_albums_failed", "zz"), None)
+    assert apple_music._feed("zz") == [] and apple_music._feed("zz") == [] and calls == [1]
+    # Поиск событий не ответил — пауза, прежние события остаются.
+    local_events._FAILED["k"] = local_events.time.time()
+    assert local_events._paused("k") and not local_events._paused("other")

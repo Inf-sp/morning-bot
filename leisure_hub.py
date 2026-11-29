@@ -149,13 +149,21 @@ async def _no_text():
     return ""
 
 
+_NOTES_PAUSE = 6 * 3600  # ИИ не дал описания премьеры — следующая попытка не раньше (хаб и листание не жгут ИИ)
+_NOTES_TRIED = {}  # ключ премьеры → время последней попытки
+
+
 async def describe_premieres(feed):
     """Описания ленты «Премьеры»: одно-два понятных предложения по-русски на каждую премьеру — один AI-запрос на
-    новые, хранятся полгода."""
+    новые, хранятся полгода; премьеру без описания после попытки не спрашиваем снова _NOTES_PAUSE."""
     known = _notes(config.PREMIERE_NOTES_KEY)
-    missing = [(kind, item) for kind, item in feed if _premiere_key(kind, item) not in known][:12]
+    now = time.time()
+    missing = [(kind, item) for kind, item in feed if _premiere_key(kind, item) not in known
+               and now - _NOTES_TRIED.get(_premiere_key(kind, item), 0) >= _NOTES_PAUSE][:12]
     if not missing:
         return
+    for kind, item in missing:
+        _NOTES_TRIED[_premiere_key(kind, item)] = now
     import tmdb  # без русского описания TMDb — английское, чтобы AI писал по сути, а не только по жанру
     english = await asyncio.gather(*(
         asyncio.to_thread(tmdb.english_overview, item.get("id"), "tv" if kind == "series" else "movie")
@@ -750,6 +758,8 @@ async def _warm_today_sections(cid, kinds):
 
 
 _READS_ABOUT_WAIT = 12  # краткого содержания у карточки нет — ждём AI не дольше; не успел — карточка без него
+_READS_EMPTY_PAUSE = 30 * 60  # набор статей не собрался — следующая сборка с экрана не раньше
+_READS_EMPTY = {}  # чат → время пустой сборки
 _READS_WAIT = 25  # набора статей ещё нет — ждём его сборку не дольше; не успел — честное «ещё собираются»
 
 
@@ -759,12 +769,14 @@ async def send_reads(bot, cid, arg="", q=None):
     (lz_read_next) из истории чата открывает первую карточку."""
     import leisure_reads
     items = await asyncio.to_thread(leisure_reads.ranked, cid)
-    if not items:
+    if not items and time.time() - _READS_EMPTY.get(str(cid), 0) >= _READS_EMPTY_PAUSE:
         try:
             await asyncio.wait_for(asyncio.to_thread(leisure_reads.build, cid), _READS_WAIT)
         except Exception:
             _log.warning("reads screen: build failed cid=%s", cid, exc_info=True)
         items = await asyncio.to_thread(leisure_reads.ranked, cid)
+        if not items:  # ленты не ответили — не перечитываем все RSS на каждом открытии
+            _READS_EMPTY[str(cid)] = time.time()
     index = int(arg) % len(items) if items and str(arg).isdigit() else 0
     if items and not items[index].get("about"):  # краткого содержания нет (AI не ответил ночью) — дописываем сейчас
         try:
@@ -790,21 +802,40 @@ async def read_done(bot, cid, arg="", q=None):
 _CARDS_TASKS = {}  # сборка карточек чата уже идёт
 
 
-def refresh_cards(cid):
-    """Собрать фоном недостающие карточки дня (фильм, сериал, артист) — одна сборка на чат; задача — для ожидания."""
+def refresh_cards(cid, force=False):
+    """Собрать фоном недостающие карточки дня (фильм, сериал, артист) — одна сборка на чат; задача — для ожидания.
+    force — карточки только что сброшены (отпуск): сегодняшние попытки не в счёт."""
+    if force:
+        for kind in ("movie", "tv", "music"):
+            _CARDS_TRIED.pop((str(cid), kind), None)
     task = _CARDS_TASKS.get(str(cid))
     if task is None or task.done():
         task = _CARDS_TASKS[str(cid)] = util.background(_build_cards(cid), "leisure day cards")
     return task
 
 
+_CARDS_TRIED = {}  # (чат, вид) → день последней попытки: неудача не повторяется на каждом открытии хаба
+
+
+def _missing_cards(cid, today) -> list:
+    """Виды карточек дня без кэша, которые сегодня ещё не пробовали; артист — только при выбранных стилях музыки."""
+    missing = [kind for kind in ("movie", "tv") if not leisure_movies._cached_movie(cid, kind, stale=True)]
+    if leisure_music._music_styles(cid) and not leisure_music._cached_artist(cid, stale=True):
+        missing.append("music")
+    return [kind for kind in missing if _CARDS_TRIED.get((str(cid), kind)) != today]
+
+
 async def _build_cards(cid):
-    for call in (lambda: leisure_movies.get_current_movie(cid), lambda: leisure_movies.get_current_movie(cid, "tv"),
-                 lambda: leisure_music.send_listen(None, cid, preview=True)):
+    today = _today_and_cc(cid)[0]
+    calls = {"movie": lambda: leisure_movies.get_current_movie(cid),
+             "tv": lambda: leisure_movies.get_current_movie(cid, "tv"),
+             "music": lambda: leisure_music.send_listen(None, cid, preview=True)}
+    for kind in _missing_cards(cid, today):  # только недостающие виды, а не все три заново
+        _CARDS_TRIED[(str(cid), kind)] = today
         try:
-            await call()
+            await calls[kind]()
         except Exception:
-            _log.warning("leisure day card failed cid=%s", cid, exc_info=True)
+            _log.warning("leisure day card failed cid=%s kind=%s", cid, kind, exc_info=True)
 
 
 def _trip_screen(cid, data):

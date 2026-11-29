@@ -782,7 +782,7 @@ async def return_home(bot, cid, *, automatic=False):
     _save(cid, None)
     _reset_day_caches(cid)
     import leisure_hub
-    leisure_hub.refresh_cards(cid)  # фильм, сериал и артист дня — сразу, а не ночным прогревом
+    leisure_hub.refresh_cards(cid, force=True)  # фильм, сериал и артист дня — сразу, а не ночным прогревом
     msg = vacation_ui.returned(home.get("city", ""), automatic=automatic)
     await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities)
     return True
