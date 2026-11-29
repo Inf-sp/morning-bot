@@ -417,18 +417,8 @@ async def _refresh_card_cache(cid, key, bot=None, progress=None):
     if key.startswith("lz_"):
         return await _refresh_leisure_part(cid, key[3:], progress)
     if key == "myday":
-        # Только сводка из готовых разделов; раздел собирается заново, лишь если его кэша нет — полная пересборка
-        # разделов идёт их кнопками и не тратит ИИ и лимиты на всё сразу.
-        import home_cache
-        for dependency in ("wardrobe", "cooking", "learning", "leisure"):
-            if home_cache.is_ready(dependency, cid):
-                continue
-            label = dict(_REFRESH_CARDS)[dependency]
-            if progress is not None:
-                await progress(label, None)
-            ok = await _refresh_card_cache(cid, dependency)
-            if progress is not None:
-                await progress(label, ok is not False)
+        # Только «Мой день»: сводка читает кэши соседних разделов, но не пересобирает их — иначе сборка Досуга
+        # (концерты всех артистов) шла минутами и экран «висел». Разделы собираются своими кнопками.
         import myday
         myday.reset_day_cache(cid)
         # Всё содержимое «Моего дня» — заново: события города и город в цифрах мимо кэшей, текущая погода.
