@@ -179,14 +179,15 @@ def _paused(key) -> bool:
     return time.time() - _FAILED.get(key, 0) < _FAIL_PAUSE
 
 
-def events(cid, fetch=True) -> list:
-    """События города из Настроек (в отпуске — города поездки) из недельного кэша; fetch=False — без сети."""
+def events(cid, fetch=True, force=False) -> list:
+    """События города из Настроек (в отпуске — города поездки) из недельного кэша; fetch=False — без сети;
+    force — «Запустить сборку» в админке: заново, мимо недельного кэша."""
     city, cc, key = _place(cid)
     if not city:
         return []
     saved = (store._load(config.LOCAL_EVENTS_KEY) or {}).get(key) or {}
     fresh = saved and saved.get("v") == _EVENTS_VERSION and time.time() - float(saved.get("ts") or 0) < _TTL
-    if fresh or not fetch or _paused(key):
+    if (fresh and not force) or not fetch or (_paused(key) and not force):
         return list(saved.get("events") or [])
     today = datetime.now(config.TZ).date()
     country = store.get_settings(cid).get("country") or cc
