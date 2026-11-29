@@ -94,12 +94,20 @@ UI_EMOJI = {
 # локальных вариантов, чтобы подписи не расходились между разделами.
 PREFERENCES_LABEL = "📝 Предпочтения"
 
-# Флаг страны кухни — для заголовка «Меню на сегодня».
+# Флаг страны кухни — для заголовка «Кухня дня · Япония».
 CUISINE_FLAG = {
     "italian": "🇮🇹", "japanese": "🇯🇵", "thai": "🇹🇭", "mexican": "🇲🇽", "indian": "🇮🇳",
     "chinese": "🇨🇳", "turkish": "🇹🇷", "french": "🇫🇷", "russian": "🇷🇺", "georgian": "🇬🇪",
     "korean": "🇰🇷", "vietnamese": "🇻🇳", "greek": "🇬🇷", "spanish": "🇪🇸", "german": "🇩🇪",
     "american": "🇺🇸", "canadian": "🇨🇦", "british": "🇬🇧", "dutch": "🇳🇱", "european": "🇪🇺",
+}
+
+# «Кухня дня · Япония» — страна кухни в заголовке Кухни; нет в списке — «Японская кухня».
+CUISINE_COUNTRY = {
+    "italian": "Италия", "japanese": "Япония", "thai": "Таиланд", "mexican": "Мексика", "indian": "Индия",
+    "chinese": "Китай", "turkish": "Турция", "french": "Франция", "russian": "Россия", "georgian": "Грузия",
+    "korean": "Корея", "vietnamese": "Вьетнам", "greek": "Греция", "spanish": "Испания", "german": "Германия",
+    "american": "США", "british": "Великобритания", "dutch": "Нидерланды",
 }
 
 CUISINE_EMOJI = {
