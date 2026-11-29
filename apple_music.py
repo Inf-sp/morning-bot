@@ -102,11 +102,13 @@ def _deezer_json(path, params) -> dict:
 
 
 def _deezer_artist(artist) -> dict | None:
-    """Артист Deezer с точно таким именем (регистр, «the», знаки и диакритика не важны) или None."""
+    """Артист Deezer с точно таким именем (регистр, «the», знаки и диакритика не важны) или None; одноимённых
+    несколько («BTS») — самый известный по числу поклонников, как у фото (countries._deezer_photo)."""
     import countries
     wanted = countries._artist_key(artist)
     rows = _deezer_json("search/artist", {"q": artist, "limit": 5}).get("data") or []
-    return next((row for row in rows if countries._artist_key(row.get("name")) == wanted), None)
+    same = [row for row in rows if countries._artist_key(row.get("name")) == wanted]
+    return max(same, key=lambda row: int(row.get("nb_fan") or 0), default=None)
 
 
 def top_tracks(artist, limit=3) -> list[str]:

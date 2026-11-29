@@ -24,6 +24,15 @@ import tracking
 
 _log = logging.getLogger(__name__)
 _GEMINI_RATE_LOCK = threading.Lock()
+# Groq бесплатно ограничивает запросы в минуту: фоновые запросы (ночной прогрев) идут не чаще раза в
+# _GROQ_BACKGROUND_GAP секунд, чтобы пачка не ловила 429; живые запросы не ждут, но отметка общая.
+_GROQ_PACE_LOCK = threading.Lock()
+_GROQ_LAST_REQUEST = [0.0]
+_GROQ_BACKGROUND_GAP = 4.0
+# Gemini: короткий ответ ждём 5 с, большой (меню, рецепт, карточка — от _GEMINI_HEAVY_TOKENS) — до 12 с:
+# иначе он не успевает и запрос уходит по резервам до самого OpenRouter.
+_GEMINI_HEAVY_TOKENS = 600
+_GEMINI_HEAVY_TIMEOUT = 12.0
 _ACTIVE_DEADLINE = contextvars.ContextVar("ai_deadline", default=None)
 STANDARD_BUDGET_SECONDS = 10.0
 COMPLEX_BUDGET_SECONDS = 15.0
@@ -1076,7 +1085,8 @@ def _gen_gemini(prompt, max_tokens, temperature, response_mode: ResponseMode = "
         t0 = time.time()
         r = _post(
             f"https://generativelanguage.googleapis.com/v1beta/models/{_resolve_model(model) if model else _provider_model_name(provider)}:generateContent",
-            {"x-goog-api-key": config.GEMINI_API_KEY}, payload, 30, provider, timeout_cap=5)
+            {"x-goog-api-key": config.GEMINI_API_KEY}, payload, 30, provider,
+            timeout_cap=_GEMINI_HEAVY_TIMEOUT if int(max_tokens or 0) > _GEMINI_HEAVY_TOKENS else 5)
     finally:
         _GEMINI_RATE_LOCK.release()
     data = r.json()
@@ -1253,6 +1263,16 @@ def _openrouter_plain_text_fallback(prompt, max_tokens, temperature, origin_prov
         return None
 
 
+def _groq_pace():
+    """Фоновый запрос к Groq — не раньше чем через _GROQ_BACKGROUND_GAP с после предыдущего; живой — без ожидания."""
+    with _GROQ_PACE_LOCK:
+        if _is_background():
+            wait = _GROQ_BACKGROUND_GAP - (time.time() - _GROQ_LAST_REQUEST[0])
+            if wait > 0:
+                time.sleep(wait)
+        _GROQ_LAST_REQUEST[0] = time.time()
+
+
 def _gen_groq(prompt, max_tokens, temperature, response_mode: ResponseMode = "plain_text",
               model=None, provider="groq"):
     if not config.GROQ_API_KEY:
@@ -1267,6 +1287,7 @@ def _gen_groq(prompt, max_tokens, temperature, response_mode: ResponseMode = "pl
         payload["response_format"] = _openai_json_format(provider)
     headers = {"Authorization": f"Bearer {config.GROQ_API_KEY}", "Content-Type": "application/json"}
     usage_service = api_usage.groq_model_service(model or _provider_model_name(provider))
+    _groq_pace()
     try:
         r = _post(
             "https://api.groq.com/openai/v1/chat/completions", headers, payload,

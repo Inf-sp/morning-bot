@@ -73,8 +73,10 @@ CF_API_TOKEN = _env_first("CLOUDFLARE_API_TOKEN", "CF_API_TOKEN")
 CF_ACCOUNT_ID = _env_first("CLOUDFLARE_ACCOUNT_ID", "CF_ACCOUNT_ID")
 # Резерв Cloudflare — быстрая чат-модель без «размышлений»: gpt-oss на Workers AI думает дольше лимита времени
 # резерва (4 с) и отвечает в другом формате. Переопределяется CLOUDFLARE_MODEL.
-CF_MODEL = (os.environ.get("CLOUDFLARE_MODEL", "@cf/meta/llama-3.3-70b-instruct-fp8-fast").strip()
-            or "@cf/meta/llama-3.3-70b-instruct-fp8-fast")
+# Cloudflare — резерв: лёгкая модель, бесплатный дневной запас (~10 000 «нейронов») хватает на много ответов,
+# а не на пару десятков, как у 70B. Другую модель — через CLOUDFLARE_MODEL в env.
+CF_MODEL = (os.environ.get("CLOUDFLARE_MODEL", "@cf/meta/llama-3.1-8b-instruct-fast").strip()
+            or "@cf/meta/llama-3.1-8b-instruct-fast")
 CHAT_ID = os.environ.get("CHAT_ID", "")
 DATABASE_PATH = os.environ.get("DATABASE_PATH", "").strip()  # SQLite-файл KV на VM
 BACKUP_DIR = os.environ.get("BACKUP_DIR", "/var/backups/morning-bot")  # ежедневные копии базы на VM
