@@ -1220,3 +1220,41 @@ def test_premieres_keep_a_series_of_the_week_without_genre_or_country(monkeypatc
     monkeypatch.setattr(leisure_hub, "weekly_music", lambda *_a: [])
     feed = leisure_hub.premieres_feed("42", day=date(2026, 11, 29))
     assert [(kind, item["name"]) for kind, item in feed] == [("series", "Missie Verhulst")]
+
+
+def test_back_from_a_photo_card_replaces_it_with_the_hub_menu():
+    import leisure_hub
+    import rich_delivery
+    from ui.builder import MessageSpec
+    deleted, sent = [], []
+
+    class PhotoMessage:
+        photo = ["poster"]
+        caption = "📺 Сериал"
+
+        async def edit_text(self, *_a, **_k):
+            raise RuntimeError("There is no text in the message to edit")
+
+        async def delete(self):
+            deleted.append(1)
+
+    class Query:
+        message = PhotoMessage()
+
+    class Bot:
+        async def send_message(self, **kwargs):
+            sent.append(kwargs["text"])
+
+    asyncio.run(leisure_hub._show(Bot(), "42", MessageSpec("🍿 Досуг сегодня"), Query()))
+    assert sent == ["🍿 Досуг сегодня"] and deleted == [1]  # карточка с листанием убрана — в чате одно меню
+    asyncio.run(rich_delivery.show(Bot(), "42", MessageSpec("🎚️ Моя фильмотека"), query=Query()))
+    assert deleted == [1, 1]
+
+    class TextMessage(PhotoMessage):
+        photo, caption = None, None
+
+    class TextQuery:
+        message = TextMessage()
+
+    asyncio.run(rich_delivery.show(Bot(), "42", MessageSpec("Экран"), query=TextQuery()))
+    assert deleted == [1, 1]  # текстовое сообщение не трогаем

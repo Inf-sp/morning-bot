@@ -490,7 +490,8 @@ def premieres_feed(cid, day=None, fetch=False) -> list[tuple[str, dict]]:
 
 
 async def _show(bot, cid, msg, q=None):
-    """Меню хаба заменяет текущее меню на месте; с фото-карточки — новым сообщением."""
+    """Меню хаба заменяет текущее меню на месте; с фото-карточки (премьера, концерт) — новым сообщением, а карточка
+    с листанием убирается: в чате одно актуальное."""
     if q is not None:
         try:
             await q.message.edit_text(
@@ -504,6 +505,11 @@ async def _show(bot, cid, msg, q=None):
         chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup,
         disable_web_page_preview=True,
     )
+    if q is not None and getattr(q, "message", None) is not None:
+        try:
+            await q.message.delete()
+        except Exception:
+            _log.debug("_show: old card not deleted", exc_info=True)
 
 
 def _home_country(cid) -> str:
