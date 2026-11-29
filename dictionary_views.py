@@ -99,7 +99,7 @@ async def send_dict_lang(bot, cid, lang, back="m_learn", q=None, page=0):
     rows.append([InlineKeyboardButton("✅ Добавить своё слово", callback_data=f"a_dictadd_smart_{lang}")])
     # Язык и уровень обучения (по уровню подбирается и грамматика дня) — зелёная, сразу под «Добавить».
     rows.append([InlineKeyboardButton("📝 Выбрать язык", callback_data="set_learning_dict")])
-    if lang == "nl":  # темы «Изучаем сегодня»: включить или выключить, изученные гаснут
+    if lang == "nl":  # темы «Обучение сегодня»: включить или выключить, изученные гаснут
         rows.append([InlineKeyboardButton("Темы обучения", callback_data="a_lthemes")])
     for category in _DICT_VISIBLE_CATEGORY_ORDER:
         index = _DICT_CATEGORY_ORDER.index(category)

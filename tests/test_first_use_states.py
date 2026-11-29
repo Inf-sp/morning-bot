@@ -121,7 +121,7 @@ def test_dictionary_contains_only_dictionary_actions(monkeypatch):
     assert rows == [
         ["✅ Добавить своё слово"],
         ["📝 Выбрать язык"],  # язык и уровень обучения — сразу под «Добавить»
-        ["Темы обучения"],  # включить и выключить темы «Изучаем сегодня»
+        ["Темы обучения"],  # включить и выключить темы «Обучение сегодня»
         ["✨ Сгенерировать набор слов"],
         ["⬅️ Назад", "#️⃣ Главная"],
     ]
@@ -618,7 +618,7 @@ def test_grammar_card_is_term_with_part_of_speech_meanings_explanation_and_two_e
         "has_material": True, "lang_code": "nl", "stats": {"words": 192, "topics": 37},
         "live_language": {"id": "trouwens", "topic": "Trouwens", "meaning": "кстати", "explain": "", "card": card}})
     assert message.text == (
-        "🇳🇱 Изучаем сегодня · Нидерландский\n\n"
+        "🇳🇱 Обучение сегодня · Нидерландский\n\n"
         "Trouwens (нар.) → Кстати · впрочем\n\n"
         "Используй trouwens, когда хочешь добавить вспомнившуюся информацию к уже начатой теме. Если поставить "
         "слово в начало предложения, после него обычно следует глагол.\n\n"
