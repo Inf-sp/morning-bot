@@ -610,6 +610,7 @@ def _source_home_idea(source, context) -> dict:
     return _with_recipe_source(idea, [source])
 
 
+_HOME_MEAL_NEED = {"baking": "Сейчас нужна ВЫПЕЧКА.", "snack": "Сейчас нужна ЗАКУСКА.", "soup": "Сейчас нужен СУП."}
 _HOME_MEAL_LABELS = {
     "breakfast": "завтрак",
     "lunch": "обед",
@@ -648,9 +649,24 @@ _SLOW_BREAKFAST_RE = re.compile(
 )
 
 
+# «Из моих продуктов» → вид блюда: рецепт должен им быть (выпечка — не роллы, суп — не салат).
+_KIND_RE = {
+    "baking": re.compile(r"пирог|пирожк|кекс|маффин|печень|булоч|булк|хлеб|багет|фокачч|чиабатт|киш|тарт|торт|"
+                         r"шарлотк|штрудел|ватрушк|плюшк|рулет|кулич|лепёшк|лепешк|пицц|круассан|бриош|скон|"
+                         r"галет|запеканк|брауни|хачапури|самса|бёрек|берек|выпеч|пирожн|эклер|вафл|blondie|"
+                         r"cake|pie|bread|tart|cookie|muffin|quiche|focaccia", re.I),
+    "soup": re.compile(r"суп|борщ|щи\b|бульон|похлёбк|похлебк|рамен|том[- ]ям|том кха|солянк|уха\b|минестроне|"
+                       r"чорба|чорбасы|харчо|окрошк|гаспачо|рассольник|свекольник|мисо|фо\b|лагман|шурпа|"
+                       r"чихиртма|крем-суп|велюте|potage|soup|soupe|zuppa|sopa", re.I),
+}
+
+
 def fits_meal(idea, meal) -> bool:
-    """Подходит ли блюдо к приёму пищи: на завтрак — не обеденное (паста, суп, стейк…) и не долгое (выпечка, тесто)."""
+    """Подходит ли блюдо к приёму пищи: на завтрак — не обеденное (паста, суп, стейк…) и не долгое (выпечка, тесто);
+    выпечка и суп «Из моих продуктов» — действительно выпечка и суп (по названию)."""
     name = str((idea or {}).get("name") or "")
+    if meal in _KIND_RE:
+        return bool(_KIND_RE[meal].search(name))
     return meal != "breakfast" or not (_NOT_BREAKFAST_RE.search(name) or _SLOW_BREAKFAST_RE.search(name))
 
 _HOME_NATURAL_INGREDIENTS = {
@@ -996,7 +1012,7 @@ def _normalize_home_idea(data, context: dict) -> dict:
     tip = _home_useful_tip(data.get("tip"))
     ingredients = [_home_natural_ingredient(item) for item in _home_string_list(data.get("ingredients"))]
     # «2 порции» из источника — не продукт.
-    ingredients = [item for item in ingredients if not re.search(r"\bпорци|\bserving", item)]
+    ingredients = [item for item in ingredients if not re.search(r"\bпорци|\bserving|^ваш", item)]  # «ваши продукты»
     steps = _home_steps(data.get("steps"))
     cuisine = _resolve_home_cuisine(data.get("cuisine"), name, ingredients, steps)
     ingredient_keys = {_home_semantic_ingredient_key(item) for item in ingredients}
@@ -1269,9 +1285,15 @@ def _home_idea_prompt(context: dict, sources=None) -> str:
     restrictions = context.get("diet_prefs") or "не указаны"
     memory_prefs = "; ".join(context.get("memory_prefs") or []) or "не указаны"
     cuisines = context.get("cuisines") or "не указаны"
+    if context.get("meal") in _HOME_MEAL_NEED and not str(context.get("cuisines") or "").startswith("только"):
+        cuisines = "любые — вид блюда важнее кухни"  # выпечка, закуска, суп «Из моих продуктов»
     source_block = _recipe_source_prompt_block(sources)
     return (
-        f"Сейчас нужен {meal}. Составь одну короткую идею полноценного блюда на сегодня.\n"
+        f"{_HOME_MEAL_NEED.get(context['meal'], f'Сейчас нужен {meal}.')} "
+        + ("Составь одну короткую идею полноценного блюда на сегодня.\n" if context["meal"] in ("breakfast", "lunch",
+                                                                                                "dinner")
+           else "Составь один рецепт этого вида. Кухня — любая: главное, популярный и вкусный рецепт из этих "
+                "продуктов, а не блюдо «кухни дня».\n") +
         f"{_HOME_MEAL_RULES.get(context['meal'], '')}\n"
         f"{fridge_context}"
         f"Пищевые предпочтения, аллергии и ограничения: {secure.wrap_untrusted(restrictions, 'ограничения')}.\n"
@@ -1318,12 +1340,30 @@ def _home_idea_prompt(context: dict, sources=None) -> str:
     )
 
 
+# Без ИИ: выпечка и суп «Из моих продуктов» — проверенный простой рецепт этого вида, а не случайное блюдо.
+_KIND_LOCAL = {
+    "baking": {"name": "Шарлотка с яблоками", "time": 50,
+               "ingredients": ["яйца 3 шт.", "сахар 150 г", "мука 150 г", "яблоки 3 шт.", "масло для формы"],
+               "steps": ["Взбей яйца с сахаром до пышной пены и вмешай муку", "Выложи нарезанные яблоки в смазанную "
+                         "форму и залей тестом", "Выпекай 40 минут при 180 °C до сухой шпажки"],
+               "chef_tip": "Не открывай духовку первые 25 минут — тесто не опадёт."},
+    "soup": {"name": "Овощной суп", "time": 35,
+             "ingredients": ["картофель 3 шт.", "морковь 1 шт.", "лук 1 шт.", "вода 1,5 л", "масло 1 ст. л.",
+                             "соль, перец"],
+             "steps": ["Обжарь лук и морковь на масле 5 минут", "Добавь нарезанный картофель, залей водой и вари 20 "
+                       "минут", "Посоли, поперчи и посыпь зеленью"],
+             "chef_tip": "Часть картофеля разомни прямо в кастрюле — суп станет гуще."},
+}
+
+
 def _home_local_idea(context: dict, avoid=()) -> dict:
     local = _fallback_leftovers_recipe(
         ", ".join(re.sub(r"\s*\(.*?\)", "", name) for name in context.get("available") or []),
         meal=context.get("meal"),
         avoid=avoid,
     ) or _fallback_recipe()
+    if context.get("meal") in _KIND_LOCAL and not fits_meal(local or {}, context["meal"]):
+        local = _KIND_LOCAL[context["meal"]]
     if not local:
         return {}
     return _normalize_home_idea({
