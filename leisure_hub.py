@@ -94,7 +94,8 @@ def _cached_series(cid, today):
         fresh = (today - date.fromisoformat(str(saved.get("date") or ""))).days < _SERIES_TTL_DAYS
     except ValueError:
         fresh = False
-    return list(saved.get("items") or []) if fresh else None
+    # Пустой список не храним неделю: сбор не удался — следующее открытие или прогрев соберут заново.
+    return list(saved.get("items") or []) if fresh and saved.get("items") else None
 
 
 async def _warm_series(cid):
@@ -106,6 +107,9 @@ async def _warm_series(cid):
     keep = ("id", "name", "kind", "season_number", "release_date", "overview", "url", "rating",
             "origin_country", "original_language", "genres", "popularity", "poster", "trailer_url", "name_en", "favorite")
     items = [{key: item.get(key) for key in keep} for item in items or []]
+    if not items:  # TMDb не ответил или ничего не нашёл — не запоминаем пустоту на неделю
+        _log.warning("series premieres: empty result cid=%s", cid)
+        return
     store.mutate_profile(cid, lambda profile: (
         {**profile, "hub_series": {"v": _SERIES_VERSION, "date": today.isoformat(), "items": items}}, None))
 
@@ -864,6 +868,7 @@ _NOTES_TASKS = {}  # запрос описаний чата уже идёт: л�
 
 
 # Фильмы, Сериалы (премьеры и новые сезоны) и Музыка (релизы) — отдельные экраны.
+_SERIES_WAIT = 25  # открытие «Сериалов» без списка недели ждёт сбора не дольше
 PREMIERE_SECTIONS = {"k": ("movie",), "s": ("series",), "m": ("music",)}
 
 
@@ -892,6 +897,12 @@ async def send_week_premieres(bot, cid, arg="", q=None):
         return full, [entry for entry in full if entry[0] in kinds]
 
     full, feed = await load()
+    if not feed and section == "s":  # сериалов недели ещё нет (прогрев не успел или не удался) — собираем сейчас
+        try:
+            await asyncio.wait_for(_warm_series(cid), _SERIES_WAIT)
+            full, feed = await load()
+        except Exception:
+            _log.warning("series premieres: refresh on open failed cid=%s", cid, exc_info=True)
     if skip and feed and number.isdigit():  # «Пропустить»: премьера уходит навсегда, на её месте — следующая
         await asyncio.to_thread(hide_premiere, cid, *feed[int(number) % len(feed)])
         full, feed = await load()
