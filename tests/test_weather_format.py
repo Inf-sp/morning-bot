@@ -645,3 +645,23 @@ def test_clear_evening_sky_is_clear_not_sunny():
     assert weather.sky_word(10, 0, "Вечером") == "ясно" and weather.sky_word(10, 0, "Ночью") == "ясно"
     assert weather.evening_icon("☀️", "Вечером") == "🌙"
     assert weather.sky_word(50, 1, "Вечером") == "малооблачно"
+
+
+def test_fog_in_forecast_hours_shows_in_periods_and_tomorrow_line():
+    import plan
+    hours = ["2026-10-16T09:00", "2026-10-16T10:00", "2026-10-16T14:00", "2026-10-16T20:00"]
+    data = {
+        "daily": {"time": ["2026-10-15", "2026-10-16"], "weathercode": [3, 3], "temperature_2m_min": [2, 3],
+                  "temperature_2m_max": [6, 8], "windspeed_10m_max": [3, 3],
+                  "precipitation_probability_max": [0, 0], "precipitation_sum": [0, 0]},
+        "hourly": {"time": hours, "temperature_2m": [3, 4, 8, 5], "precipitation_probability": [0, 0, 0, 0],
+                   "precipitation": [0, 0, 0, 0], "windspeed_10m": [2, 2, 3, 2], "cloudcover": [10, 10, 10, 10],
+                   "weathercode": [0, 45, 0, 0], "visibility": [800, 300, 20000, 20000]},
+    }
+    periods = weather.forecast_periods(data, datetime(2026, 10, 15, 21, 0, tzinfo=weather.TZ), day=1)
+    morning = periods[0]
+    assert morning["label"] == "Утром" and morning["fog"] and morning["icon"] == "🌫️"
+    assert not periods[1]["fog"] and periods[1]["icon"] != "🌫️"  # днём тумана нет — небо как есть
+    day = plan.weather_day(periods)
+    assert day["icon"] == "🌫️" and day["line"].startswith("туман утром, ")
+    assert "🌫️ туман" in dict(weather._period_lines(morning))["Осадки"]

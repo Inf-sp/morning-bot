@@ -59,6 +59,7 @@ RAIN_WEATHER_CODES = {51, 53, 55, 61, 63, 65, 80, 81, 82}
 
 
 FOG_CODES = (45, 48)  # туман и изморозь
+FOG_VISIBILITY_M = 1000  # видимость меньше километра — туман (как у метеослужб)
 
 
 def current_precipitation_text(code):
@@ -471,10 +472,15 @@ def forecast_periods(data, now, day=0):
         clouds = _mean(column("cloudcover", rows))
         code = (d.get("weathercode") or [None] * (index + 1))[index]
         tmax = max(temps)
+        # Туман в части суток: код тумана хотя бы в один час или видимость меньше километра.
+        fog = (any(value in FOG_CODES for value in column("weathercode", rows))
+               or any(float(value) < FOG_VISIBILITY_M for value in column("visibility", rows)))
+        icon = _period_weather_icon(label, code, tmax, rain, max(winds, default=0), rain_mm, clouds)
+        if fog and icon not in PRECIPITATION_ICONS:
+            icon = "🌫️"  # туман — главное в эту часть суток, если нет осадков
         periods.append({
             "label": label, "tmax": tmax, "tmin": min(temps), "rain": rain, "rain_mm": rain_mm,
-            "winds": winds, "clouds": clouds, "code": code,
-            "icon": _period_weather_icon(label, code, tmax, rain, max(winds, default=0), rain_mm, clouds),
+            "winds": winds, "clouds": clouds, "code": code, "fog": fog, "icon": icon,
         })
     return periods
 
@@ -490,6 +496,8 @@ def _period_lines(period) -> list:
     +18°C», «**Осадки:** 🌧️ дождь 70%», «**Ветер:** 3–5 м/с»: пары (подпись, значение), подпись жирным."""
     wet = _rain_real(period["rain"], period["rain_mm"])
     rain = f"🌧️ дождь {period['rain']:.0f}%" if wet else "без дождя"  # дождь — заметно, значком
+    if period.get("fog"):
+        rain += " · 🌫️ туман"
     strong = max(period["winds"], default=0) > 10
     frost = period.get("tmin", period["tmax"]) <= 0  # минус хотя бы в часть периода — лёд на дорогах
     temp = f"до {period['tmax']:+.0f}°C" + (" · гололёд" if frost and wet else "")
@@ -542,6 +550,7 @@ def today_outlook(data, now):
         "rain": max((p["rain"] for p in wet), default=0),
         "rain_mm": sum(p["rain_mm"] for p in wet),
         "rain_periods": [p["label"].lower() for p in wet],
+        "fog_periods": [p["label"].lower() for p in periods if p.get("fog")],
         "clouds": current["clouds"],
     }
 
@@ -589,6 +598,8 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
                 parts.append(f"дождь {p['rain']:.0f}%")  # значок дождя — уже в начале строки
             if wet and p.get("tmin", p["tmax"]) <= 0:
                 parts.append("гололёд")
+            if p.get("fog"):
+                parts.append("туман")
             periods.append({"icon": icon, "label": label, "value": " · ".join(parts)})
         dry = raw_periods and not any(_rain_real(p["rain"], p["rain_mm"]) for p in raw_periods)
         import vacation
