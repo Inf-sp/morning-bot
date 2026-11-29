@@ -305,10 +305,16 @@ def test_myday_final_warm_repairs_dependencies_in_order(monkeypatch):
     monkeypatch.setattr(bot.learning, "warm_home_cache", sync("learning"))
     monkeypatch.setattr(bot_maintenance.leisure_hub, "warm_hub_cache", async_call("leisure"))
     monkeypatch.setattr(bot.myday, "warm_day_cache", async_call("myday"))
+    monkeypatch.setattr(bot_maintenance.home_cache, "is_ready", lambda _name, _cid: False)  # ночью кэшей ещё нет
 
     asyncio.run(bot.job_warm_home_pages(Context()))
 
     assert calls == ["wardrobe", "cooking", "learning", "leisure", "myday"]
+    # Разделы, собранные в 00:00–00:15, финальный проход не пересобирает — только сводку «Моего дня».
+    calls.clear()
+    monkeypatch.setattr(bot_maintenance.home_cache, "is_ready", lambda name, _cid: name != "myday")
+    asyncio.run(bot.job_warm_home_pages(Context()))
+    assert calls == ["myday"]
 
 
 def test_myday_final_warm_retries_without_saving_partial_summary(monkeypatch):
@@ -350,7 +356,7 @@ def test_myday_final_warm_retries_without_saving_partial_summary(monkeypatch):
 
     assert "myday" not in calls
     assert len(retries) == 1
-    assert retries[0][1]["data"] == "myday"
+    assert retries[0][1]["data"] == "myday:1"  # номер попытки: после MYDAY_RETRY_MAX — до следующей ночи
 
 
 def _patch_mutate_kv(monkeypatch, store):
@@ -382,3 +388,22 @@ def test_nightly_premieres_warm_movies(monkeypatch):
     asyncio.run(bot.job_warm_movie_premieres_cache(object()))
 
     assert movie_calls == ["42", "44"]
+
+
+def test_myday_retries_stop_after_the_limit():
+    import bot_maintenance
+    scheduled = []
+
+    class Queue:
+        def get_jobs_by_name(self, _name):
+            return []
+
+        def run_once(self, *_a, **kwargs):
+            scheduled.append(kwargs["data"])
+
+    class Context:
+        job_queue = Queue()
+
+    assert bot_maintenance._schedule_myday_warm_retry(Context(), attempt=1) and scheduled == ["myday:2"]
+    assert bot_maintenance._schedule_myday_warm_retry(Context(), attempt=bot_maintenance.MYDAY_RETRY_MAX) is False
+    assert scheduled == ["myday:2"]

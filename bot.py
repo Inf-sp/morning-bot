@@ -662,13 +662,9 @@ def _build_application():
         when=1,
         **_job_options("dictionary_maintenance_once"),
     )
-    for index, (section, _time_label) in enumerate(_HOME_WARM_SCHEDULE):
-        jq.run_once(
-            job_warm_home_pages,
-            when=5 + index * 60,
-            data=section,
-            **_job_options(f"warm_home_{section}_startup"),
-        )
+    # После перезапуска (в том числе после каждого обновления кода) — только разделы без сегодняшнего кэша:
+    # полная сборка всех разделов на каждом рестарте тратила ИИ и лимиты впустую.
+    jq.run_once(job_warm_home_pages, when=5, data="retry", **_job_options("warm_home_startup"))
     jq.run_once(service_monitor.monitoring_job, when=10, **_job_options("monitoring_startup"))
     jq.run_repeating(
         service_monitor.monitoring_job,
