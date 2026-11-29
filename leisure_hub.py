@@ -85,8 +85,9 @@ _SERIES_VERSION = 2  # v2 — с жанрами и популярностью
 _ALBUM_NOTES_TTL = 180 * 86400
 
 
-def _cached_series(cid, today):
-    """Недельный список новых сериалов и сезонов из профиля (готовит ночной прогрев)."""
+def _cached_series(cid, today, stale=False):
+    """Недельный список новых сериалов и сезонов из профиля (готовит ночной прогрев); stale=True — и прошлой недели
+    (запас, когда TMDb не ответил: блок сериалов не остаётся пустым)."""
     saved = (store.get_profile(cid) or {}).get("hub_series") or {}
     if saved.get("v") != _SERIES_VERSION:  # старый список без жанров — пересобирает ночной прогрев
         return None
@@ -95,7 +96,7 @@ def _cached_series(cid, today):
     except ValueError:
         fresh = False
     # Пустой список не храним неделю: сбор не удался — следующее открытие или прогрев соберут заново.
-    return list(saved.get("items") or []) if fresh and saved.get("items") else None
+    return list(saved.get("items") or []) if (fresh or stale) and saved.get("items") else None
 
 
 async def _warm_series(cid):
@@ -335,7 +336,8 @@ def _pools(cid, today, fetch=False, *, music=False) -> dict:
     off = movie_recommendation.regions_off(cid)
     movies = [item for item in movies if countries.allowed(item, off)]
     # Сериал без жанра или страны не попадает ни в хаб, ни в «Премьеры».
-    series = [item for item in _cached_series(cid, today) or [] if countries.allowed(item, off)
+    series = [item for item in _cached_series(cid, today) or _cached_series(cid, today, stale=True) or []
+              if countries.allowed(item, off)
               and item.get("genres") and countries.title_countries(item)]
     hidden_titles = _hidden(cid, "movie")  # «Пропустить» в «Премьерах» — не в ленте, не в хабе, не в «Моём дне»
     movies = [item for item in movies if _identity(item.get("title")) not in hidden_titles]
@@ -585,19 +587,13 @@ def today_options(cid, today) -> dict:
     sections = {kind: [leisure_ui.today_week_premiere(kind, item) for item in items]
                 for kind, items in pick_today_sections(week, today).items()}
     sections = {kind: [pick for pick in picks if pick.get("name")] for kind, picks in sections.items()}
-    # Запас: лента разделов ещё пуста — прежние премьеры «Событий» одним блоком.
-    premieres = [] if any(sections.values()) else [
-        leisure_ui.today_premiere(card)
-        for card in pick_premieres([card for card in cards if card["kind"] == "premiere"], today)]
-    return {kind: picks for kind, picks in (*groups.items(), ("premieres", premieres), ("sections", sections))
-            if picks}
+    return {kind: picks for kind, picks in (*groups.items(), ("sections", sections)) if picks}
 
 
 def today_lineup(data, options, today=None) -> dict:
     """«🍿 Досуг на сегодня»: факт дня и до трёх премьер недели. Нет премьер — их блока нет."""
     return {"fact": leisure_fact(today) if today else "",
-            "sections": {kind: picks for kind, picks in (options.get("sections") or {}).items() if picks},
-            "premieres": [pick for pick in options.get("premieres") or [] if pick.get("name")]}
+            "sections": {kind: picks for kind, picks in (options.get("sections") or {}).items() if picks}}
 
 
 def next_today_pick(cid, options, advance=True):
@@ -693,6 +689,10 @@ async def send_hub(bot, cid, q=None):
         util.build_off_loop(("hub_reads", str(cid)), leisure_reads.build, cid)
     today = _today_and_cc(cid)[0]
     options = await asyncio.to_thread(today_options, cid, today)
+    missing = [kind for kind in TODAY_SECTIONS if not (options.get("sections") or {}).get(kind)]
+    if missing:  # у каждого блока должна быть премьера: недостающий вид собираем сейчас, не дольше _TODAY_WAIT
+        await _warm_today_sections(cid, missing)
+        options = await asyncio.to_thread(today_options, cid, today)
     picks = today_lineup(data, options, today)  # факт дня и премьеры; статьи, фильм и музыка — кнопками
     if any(not pick.get("about") for items in picks["sections"].values() for pick in items):
         # Описаний премьер ещё нет — фоном, как в разделах: следующее открытие покажет их у каждого пункта.
@@ -705,6 +705,21 @@ async def send_hub(bot, cid, q=None):
         reply_markup=leisure_ui.leisure_hub_kb(),
     )
     await _show(bot, cid, msg, q)
+
+
+_TODAY_WAIT = 12  # «Досуг на сегодня» без премьер вида ждёт их сбора не дольше
+
+
+async def _warm_today_sections(cid, kinds):
+    """Премьеры недостающих видов для «Досуга на сегодня»: фильмы — кэш премьер кино, сериалы — список недели,
+    альбомы — чарт новой музыки. Не успели — экран с тем, что есть; ночной прогрев доберёт."""
+    calls = {"movie": lambda: _warm_movie_premieres(cid), "series": lambda: _warm_series(cid),
+             "music": lambda: asyncio.to_thread(apple_music._feed, _today_and_cc(cid)[1].lower())}
+    try:
+        await asyncio.wait_for(asyncio.gather(*(calls[kind]() for kind in kinds if kind in calls),
+                                              return_exceptions=True), _TODAY_WAIT)
+    except Exception:
+        _log.warning("leisure today: sections not ready cid=%s kinds=%s", cid, kinds, exc_info=True)
 
 
 _READS_ABOUT_WAIT = 12  # краткого содержания у карточки нет — ждём AI не дольше; не успел — карточка без него

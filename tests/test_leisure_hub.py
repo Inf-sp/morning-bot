@@ -95,7 +95,7 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
               {"kind": "tv", "name": "Без жанра", "overview": "Описание.", "origin_country": ["US"]},
               {"kind": "tv", "name": "Без страны", "overview": "Описание.", "genres": "Драма"}]
     monkeypatch.setattr(leisure_hub.leisure_movies, "_movie_premieres_cache_get", lambda *_a, **_k: movies)
-    monkeypatch.setattr(leisure_hub, "_cached_series", lambda *_a: series)
+    monkeypatch.setattr(leisure_hub, "_cached_series", lambda *_a, **_k: series)
     monkeypatch.setattr(leisure_hub, "new_music", lambda *_a: [])
     monday = date(2026, 10, 12)
 
@@ -162,7 +162,7 @@ def test_premieres_feed_mixes_five_best_of_each_kind_newest_first(monkeypatch):
     albums = [{"title": f"Альбом {i}", "artist": f"A{i}", "date": day}
               for i, day in enumerate(("2026-10-09", "2026-10-14", "2026-10-02", "2026-10-13"))]
     monkeypatch.setattr(leisure_hub.leisure_movies, "_movie_premieres_cache_get", lambda *_a, **_k: movies)
-    monkeypatch.setattr(leisure_hub, "_cached_series", lambda *_a: series)
+    monkeypatch.setattr(leisure_hub, "_cached_series", lambda *_a, **_k: series)
     monkeypatch.setattr(leisure_hub, "weekly_music", lambda *_a: albums)
     monkeypatch.setattr(leisure_hub, "_notes", lambda _key: {"movie|1|": "Описание премьеры."})
 
@@ -226,7 +226,7 @@ def test_music_week_is_fixed_from_friday_to_thursday(monkeypatch):
     chart["items"] = [{"title": f"Альбом {i}", "artist": f"A{i}"} for i in range(9)]
     today["day"] = date(2026, 10, 18)  # воскресенье
     monkeypatch.setattr(leisure_hub.leisure_movies, "_movie_premieres_cache_get", lambda *_a, **_k: [])
-    monkeypatch.setattr(leisure_hub, "_cached_series", lambda *_a: [])
+    monkeypatch.setattr(leisure_hub, "_cached_series", lambda *_a, **_k: [])
     rows = leisure_hub.week_data(cid, "music")
     assert [day for day, _item in rows] == ["Пт", "Сб", "Вс", "Пн", "Вт", "Ср", "Чт"]
     assert [item["title"] for _day, item in rows] == [f"Альбом {i}" for i in range(7)]
@@ -519,8 +519,9 @@ def test_empty_hub_refreshes_day_cards_in_background_without_waiting(monkeypatch
     refreshed, shown = [], []
     monkeypatch.setattr(leisure_hub, "today_data", lambda _cid: {"picks": [], "city": "", "library": {}})
     monkeypatch.setattr(leisure_hub, "refresh_cards", lambda cid: refreshed.append(cid))
+    pick = {"kind": "movie", "name": "Дюна", "meta": ["фильм"], "about": "Пустыня и пряность."}
     monkeypatch.setattr(leisure_hub, "today_options", lambda _cid, _today: {
-        "premieres": [{"kind": "premiere", "name": "Дюна", "meta": ["фильм"], "about": ""}]})
+        "sections": {"movie": [pick], "series": [{**pick, "name": "Сёгун"}], "music": [{**pick, "name": "Alvvays"}]}})
 
     async def show(_bot, _cid, msg, _q=None):
         shown.append(msg.text)
@@ -530,7 +531,7 @@ def test_empty_hub_refreshes_day_cards_in_background_without_waiting(monkeypatch
     monkeypatch.setattr(vacation, "active", lambda _cid: False)
     asyncio.run(leisure_hub.send_hub(None, "cards-42"))
     # Карточки «Фильм / Сериал / Музыка» — фоном для их кнопок; экран не ждёт и показывает свежее.
-    assert refreshed == ["cards-42"] and "Премьеры недели:\n• Дюна (фильм)" in shown[0]
+    assert refreshed == ["cards-42"] and "Премьеры фильмов:\n• Дюна (фильм)" in shown[0]
 
 
 def _today_picks(monkeypatch):
@@ -560,12 +561,12 @@ def test_today_screen_has_fact_premieres_and_library(monkeypatch):
     premiere = {"kind": "premiere", "name": "Билли и мир магии", "url": "https://y/t",
                 "meta": ["фильм", "приключения", "анимация", "🇺🇸 USA", "25 ноября"],
                 "about": "Билли открывает в себе магию и попадает в Хекс, мир ведьм. Второе предложение."}
-    msg = leisure_ui.leisure_today_screen({"fact": "Tuschinski открылся в 1921 году.", "premieres": [premiere]},
+    msg = leisure_ui.leisure_today_screen({"fact": "Tuschinski открылся в 1921 году.", "sections": {"movie": [premiere]}},
                                           city=data["city"], library=data["library"])
     assert msg.text == (
         "🍿 Досуг на сегодня · Alkmaar\n\n"
         "Tuschinski открылся в 1921 году.\n\n"
-        "Премьеры недели:\n"
+        "Премьеры фильмов:\n"
         "• Билли и мир магии (фильм · приключения · анимация · 🇺🇸 USA · 25 ноября) — Билли открывает в себе магию "
         "и попадает в Хекс, мир ведьм.\n\n"
         "Твоя библиотека · 55 фильмов · 42 артиста"
@@ -616,6 +617,12 @@ def test_hub_open_reads_caches_without_network_or_ai(monkeypatch):
     monkeypatch.setattr(leisure_hub.ai, "allm_json", _boom)
     import local_events
     monkeypatch.setattr(local_events, "events", lambda _cid, fetch=True: [])
+
+    async def no_warm(_cid, _kinds):  # недостающий вид собирается отдельно (тест ниже); здесь — только кэши
+        return None
+
+    monkeypatch.setattr(leisure_hub, "_warm_today_sections", no_warm)
+    monkeypatch.setattr(leisure_hub, "premieres_feed", lambda *_a, **_k: [])  # чарт альбомов — без сети в тесте
     bot = RecordingBot()
 
     asyncio.run(leisure_hub.send_hub(bot, "42"))
@@ -835,7 +842,7 @@ def test_not_interested_hides_the_premiere_for_good(monkeypatch):
 
     movies = [{"id": 1, "title": "Дюна", "overview": "О."}, {"id": 2, "title": "Майор Гром", "overview": "О."}]
     monkeypatch.setattr(leisure_hub.leisure_movies, "_movie_premieres_cache_get", lambda *_a, **_k: movies)
-    monkeypatch.setattr(leisure_hub, "_cached_series", lambda *_a: [])
+    monkeypatch.setattr(leisure_hub, "_cached_series", lambda *_a, **_k: [])
     monkeypatch.setattr("recommendation_stoplist.values", lambda _cid, kind: ["дюна"] if kind == "movie" else [])
     pools = leisure_hub._pools("42", datetime.now(config.TZ).date())
     assert [item["title"] for item in pools["movies"][0]] == ["Майор Гром"]  # скрытая — ни в ленте, ни в хабе
@@ -918,11 +925,11 @@ def test_hub_lists_up_to_three_premieres_new_every_day():
     second = [card["name"] for card in leisure_hub.pick_premieres(cards, date(2026, 11, 29))]
     assert len(first) == 3 and len({name[:-1] for name in first}) == 3  # три разных вида
     assert not set(first) & set(second)  # назавтра — другие
-    album = {"kind": "premiere", "premiere": "music", "name": "Stray Kids", "date": "2026-11-25",
-             "meta": ["«SUIATSU»", "Поп", "🇰🇷 KR"], "about": "Динамичный альбом с энергичными битами."}
-    lineup = leisure_hub.today_lineup({}, {"premieres": [leisure_ui.today_premiere(album)]}, today)
+    album = leisure_ui.today_week_premiere("music", {"title": "SUIATSU", "artist": "Stray Kids", "genre_label": "Поп",
+                                                     "date": "2026-11-25", "note": "Динамичный альбом с энергичными битами."})
+    lineup = leisure_hub.today_lineup({}, {"sections": {"music": [album]}}, today)
     text = leisure_ui.leisure_today_screen(lineup).text
-    assert "• Stray Kids (альбом «SUIATSU» · Поп · 🇰🇷 KR · 25 ноября) — Динамичный альбом с энергичными битами." in text
+    assert "• SUIATSU (Stray Kids · Поп · 25 ноября) — Динамичный альбом с энергичными битами." in text
     assert lineup["fact"] and lineup["fact"] in text  # факт дня — под заголовком
     assert "Выбор дня" not in text and "Статьи дня" not in text
 
@@ -1079,3 +1086,27 @@ def test_today_screen_has_three_sections_of_up_to_three_and_changes_daily():
     assert "Новые музыкальные альбомы:\n• Foreign Tongues (The Rolling Stones · рок · 27 ноября)" in text
     only_movies = {"movie": sections["movie"]}
     assert "Новые сериалы" not in leisure_ui.leisure_today_screen({"sections": only_movies}).text  # пустой блок скрыт
+
+
+def test_hub_collects_a_missing_section_instead_of_showing_it_empty(monkeypatch):
+    import vacation
+    warmed, shown = [], []
+    monkeypatch.setattr(vacation, "active", lambda _cid: False)
+    monkeypatch.setattr(leisure_hub, "today_data", lambda _cid: {"picks": [1, 2, 3], "city": "", "library": {},
+                                                                 "read": {"about": "x"}})
+    pick = {"name": "Дюна", "meta": ["фильм"], "about": "Пустыня."}
+    full = {"sections": {"movie": [pick], "series": [{**pick, "name": "Сёгун"}], "music": [{**pick, "name": "SWIM"}]}}
+    monkeypatch.setattr(leisure_hub, "today_options",
+                        lambda _cid, _today: full if warmed else {"sections": {"movie": [pick]}})
+
+    async def warm(cid, kinds):
+        warmed.append(kinds)
+
+    async def show(_bot, _cid, msg, _q=None):
+        shown.append(msg.text)
+
+    monkeypatch.setattr(leisure_hub, "_warm_today_sections", warm)
+    monkeypatch.setattr(leisure_hub, "_show", show)
+    asyncio.run(leisure_hub.send_hub(None, "42"))
+    assert warmed == [["series", "music"]]  # недостающие виды собраны при открытии
+    assert "Новые сериалы:\n• Сёгун" in shown[0] and "Новые музыкальные альбомы:\n• SWIM" in shown[0]
