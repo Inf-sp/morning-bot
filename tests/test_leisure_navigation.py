@@ -106,3 +106,21 @@ def test_movie_is_shown_in_every_folder_of_its_genres_and_deleted_from_all(monke
     monkeypatch.setattr(leisure_movies, "send_favorite_movies", nothing)
     asyncio.run(leisure_movies.delete_favorite_movie(None, "42", token, "abc12345", 0, 0))
     assert all(not items for _genre, items in view["genres"])  # удалён из всех папок
+
+
+def test_favorite_artist_card_is_full_without_ai(monkeypatch):
+    import asyncio
+    import apple_music
+    import countries
+    monkeypatch.setattr(countries, "artist_summary", lambda _a, fetch=True: "Американская певица и автор песен.")
+    monkeypatch.setattr(apple_music, "top_tracks", lambda _a, limit=3: ["bad guy", "Birds of a Feather"])
+    monkeypatch.setattr(countries, "artist_latest_album", lambda _a, fetch=True: {"title": "Hit Me Hard and Soft",
+                                                                                   "date": "2024-05-17"})
+    monkeypatch.setattr(countries, "artist_label", lambda _a, fetch=True: "🇺🇸 USA")
+    monkeypatch.setattr(countries, "artist_years", lambda _a, fetch=True: "")
+    monkeypatch.setattr(countries, "artist_photo", lambda _a, fetch=True: "")
+    monkeypatch.setattr(leisure_music, "favorite_artist_genre", lambda _cid, _a: "Поп")
+    card, _photo = asyncio.run(leisure_music.favorite_artist_card("42", "Billie Eilish"))
+    assert "Поп · USA" in card.text and "Американская певица" in card.text
+    assert "Последний альбом: «Hit Me Hard and Soft» · 2024" in card.text
+    assert "С чего начать:" in card.text and "bad guy" in card.text
