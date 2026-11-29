@@ -92,17 +92,31 @@ async def show(bot, cid, message, *, reply_markup=None, query=None):
             # callback message should not prevent the new screen from opening.
             _log.debug("show: ignored error", exc_info=True)
 
+    sent = None
     if can_send_rich:
         try:
-            return await bot.send_rich_message(
+            sent = await bot.send_rich_message(
                 chat_id=cid,
                 rich_message=rich_message,
                 reply_markup=markup,
             )
         except _FALLBACK_ERRORS as error:
             _log.info("Rich send unavailable; using classic fallback: %s", error)
+    if sent is None:
+        sent = await _send_classic(bot, cid, message, markup)
+    await _drop_media_card(target)
+    return sent
 
-    return await _send_classic(bot, cid, message, markup)
+
+async def _drop_media_card(target):
+    """Экран пришёл новым сообщением вместо карточки с фото (премьера, концерт, артист): текст на её месте не
+    правится, и карточка с листанием оставалась выше в чате — убираем её. Текстовые сообщения не трогаем."""
+    if target is None or not (getattr(target, "photo", None) or getattr(target, "caption", None)):
+        return
+    try:
+        await target.delete()
+    except Exception:
+        _log.debug("show: media card not deleted", exc_info=True)
 
 
 async def send(bot, cid, message, *, reply_markup=None):
