@@ -842,9 +842,6 @@ def leisure_today_screen(lineup, *, city="", library=None, reply_markup=None) ->
         b.line(lineup["fact"])
     sections = lineup.get("sections") or {}
     blocks = [(_TODAY_SECTION_TITLES[kind], sections[kind]) for kind in _TODAY_SECTION_TITLES if sections.get(kind)]
-    premieres = lineup.get("premieres") or []
-    if not blocks and premieres:  # запас: премьеры «Событий» одним блоком
-        blocks = [("Премьеры недели:", premieres)]
     for index, (title, picks) in enumerate(blocks):
         if index or lineup.get("fact"):
             b.spacer()
