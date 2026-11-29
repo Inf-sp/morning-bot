@@ -180,6 +180,7 @@ CONCERT_ARTIST_CHECKS_KEY = "concert_artist_checks.json"  # {cid: {country: {art
 TMDB_TITLE_INFO_KEY = "tmdb_title_info.json"  # {kind:id: {ts, value: {countries, network}}} — для строк Досуга
 COUNTRIES_TABLE_KEY = "countries_table.json"  # {ts, value: {cc: [название, регион]}} — mledoze, 90 дней
 ARTIST_COUNTRY_KEY = "artist_country_v2.json"  # {артист: {ts, value: cc}} — MusicBrainz, полгода; v2 — без стран тёзок у дуэтов
+ARTIST_GENRE_KEY = "artist_genre.json"  # {артист: {ts, value: «K-pop»}} — главный жанр по тегам MusicBrainz, полгода
 ARTIST_YEARS_KEY = "artist_years.json"  # {артист: {ts, value: «с 2011»}} — годы группы из MusicBrainz, полгода
 ARTIST_SUMMARY_KEY = "artist_summary.json"  # {артист: {ts, value}} — описание из Википедии для карточки без AI, месяц
 ARTIST_ALBUM_KEY = "artist_album.json"  # {артист: {ts, value: {title, date}}} — последний альбом, MusicBrainz, месяц

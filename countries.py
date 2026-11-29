@@ -239,6 +239,34 @@ def _group_years(name) -> str:
     return "" if span.get("ended") else f"с {begin}"
 
 
+# Теги MusicBrainz → жанр по-русски для карточки исполнителя; первый совпавший по числу голосов.
+_GENRE_TAGS = (
+    ("k-pop", "K-pop"), ("j-pop", "J-pop"), ("hip hop", "Хип-хоп"), ("hip-hop", "Хип-хоп"), ("rap", "Хип-хоп"),
+    ("r&b", "R&B"), ("rnb", "R&B"), ("soul", "Соул"), ("indie", "Инди"), ("alternative", "Альтернатива"),
+    ("metal", "Метал"), ("punk", "Панк"), ("rock", "Рок"), ("electronic", "Электроника"), ("house", "Электроника"),
+    ("techno", "Электроника"), ("edm", "Электроника"), ("dance", "Дэнс"), ("jazz", "Джаз"), ("blues", "Блюз"),
+    ("classical", "Классика"), ("folk", "Фолк"), ("country", "Кантри"), ("reggae", "Регги"), ("latin", "Латина"),
+    ("pop", "Поп"),
+)
+
+
+def _artist_genre(name) -> str:
+    """Главный жанр исполнителя по тегам MusicBrainz (самые частые первыми) или ""."""
+    matches = _musicbrainz_artists(_known_name(name))
+    tags = sorted((matches[0].get("tags") or []) if matches else [], key=lambda tag: -int(tag.get("count") or 0))
+    for tag in tags:
+        text = str(tag.get("name") or "").casefold()
+        label = next((label for key, label in _GENRE_TAGS if key in text), "")
+        if label:
+            return label
+    return ""
+
+
+def artist_genre(name, fetch=True) -> str:
+    """Жанр для карточки исполнителя, если его нет в твоих стилях (BTS → K-pop); кэш полгода, fetch=False — кэш."""
+    return _person_cache(config.ARTIST_GENRE_KEY, _full_name(name), _artist_genre, fetch, keep_empty=True) or ""
+
+
 _FEATURING_RE = re.compile(r"\s+(?:&|and|x|feat\.?|ft\.?|featuring|with)\s+|,\s*", re.IGNORECASE)
 
 
