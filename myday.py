@@ -643,7 +643,8 @@ def _build_day_text(cid, *, refresh_current=False):
             rain_when = ", ".join(rain_p[:-1]) + " и " + rain_p[-1]
         else:
             rain_when = "".join(rain_p)
-        weather_icon = weather.evening_icon(icon, _weather_period())  # вечером и ночью — без солнца: ✨ или ☁️
+        period = _weather_period()
+        weather_icon = weather.evening_icon(icon, period)  # вечером и ночью — без солнца: ✨ или ☁️
         if current_precipitation:
             rain_part = current_precipitation
             if rain_when:
@@ -655,7 +656,7 @@ def _build_day_text(cid, *, refresh_current=False):
         wind_part = _day_wind_text(display_wind_ms)
         # «облачно, до +2° · ветер до 7 м/с»: сначала небо, затем температура; после «·» — со строчной.
         # С дождём — он главный: «дождь днём, до +8° · ветер до 9 м/с».
-        lead = rain_part or weather.sky_word(clouds, code)
+        lead = rain_part or weather.sky_word(clouds, code, period)
         weather_line = f"{lead[:1].lower()}{lead[1:]}, до {tmax:+.0f}° · {wind_part}"
         import vacation
         local = vacation.local_tz(cid)  # в отпуске — часовой пояс места поездки, не Амстердама
