@@ -1198,7 +1198,7 @@ def _home_idea_context(cid, now=None, cuisine=None, meal=None) -> dict:
     cuisine_codes = cooking_settings.cuisines(cid)
     signature_data = {
         "date": now.date().isoformat(),
-        "home_copy_version": 13,
+        "home_copy_version": 14,  # 14 — проверка вида блюда (выпечка, закуска, суп) и у сохранённых рецептов
         "meal": meal,
         "available": available,
         "unavailable": unavailable,
@@ -1437,6 +1437,8 @@ def get_cached_cooking_home_idea(cid, now=None, fridge=False, meal=None) -> dict
     normalized = _normalize_home_idea(idea, context)
     if not fridge and idea.get("dish"):  # рецепт блюда меню: совет и «почему» необязательны
         return {**normalized, "dish": idea["dish"]} if _dish_ready(normalized) else None
+    if context["meal"] in _HOME_MEAL_NEED and not fits_meal(normalized, context["meal"]):  # роллы на «Выпечку» — заново
+        return None
     return normalized if _home_idea_complete(normalized) else None
 
 
@@ -1568,6 +1570,7 @@ def get_cooking_home_idea(cid, now=None, refresh=False, cuisine=None, dish=None,
     if refresh and not is_new(idea):
         # Нового варианта нет — самый давний рецепт месяца, но не текущий; выбранная кухня первой.
         pool = [item for item in month_pool if _home_idea_complete(item)
+                and (context["meal"] not in _HOME_MEAL_NEED or fits_meal(item, context["meal"]))
                 and str(item.get("name") or "").casefold() != previous_name.casefold()]
         pool.sort(key=lambda item: not cuisine_matches(item.get("cuisine"), cuisine))
         idea = next(iter(pool), idea)

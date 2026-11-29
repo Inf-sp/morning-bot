@@ -648,3 +648,14 @@ def test_dish_name_is_russian_with_latin_original_in_brackets(monkeypatch):
     assert menu_data["dishes"]["lunch"]["name"] != "鶏の照り焼き"  # без русского названия — запасное блюдо
     msg = menu_ui.day_menu(menu_data, cuisine_label="Японская")
     assert "Курица терияки (Tori no teriyaki) · 25 мин · ~440 ккал:" in msg.text
+
+
+def test_saved_recipe_of_wrong_kind_is_not_shown_again(monkeypatch):
+    context = {"meal": "baking", "signature": "s"}
+    rolls = {"name": "Роллы с лососем и тунцом", "minutes": 25, "ingredients": ["рис 200 г"],
+             "steps": [{"text": "Свари рис"}], "reason": "x", "tip": "y"}
+    monkeypatch.setattr(recipe_generation, "_home_idea_context", lambda _cid, now=None, cuisine=None, meal=None: context)
+    monkeypatch.setattr(recipe_generation.store, "get_profile", lambda _cid: {"cooking_home_ideas": {
+        recipe_generation._idea_slot("baking", False): {"signature": "s", "idea": rolls}}})
+    monkeypatch.setattr(recipe_generation, "_normalize_home_idea", lambda idea, _context: idea)
+    assert recipe_generation.get_cached_cooking_home_idea("42", fridge=True, meal="baking") is None
