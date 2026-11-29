@@ -123,4 +123,26 @@ def test_favorite_artist_card_is_full_without_ai(monkeypatch):
     card, _photo = asyncio.run(leisure_music.favorite_artist_card("42", "Billie Eilish"))
     assert "Поп · USA" in card.text and "Американская певица" in card.text
     assert "Последний альбом: «Hit Me Hard and Soft» · 2024" in card.text
-    assert "С чего начать:" in card.text and "bad guy" in card.text
+    assert "Хиты:" in card.text and "С чего начать" not in card.text and "bad guy" in card.text
+
+
+def test_deezer_takes_the_most_famous_namesake(monkeypatch):
+    import apple_music
+    monkeypatch.setattr(apple_music, "_deezer_json", lambda *_a, **_k: {"data": [
+        {"id": 1, "name": "BTS", "nb_fan": 40}, {"id": 2, "name": "BTS", "nb_fan": 25_000_000}]})
+    assert apple_music._deezer_artist("BTS")["id"] == 2
+
+
+def test_ai_reserve_pacing_and_timeouts(monkeypatch):
+    import ai
+    import config
+    assert config.CF_MODEL.endswith("llama-3.1-8b-instruct-fast") or "CLOUDFLARE_MODEL" in os.environ
+    slept = []
+    monkeypatch.setattr(ai.time, "sleep", lambda seconds: slept.append(seconds))
+    ai._GROQ_LAST_REQUEST[0] = ai.time.time()
+    monkeypatch.setattr(ai, "_is_background", lambda: False)
+    ai._groq_pace()
+    assert not slept  # живой запрос не ждёт
+    monkeypatch.setattr(ai, "_is_background", lambda: True)
+    ai._groq_pace()
+    assert slept and 0 < slept[0] <= ai._GROQ_BACKGROUND_GAP  # фоновый — с паузой

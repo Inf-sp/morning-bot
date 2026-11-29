@@ -867,6 +867,7 @@ async def favorite_artist_card(cid, artist):
         "artist": artist, "genre_label": "" if genre == "Другие артисты" else genre, "desc": desc or "",
         # «С чего начать:» — самые популярные треки Deezer со ссылкой на YouTube Music.
         "tracks": [{"title": title, "url": leisure_ui.youtube_music_link(title, artist)} for title in tracks or []],
+        "tracks_label": "Хиты:",  # исполнитель уже твой — не «С чего начать»
         "album": album or {},
     })
     return leisure_ui.artist_card(data), data.get("photo") or ""

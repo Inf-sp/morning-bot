@@ -309,7 +309,7 @@ def artist_card(data):
     tracks = data.get("tracks") or []
     if isinstance(tracks, list) and tracks:
         b.spacer()
-        b.bold("С чего начать:")
+        b.bold(str(data.get("tracks_label") or "С чего начать:"))  # у своего исполнителя — «Хиты:»
         b.newline()
         for track in tracks[:3]:
             if isinstance(track, dict):
