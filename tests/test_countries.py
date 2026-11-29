@@ -6,6 +6,7 @@ import countries
 
 REAL_TITLE_INFO = countries.title_info
 REAL_ARTIST_SUMMARY = countries.artist_summary
+REAL_ARTIST_LABEL = countries.artist_label
 import leisure_movies  # noqa: F401 — порядок импорта как в боте (movie_recommendation ↔ leisure_movies)
 import movie_engine
 import movie_recommendation
@@ -265,3 +266,17 @@ def test_duo_does_not_get_the_country_of_a_namesake(monkeypatch):
     monkeypatch.setattr(wikidata_books, "artist_country", lambda name: "")
     assert countries._artist_country("Suzan & Freek") == ""  # тёзок несколько — лучше без страны, чем чужая
     assert countries._artist_country("Doja Cat & SZA") == "US"  # первый артист без тёзок — его страна
+
+
+def test_unknown_artist_country_is_not_looked_up_again_for_a_week(monkeypatch):
+    saved, calls = {}, []
+    monkeypatch.setattr(countries.store, "_load", lambda _key: dict(saved))
+    monkeypatch.setattr(countries.store, "mutate_kv", lambda _key, change: saved.update(change(dict(saved))[0]))
+    monkeypatch.setattr(countries, "artist_label", REAL_ARTIST_LABEL)
+    monkeypatch.setattr(countries, "_artist_country", lambda name: calls.append(name) or "")
+    assert countries.artist_label("Nobody Known") == "" and len(calls) == 1
+    assert countries.artist_label("Nobody Known") == "" and len(calls) == 1  # пустой ответ — неделю из кэша
+    later = countries.time.time() + 8 * 86400
+    monkeypatch.setattr(countries.time, "time", lambda: later)
+    countries.artist_label("Nobody Known")
+    assert len(calls) == 2

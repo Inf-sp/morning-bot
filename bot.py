@@ -175,6 +175,7 @@ def _record_callback(cid, trace, ok, home_section, seconds):
             tracking.touch(cid)
         tracking.finish_action(trace, ok=ok)
         if home_section:
+            tracking.touch_section(cid, home_section)
             cached = home_cache.is_ready(home_section, cid)
             _log.info("home_open section=%s seconds=%.2f cached=%s", home_section,
                       seconds, "yes" if cached else "no")

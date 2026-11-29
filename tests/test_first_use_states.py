@@ -651,6 +651,24 @@ def test_grammar_card_is_built_once_and_rejects_bad_answers(monkeypatch):
     assert live_language.build_lesson_card(topic) is not None and len(asked) == 1  # один раз на тему
     assert "B1" in asked[0] and "ровно два" in asked[0] and "не дословно" in asked[0]
 
+def test_failed_grammar_card_is_not_retried_for_a_day(monkeypatch):
+    import ai
+    import live_language
+    saved, asked = {}, []
+    monkeypatch.setattr(live_language.store, "_load", lambda key: saved.get(key))
+    monkeypatch.setattr(live_language.store, "mutate_kv",
+                        lambda key, change: saved.__setitem__(key, change(saved.get(key))[0]))
+    monkeypatch.setattr(ai, "llm_json", lambda *_a, **_k: asked.append(1) or {"explain": ""})
+    topic = {"id": "trouwens", "topic": "Trouwens", "meaning": "кстати", "explain": "…"}
+    assert live_language.build_lesson_card(topic) is None and len(asked) == 1
+    assert live_language.build_lesson_card(topic) is None and len(asked) == 1  # сутки не спрашиваем
+    later = live_language.time.time() + 25 * 3600
+    monkeypatch.setattr(live_language.time, "time", lambda: later)
+    monkeypatch.setattr(ai, "llm_json", lambda *_a, **_k: asked.append(1) or _BOVENDIEN_CARD)
+    assert live_language.build_lesson_card(topic) and len(asked) == 2
+    assert live_language.lesson_card("trouwens") and "trouwens" not in saved["grammar_cards.json"]["_failed"]
+
+
 def test_grammar_explanation_has_no_secret_label_and_meanings_after_the_first_are_lowercase():
     import live_language
     card = live_language._clean_card({**_BOVENDIEN_CARD, "meaning": "Кстати · Впрочем",
