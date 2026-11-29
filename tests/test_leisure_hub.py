@@ -89,7 +89,8 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     import leisure_hub
     from datetime import date, timedelta
 
-    movies = [{"title": f"Фильм {i}", "overview": "Описание.", "popularity": 10 - i} for i in range(9)]
+    movies = [{"title": f"Фильм {i}", "overview": "Описание.", "popularity": 10 - i, "date": "2026-10-15"}
+              for i in range(9)]
     series = [{"kind": "tv", "name": "Суд", "network": "HBO", "release_date": "2026-10-14", "overview": "Описание.", "genres": "Драма",
                "origin_country": ["US"], "url": "https://tmdb.example/tv/1"},
               {"kind": "tv", "name": "Без жанра", "overview": "Описание.", "origin_country": ["US"]},
@@ -107,8 +108,8 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     items = leisure_ui.week_items("movie", films)
     card = leisure_ui.premiere_card([("movie", item) for item in items], 0)
     # Карточка ленты: имя, метаданные, описание; ← 1/7 → по кругу, «Назад» — в хаб.
-    # Что это за карточка — первой строкой метаданных, сразу дата премьеры (у тестовых фильмов её нет).
-    assert card.text == "🎬 Фильм 0\n\nФильм · дата пока неизвестна\n\nОписание."
+    # Что это за карточка — первой строкой метаданных, сразу дата премьеры.
+    assert card.text == "🎬 Фильм 0\n\nФильм · в кино с 15 октября 2026\n\nОписание."
     # «Пропустить» — первой строкой, под ней листание, ниже — «Подобрать фильм» и настройки.
     assert _labels(card.reply_markup) == [["Пропустить"], ["◀️", "1/7", "▶️"], ["Подобрать фильм"],
                                           ["🎚️ Настроить фильмотеку"], ["⬅️ Назад", "#️⃣ Главная"]]
@@ -164,19 +165,22 @@ def test_premieres_feed_mixes_five_best_of_each_kind_newest_first(monkeypatch):
     monkeypatch.setattr(leisure_hub.leisure_movies, "_movie_premieres_cache_get", lambda *_a, **_k: movies)
     monkeypatch.setattr(leisure_hub, "_cached_series", lambda *_a, **_k: series)
     monkeypatch.setattr(leisure_hub, "weekly_music", lambda *_a: albums)
-    monkeypatch.setattr(leisure_hub, "_notes", lambda _key: {"movie|1|": "Описание премьеры."})
+    monkeypatch.setattr(leisure_hub, "_notes", lambda _key: {"movie|5|": "Описание премьеры."})
 
     feed = leisure_hub.premieres_feed("42", day=date(2026, 10, 14))
 
     # До пяти лучших каждого вида; вышедшие — от самых новых, ещё не вышедший — в конце.
     names = [item.get("title") if kind != "series" else item["name"] for kind, item in feed]
     by_kind = {kind: sum(1 for entry_kind, _item in feed if entry_kind == kind) for kind in ("movie", "series", "music")}
-    assert by_kind == {"movie": 5, "series": 4, "music": 4}  # сериалов и альбомов в тесте всего по четыре
+    # Только премьеры текущей недели (12–18 октября): сериал 1 октября и альбомы 2 и 9 октября не попадают.
+    assert by_kind == {"movie": 5, "series": 3, "music": 2}
     assert by_kind["movie"] + by_kind["series"] >= 5  # Кино — минимум пять, новые сезоны считаются
-    assert names[0] == "Альбом 1" and names[-1] == "Сериал 1"
-    released = [item.get("release_date") or item.get("date") for _kind, item in feed][:-1]
-    assert released == sorted(released, reverse=True)
-    assert dict((item.get("title"), item["note"]) for _kind, item in feed)["Фильм 0"] == "Описание премьеры."
+    assert names[0] in ("Альбом 1", "Фильм 6") and names[-1] == "Сериал 1"  # 14 октября — оба
+    days = [item.get("release_date") or item.get("date") for _kind, item in feed]
+    released = [day for day in days if day <= "2026-10-14"]
+    assert days[:len(released)] == sorted(released, reverse=True)  # вышедшие — от новых, затем ближайшие
+    assert days[len(released):] == sorted(days[len(released):])
+    assert dict((item.get("title"), item["note"]) for _kind, item in feed)["Фильм 4"] == "Описание премьеры."
 
 
 def test_premiere_flip_replaces_photo_in_place(monkeypatch):
@@ -223,7 +227,7 @@ def test_music_week_is_fixed_from_friday_to_thursday(monkeypatch):
 
     # Пт — первый альбом выпуска, список «Премьеры → Музыка» начинается с пятницы.
     leisure_hub.store.set_profile(cid, {})
-    chart["items"] = [{"title": f"Альбом {i}", "artist": f"A{i}"} for i in range(9)]
+    chart["items"] = [{"title": f"Альбом {i}", "artist": f"A{i}", "date": "2026-10-16"} for i in range(9)]
     today["day"] = date(2026, 10, 18)  # воскресенье
     monkeypatch.setattr(leisure_hub.leisure_movies, "_movie_premieres_cache_get", lambda *_a, **_k: [])
     monkeypatch.setattr(leisure_hub, "_cached_series", lambda *_a, **_k: [])
@@ -840,7 +844,9 @@ def test_not_interested_hides_the_premiere_for_good(monkeypatch):
     leisure_hub.hide_premiere("42", "music", {"title": "Blue Rev", "artist": "Alvvays"})
     assert hidden == [("movie", "Суд"), ("album", "Blue Rev")]
 
-    movies = [{"id": 1, "title": "Дюна", "overview": "О."}, {"id": 2, "title": "Майор Гром", "overview": "О."}]
+    day = datetime.now(config.TZ).date().isoformat()
+    movies = [{"id": 1, "title": "Дюна", "overview": "О.", "date": day},
+              {"id": 2, "title": "Майор Гром", "overview": "О.", "date": day}]
     monkeypatch.setattr(leisure_hub.leisure_movies, "_movie_premieres_cache_get", lambda *_a, **_k: movies)
     monkeypatch.setattr(leisure_hub, "_cached_series", lambda *_a, **_k: [])
     monkeypatch.setattr("recommendation_stoplist.values", lambda _cid, kind: ["дюна"] if kind == "movie" else [])
@@ -1110,3 +1116,25 @@ def test_hub_collects_a_missing_section_instead_of_showing_it_empty(monkeypatch)
     asyncio.run(leisure_hub.send_hub(None, "42"))
     assert warmed == [["series", "music"]]  # недостающие виды собраны при открытии
     assert "Новые сериалы:\n• Сёгун" in shown[0] and "Новые музыкальные альбомы:\n• SWIM" in shown[0]
+
+
+def test_premieres_are_this_week_this_year_and_not_rereleases():
+    from datetime import date
+    today = date(2026, 11, 26)  # неделя 23–29 ноября
+    items = [{"title": "Новый", "date": "2026-11-25", "first_release": "2026-11-20"},
+             {"title": "Повторный прокат", "date": "2026-11-25", "first_release": "1999-03-31"},
+             {"title": "Прошлый год", "date": "2025-11-25"},
+             {"title": "Следующая неделя", "date": "2026-12-02"}]
+    assert [item["title"] for item in leisure_hub.this_week(items, today, movie=True)] == ["Новый"]
+    # В неделе нет — ближайшие этого года, а не пустой блок.
+    near = [{"title": "Неделю назад", "date": "2026-11-18"}, {"title": "Прошлый год", "date": "2025-11-18"}]
+    assert [item["title"] for item in leisure_hub.this_week(near, today)] == ["Неделю назад"]
+
+
+def test_series_list_is_rebuilt_on_monday_of_a_new_week(monkeypatch):
+    from datetime import date
+    profile = {"hub_series": {"v": leisure_hub._SERIES_VERSION, "date": "2026-11-26", "items": [{"name": "S"}]}}
+    monkeypatch.setattr(leisure_hub.store, "get_profile", lambda _cid: profile)
+    assert leisure_hub._cached_series("42", date(2026, 11, 29)) == [{"name": "S"}]  # воскресенье — та же неделя
+    assert leisure_hub._cached_series("42", date(2026, 11, 30)) is None  # понедельник — ночной прогрев соберёт новую
+    assert leisure_hub._cached_series("42", date(2026, 11, 30), stale=True) == [{"name": "S"}]  # запас
