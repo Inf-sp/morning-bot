@@ -535,3 +535,14 @@ def test_new_artist_is_web_searched_with_next_year_even_when_ticketmaster_pauses
     year = leisure_concerts.util.local_today().year
     asyncio.run(leisure_concerts._collect_external_events_for_artist("Thirty Seconds to Mars", "NL", "Netherlands"))
     assert queries and f"{year} {year + 1}" in queries[0]
+
+
+def test_artist_with_only_a_package_event_still_has_a_concert():
+    from datetime import datetime, timedelta
+    today = datetime.now(leisure_concerts.config.TZ).date()
+    end = today + timedelta(days=200)
+    only_package = {**_tm_event("Thirty Seconds To Mars | VIP Packages", 140), "_artist": "Thirty Seconds to Mars"}
+    plain = {**_tm_event("Charli xcx", 85), "_artist": "Charli xcx"}
+    package_twin = {**_tm_event("Charli xcx | Premium Packages", 85), "_artist": "Charli xcx"}
+    items = leisure_concerts.concert_items_between([only_package, plain, package_twin], today, end, 5)
+    assert [item["artist"] for item in items] == ["Charli xcx", "Thirty Seconds to Mars"]  # пакет-дубль — нет

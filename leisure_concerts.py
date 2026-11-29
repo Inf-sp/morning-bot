@@ -1163,9 +1163,22 @@ def concert_items_between(events, start, end, limit):
     пакетов и VIP; по дате; только кэш, без сети."""
     start_str, end_str = start.isoformat(), end.isoformat()
     items, existing = [], set()
-    for event in sorted(events or [], key=lambda e: e.get("dates", {}).get("start", {}).get("localDate", "")):
+    ordered = sorted(events or [], key=lambda e: e.get("dates", {}).get("start", {}).get("localDate", ""))
+    # Пакеты и VIP — дубль обычных билетов; но если у артиста на эту дату есть только пакет, концерт всё равно
+    # есть — показываем его (иначе артист пропадал из «Ближайших концертов», а в списке «Концерты» был).
+    plain = {(_concert_identity_text(_tour_artist(concert_artist(_weekly_concert_title(event)))),
+              event.get("dates", {}).get("start", {}).get("localDate", ""))
+             for event in ordered if not _not_a_concert(event)}
+    for event in ordered:
         date_str = event.get("dates", {}).get("start", {}).get("localDate", "")
-        if not (start_str <= date_str <= end_str) or _not_a_concert(event):
+        if not (start_str <= date_str <= end_str):
+            continue
+        if _not_a_concert(event) and (
+                "community" in " ".join(str((c.get(key) or {}).get("name") or "")
+                                        for c in (event.get("classifications") or [])
+                                        for key in ("segment", "genre")).casefold()
+                or (_concert_identity_text(_tour_artist(concert_artist(_weekly_concert_title(event)))),
+                    date_str) in plain):
             continue
         venue = (event.get("_embedded", {}).get("venues") or [{}])[0]
         city = str((venue.get("city") or {}).get("name") or "").strip()
