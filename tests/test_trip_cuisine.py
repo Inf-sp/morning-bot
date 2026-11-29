@@ -658,3 +658,22 @@ def test_home_menu_drops_a_note_with_an_unclear_mistake(monkeypatch):
          "issue_type": "misspelling", "rule_id": "MORFOLOGIK_RULE_RU_RU", "category": "Typos"}]})
     dishes = day_menu.build_day_menu("42", cuisine="russian")["dishes"]
     assert (dishes["lunch"]["name"], dishes["lunch"]["note"]) == ("Уха", "")  # не уверены в исправлении — без описания
+
+
+def test_my_day_weather_shows_fog_now_instead_of_clear(monkeypatch):
+    import myday
+    today = myday.datetime.now(myday.config.TZ).date().isoformat()
+    data = {"daily": {"time": [today], "weathercode": [0], "temperature_2m_min": [1], "temperature_2m_max": [4],
+                      "precipitation_probability_max": [0], "precipitation_sum": [0], "windspeed_10m_max": [4]},
+            "current": {"weathercode": 45}}
+    monkeypatch.setattr(myday, "_vacation_blocks", lambda _cid: {})
+    monkeypatch.setattr(myday.store, "get_settings", lambda _cid: {"city": "Alkmaar", "lat": 1, "lon": 1, "cc": "NL"})
+    monkeypatch.setattr(myday.weather, "fetch_weather", lambda *_a, **_k: data)
+    monkeypatch.setattr(myday.store, "learning_is_enabled", lambda _cid: False)
+    monkeypatch.setattr(myday, "_daily_literary_quote", lambda _cid: {})
+    monkeypatch.setattr(myday, "_rail_works", lambda _cid: [])
+    monkeypatch.setattr(myday, "_holidays", lambda _s, _cid=None: [])
+    monkeypatch.setattr(myday, "_premiere_of_day", lambda _cid: None)
+    text, _entities = myday._build_day_text("42")
+    line = next(row for row in text.split("\n") if "Погода" in row)
+    assert line.startswith("🌫️") and "туман сейчас" in line and "ясно" not in line
