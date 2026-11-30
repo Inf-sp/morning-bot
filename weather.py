@@ -197,7 +197,7 @@ def _snow_icon(code, temp, wet) -> bool:
     return round(temp) <= 0
 
 
-def weather_icon(code, temp, rain, wind_ms=0, rain_mm=None, clouds=None):
+def weather_icon(code, temp, rain, wind_ms=0, rain_mm=None, clouds=None, fog=False):
     # Суточный код «дождь/гроза/снег» ставится, даже если капнет только ночью:
     # осадочные значки — только когда осадки реальны в показанном окне.
     wet = _rain_real(rain, rain_mm)
@@ -209,7 +209,9 @@ def weather_icon(code, temp, rain, wind_ms=0, rain_mm=None, clouds=None):
         return "☀️🌧️"
     if wet:
         return "🌧️"
-    if wind_ms >= 8:
+    if fog:  # туман днём по часам (fog_daytime) — после осадков, перед ветром
+        return "🌫️"
+    if wind_ms >= STRONG_WIND_MS:
         return "💨"
     if temp is not None and temp >= 30:
         return "🥵"
@@ -219,8 +221,30 @@ def weather_icon(code, temp, rain, wind_ms=0, rain_mm=None, clouds=None):
     return "🌤️" if sky == "partly" else "☁️"
 
 
+_SINGLE_ICON = {"☀️🌧️": "🌧️", "🥵": "☀️"}  # неделя и план — одиночные значки
+
+
+def day_summary(data, idx) -> dict:
+    """Погода дня одним расчётом для всех «завтра» и недели: day_conditions (окно 08–20), туман днём по часам и
+    значок той же функцией weather_icon — неделя, прогноз и уведомление на завтра и «План на завтра» совпадают."""
+    day = day_conditions(data, idx)
+    fog = fog_daytime(data, day["day_str"])
+    icon = weather_icon(day["code"], day["tmax"], day["rain"], day["wind"] or 0, day["rain_mm"], day["clouds"], fog=fog)
+    return {**day, "fog": fog, "icon": icon, "single_icon": _SINGLE_ICON.get(icon, icon)}
+
+
+def with_local_hours(data, lat, lon, cid):
+    """Часы Open-Meteo во времени места (в отпуске — поездки) вместо часов основного провайдера (у него ~48 ч):
+    один источник часов для «завтра», недели и плана; нет ответа — данные как есть."""
+    import vacation
+    import weather_provider
+    hours = weather_provider.week_hourly(lat, lon, str(vacation.local_tz(cid)))
+    return {**data, "hourly": hours} if hours else data
+
+
 def _week_icon(code, temp, rain, wind_ms=0, rain_mm=None, clouds=None):
-    """Одна иконка преобладающей погоды дня без составных эмодзи."""
+    """Одна иконка преобладающей погоды дня без составных эмодзи (старый расчёт по суточному коду — для данных без
+    часов; неделя берёт day_summary)."""
     wet = _rain_real(rain, rain_mm)
     if wet and code in (95, 96, 99):
         return "🌩️"
@@ -718,6 +742,8 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
         await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=kb)
         return
 
+    if mode == "tomorrow":  # часы во времени места — как у уведомления на завтра, недели и плана
+        data = await asyncio.to_thread(with_local_hours, data, s["lat"], s["lon"], cid)
     if mode in ("today", "tomorrow"):
         day = 0 if mode == "today" else 1
         dt = now + timedelta(days=day)
@@ -739,6 +765,10 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
         wind_ms = day_weather["wind_ms"] or 0
         icon = weather_icon(code, tmax, rain, wind_ms, rain_mm,
                             _mean(_daytime_values(data, day_str, "cloudcover")))
+        if day:  # завтра — тот же расчёт, что у недели и плана
+            summary = day_summary(data, day)
+            tmax, rain, rain_mm, icon = summary["tmax"], summary["rain"], summary["rain_mm"], summary["icon"]
+            wind_ms = round(summary["wind"] or 0)
         rain_p = _periods(data, day_str, "precipitation_probability", RAIN_PROB_MIN)
         main_lines = [_compact_forecast_line(icon, tmax, rain, rain_mm, rain_p, wind_ms)]
         alert = ""
@@ -770,30 +800,13 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
         dt = now + timedelta(days=1)
         # Утро, день и вечер завтра — по часам Open-Meteo во времени места: у основного провайдера часы только на
         # ~48 ч от запроса, и вечер завтра в них мог не попасть — блока «Вечером» не было.
-        import vacation
-        import weather_provider
-        tomorrow_tz = await asyncio.to_thread(vacation.local_tz, cid)
-        local_hours = await asyncio.to_thread(weather_provider.week_hourly, s["lat"], s["lon"], str(tomorrow_tz))
-        if local_hours:
-            data = {**data, "hourly": local_hours}
+        data = await asyncio.to_thread(with_local_hours, data, s["lat"], s["lon"], cid)
         cc = str(s.get("cc") or "").upper()
         flag = flag_from_cc(cc) or ""
         place = f"{s['city']}{f', {cc}' if cc else ''}{f' {flag}' if flag else ''}"  # «Alkmaar, NL 🇳🇱»
-        code = d["weathercode"][day]
-        _tmin, tmax = _daytime_temperature_range(
-            data, day_str := d["time"][day], d["temperature_2m_min"][day], d["temperature_2m_max"][day],
-        )
-        day_weather = daytime_outfit_weather(
-            data, day_str, tmax, d["windspeed_10m_max"][day] or 0,
-            d["precipitation_probability_max"][day] or 0,
-            (d.get("precipitation_sum") or [None] * (day + 1))[day] if d.get("precipitation_sum") else None,
-            code,
-        )
-        rain = day_weather["rain_prob"]
-        rain_mm = day_weather["rain_mm"]
-        wind_ms = day_weather["wind_ms"] or 0
-        icon = weather_icon(code, tmax, rain, wind_ms, rain_mm,
-                            _mean(_daytime_values(data, day_str, "cloudcover")))
+        summary = day_summary(data, day)  # как неделя и «План на завтра»: окно 08–20, туман по часам
+        code, day_str, tmax = summary["code"], summary["day_str"], summary["tmax"]
+        rain, rain_mm, wind_ms, icon = summary["rain"], summary["rain_mm"], round(summary["wind"] or 0), summary["icon"]
         # Как остальные уведомления: значок погоды и название, ниже «**Город:** Alkmaar, NL 🇳🇱».
         header = f"{icon} Погода на завтра · {_WEEKDAY_SHORT[dt.weekday()].lower()}, {dt.day} {_MONTHS[dt.month-1]}"
         rain_p = _periods(data, day_str, "precipitation_probability", RAIN_PROB_MIN)
@@ -818,11 +831,7 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
     _SKIP = 1
     # Дневное окно 08–20 — по местному времени и на все 7 дней: часы Open-Meteo в поясе места (в отпуске — поездки).
     # У основного провайдера часы только на ~48 ч, дальше суточный итог с ночью — ночной дождь давал 🌧️ на весь день.
-    import vacation
-    import weather_provider
-    week_tz = await asyncio.to_thread(vacation.local_tz, cid)
-    hourly = await asyncio.to_thread(weather_provider.week_hourly, s["lat"], s["lon"], str(week_tz))
-    week_data = {**data, "hourly": hourly} if hourly else data
+    week_data = await asyncio.to_thread(with_local_hours, data, s["lat"], s["lon"], cid)
 
     # Сбор данных для 7 дней
     day_data = []
@@ -830,7 +839,7 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
         idx = _SKIP + i
         if idx >= len(d["weathercode"]):
             break
-        day = day_conditions(week_data, idx)
+        day = day_summary(week_data, idx)  # тот же расчёт, что у «завтра» и плана
         if day["tmax"] is None or day["tmin"] is None:
             continue
         dt_i = datetime.fromisoformat(day["day_str"])
@@ -840,7 +849,7 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
             "abbrev": _WEEKDAY_SHORT[dt_i.weekday()],
             "name": _WEEKDAYS[dt_i.weekday()].lower(),
             "date": dt_i,
-            "icon": _week_icon(day["code"], day["tmax"], day["rain"], day["wind"], day["rain_mm"], day["clouds"]),
+            "icon": day["single_icon"],
         })
 
     if len(day_data) != 7:
