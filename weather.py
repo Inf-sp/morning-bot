@@ -103,7 +103,7 @@ def fog_period_label(hour) -> str:
 def mark_fog(periods, current, place, now) -> dict:
     """Туман в частях суток не только по модели: видимость сейчас меньше километра или код тумана — в текущей части,
     предупреждение KNMI — в части, когда оно действует (модель туман часто не видит: «ясно» при видимости 200 м).
-    Меняет periods на месте (fog, значок 🌫️ без осадков); возвращает {"label": часть суток, "level": «жёлтый»}
+    Меняет periods на месте (fog, значок тучи без осадков); возвращает {"label": часть суток, "level": «жёлтый»}
     предупреждения KNMI или {}."""
     alert, item = fog_warning(place, now)
     current = current or {}
@@ -121,7 +121,7 @@ def mark_fog(periods, current, place, now) -> dict:
         if period["label"] in labels:
             period["fog"] = True
             if period.get("icon") not in PRECIPITATION_ICONS:
-                period["icon"] = "🌫️"
+                period["icon"] = FOG_ICON
     return {"label": knmi, "level": item.get("level_ru") or "жёлтый"} if knmi else {}
 
 
@@ -209,8 +209,8 @@ def weather_icon(code, temp, rain, wind_ms=0, rain_mm=None, clouds=None, fog=Fal
         return "☀️🌧️"
     if wet:
         return "🌧️"
-    if fog:  # туман днём по часам (fog_daytime) — после осадков, перед ветром
-        return "🌫️"
+    if fog:  # туман днём по часам (fog_daytime) — после осадков, перед ветром; значок тучи
+        return FOG_ICON
     if wind_ms >= STRONG_WIND_MS:
         return "💨"
     if temp is not None and temp >= 30:
@@ -228,9 +228,10 @@ def day_summary(data, idx) -> dict:
     """Погода дня одним расчётом для всех «завтра» и недели: day_conditions (окно 08–20), туман днём по часам и
     значок той же функцией weather_icon — неделя, прогноз и уведомление на завтра и «План на завтра» совпадают."""
     day = day_conditions(data, idx)
-    fog = fog_daytime(data, day["day_str"])
+    fog_share = fog_pct(data, day["day_str"])
+    fog = fog_share > 0
     icon = weather_icon(day["code"], day["tmax"], day["rain"], day["wind"] or 0, day["rain_mm"], day["clouds"], fog=fog)
-    return {**day, "fog": fog, "icon": icon, "single_icon": _SINGLE_ICON.get(icon, icon)}
+    return {**day, "fog": fog, "fog_pct": fog_share, "icon": icon, "single_icon": _SINGLE_ICON.get(icon, icon)}
 
 
 def with_local_hours(data, lat, lon, cid):
@@ -253,15 +254,13 @@ def _week_icon(code, temp, rain, wind_ms=0, rain_mm=None, clouds=None):
     if wet:
         return "🌧️"
     if code in (45, 48):
-        return "🌫️"
+        return FOG_ICON
     if clouds is not None:
         return {"sunny": "☀️", "partly": "🌤️"}.get(_sky(clouds, code), "☁️")
     if code == 0:
         return "☀️"
     if code in (1, 2):
         return "🌤️"
-    if code in (45, 48):
-        return "🌫️"
     return "☁️"
 
 
@@ -300,12 +299,38 @@ def _compact_forecast_line(icon, tmax, rain, rain_mm, rain_periods, wind_ms):
     return f"{icon} Погода: " + " · ".join(parts)
 
 
+FOG_ICON = "☁️"  # туман — значком тучи, а «туман N%» — словами в строке, как дождь
+
+
+def _fog_share(hourly, rows) -> int:
+    """Доля часов с туманом среди rows, % (код тумана или видимость меньше километра); часов нет — 0."""
+    codes, visibility = hourly.get("weathercode") or [], hourly.get("visibility") or []
+
+    def foggy(index):
+        code = codes[index] if index < len(codes) else None
+        seen = visibility[index] if index < len(visibility) else None
+        return code in FOG_CODES or (seen is not None and float(seen) < FOG_VISIBILITY_M)
+    return round(100 * sum(foggy(index) for index in rows) / len(rows)) if rows else 0
+
+
+def fog_pct(data, day_str) -> int:
+    """Туман днём (окно DAYTIME_START_H..DAYTIME_END_H) — доля часов, %: «туман 42%» в строке дня. Не вероятность:
+    вероятности тумана у сервиса нет. Суточный код (туман и в 3 ночи) — не в счёт."""
+    hourly = (data or {}).get("hourly") or {}
+    rows = [index for index, stamp in enumerate(hourly.get("time") or [])
+            if str(stamp).startswith(day_str) and DAYTIME_START_H <= int(str(stamp)[11:13]) < DAYTIME_END_H]
+    return _fog_share(hourly, rows)
+
+
+def fog_text(period) -> str:
+    """«туман 42%» — доля часов с туманом; туман только по видимости сейчас или по KNMI (часов нет) — «туман»."""
+    share = int(period.get("fog_pct") or 0)
+    return f"туман {share}%" if share else "туман"
+
+
 def fog_daytime(data, day_str) -> bool:
-    """Туман днём (окно DAYTIME_START_H..DAYTIME_END_H): код тумана хотя бы в один час или видимость меньше
-    километра — тот же признак, что у частей суток в прогнозах; суточный код (туман и в 3 ночи) — не в счёт."""
-    codes = _daytime_values(data, day_str, "weathercode")
-    visibility = _daytime_values(data, day_str, "visibility")
-    return any(code in FOG_CODES for code in codes) or any(float(value) < FOG_VISIBILITY_M for value in visibility)
+    """Туман днём по часам (fog_pct > 0) — тот же признак, что у частей суток в прогнозах."""
+    return fog_pct(data, day_str) > 0
 
 
 def _daytime_values(data, day_str, key):
@@ -568,14 +593,14 @@ def forecast_periods(data, now, day=0):
         code = (d.get("weathercode") or [None] * (index + 1))[index]
         tmax = max(temps)
         # Туман в части суток: код тумана хотя бы в один час или видимость меньше километра.
-        fog = (any(value in FOG_CODES for value in column("weathercode", rows))
-               or any(float(value) < FOG_VISIBILITY_M for value in column("visibility", rows)))
+        fog_share = _fog_share(hourly, rows)
+        fog = fog_share > 0
         icon = _period_weather_icon(label, code, tmax, rain, max(winds, default=0), rain_mm, clouds)
         if fog and icon not in PRECIPITATION_ICONS:
-            icon = "🌫️"  # туман — главное в эту часть суток, если нет осадков
+            icon = FOG_ICON  # туман — тучей, «туман N%» — словами; осадки главнее
         periods.append({
             "label": label, "tmax": tmax, "tmin": min(temps), "rain": rain, "rain_mm": rain_mm,
-            "winds": winds, "clouds": clouds, "code": code, "fog": fog, "icon": icon,
+            "winds": winds, "clouds": clouds, "code": code, "fog": fog, "fog_pct": fog_share, "icon": icon,
         })
     return periods
 
@@ -592,8 +617,8 @@ def _period_lines(period) -> list:
     wet = _rain_real(period["rain"], period["rain_mm"])
     rain = f"🌧️ дождь {period['rain']:.0f}%" if wet else "без дождя"  # дождь — заметно, значком
     if period.get("fog"):
-        rain += " · 🌫️ туман"
-    strong = max(period["winds"], default=0) > 10
+        rain += f" · {fog_text(period)}"
+    strong = max(period["winds"], default=0) >= STRONG_WIND_MS
     frost = period.get("tmin", period["tmax"]) <= 0  # минус хотя бы в часть периода — лёд на дорогах
     temp = f"до {period['tmax']:+.0f}°C" + (" · гололёд" if frost and wet else "")
     title = period_title(period)  # мороз — снежинкой: «❄️ Ночью»
@@ -702,7 +727,7 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
             if wet and p.get("tmin", p["tmax"]) <= 0:
                 parts.append("гололёд")
             if p.get("fog"):
-                parts.append("туман")
+                parts.append(fog_text(p))
                 if fog_item.get("label") == p["label"]:  # официальное предупреждение — в его части суток
                     parts.append(f"{fog_item['level']} код KNMI")
             periods.append({"icon": icon, "label": label, "value": " · ".join(parts)})

@@ -652,11 +652,11 @@ def _build_day_text(cid, *, refresh_current=False):
         if current_precipitation:  # осадки идут сейчас — значок по текущему коду
             icon = weather.weather_icon(current_code, tmax, 100, display_wind_ms)
         elif fog_now:  # туман сейчас: облачность в тумане бывает низкой — иначе выходило «ясно»
-            icon = "🌫️"
+            icon = weather.FOG_ICON
         else:
             icon = weather.weather_icon(code, tmax, rain, display_wind_ms, rain_mm, clouds)
             if fog_p and fog_p[0] == _weather_period().lower() and icon not in weather.PRECIPITATION_ICONS:
-                icon = "🌫️"  # туман по прогнозу в текущую часть дня
+                icon = weather.FOG_ICON  # туман по прогнозу в текущую часть дня — тучей
         if len(rain_p) > 1:
             rain_when = ", ".join(rain_p[:-1]) + " и " + rain_p[-1]
         else:

@@ -96,6 +96,8 @@ def day_note(day) -> str:
     notes = []
     if day.get("rain_real"):
         notes.append(f"{'снег' if _snowy(day) else 'дождь'} {float(day.get('rain') or 0):.0f}%")
+    if day.get("fog_pct") and not day.get("rain_real"):  # туман — словами, как дождь: «туман 42%» (доля часов)
+        notes.append(f"туман {int(day['fog_pct'])}%")
     if float(day.get("wind") or 0) >= WINDY_MS:
         notes.append(f"ветер {float(day['wind']):.0f} м/с")
     return " · ".join(notes)

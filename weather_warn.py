@@ -122,7 +122,7 @@ HAZARDS = [
     WeatherHazard(
         key="fog", priority=9,
         triggers=lambda c: c.fog,
-        event=lambda c: "🌫️ Ожидается туман, видимость снижена.",
+        event=lambda c: "☁️ Ожидается туман, видимость снижена.",
     ),
     WeatherHazard(
         key="high_humidity", priority=10,
