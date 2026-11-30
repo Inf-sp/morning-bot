@@ -15,3 +15,15 @@ def test_how_to_answer_is_steps_without_a_bold_summary():
     fact = assistant_ui.assistant_answer("25 декабря 2026 г.\nКонцерт в Ziggo Dome.")
     assert any(entity.type == "bold" for entity in fact.entities)  # прямой ответ на факт — жирным
     assert "на «ты»" in ai.CHAT_SYSTEM and "без пересказа тех же шагов" in ai.CHAT_SYSTEM
+
+
+def test_reference_line_and_stock_talk_do_not_reach_the_answer():
+    import assistant
+    import assistant_context
+    answer = ("Очисти картофель и нарежь кубиками 2 см.\nОбжарь на среднем огне 12 минут.\n"
+              "Справка: 30 ноября 2026, Alkmaar, Нидерланды.")
+    visible = assistant._visible_model_text(answer)
+    assert "Справка" not in visible and visible.startswith("Очисти картофель")
+    assert "в ответе её не повторяй" in ai.CHAT_SYSTEM
+    source = open(assistant_context.__file__, encoding="utf-8").read()
+    assert "Продукты в наличии" not in source and "не список того, что сейчас дома" in source
