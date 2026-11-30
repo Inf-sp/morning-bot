@@ -1294,3 +1294,37 @@ def test_premiere_notes_cover_the_whole_feed_in_batches_and_admin_skips_the_paus
     assert asked == []  # пауза после неудачи
     asyncio.run(leisure_hub.describe_premieres(feed[:1], force=True))
     assert asked == [1]  # «Запустить сборку» — мимо паузы
+
+
+def test_foreign_premiere_gets_russian_title_and_never_an_empty_description(monkeypatch):
+    film = {"id": 9, "title": "Dolazi mali sivi vuk", "genres": ["documentary"], "country_label": "🇭🇷 HR",
+            "date": "2026-12-03", "overview": ""}
+    # Описания ещё нет — карточка не пустая: строка по жанру, название — оригинал.
+    card = leisure_ui.premiere_card([("movie", film)], 0).text
+    assert card.startswith("🎬 Dolazi mali sivi vuk") and card.endswith("Документальный фильм.")
+    # ИИ дал описание и русское название — «Русское (оригинал)».
+    saved = {}
+    prompts = []
+
+    async def fake_json(prompt, *_a, **_k):
+        prompts.append(prompt)
+        return {"items": [{"id": 0, "about": "Хорватский документальный фильм о детстве.",
+                           "title_ru": "Идёт серенький волчок"}]}
+
+    monkeypatch.setattr(leisure_hub.ai, "allm_json", fake_json)
+    monkeypatch.setattr(leisure_hub.store, "_load", lambda _key: saved)
+    monkeypatch.setattr(leisure_hub.store, "mutate_kv", lambda _key, change: saved.update(change(saved)[0]))
+    import tmdb
+    monkeypatch.setattr(tmdb, "english_overview", lambda *_a: "")
+    leisure_hub._NOTES_TRIED.clear()
+    asyncio.run(leisure_hub.describe_premieres([("movie", film)]))
+    key = leisure_hub._premiere_key("movie", film)
+    assert saved[key]["title"] == "Идёт серенький волчок" and "title_ru" in prompts[0]
+    named = {**film, "title_ru": leisure_hub._premiere_titles()[key], "note": saved[key]["value"]}
+    card = leisure_ui.premiere_card([("movie", named)], 0).text
+    assert card.startswith("🎬 Идёт серенький волчок (Dolazi mali sivi vuk)") and "Хорватский документальный" in card
+    # Старое описание без русского названия у фильма не по-русски — спросить снова.
+    saved[key] = {"ts": leisure_hub.time.time(), "value": "Старое описание."}
+    leisure_hub._NOTES_TRIED.clear()
+    asyncio.run(leisure_hub.describe_premieres([("movie", film)]))
+    assert len(prompts) == 2
