@@ -1311,8 +1311,8 @@ def premiere_card(feed, index=0, section="k") -> MessageSpec:
     if about:
         b.spacer()
         b.line(about)
-    # «Пропустить» (красная) — самой первой строкой, под ней листание, ниже — кнопки раздела.
-    rows = [[InlineKeyboardButton("Пропустить", callback_data=f"lz_prem_x_{section}_{index}")]]
+    # Листание, ниже — кнопки раздела. «Пропустить» под премьерой убрана; старые lz_prem_x_* из истории работают.
+    rows = []
     if len(feed) > 1:
         rows.append([
             InlineKeyboardButton("◀️", callback_data=f"lz_prem_{section}_{(index - 1) % len(feed)}"),
