@@ -136,7 +136,7 @@ def build_learning_home(cid):
     card = live_language.lesson_card(phrase.get("id")) if phrase else None
     if phrase and not card:  # карточки темы ещё нет — экран из полного разбора, карточка соберётся фоном
         import util
-        topic = next((item for item in live_language.grammar_topics(lang_code) if item["id"] == phrase.get("id")), None)
+        topic = next((item for item in live_language.day_topics(lang_code) if item["id"] == phrase.get("id")), None)
         if topic:
             util.build_off_loop(("grammar_card", topic["id"]), live_language.build_lesson_card, topic)
     if card:

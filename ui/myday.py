@@ -456,6 +456,10 @@ def day_summary(
     return b.build_stripped()
 
 
+_TOMORROW_PREMIERE = {"movie": ("🎬", "Премьера фильма"), "series": ("📺", "Новый сериал"),
+                      "music": ("🎧", "Новый альбом")}
+
+
 def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
     """«План на завтра · Чт, 26 ноября · Alkmaar, NL 🇳🇱», затем «❄️ **Погода:** облачно, от 0° до +2° · ветер до
     6 м/с · наледь утром и вечером», «🚲 **Велосипед:** сухо 16:00–22:00» (строк «Светло» и «Возьми» нет), ниже по строке
@@ -477,11 +481,10 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
         lines.append((weather_day.get("icon") or "🌡️", "Погода", weather_day["line"]))
     if plan.get("bike"):  # «🚲 Велосипед: сухо 08:00–13:00, потом дождь»
         lines.append(("🚲", "Велосипед", plan["bike"]))
-    if lines:
+    for emoji, label, value in lines:  # каждый пункт — через пустую строку
         b.spacer()
-        for emoji, label, value in lines:
-            b.text_line(f"{emoji} ")
-            b.labeled_line(label, value)
+        b.text_line(f"{emoji} ")
+        b.labeled_line(label, value)
     extra = []
     if plan.get("waste"):  # «♻️ Вывоз мусора: бумага и органика (GFT)» — выставить с вечера
         kinds = plan["waste"]
@@ -511,23 +514,24 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
         values = [card["name"], card.get("time") or "", card.get("place") or "", until,
                   "бесплатно" if card.get("free") else "", "твой артист" if card.get("mine") else ""]
         extra.append((emoji, label, " · ".join(value for value in values if value), str(card.get("about") or "")))
+    for kind, item in plan.get("week_premieres") or []:  # «🎬 Премьера фильма: Название (Original) · драма»
+        pick = leisure_ui.today_week_premiere(kind, item)
+        meta = [value for value in pick["meta"][1:] if value and not value[:1].isdigit()]  # без «фильм» и даты
+        extra.append((*_TOMORROW_PREMIERE[kind], " · ".join([pick["name"], *meta]),
+                      leisure_ui._one_sentence(pick.get("about"))))
     for card in plan.get("premieres") or []:
         emoji, _label, meta = leisure_ui._event_meta(card)
         values = [value for value in meta[:-1] if str(value or "").strip()]  # без даты — она завтра
         extra.append((emoji, "Премьера", " · ".join([card["name"], *values]), str(card.get("about") or "")))
     if extra:
-        # Строки без описания — подряд; событие с описанием — отдельным абзацем: «что это и чем интересно» под ним.
-        b.spacer()
-        previous_about = False
+        # Каждый пункт — через пустую строку; описание события — сразу под ним: «что это и чем интересно».
         for entry in extra:
             emoji, label, value, about = (*entry, "")[:4]
-            if (about or previous_about) and entry is not extra[0]:
-                b.spacer()
+            b.spacer()
             b.text_line(f"{emoji} ")
             b.labeled_line(label, value, lowercase=False)
             if about:
                 b.line(finish_dot(about[:1].upper() + about[1:]))
-            previous_about = bool(about)
     else:
         b.spacer()
         b.italic("Завтра без особых событий — день можно планировать свободно.")

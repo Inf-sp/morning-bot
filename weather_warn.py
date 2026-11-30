@@ -56,6 +56,7 @@ class WarnContext:
     rain_prob: float = 0.0
     rain_mm: float | None = None
     weathercode: int | None = None
+    fog: bool = False  # туман днём по часам (weather.fog_daytime), как в прогнозах
     uv: float | None = None
     humidity: float | None = None
     when_rain: str = ""
@@ -120,7 +121,7 @@ HAZARDS = [
     ),
     WeatherHazard(
         key="fog", priority=9,
-        triggers=lambda c: c.weathercode in FOG_CODES,
+        triggers=lambda c: c.fog,
         event=lambda c: "🌫️ Ожидается туман, видимость снижена.",
     ),
     WeatherHazard(
@@ -162,6 +163,7 @@ def collect_context(data, cid) -> WarnContext:
     ctx = WarnContext(
         tmax=tmax, tmin=tmin, wind_ms=wind_ms, gust_ms=gust_ms,
         rain_prob=rain_prob, rain_mm=rain_mm, weathercode=weathercode,
+        fog=bool(day_str) and weather.fog_daytime(data, day_str),
         uv=uv, humidity=humidity,
     )
     # интервалы «когда» из hourly в дневном окне
@@ -348,6 +350,8 @@ def build_warning(data, cid, tomorrow=False):
              and WARN_GROUPS.get(h.key, h.key) in wanted]
     place = store.get_settings(cid) or {}
     official = _official(place, tomorrow)
+    if any(item.get("kind") == weather.FOG_WARNING_KIND for item in official):
+        fired = [h for h in fired if h.key != "fog"]  # предупреждение KNMI о тумане — уже первой строкой
     if not fired and not official:
         return None
     top = fired[:MAX_EVENTS]

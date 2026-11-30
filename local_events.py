@@ -160,6 +160,8 @@ def expire(cid):
     """«Обновить → События» в админке: кэши событий и афиши города устарели — следующая сборка ищет заново;
     прежние события остаются запасом, если поиск не ответит."""
     _city_name, _cc, key = _place(cid)
+    for name in (key, f"agenda|{key}"):
+        _FAILED.pop(name, None)  # ручная сборка — сразу, без паузы после прошлого сбоя
 
     def mutate(data):
         data = data if isinstance(data, dict) else {}

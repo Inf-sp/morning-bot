@@ -794,9 +794,13 @@ async def send_hub(bot, cid, q=None):
     today = _today_and_cc(cid)[0]
     options = await asyncio.to_thread(today_options, cid, today)
     missing = [kind for kind in TODAY_SECTIONS if not (options.get("sections") or {}).get(kind)]
-    if missing:  # у каждого блока должна быть премьера: недостающий вид собираем сейчас, не дольше _TODAY_WAIT
+    if missing and time.time() - _TODAY_WARM_TRIED.get(str(cid), 0) >= _TODAY_WARM_PAUSE:
+        # У каждого блока должна быть премьера: недостающий вид собираем сейчас, не дольше _TODAY_WAIT; не вышло —
+        # пауза, чтобы хаб не ждал 12 с на каждом открытии, пока источник не отвечает.
         await _warm_today_sections(cid, missing)
         options = await asyncio.to_thread(today_options, cid, today)
+        if any(not (options.get("sections") or {}).get(kind) for kind in missing):
+            _TODAY_WARM_TRIED[str(cid)] = time.time()
     picks = today_lineup(data, options, today)  # факт дня и премьеры; статьи, фильм и музыка — кнопками
     if any(not pick.get("about") for items in picks["sections"].values() for pick in items):
         # Описаний премьер ещё нет — фоном, как в разделах: следующее открытие покажет их у каждого пункта.
@@ -812,6 +816,8 @@ async def send_hub(bot, cid, q=None):
 
 
 _TODAY_WAIT = 12  # «Досуг сегодня» без премьер вида ждёт их сбора не дольше
+_TODAY_WARM_PAUSE = 30 * 60  # сбор не дал недостающий вид — следующая попытка с экрана не раньше
+_TODAY_WARM_TRIED = {}  # чат → время неудачного сбора
 
 
 async def _warm_today_sections(cid, kinds):

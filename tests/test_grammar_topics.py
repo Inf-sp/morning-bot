@@ -51,7 +51,8 @@ def test_one_topic_per_day_without_repeats_and_by_level(monkeypatch):
         assert live_language.grammar_of_day("42", "nl") == first  # до завтра та же тема
         shown.append(first["topic"])
     assert len(set(shown)) == 10  # каждый день новая
-    assert live_language.grammar_of_day("42", "nl")["level"] == "A1"  # «Простой» — с основ
+    # «Простой» — темы A1–A2; с темами обучения порядок задаёт список тем, первая бывает и A2.
+    assert live_language.grammar_of_day("42", "nl")["level"] in ("A1", "A2")
 
     _profile(monkeypatch, "hard")
     assert live_language.grammar_of_day("42", "nl")["level"] == "B1"  # «Сложный» — с B1

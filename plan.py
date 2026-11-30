@@ -174,7 +174,11 @@ def collect(cid, now=None) -> dict:
     cards = safe("events", lambda: leisure_events.feed(cid))
     plan["events"] = [card for card in cards if card["kind"] not in ("premiere", "read", "holiday")
                       and card["date"] <= iso <= card["end"]][:4]
-    plan["premieres"] = [card for card in cards if card["kind"] == "premiere" and card["date"] == iso][:2]
+    # Премьеры завтра — из той же ленты, что в Досуге (фильм, сериал, альбом — по одному виду, только кэш);
+    # лента пустая — прежние премьеры «Событий».
+    plan["week_premieres"] = safe("premieres", lambda: _tomorrow_premieres(cid, tomorrow))
+    plan["premieres"] = [] if plan["week_premieres"] else [
+        card for card in cards if card["kind"] == "premiere" and card["date"] == iso][:2]
     # Каждому событию и премьере — короткое описание «чем интересно» (общий кэш описаний, один ИИ-запрос на новые).
     safe("describe", lambda: leisure_events.describe(plan["events"] + plan["premieres"], plan["city"]) and [])
     if plan["cc"] == "NL":
@@ -194,11 +198,24 @@ def collect(cid, now=None) -> dict:
                              <= (tomorrow + timedelta(days=2)).isoformat()][:2]
     saved = (store.get_profile(cid) or {}).get("hub_music_fav") or {}  # релизы любимых артистов (Deezer, прогрев)
     plan["releases"] = [item for item in saved.get("items") or [] if str(item.get("date") or "") == iso][:2]
+    favorite = {str(item.get("title") or "").casefold() for item in plan["releases"]}
+    plan["week_premieres"] = [(kind, item) for kind, item in plan.get("week_premieres") or []
+                              if not (kind == "music" and str(item.get("title") or "").casefold() in favorite)]
     return _only_chosen(cid, plan)
 
 
+def _tomorrow_premieres(cid, tomorrow) -> list:
+    """[(вид, пункт)] премьер с датой выхода завтра из ленты Досуга — по одной на вид (фильм, сериал, альбом)."""
+    import leisure_hub
+    iso, found = tomorrow.isoformat(), {}
+    for kind, item in leisure_hub.premieres_feed(cid, tomorrow):
+        if leisure_hub._release_day(item) == iso and kind not in found:
+            found[kind] = item
+    return [(kind, found[kind]) for kind in leisure_hub.TODAY_SECTIONS if kind in found]
+
+
 _BLOCK_FIELDS = {"bike": ("bike",), "waste": ("waste",), "events": ("events", "concerts_soon"),
-                 "premieres": ("premieres", "releases"), "works": ("works", "works_end")}
+                 "premieres": ("premieres", "week_premieres", "releases"), "works": ("works", "works_end")}
 
 
 def _only_chosen(cid, plan) -> dict:
