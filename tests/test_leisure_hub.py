@@ -1328,3 +1328,11 @@ def test_foreign_premiere_gets_russian_title_and_never_an_empty_description(monk
     leisure_hub._NOTES_TRIED.clear()
     asyncio.run(leisure_hub.describe_premieres([("movie", film)]))
     assert len(prompts) == 2
+
+
+def test_premiere_title_always_starts_with_a_capital():
+    film = {"title": "поезд", "genres": ["action"], "date": "2026-12-04", "overview": "Боевик в поезде."}
+    assert leisure_ui.premiere_card([("movie", film)], 0).text.startswith("🎬 Поезд\n")
+    foreign = {"title": "dolazi mali sivi vuk", "title_ru": "идёт серенький волчок", "date": "2026-12-03"}
+    assert leisure_ui.premiere_name(foreign, "movie") == "Идёт серенький волчок (Dolazi mali sivi vuk)"
+    assert leisure_ui.today_week_premiere("movie", film)["name"] == "Поезд"

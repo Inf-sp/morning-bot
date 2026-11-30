@@ -1179,11 +1179,16 @@ def trailer_link(item) -> str:
 def premiere_name(item, kind) -> str:
     """Название премьеры: не по-русски — русское и оригинал в скобках («Идёт серенький волчок (Dolazi mali sivi
     vuk)»); русского ещё нет — оригинал."""
-    name = " ".join(str(item.get("name") if kind == "series" else _item_value(item, "title", "") or "").split())
-    russian = " ".join(str(item.get("title_ru") or "").split())
+    name = _capital(" ".join(str(item.get("name") if kind == "series" else _item_value(item, "title", "") or "").split()))
+    russian = _capital(" ".join(str(item.get("title_ru") or "").split()))
     if russian and name and not re.search(r"[а-яё]", name, re.I) and russian.casefold() != name.casefold():
         return f"{russian} ({name})"
     return name
+
+
+def _capital(text) -> str:
+    """Название с большой буквы («поезд» → «Поезд»); остальное как есть («iPhone»-регистр внутри не трогаем)."""
+    return text[:1].upper() + text[1:] if text else text
 
 
 _GENRE_NOUN = {"movie": "фильм", "series": "сериал"}
