@@ -495,7 +495,9 @@ def _fetch_open_meteo(lat, lon):
     }
 
 
-_WEEK_HOURLY = ("temperature_2m", "precipitation_probability", "precipitation", "windspeed_10m", "cloudcover")
+# weathercode и visibility — для тумана (часы недели подменяют часы основного провайдера в «завтра», неделе и плане).
+_WEEK_HOURLY = ("temperature_2m", "precipitation_probability", "precipitation", "windspeed_10m", "cloudcover",
+                "weathercode", "visibility")
 _WEEK_HOURLY_CACHE = {}  # (lat2, lon2, tz) -> (ts, hourly)
 _WEEK_HOURLY_TTL = 3600
 

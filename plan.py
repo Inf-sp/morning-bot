@@ -16,16 +16,23 @@ _log = logging.getLogger(__name__)
 
 def _weather_data(place):
     """Прогноз Open-Meteo на 2 дня с почасовыми данными во времени места; сбой — {}."""
-    import vacation
     import weather
-    import weather_provider
     try:
         data = weather.fetch_weather(place["lat"], place["lon"], 2)
-        hours = weather_provider.week_hourly(place["lat"], place["lon"], str(vacation.local_tz(place.get("_cid"))))
-        return {**data, "hourly": hours} if hours else data
+        return weather.with_local_hours(data, place["lat"], place["lon"], place.get("_cid"))
     except Exception:
         _log.warning("plan: tomorrow weather unavailable", exc_info=True)
         return {}
+
+
+def _tomorrow_summary(data):
+    """Погода завтра тем же расчётом, что у недели и прогноза на завтра (weather.day_summary); нет данных — None."""
+    import weather
+    try:
+        return weather.day_summary(data, 1) if len((data.get("daily") or {}).get("time") or []) > 1 else None
+    except Exception:
+        _log.warning("plan: tomorrow summary failed", exc_info=True)
+        return None
 
 
 def _weather_periods(data, now):
@@ -41,7 +48,7 @@ def _weather_periods(data, now):
 BIKE_HOURS = (7, 22)  # окно поездок: с 7 до 22
 BIKE_RAIN_MAX = 30  # %: вероятность дождя выше — час «мокрый»
 BIKE_RAIN_MM = 0.2  # мм за час: больше — мокрый
-BIKE_WIND_MAX = 9  # м/с: сильнее — против ветра тяжело
+BIKE_WIND_MAX = 8  # м/с: от него — «сильный ветер», как значок 💨 и план (weather.STRONG_WIND_MS)
 BIKE_WINDOW_MIN = 2  # часов: короче — не окно
 
 
@@ -61,7 +68,7 @@ def bike_window(hourly, day) -> str:
         if not str(stamp).startswith(day.isoformat()) or not BIKE_HOURS[0] <= int(str(stamp)[11:13]) < BIKE_HOURS[1]:
             continue
         wet = value("precipitation_probability", index) > BIKE_RAIN_MAX or value("precipitation", index) > BIKE_RAIN_MM
-        windy = value("windspeed_10m", index) > BIKE_WIND_MAX
+        windy = value("windspeed_10m", index) >= BIKE_WIND_MAX
         hours.append((int(str(stamp)[11:13]), "rain" if wet else "wind" if windy else ""))
     if not hours or all(bad for _hour, bad in hours) or not any(bad for _hour, bad in hours):
         return ""
@@ -97,7 +104,7 @@ ICE_TMAX = 3  # °C: в эту часть суток не теплее — пр�
 SCARF_TMIN = 6  # °C: холоднее — шарф
 
 
-def weather_day(periods) -> dict:
+def weather_day(periods, summary=None) -> dict:
     """Завтрашняя погода одной строкой вместо трёх частей суток: значок, небо или дождь, от и до, ветер, наледь;
     и что взять с собой. Без AI; частей суток нет — {}."""
     import weather
@@ -112,19 +119,21 @@ def weather_day(periods) -> dict:
     low = min(period.get("tmin", period["tmax"]) for period in periods)
     high = max(period["tmax"] for period in periods)
     wind = max((value for period in periods for value in period.get("winds") or []), default=0)
+    if summary and summary.get("tmax") is not None:  # числа — как у прогноза на завтра и недели: окно 08–20
+        low, high, wind = summary["tmin"], summary["tmax"], float(summary.get("wind") or 0)
     temps = f"около {_degrees(high)}" if _degrees(low) == _degrees(high) else f"от {_degrees(low)} до {_degrees(high)}"
     fog = [period["label"] for period in periods if period.get("fog")]
     lead = ("дождь " + _labels([p["label"] for p in wet]) if wet
             else "туман " + _labels(fog) if fog else sky)  # туман — вместо неба: «туман утром»
     parts = [f"{lead}, {temps}",
-             f"{'сильный ветер' if wind > 10 else 'ветер'} до {wind:.0f} м/с"]
+             f"{'сильный ветер' if wind >= weather.STRONG_WIND_MS else 'ветер'} до {wind:.0f} м/с"]
     if ice:
         parts.append(f"{'гололёд' if wet else 'наледь'} {_labels(ice)}")
     take = (["шапку", "перчатки"] if low <= 0 else ["шарф"] if low <= SCARF_TMIN else []) + (["зонт"] if wet else [])
     # ❄️ — только снег или мороз весь день (не выше 0°); в плюс без снега — знак дождя или неба.
     snowy = any(weather.snowfall(period) for period in periods) or round(high) <= 0
     icon = ("❄️" if snowy else max(wet, key=lambda period: period["rain"])["icon"] if wet
-            else "🌫️" if fog else main["icon"])
+            else "🌫️" if fog else summary["single_icon"] if summary else main["icon"])
     return {"icon": icon, "line": " · ".join(parts), "take": take}
 
 
@@ -154,7 +163,8 @@ def collect(cid, now=None) -> dict:
             "official": [], "holidays": [], "events": [], "premieres": [], "works": [], "works_end": [],
             "concerts_soon": [], "releases": [], "waste": []}
     data = _weather_data(place)
-    plan.update(weather=weather_day(_weather_periods(data, now)), light=daylight(place, tomorrow),
+    plan.update(weather=weather_day(_weather_periods(data, now), _tomorrow_summary(data)),
+                light=daylight(place, tomorrow),
                 bike=bike_window(data.get("hourly"), tomorrow))
 
     def safe(name, call):

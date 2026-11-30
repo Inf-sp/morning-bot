@@ -698,3 +698,27 @@ def test_warning_fog_uses_daytime_hours_like_the_forecasts():
     assert not weather_warn.collect_context(night_fog, "42").fog  # суточный код 45 — не повод для рассылки
     morning = data([3] * 24, [20000] * 8 + [400] * 3 + [20000] * 13)  # модель: пасмурно, видимость 400 м в 08–11
     assert weather.fog_daytime(morning, "2026-12-01") and weather_warn.collect_context(morning, "42").fog
+
+
+def test_one_day_reads_the_same_on_week_tomorrow_and_plan():
+    import plan
+    import weather
+    import weather_provider
+    import weather_weekly
+    from datetime import datetime
+    assert {"weathercode", "visibility"} <= set(weather_provider._WEEK_HOURLY)  # туман в часах «завтра» и плана
+    hours = [f"2026-12-01T{h:02d}:00" for h in range(24)]
+    data = {"daily": {"time": ["2026-11-30", "2026-12-01"], "weathercode": [3, 45], "temperature_2m_min": [1, -2],
+                      "temperature_2m_max": [6, 9], "precipitation_probability_max": [0, 10],
+                      "precipitation_sum": [0, 0], "windspeed_10m_max": [3, 12]},
+            "hourly": {"time": hours, "temperature_2m": [2 + h * 0.25 for h in range(24)],
+                       "precipitation_probability": [0] * 24, "precipitation": [0] * 24,
+                       "windspeed_10m": [9] * 24, "cloudcover": [90] * 24, "weathercode": [3] * 24,
+                       "visibility": [20000] * 24}}
+    summary = weather.day_summary(data, 1)
+    # Окно 08–20: от +4° до +6,75°, ветер 9 — «сильный»; суточный код 45 (туман ночью) — не туман днём.
+    assert (summary["tmin"], summary["tmax"], summary["fog"]) == (4.0, 6.75, False)
+    assert summary["icon"] == "💨" and weather_weekly.day_note({**summary, "rain_real": False}) == "ветер 9 м/с"
+    periods = weather.forecast_periods(data, datetime(2026, 11, 30, 21, 0, tzinfo=weather.TZ), day=1)
+    line = plan.weather_day(periods, summary)["line"]
+    assert "от +4° до +7°" in line and "сильный ветер до 9 м/с" in line  # план = неделя = прогноз на завтра
