@@ -113,7 +113,19 @@ def _rich_assistant_message(title, lines, quote_flags):
     return rich.message(blocks)
 
 
-def assistant_answer(answer: str):
+_QUESTION_LEAD_RE = re.compile(r"^(?:подскажи(?:те)?|скажи(?:те)?|пожалуйста|а)\s*[,:]?\s+", re.I)
+_HINT_MAX = 60  # вопрос длиннее — не заголовок
+
+
+def _title_from_question(question) -> str:
+    """Заголовок ответа-шагов из вопроса, если модель его не дала: «рецепт жареной картошки?» → «Рецепт жареной
+    картошки»; длиннее _HINT_MAX — ""."""
+    text = " ".join(str(question or "").split()).rstrip("?!. ")
+    text = _QUESTION_LEAD_RE.sub("", text)
+    return text[:1].upper() + text[1:] if text and len(text) <= _HINT_MAX else ""
+
+
+def assistant_answer(answer: str, title_hint: str = ""):
     raw_lines = [_clean_line(line) for line in (answer or "").splitlines()]
     lines = [line for line in raw_lines if line]
     if not lines:
@@ -123,6 +135,9 @@ def assistant_answer(answer: str):
     # одной строкой или длинное первое предложение — обычный текст.
     first = _strip_title_emoji(lines[0])
     steps = len(lines) > 1 and all(_STEP_RE.match(_strip_title_emoji(line)) for line in lines[:2])
+    hint = _title_from_question(title_hint) if steps else ""
+    if hint:  # одни шаги без заголовка — заголовок из вопроса, шаги остаются под ним
+        lines, first, steps = [hint, *lines], hint, False
     is_title = len(lines) > 1 and len(first) <= _TITLE_MAX and not steps
     title = first.rstrip(":") if is_title else ""
     body = lines[1:] if is_title else lines

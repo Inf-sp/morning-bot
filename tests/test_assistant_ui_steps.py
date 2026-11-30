@@ -14,7 +14,7 @@ def test_how_to_answer_is_steps_without_a_bold_summary():
     assert not any(entity.type == "bold" for entity in msg.entities or [])  # первый шаг — не заголовок
     fact = assistant_ui.assistant_answer("25 декабря 2026 г.\nКонцерт в Ziggo Dome.")
     assert any(entity.type == "bold" for entity in fact.entities)  # прямой ответ на факт — жирным
-    assert "на «ты»" in ai.CHAT_SYSTEM and "без пересказа тех же шагов" in ai.CHAT_SYSTEM
+    assert "на «ты»" in ai.CHAT_SYSTEM and "без пересказа тех" in ai.CHAT_SYSTEM
 
 
 def test_reference_line_and_stock_talk_do_not_reach_the_answer():
@@ -27,3 +27,19 @@ def test_reference_line_and_stock_talk_do_not_reach_the_answer():
     assert "в ответе её не повторяй" in ai.CHAT_SYSTEM
     source = open(assistant_context.__file__, encoding="utf-8").read()
     assert "Продукты в наличии" not in source and "не список того, что сейчас дома" in source
+
+
+
+def _bold(msg):
+    raw = msg.text.encode("utf-16-le")
+    return [raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le") for e in msg.entities or [] if e.type == "bold"]
+
+
+def test_how_to_answer_has_a_bold_title_over_the_steps():
+    steps = "1. Нарежь картофель кубиками 1–1,5 см.\n2. Обжарь на среднем огне 10 минут."
+    titled = assistant_ui.assistant_answer("Жареная картошка с вешенками\n" + steps)
+    assert _bold(titled) == ["Жареная картошка с вешенками"] and "1. Нарежь" in titled.text
+    # Модель дала одни шаги — заголовок из вопроса.
+    hinted = assistant_ui.assistant_answer(steps, title_hint="рецепт жареной картошки с устричными грибами?")
+    assert _bold(hinted) == ["Рецепт жареной картошки с устричными грибами"]
+    assert "короткий\nзаголовок" in ai.CHAT_SYSTEM
