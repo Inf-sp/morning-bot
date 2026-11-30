@@ -1116,6 +1116,7 @@ def test_hub_collects_a_missing_section_instead_of_showing_it_empty(monkeypatch)
 
     monkeypatch.setattr(leisure_hub, "_warm_today_sections", warm)
     monkeypatch.setattr(leisure_hub, "_show", show)
+    leisure_hub._TODAY_WARM_TRIED.clear()
     asyncio.run(leisure_hub.send_hub(None, "42"))
     assert warmed == [["series", "music"]]  # недостающие виды собраны при открытии
     assert "Новые сериалы:\n• Сёгун" in shown[0] and "Новые музыкальные альбомы:\n• SWIM" in shown[0]
@@ -1368,3 +1369,25 @@ def test_series_source_counts_seasons_airing_this_week(monkeypatch):
     monkeypatch.setattr(tmdb, "trailer_url", lambda *_a: "")
     items = asyncio.run(movie_discovery.get_series_premieres("42"))
     assert len(items) >= 7 and all(item["airing"] for item in items)  # раньше — только стартующие в неделе
+
+
+def test_hub_does_not_wait_again_right_after_a_failed_collect(monkeypatch):
+    import vacation
+    calls = []
+    monkeypatch.setattr(vacation, "active", lambda _cid: False)
+    monkeypatch.setattr(leisure_hub, "today_data", lambda _cid: {"picks": [1, 2, 3], "city": "", "library": {},
+                                                                 "read": {"about": "x"}})
+    monkeypatch.setattr(leisure_hub, "today_options", lambda _cid, _today: {"sections": {}})
+
+    async def warm(cid, kinds):
+        calls.append(kinds)  # источник не ответил — видов так и нет
+
+    async def show(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(leisure_hub, "_warm_today_sections", warm)
+    monkeypatch.setattr(leisure_hub, "_show", show)
+    leisure_hub._TODAY_WARM_TRIED.clear()
+    asyncio.run(leisure_hub.send_hub(None, "43"))
+    asyncio.run(leisure_hub.send_hub(None, "43"))
+    assert len(calls) == 1  # второе открытие — сразу, без нового ожидания 12 с

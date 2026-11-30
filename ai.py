@@ -271,6 +271,9 @@ def _remaining_seconds() -> float | None:
     return max(0.0, float(deadline) - time.monotonic())
 
 
+provider_runtime.remaining_seconds_hook = _remaining_seconds  # срок цепочки — для учёта таймаутов
+
+
 def _deadline_error() -> LLMProviderError:
     return LLMProviderError(
         "chain", "response deadline exceeded", temporary=True,

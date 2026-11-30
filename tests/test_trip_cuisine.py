@@ -624,6 +624,8 @@ def test_week_icon_ignores_night_rain_with_local_hourly():
 
 
 def test_home_menu_drops_notes_that_repeat_the_name_and_fixes_typos(monkeypatch):
+    # Путь ИИ (описания блюд): дома блюдо дня берётся из выверенной базы — здесь она пустая.
+    monkeypatch.setattr(day_menu, "_dish_of_day_base", lambda: {})
     monkeypatch.setattr(day_menu, "home_meals", lambda meals: list(meals))  # правила каждого приёма пищи
     import language_tool
     _setup(monkeypatch, {
@@ -649,6 +651,8 @@ def test_home_menu_drops_notes_that_repeat_the_name_and_fixes_typos(monkeypatch)
 
 
 def test_home_menu_drops_a_note_with_an_unclear_mistake(monkeypatch):
+    # Путь ИИ (описания блюд): дома блюдо дня берётся из выверенной базы — здесь она пустая.
+    monkeypatch.setattr(day_menu, "_dish_of_day_base", lambda: {})
     monkeypatch.setattr(day_menu, "home_meals", lambda meals: list(meals))  # правила каждого приёма пищи
     import language_tool
     _setup(monkeypatch, {"lunch": {"name": "Уха", "note": "суп из сважей рыбы"}})

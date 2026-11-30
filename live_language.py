@@ -25,8 +25,14 @@ def grammar_topics(language) -> tuple:
         data = json.loads(_TOPICS_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return ()
-    topics = tuple(data.get(language) or ())
-    if language == "nl" and topics:  # темы лексики и коммуникации — темой дня из самой темы обучения
+    return tuple(data.get(language) or ())
+
+
+def day_topics(language) -> tuple:
+    """Темы для темы дня: статичная грамматика и (у nl) темы лексики и коммуникации из тем обучения — их карточку
+    собирает ИИ, поэтому в статичный набор grammar_topics они не входят."""
+    topics = grammar_topics(language)
+    if language == "nl" and topics:
         import learning_themes
         topics += tuple(learning_themes.theme_topic(theme[0]) for theme in learning_themes.THEMES if not theme[4])
     return topics
@@ -39,7 +45,7 @@ def grammar_of_day(cid, language="nl", renew=False) -> dict:
     подбирается заново. Когда показаны все темы уровня — круг заново. Прогресс — в профиле по языку.
     renew — «Новая тема»: сразу следующая несыгранная, она становится темой дня.
     """
-    topics = grammar_topics(language) or grammar_topics("nl")
+    topics = day_topics(language) or day_topics("nl")
     if not topics:
         return {}
     today = datetime.now(config.TZ).date().isoformat()
@@ -72,6 +78,16 @@ def grammar_of_day(cid, language="nl", renew=False) -> dict:
     return _as_card(chosen)
 
 
+def _fits_level(by_id, topic_id, allowed) -> bool:
+    """Сегодняшняя тема подходит уровню — или у её темы обучения нет тем этого уровня (взята любая)."""
+    import learning_themes
+    if by_id[topic_id]["level"] in allowed:
+        return True
+    theme = learning_themes.theme(learning_themes.theme_of(topic_id))
+    ids = theme[4] if theme else ()
+    return not any(by_id[item]["level"] in allowed for item in ids if item in by_id)
+
+
 def _theme_pick(cid, by_id, progress, allowed, today, renew) -> dict | None:
     """Тема дня по темам обучения (`learning_themes`): из включённых и не изученных, по порядку списка; внутри темы —
     её грамматические темы уровня (нет на уровне — любые), ещё не показанные. Все показаны — тема изучена, дальше
@@ -80,8 +96,8 @@ def _theme_pick(cid, by_id, progress, allowed, today, renew) -> dict | None:
     current = progress.get("id")
     enabled = learning_themes.enabled(cid)
     if (not renew and progress.get("date") == today and current in by_id
-            and learning_themes.theme_of(current) in enabled):
-        return _as_card(by_id[current])
+            and learning_themes.theme_of(current) in enabled and _fits_level(by_id, current, allowed)):
+        return _as_card(by_id[current])  # сменили уровень — тема дня подбирается заново
     seen = set(progress.get("seen") or [])
     for number in enabled:
         theme = learning_themes.theme(number)
@@ -265,7 +281,7 @@ def build_lesson_card(topic) -> dict | None:
 
 def upcoming_topics(cid, language="nl", count=2) -> list:
     """Тема дня и следующие несыгранные темы уровня (их покажет «Новая тема») — для заблаговременных карточек."""
-    topics = grammar_topics(language) or grammar_topics("nl")
+    topics = day_topics(language) or day_topics("nl")
     progress = dict(((store.get_profile(cid) or {}).get("grammar_progress") or {}).get(language) or {})
     allowed = _LEVEL_TOPICS.get(store.get_level(cid, _LANGUAGE_NAMES.get(language, language)), _LEVEL_TOPICS["simple"])
     seen = set(progress.get("seen") or [])

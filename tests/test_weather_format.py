@@ -684,3 +684,17 @@ def test_full_forecast_fog_from_visibility_and_knmi_not_only_model(monkeypatch):
     monkeypatch.setattr(weather, "fog_warning", lambda *_a: ("later", later))
     assert weather.mark_fog(periods, {"visibility": 20000}, place, now) == {"label": "Ночью", "level": "жёлтый"}
     assert periods[1]["fog"] and not periods[0].get("fog")
+
+
+def test_warning_fog_uses_daytime_hours_like_the_forecasts():
+    import weather
+    import weather_warn
+    def data(codes, visibility):
+        hours = [f"2026-12-01T{h:02d}:00" for h in range(24)]
+        return {"daily": {"time": ["2026-12-01"], "weathercode": [45]},
+                "hourly": {"time": hours, "weathercode": codes, "visibility": visibility}}
+    night_fog = data([45] * 6 + [3] * 18, [200] * 6 + [20000] * 18)  # туман только до 06:00
+    assert not weather.fog_daytime(night_fog, "2026-12-01")
+    assert not weather_warn.collect_context(night_fog, "42").fog  # суточный код 45 — не повод для рассылки
+    morning = data([3] * 24, [20000] * 8 + [400] * 3 + [20000] * 13)  # модель: пасмурно, видимость 400 м в 08–11
+    assert weather.fog_daytime(morning, "2026-12-01") and weather_warn.collect_context(morning, "42").fog

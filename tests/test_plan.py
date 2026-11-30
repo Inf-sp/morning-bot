@@ -22,7 +22,7 @@ def test_plan_has_weather_and_everything_for_tomorrow():
         "❄️ Погода: облачно, от -1° до +3° · ветер до 5 м/с · наледь утром\n\n"  # без «Светло» и «Возьми»
         "⚠️ Предупреждение: Код жёлтый KNMI — ветер, завтра с 10:00 до 18:00.\n\n"
         "🎉 Праздник: Sinterklaasavond\nВечер подарков.\n\n"  # праздник и события — в конце, с описанием
-        "🏙️ Городское событие: Ice rink on Waagplein · Waagplein · до 3 января · бесплатно\n"
+        "🏙️ Городское событие: Ice rink on Waagplein · Waagplein · до 3 января · бесплатно\n\n"  # каждый пункт — с пустой строкой
         "🎬 Премьера: Дюна · фантастика")
 
 
@@ -124,3 +124,28 @@ def test_events_go_last_with_time_place_and_a_short_description():
         "works": [{"title": "Haarlem – Alkmaar", "start": date(2026, 11, 25), "end": date(2026, 11, 30)}]}).text
     assert text.endswith("🎫 Концерт: Muse · 20:00 · Ziggo Dome, Amsterdam · твой артист\nСтадионный рок с оркестром.")
     assert text.index("🚧") < text.index("🎫")
+
+
+def test_tomorrow_plan_lists_each_item_apart_and_tomorrows_premieres():
+    msg = myday_ui.tomorrow_plan({
+        "day": date(2026, 12, 1), "city": "Alkmaar", "cc": "NL", "flag": "🇳🇱",
+        "weather": {"icon": "🌧️", "line": "дождь вечером, от +4° до +6° · ветер до 8 м/с"},
+        "bike": "сухо 07:00–19:00, потом дождь",
+        "week_premieres": [("movie", {"title": "Paper Tiger", "title_ru": "Бумажный тигр", "genres": ["crime"],
+                                      "release_date": "2026-12-01", "note": "Два брата втянуты в криминал."}),
+                           ("series", {"name": "Blade Runner 2099", "network": "Prime Video",
+                                       "release_date": "2026-12-01"})],
+        "works": [], "official": [], "holidays": [], "events": [], "premieres": []})
+    assert ("🌧️ Погода: дождь вечером, от +4° до +6° · ветер до 8 м/с\n\n"
+            "🚲 Велосипед: сухо 07:00–19:00, потом дождь\n\n") in msg.text  # пустая строка между пунктами
+    assert "🎬 Премьера фильма: Бумажный тигр (Paper Tiger) · криминал\nДва брата втянуты в криминал." in msg.text
+    assert "\n\n📺 Новый сериал: Blade Runner 2099 · Prime Video" in msg.text
+
+
+def test_tomorrow_premieres_come_from_the_leisure_feed(monkeypatch):
+    import leisure_hub
+    feed = [("movie", {"title": "A", "release_date": "2026-12-01"}), ("movie", {"title": "B", "release_date": "2026-12-01"}),
+            ("series", {"name": "S", "release_date": "2026-12-02"}), ("music", {"title": "X", "date": "2026-12-01"})]
+    monkeypatch.setattr(leisure_hub, "premieres_feed", lambda *_a, **_k: feed)
+    found = plan._tomorrow_premieres("42", date(2026, 12, 1))
+    assert [(kind, item.get("title") or item.get("name")) for kind, item in found] == [("movie", "A"), ("music", "X")]

@@ -270,6 +270,8 @@ def render_word_card(builder, entry, *, explain=False, example_index=0):
     # У существительного в скобках — множественное («Het brein (de breinen)»), нет его — «(сущ.)»; у остальных —
     # сокращённая часть речи («нар.», «слаб. гл.»).
     paren = plural or (pos_abbr(pos) if pos else "")
+    if paren in ("фраза", "разг. фраза") and term.rstrip()[-1:] in ".!?…":
+        paren = ""  # целое предложение («Ik ga naar huis.») — «(фраза)» в скобках ничего не добавляет
     if paren:
         builder.text_line(f" ({paren})")
     meanings = _meanings(card.get("translation") or entry.get("translation") or entry.get("ru"))

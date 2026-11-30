@@ -276,6 +276,14 @@ def _compact_forecast_line(icon, tmax, rain, rain_mm, rain_periods, wind_ms):
     return f"{icon} Погода: " + " · ".join(parts)
 
 
+def fog_daytime(data, day_str) -> bool:
+    """Туман днём (окно DAYTIME_START_H..DAYTIME_END_H): код тумана хотя бы в один час или видимость меньше
+    километра — тот же признак, что у частей суток в прогнозах; суточный код (туман и в 3 ночи) — не в счёт."""
+    codes = _daytime_values(data, day_str, "weathercode")
+    visibility = _daytime_values(data, day_str, "visibility")
+    return any(code in FOG_CODES for code in codes) or any(float(value) < FOG_VISIBILITY_M for value in visibility)
+
+
 def _daytime_values(data, day_str, key):
     """Значения hourly-показателя в дневном окне DAYTIME_START_H..DAYTIME_END_H."""
     try:
