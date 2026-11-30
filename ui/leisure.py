@@ -803,7 +803,7 @@ def today_week_premiere(kind, item) -> dict:
         meta = ["фильм", *genres, item.get("country_label"), when]
     return {"kind": kind, "name": " ".join(str(name or "").split()), "url": url or "",
             "meta": [" ".join(str(value).split()) for value in meta if str(value or "").strip()],
-            "about": item.get("note") or about or ""}
+            "about": item.get("note") or about or (premiere_fallback_about(item, kind) if kind != "music" else "")}
 
 
 def _premiere_line(b: MessageBuilder, pick) -> None:
@@ -1176,6 +1176,28 @@ def trailer_link(item) -> str:
     return f"https://www.youtube.com/results?search_query={quote_plus(query)}" if name else ""
 
 
+def premiere_name(item, kind) -> str:
+    """Название премьеры: не по-русски — русское и оригинал в скобках («Идёт серенький волчок (Dolazi mali sivi
+    vuk)»); русского ещё нет — оригинал."""
+    name = " ".join(str(item.get("name") if kind == "series" else _item_value(item, "title", "") or "").split())
+    russian = " ".join(str(item.get("title_ru") or "").split())
+    if russian and name and not re.search(r"[а-яё]", name, re.I) and russian.casefold() != name.casefold():
+        return f"{russian} ({name})"
+    return name
+
+
+_GENRE_NOUN = {"movie": "фильм", "series": "сериал"}
+
+
+def premiere_fallback_about(item, kind) -> str:
+    """Описание без ИИ, когда его ещё нет: «Документальный фильм.», «Фильм в жанре «драма».» — по первому жанру."""
+    genre = _movie_genres_for_line(item).split(", ")[0].strip()
+    noun = _GENRE_NOUN.get(kind, "фильм")
+    if genre.endswith(noun):
+        return f"{genre[:1].upper()}{genre[1:]}."
+    return f"{noun.capitalize()} в жанре «{genre}»." if genre else f"{noun.capitalize()}."
+
+
 def _week_item(item, kind) -> tuple:
     """(имя, ссылка, метаданные, описание) пункта вкладки — как блок хаба; у альбома сначала исполнитель."""
     if kind == "music":
@@ -1183,10 +1205,10 @@ def _week_item(item, kind) -> tuple:
                 (f"— «{item.get('title')}»", item.get("genre_label"), item.get("country_label")), item.get("about"))
     if kind == "series":
         season = int(item.get("season_number") or 0)
-        return (item.get("name"), trailer_link(item),
+        return (premiere_name(item, kind), trailer_link(item),
                 (_movie_genres_for_line(item).replace(", ", " · "), f"{season}-й сезон" if season > 1 else "",
                  item.get("country_label"), item.get("network")), item.get("overview"))
-    return (_item_value(item, "title", ""), trailer_link(item),
+    return (premiere_name(item, kind), trailer_link(item),
             (_movie_genres_for_line(item).replace(", ", " · "), item.get("country_label"), item.get("platform")),
             _item_value(item, "overview", ""))
 
@@ -1279,7 +1301,8 @@ def premiere_card(feed, index=0, section="k") -> MessageSpec:
     values = [_RELEASE_TYPES.get(release) or _PREMIERE_TYPE[kind], premiere_date(kind, item),
               *(value for value in values if value != release)]
     b.line(" · ".join(values))
-    about = _hub_about(item.get("note") or about)  # описание премьеры (AI), без него — начало описания источника
+    # Описание премьеры (AI), без него — начало описания источника по-русски, а не пустота — строка по жанру.
+    about = _hub_about(item.get("note") or about) or (premiere_fallback_about(item, kind) if kind != "music" else "")
     if about:
         b.spacer()
         b.line(about)
