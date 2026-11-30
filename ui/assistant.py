@@ -59,6 +59,8 @@ def _split_leading_label(line: str):
 
 
 _TITLE_MAX = 80  # первая строка длиннее — это уже ответ, а не заголовок
+# Шаги «как сделать» (разогрей, положи, переверни) — не заголовок: первая строка такого ответа — первый шаг.
+_STEP_RE = re.compile(r"^(?:\d+[.)]\s*)?[А-ЯЁ][а-яё]+(?:й|и|ь)(?:те)?\b")
 
 
 def _rich_assistant_message(title, lines, quote_flags):
@@ -120,7 +122,8 @@ def assistant_answer(answer: str):
     # Прямой ответ — короткая первая строка над пояснением («25 декабря 2026 г.») — жирным, со своей точкой. Ответ
     # одной строкой или длинное первое предложение — обычный текст.
     first = _strip_title_emoji(lines[0])
-    is_title = len(lines) > 1 and len(first) <= _TITLE_MAX
+    steps = len(lines) > 1 and all(_STEP_RE.match(_strip_title_emoji(line)) for line in lines[:2])
+    is_title = len(lines) > 1 and len(first) <= _TITLE_MAX and not steps
     title = first.rstrip(":") if is_title else ""
     body = lines[1:] if is_title else lines
     b = MessageBuilder()
