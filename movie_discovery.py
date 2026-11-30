@@ -2,7 +2,7 @@
 
 import logging
 import asyncio
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto
 
@@ -281,6 +281,7 @@ _TRENDING_SERIES = 10  # сериалов из тренда недели, у к�
 _MIN_SERIES_VOTES = 20  # не любимый сериал с меньшим числом голосов TMDb — малоизвестный
 _AIRING_SERIES = 20  # сериалов с эпизодами недели на стриминге страны, у которых ищется сезон
 _AIRING_MIN_RATING = 6.0  # такой сериал с оценками ниже — не в новинки
+_AIRING_SEASON_DAYS = 120  # сезон, идущий на стриминге: начался не раньше (и в этом году)
 _SERIES_MAX = 15  # новых сериалов и сезонов: лента недели берёт до десяти, не меньше семи
 
 
@@ -317,11 +318,15 @@ async def get_series_premieres(cid):
     week_end = week_start + timedelta(days=6)
 
     async def airing_seasons(item):
-        """Эпизоды на стриминге страны на этой неделе: новый сериал — как есть, иначе сезон, стартующий в неделе."""
+        """Эпизоды на стриминге страны на этой неделе: новый сериал — как есть, иначе текущий сезон, если он начался
+        в этом году (идёт по неделям — новые серии выходят сейчас; раньше брался только сезон, стартующий в неделе,
+        и в ленте оставалось два сериала)."""
         if week_start.isoformat() <= str(item.get("release_date") or "")[:10] <= week_end.isoformat():
             return [{**item, "airing": True}]
-        seasons = await asyncio.to_thread(tmdb.upcoming_tv_seasons, item.get("id"), week_start, week_end)
-        return [{**season, "airing": True} for season in seasons]
+        season_start = max(date(today.year, 1, 1), today - timedelta(days=_AIRING_SEASON_DAYS))
+        seasons = await asyncio.to_thread(tmdb.upcoming_tv_seasons, item.get("id"), season_start, week_end)
+        latest = max(seasons, key=lambda season: str(season.get("release_date") or ""), default=None)
+        return [{**latest, "airing": True}] if latest else []
 
     favorite_groups, new_series, trending, airing = await asyncio.gather(
         asyncio.gather(*(favorite_seasons(value) for value in favorites)),
