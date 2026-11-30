@@ -681,7 +681,7 @@ def test_my_day_weather_shows_fog_now_instead_of_clear(monkeypatch):
     monkeypatch.setattr(myday, "_premiere_of_day", lambda _cid: None)
     text, _entities = myday._build_day_text("42")
     line = next(row for row in text.split("\n") if "Погода" in row)
-    assert line.startswith("🌫️") and "туман сейчас" in line and "ясно" not in line
+    assert line.startswith("☁️") and "туман сейчас" in line and "ясно" not in line
 
 
 
@@ -734,10 +734,10 @@ def test_my_day_sees_fog_from_knmi_warning_and_low_visibility(monkeypatch):
     # Модель видит «ясно», но видимость 300 м — туман.
     monkeypatch.setattr(myday.weather, "fetch_current_conditions", lambda *_a: {"weathercode": 0, "visibility": 300})
     monkeypatch.setattr(meteoalarm, "warnings_for", lambda *_a, **_k: [])
-    assert weather_line().startswith("🌫️") and "туман сейчас" in weather_line()
+    assert weather_line().startswith("☁️") and "туман сейчас" in weather_line()
     # Код и видимость — «ясно», но действует жёлтый код KNMI о тумане.
     monkeypatch.setattr(myday.weather, "fetch_current_conditions", lambda *_a: {"weathercode": 0, "visibility": 20000})
     monkeypatch.setattr(meteoalarm, "warnings_for", lambda *_a, **_k: [
         {"level": 2, "kind": 4, "level_ru": "жёлтый", "onset": today - timedelta(hours=1), "expires": None}])
     line = weather_line()
-    assert line.startswith("🌫️") and "туман сейчас" in line and "жёлтый код KNMI" in line
+    assert line.startswith("☁️") and "туман сейчас" in line and "жёлтый код KNMI" in line

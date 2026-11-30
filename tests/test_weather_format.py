@@ -1,3 +1,4 @@
+import re
 import asyncio
 import os
 from datetime import datetime
@@ -660,11 +661,11 @@ def test_fog_in_forecast_hours_shows_in_periods_and_tomorrow_line():
     }
     periods = weather.forecast_periods(data, datetime(2026, 10, 15, 21, 0, tzinfo=weather.TZ), day=1)
     morning = periods[0]
-    assert morning["label"] == "Утром" and morning["fog"] and morning["icon"] == "🌫️"
-    assert not periods[1]["fog"] and periods[1]["icon"] != "🌫️"  # днём тумана нет — небо как есть
+    assert morning["label"] == "Утром" and morning["fog"] and morning["icon"] == "☁️"
+    assert not periods[1]["fog"] and not periods[1].get("fog_pct")  # днём тумана нет — небо как есть
     day = plan.weather_day(periods)
-    assert day["icon"] == "🌫️" and day["line"].startswith("туман утром, ")
-    assert "🌫️ туман" in dict(weather._period_lines(morning))["Осадки"]
+    assert day["icon"] == "☁️" and day["line"].startswith("туман утром, ")
+    assert re.search(r"· туман \d+%", dict(weather._period_lines(morning))["Осадки"])  # словами, как дождь
 
 
 def test_full_forecast_fog_from_visibility_and_knmi_not_only_model(monkeypatch):
@@ -677,7 +678,7 @@ def test_full_forecast_fog_from_visibility_and_knmi_not_only_model(monkeypatch):
     # Модель тумана не видит, а видимость сейчас 300 м — туман в текущей части суток.
     monkeypatch.setattr(weather, "fog_warning", lambda *_a: (None, None))
     assert weather.mark_fog(periods, {"weathercode": 3, "visibility": 300}, place, now) == {}
-    assert periods[0]["fog"] and periods[0]["icon"] == "🌫️" and not periods[1].get("fog")
+    assert periods[0]["fog"] and periods[0]["icon"] == "☁️" and not periods[1].get("fog")
     # Предупреждение KNMI с 02:00 — туман ночью, с кодом KNMI.
     periods = [{"label": "Вечером", "icon": "☁️"}, {"label": "Ночью", "icon": "☁️"}]
     later = {"onset": now.replace(hour=2) + timedelta(days=1), "level_ru": "жёлтый"}
@@ -722,3 +723,19 @@ def test_one_day_reads_the_same_on_week_tomorrow_and_plan():
     periods = weather.forecast_periods(data, datetime(2026, 11, 30, 21, 0, tzinfo=weather.TZ), day=1)
     line = plan.weather_day(periods, summary)["line"]
     assert "от +4° до +7°" in line and "сильный ветер до 9 м/с" in line  # план = неделя = прогноз на завтра
+
+
+def test_week_fog_is_a_cloud_icon_and_a_share_like_rain():
+    import weather
+    import weather_weekly
+    hours = [f"2026-12-04T{h:02d}:00" for h in range(24)]
+    visibility = [20000] * 8 + [300] * 5 + [20000] * 11  # туман 5 из 12 дневных часов
+    data = {"daily": {"time": ["2026-12-03", "2026-12-04"], "weathercode": [3, 45], "temperature_2m_min": [1, 2],
+                      "temperature_2m_max": [6, 4], "precipitation_probability_max": [0, 0],
+                      "precipitation_sum": [0, 0], "windspeed_10m_max": [3, 3]},
+            "hourly": {"time": hours, "temperature_2m": [4] * 24, "precipitation_probability": [0] * 24,
+                       "precipitation": [0] * 24, "windspeed_10m": [3] * 24, "cloudcover": [60] * 24,
+                       "weathercode": [3] * 24, "visibility": visibility}}
+    day = weather.day_summary(data, 1)
+    assert day["single_icon"] == "☁️" and day["fog_pct"] == 42
+    assert weather_weekly.day_note(day) == "туман 42%"
