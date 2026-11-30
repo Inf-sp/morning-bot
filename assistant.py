@@ -42,6 +42,9 @@ _THINK_OPEN_RE = re.compile(r"<think(?:\s[^>]*)?>", re.IGNORECASE)
 _THINK_CLOSE_RE = re.compile(r"</think\s*>", re.IGNORECASE)
 
 
+_REFERENCE_LINE_RE = re.compile(r"(?im)^[ \t]*справка\s*:.*(?:\n|$)")
+
+
 def _visible_model_text(value, *, streaming=False):
     """Удаляет служебные рассуждения модели до попадания в Telegram или историю."""
     text = str(value or "")
@@ -59,6 +62,8 @@ def _visible_model_text(value, *, streaming=False):
             break
         position = closing.end()
     visible = "".join(pieces)
+    # «Справка: сегодня 30 ноября…» — служебная строка вопроса; модель иногда повторяет её в конце ответа.
+    visible = _REFERENCE_LINE_RE.sub("", visible)
     if streaming:
         # Тег может прийти несколькими SSE-кусочками: «<th» + «ink>». Пока
         # он не собран, не даём его началу попасть в предварительный просмотр.
@@ -413,7 +418,9 @@ async def chat_reply(bot, cid, text):
     if personal:
         call_hist = [*hist[:-1], {"role": "user", "content": (
             f"{question}\n\nДанные пользователя — опирайся на них, называй его конкретные вещи, "
-            "продукты и любимое; не выдумывай того, чего в списке нет:\n"
+            "продукты и любимое; не выдумывай того, чего в списке нет. «Мои продукты» — то, что он любит и обычно "
+            "покупает, а не то, что сейчас дома: не сообщай, чего нет или что придётся купить, если он сам об этом "
+            "не спросил:\n"
             f"{secure.wrap_untrusted(personal, 'данные пользователя')}"
         )}]
     # Rich drafts are Telegram's native live preview surface. Classic bots and

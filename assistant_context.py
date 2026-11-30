@@ -1,7 +1,7 @@
 """Личные данные для ответа ассистента: только раздел, о котором вопрос.
 
 «Какие носки мне купить?» → вещи «Моего шкафа» с цветами и стиль; «что приготовить
-без мяса» → продукты в наличии, кухни и ограничения; «что посмотреть похожего» →
+без мяса» → мои продукты (что любит и покупает), кухни и ограничения; «что посмотреть похожего» →
 «Моя фильмотека», «Моя музыка». Раздел ограничен по длине, чтобы не
 раздувать запрос; без подходящей темы ничего не добавляется.
 """
@@ -68,7 +68,8 @@ def _food(cid):
     import settings
     from fridge_model import _fridge_available
     available = [str(name) for name in _fridge_available(store.get_list(config.FRIDGE_KEY, str(cid)))]
-    lines = [f"Продукты в наличии: {', '.join(name for name in available[:60] if name) or 'нет отметок'}"]
+    lines = [f"Мои продукты (что любит и обычно покупает; не список того, что сейчас дома): "
+             f"{', '.join(name for name in available[:60] if name) or 'нет отметок'}"]
     cuisines = settings.cuisine_labels(cid)
     if cuisines:
         lines.append(f"Любимые кухни: {', '.join(label.split(' ', 1)[-1] for label in cuisines)}")
