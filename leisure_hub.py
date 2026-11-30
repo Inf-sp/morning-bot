@@ -84,7 +84,7 @@ def _popularity(item):
 
 
 _SERIES_TTL_DAYS = 7
-_SERIES_VERSION = 4  # v4 — до пятнадцати (лента — не меньше семи); v3 — сериалы недели на стриминге страны, с платформой
+_SERIES_VERSION = 5  # v5 — идущие на стриминге сезоны этого года (не только стартующие в неделе); v4 — v4 — до пятнадцати (лента — не меньше семи); v3 — сериалы недели на стриминге страны, с платформой
 _ALBUM_NOTES_TTL = 180 * 86400
 
 
@@ -395,14 +395,18 @@ def this_week(items, today, movie=False, minimum=None) -> list:
     fitting = [(item, released(item)) for item in items or []]
     fitting = [(item, day) for item, day in fitting
                if day and day.year == today.year and (not movie or is_new_release(item))]
-    week = [item for item, day in fitting if monday <= day <= sunday]
+    # Сериал идёт на стриминге на этой неделе (airing: сезон этого года, новые серии сейчас) — премьера недели.
+    week = [item for item, day in fitting if monday <= day <= sunday or item.get("airing")]
     minimum = _FEED_MIN if minimum is None else minimum
     if len(week) >= minimum:
         return week
-    near = sorted(((item, day) for item, day in fitting if not monday <= day <= sunday
-                   and monday - timedelta(days=_NEAR_WEEK_DAYS) <= day <= sunday + timedelta(days=7)),
+    rest = [(item, day) for item, day in fitting if not (monday <= day <= sunday or item.get("airing"))]
+    near = sorted((pair for pair in rest
+                   if monday - timedelta(days=_NEAR_WEEK_DAYS) <= pair[1] <= sunday + timedelta(days=7)),
                   key=lambda pair: abs((pair[1] - today).days))
-    return week + [item for item, _day in near[:minimum - len(week)]]
+    # Ближайших мало — остальные премьеры этого года по близости даты: в категории всегда не меньше minimum.
+    far = sorted((pair for pair in rest if pair not in near), key=lambda pair: abs((pair[1] - today).days))
+    return week + [item for item, _day in [*near, *far][:minimum - len(week)]]
 
 
 def _pools(cid, today, fetch=False, *, music=False) -> dict:

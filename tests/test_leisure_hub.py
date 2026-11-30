@@ -1336,3 +1336,36 @@ def test_premiere_title_always_starts_with_a_capital():
     foreign = {"title": "dolazi mali sivi vuk", "title_ru": "идёт серенький волчок", "date": "2026-12-03"}
     assert leisure_ui.premiere_name(foreign, "movie") == "Идёт серенький волчок (Dolazi mali sivi vuk)"
     assert leisure_ui.today_week_premiere("movie", film)["name"] == "Поезд"
+
+
+def test_series_category_always_has_at_least_seven():
+    from datetime import date
+    today = date(2026, 11, 30)  # неделя 30 ноября — 6 декабря
+    items = [{"name": "Неделя", "release_date": "2026-12-02"},
+             {"name": "Идёт на Netflix", "release_date": "2026-10-03", "airing": True},  # сезон идёт, серии сейчас
+             *({"name": f"Раньше {n}", "release_date": f"2026-0{n}-10"} for n in range(3, 9)),
+             {"name": "Прошлый год", "release_date": "2025-11-30"}]
+    picked = [item["name"] for item in leisure_hub.this_week(items, today)]
+    assert picked[:2] == ["Неделя", "Идёт на Netflix"] and len(picked) == 7  # добрано ближайшими этого года
+    assert "Прошлый год" not in picked
+
+
+
+def test_series_source_counts_seasons_airing_this_week(monkeypatch):
+    import movie_discovery
+    tmdb = movie_discovery.tmdb
+    shows = [{"id": n, "name": f"Show {n}", "release_date": "2019-05-01", "rating": 7.5, "vote_count": 500,
+              "poster": "p", "overview": "О."} for n in range(1, 9)]
+    monkeypatch.setattr(movie_discovery.store, "get_list", lambda *_a: [])
+    monkeypatch.setattr(movie_discovery.store, "get_settings", lambda _cid: {"cc": "NL"})
+    monkeypatch.setattr(tmdb, "upcoming_tv_releases", lambda *_a: [])
+    monkeypatch.setattr(tmdb, "trending", lambda _kind: [])
+    monkeypatch.setattr(tmdb, "airing_tv", lambda *_a: shows)  # идут на стриминге, сезон начался осенью
+    monkeypatch.setattr(tmdb, "upcoming_tv_seasons", lambda show_id, start, end: [
+        {"id": show_id, "name": f"Show {show_id}", "release_date": "2026-10-10", "season_number": 2,
+         "rating": 7.5, "vote_count": 500}] if str(start) <= "2026-10-10" <= str(end) else [])
+    monkeypatch.setattr(tmdb, "watch_provider", lambda *_a: "Netflix")
+    monkeypatch.setattr(tmdb, "english_poster", lambda *_a: "")
+    monkeypatch.setattr(tmdb, "trailer_url", lambda *_a: "")
+    items = asyncio.run(movie_discovery.get_series_premieres("42"))
+    assert len(items) >= 7 and all(item["airing"] for item in items)  # раньше — только стартующие в неделе
