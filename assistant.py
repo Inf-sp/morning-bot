@@ -492,7 +492,7 @@ async def chat_reply(bot, cid, text):
     store.chat_history[str(cid)] = hist[-10:]
     store.last_answer[str(cid)] = answer
     store.last_surface[str(cid)] = "chat"
-    msg = assistant_ui.assistant_answer((answer or "").strip() or "Пусто, попробуй ещё раз.")
+    msg = assistant_ui.assistant_answer((answer or "").strip() or "Пусто, попробуй ещё раз.", title_hint=text)
     if draft is not None:
         try:
             await rich_delivery.send(bot, cid, msg)
