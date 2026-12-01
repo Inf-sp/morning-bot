@@ -292,10 +292,10 @@ def build_wardrobe_keyboard(cid=None):
     # «Пропустить» — красная, первой строкой: образ не подошёл — сразу новый (тот же w_look, что «Новый образ»).
     # «Создать образ» (стандартного цвета) — выбор повода (в магазин, на работу…), кнопки — на месте. «Пропустить»
     # нет; старая w_look из истории чата по-прежнему даёт новый образ.
-    # «+ Теплее / − Прохладнее» — первой строкой: один слой за нажатие (adjust_warmth), стандартного цвета.
+    # «Теплее / Прохладнее» — первой строкой: один слой за нажатие (adjust_warmth), стандартного цвета.
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("+ Теплее", callback_data="w_warm"),
-         InlineKeyboardButton("− Прохладнее", callback_data="w_cool")],
+        [InlineKeyboardButton("Теплее", callback_data="w_warm"),
+         InlineKeyboardButton("Прохладнее", callback_data="w_cool")],
         [InlineKeyboardButton("Создать образ", callback_data="w_create")],
         *_kb([[("🎚️ Настроить шкаф", "w_closet"), ("#️⃣ Главная", "m_menu")]]).inline_keyboard,
     ])
@@ -526,7 +526,7 @@ def _look_data(cid, w, best_sorted, weather_ctx, flags, selected_styles, previou
 
 
 async def adjust_warmth(bot, cid, direction, q=None):
-    """«+ Теплее» (direction 1) / «− Прохладнее» (−1) под образом дня: один слой за нажатие (wardrobe_outfit.warmer /
+    """«Теплее» (direction 1) / «Прохладнее» (−1) под образом дня: один слой за нажатие (wardrobe_outfit.warmer /
     cooler), остальной образ тот же; сообщение правится на месте. Менять нечего — короткий ответ на кнопке."""
     from wardrobe_outfit import cooler, warmer
     cached = _get_cached_look(cid)
