@@ -151,7 +151,7 @@ JSON без Markdown: {{"choice":1}}"""
 
 
 def _occasion_prompt(outfits, ctx, styles, prefs_text, trends, occasion, closet):
-    """«Создать образ»: выбрать комплект под повод и объяснить выбор; докупить — одну вещь, которой в шкафу нет."""
+    """«Создать образ»: два лучших комплекта под повод, аксессуары к ним и одна вещь, которой в шкафу нет."""
     import secure
     import wardrobe_occasions
     label = wardrobe_occasions.PROFILES[occasion]["label"]
@@ -162,7 +162,8 @@ def _occasion_prompt(outfits, ctx, styles, prefs_text, trends, occasion, closet)
     trend_lines = "\n".join(f"- {trend}" for trend in trends)
     closet_lines = "\n".join(f"- {item.get('zone')}: {public_item_name(item)}" for item in closet)
     return f"""Ты персональный стилист. Повод: «{label}». Все комплекты ниже уже подходят по погоде.
-Выбери один — самый уместный для повода, стильный и с лучшим сочетанием цветов.
+Выбери два разных — самые уместные для повода, стильные и с лучшим сочетанием цветов: choice — лучший,
+second — второй вариант.
 
 Погода: {_weather_line(ctx)}
 Стиль: {", ".join(styles) or "любой"}
@@ -177,30 +178,29 @@ def _occasion_prompt(outfits, ctx, styles, prefs_text, trends, occasion, closet)
 {secure.wrap_untrusted(closet_lines, "шкаф")}
 
 По-русски, коротко и по делу, без выдуманных свойств вещей:
-why — почему этот комплект подходит под повод «{label}» и погоду, одно предложение до 160 символов;
-accessories — 1–2 аксессуара к этому образу, до 80 символов («кожаный ремень и часы»);
+accessories — 1–2 аксессуара к этим образам, до 80 символов («кожаный ремень и часы»);
 buy — одна вещь, которой нет в шкафу и которая лучше всего дополнит выбранные вещи: «вещь — зачем», до 120
 символов («Тёмно-синий блейзер — соберёт рубашку и брюки в строгий образ»).
 
-JSON без Markdown: {{"choice":1,"why":"","accessories":"","buy":""}}"""
+JSON без Markdown: {{"choice":1,"second":2,"accessories":"","buy":""}}"""
 
 
 def choose_for_occasion(outfits, ctx, styles, prefs_text, trends, occasion, closet, budget_seconds=20):
-    """«Создать образ»: {index, why, accessories, buy} — сырые подписи AI (проверяет wardrobe_occasions.checked_notes);
-    один комплект — только подписи. AI не ответил — None: комплект и подписи — из правил кода."""
+    """«Создать образ»: {index, second, accessories, buy} — номера двух комплектов и сырые подписи AI (проверяет
+    wardrobe_occasions.checked_notes); second — другой комплект или None. AI не ответил — None: всё из правил кода."""
     if not outfits:
         return None
     try:
         data = ai.llm_json(
             _occasion_prompt(outfits, ctx, styles, prefs_text, trends, occasion, closet), 500, tier="smart",
             module="wardrobe", budget_seconds=budget_seconds,
-            schema=ai.schema_object({"choice": "integer", "why": "string", "accessories": "string", "buy": "string"},
-                                    ("choice", "why", "accessories", "buy")),
+            schema=ai.schema_object({"choice": "integer", "second": "integer", "accessories": "string", "buy": "string"},
+                                    ("choice", "second", "accessories", "buy")),
             cache_context={
                 "scenario": "wardrobe_occasion", "outfits": [[it.get("id") for it in o] for o in outfits],
                 "weather": _weather_line(ctx), "styles": list(styles), "preferences": prefs_text,
                 "occasion": occasion, "closet": sorted(str(it.get("id")) for it in closet),
-                "trends": list(trends), "language": "ru", "schema_version": 4,
+                "trends": list(trends), "language": "ru", "schema_version": 5,
             },
         )
     except Exception as exc:
@@ -213,7 +213,12 @@ def choose_for_occasion(outfits, ctx, styles, prefs_text, trends, occasion, clos
     except (TypeError, ValueError):
         index = 0
     index = index if 0 <= index < len(outfits) else 0
-    return {"index": index, **{key: str(data.get(key) or "") for key in ("why", "accessories", "buy")}}
+    try:
+        second = int(data.get("second")) - 1
+    except (TypeError, ValueError):
+        second = None
+    second = second if second is not None and 0 <= second < len(outfits) and second != index else None
+    return {"index": index, "second": second, **{key: str(data.get(key) or "") for key in ("accessories", "buy")}}
 
 
 INTERACTIVE_BUDGET_S = 6  # пользователь ждёт экран: стилист не ответил за 6 с — лучший комплект по оценке кода

@@ -71,10 +71,7 @@ def render_wardrobe_message(look_data):
     """
     look_data = look_data or {}
     b = MessageBuilder()
-    if look_data.get("occasion") and not look_data.get("trip_flag"):  # «Создать образ»: «🧢 Гардероб · На прогулку»
-        b.section(f"{look_data.get('occasion_emoji') or '🧢'} Гардероб · {look_data['occasion']}")
-    else:
-        b.section(outfit_header(outfit_group(look_data), look_data.get("trip_flag") or ""))
+    b.section(outfit_header(outfit_group(look_data), look_data.get("trip_flag") or ""))
 
     # Носки бот не советует — это решение пользователя (сохранённые раньше рекомендации не показываются).
     items = outfit_item_names(look_data)
@@ -95,17 +92,6 @@ def render_wardrobe_message(look_data):
         for item in items:
             b.line(f"• {item}")
 
-    # «Создать образ»: почему именно этот образ, аксессуары к нему и одна вещь, которую стоит докупить; статистики
-    # шкафа под образом повода нет.
-    notes = [(label, _clean_text(look_data.get(key))) for label, key in
-             (("Почему", "why"), ("Аксессуары", "accessories"), ("Докупить", "buy"))]
-    if look_data.get("occasion") and not look_data.get("trip_flag") and any(value for _label, value in notes):
-        b.spacer()
-        for label, value in notes:
-            if value:
-                b.labeled_line(label, value)
-        return b.build_stripped()
-
     # Нижняя строка курсивом: чего нет в шкафу под погоду → давно не надетая вещь → «Твой шкаф · 36 вещей».
     stats = look_data.get("stats") or {}
     closing = closing_line(stats)
@@ -114,6 +100,31 @@ def render_wardrobe_message(look_data):
         b.italic(closing)
         b.newline()
 
+    return b.build_stripped()
+
+
+def occasion_look_screen(title, variants, accessories="", buy=""):
+    """«Создать образ»: «🧢 Новый образ · Каждый день», «**Вариант 1:**» и «**Вариант 2:**» — вещи пунктами, ниже
+    «**Аксессуары:**» и «**Докупить:**». Без строки погоды, города и статистики шкафа — образ дня остаётся своим
+    экраном. Один вариант — без подписи «Вариант 1:»."""
+    title = title or {}
+    b = MessageBuilder()
+    b.title(f"{title.get('occasion_emoji') or '🧢'} Новый образ · {title.get('occasion') or 'Каждый день'}")
+    variants = [names for names in variants or () if names]
+    for number, names in enumerate(variants, 1):
+        if number > 1:
+            b.spacer()
+        if len(variants) > 1:
+            b.bold(f"Вариант {number}:")
+            b.newline()
+        for name in names:
+            b.bullet(name)
+    notes = [(label, _clean_text(value)) for label, value in (("Аксессуары", accessories), ("Докупить", buy))]
+    if any(value for _label, value in notes):
+        b.spacer()
+        for label, value in notes:
+            if value:
+                b.labeled_line(label, value)
     return b.build_stripped()
 
 

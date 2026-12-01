@@ -434,7 +434,7 @@ def test_opening_wardrobe_does_not_wait_for_trend_search_and_limits_the_stylist(
     assert asyncio.iscoroutinefunction(wardrobe.send_looks)
 
 
-def test_created_look_asks_occasion_stylist_and_keeps_notes(monkeypatch):
+def test_created_look_is_its_own_screen_and_keeps_the_day_look(monkeypatch):
     import asyncio
     from datetime import timedelta
 
@@ -463,7 +463,7 @@ def test_created_look_asks_occasion_stylist_and_keeps_notes(monkeypatch):
     async def same(_cid, wardrobe_data):
         return wardrobe_data
 
-    monkeypatch.setattr(wardrobe, "_get_cached_look", lambda _cid: None)
+    monkeypatch.setattr(wardrobe, "_get_cached_look", lambda _cid: {"item_ids": ["tee", "jeans", "sneakers"]})
     monkeypatch.setattr(store, "load_wardrobe", lambda _cid: w)
     monkeypatch.setattr(store, "wardrobe_to_text", lambda _w: "шкаф")
     monkeypatch.setattr(store, "get_settings", lambda _cid: {"lat": 52.6, "lon": 4.7})
@@ -473,20 +473,29 @@ def test_created_look_asks_occasion_stylist_and_keeps_notes(monkeypatch):
     monkeypatch.setattr(wardrobe, "migrate_item_attrs", same)
     monkeypatch.setattr(settings, "wardrobe_prefs_context", lambda _cid: "")
     monkeypatch.setattr(settings, "wardrobe_styles", lambda _cid: ["Городской"])
-    monkeypatch.setattr(wardrobe, "save_outfit_feedback", lambda *_a: None)
-    monkeypatch.setattr(wardrobe, "_save_cached_look", lambda _cid, ids, look_data: saved.update(ids=ids, look=look_data))
+    monkeypatch.setattr(wardrobe, "_save_cached_look", lambda *_a, **_k: saved.update(day=True))
+    monkeypatch.setattr(store, "clear_wardrobe_daylook", lambda *_a: saved.update(cleared=True))
     monkeypatch.setattr(wardrobe_stylist, "weekly_trends", lambda _styles, *_a: list(wardrobe_stylist.BASE_TRENDS))
 
     def choose(outfits, _ctx, _styles, _prefs, _trends, occasion, _closet, _budget):
         asked.append(occasion)
-        return {"index": 0, "why": "Рубашка и брюки держат деловой силуэт", "accessories": "кожаный ремень",
+        return {"index": 0, "second": None, "accessories": "кожаный ремень",
                 "buy": "Тёмно-синий блейзер — соберёт рубашку и брюки"}
 
+    class Bot:
+        def __init__(self):
+            self.sent = []
+
+        async def send_message(self, **kwargs):
+            self.sent.append(kwargs)
+
     monkeypatch.setattr(wardrobe_stylist, "choose_for_occasion", choose)
-    asyncio.run(wardrobe.send_looks(None, 1, silent=True, previous_item_ids=["tee"], occasion="work",
-                                    style=["Классический", "Минимализм"]))
-    assert asked == ["work"]  # «Создать образ» — стилист под повод, даже после образа дня
-    assert {"shirt", "trousers", "loafers"} <= set(saved["ids"])
-    look = saved["look"]
-    assert (look["occasion"], look["why"], look["buy"]) == (
-        "Работа", "Рубашка и брюки держат деловой силуэт.", "Тёмно-синий блейзер — соберёт рубашку и брюки.")
+    bot = Bot()
+    asyncio.run(wardrobe.send_occasion(bot, 1, "work"))
+    assert asked == ["work"] and "day" not in saved and "cleared" not in saved  # образ дня не тронут
+    text = bot.sent[0]["text"]
+    assert text.startswith("💼 Новый образ · Работа\n\nВариант 1:\n") and "Вариант 2:" in text
+    first = text.split("Вариант 2:")[0]
+    assert "Голубая рубашка" in first and "Чёрные брюки" in first and "Коричневые лоферы" in first
+    assert text.endswith("Аксессуары: кожаный ремень.\n\nДокупить: тёмно-синий блейзер — соберёт рубашку и брюки.")
+    assert "Alkmaar" not in text and "Почему" not in text

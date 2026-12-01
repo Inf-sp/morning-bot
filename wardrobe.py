@@ -225,6 +225,8 @@ def _get_cached_look(cid):
         return None
     if cached.get("copy_validator_version") != COPY_VALIDATOR_VERSION:
         return None
+    if (cached.get("look_data") or {}).get("occasion_key"):
+        return None  # образ дня, собранный раньше под повод «Создать образ», — снова обычный образ дня
     return cached
 
 
@@ -570,10 +572,68 @@ async def swap_item(bot, cid, index, q=None):
     await bot.send_message(chat_id=cid, text=text, entities=entities, reply_markup=kb, disable_web_page_preview=True)
 
 
+async def send_occasion(bot, cid, occasion, status=None, q=None):
+    """«Создать образ» → повод: отдельный экран «🧢 Новый образ · Каждый день» — два варианта под повод, аксессуары и
+    одна вещь, которую стоит докупить. Образ дня не меняется: он остаётся своим экраном, его кнопки возвращаются на
+    место. «Каждый день» — варианты не повторяют образ дня."""
+    occasion = wardrobe_occasions.key(occasion) or "daily"
+    w = store.load_wardrobe(cid)
+    kb = _kb([[("⬅️ Назад", "m_wardrobe"), ("#️⃣ Главная", "m_menu")]])
+    if not store.wardrobe_to_text(w).strip():
+        empty_text, empty_kb = _empty_wardrobe_screen()
+        await bot.send_message(chat_id=cid, text=empty_text, parse_mode="HTML", reply_markup=empty_kb)
+        return
+    weather_ctx, _flags = await asyncio.to_thread(_wear_weather, store.get_settings(cid), cid)
+    w = await migrate_item_attrs(cid, w)
+    import wardrobe_suitcase
+    w = wardrobe_suitcase.packed_wardrobe(cid, w)
+    style_block = _settings.wardrobe_prefs_context(cid)
+    selected_styles = occasion_styles(occasion) or _settings.wardrobe_styles(cid)
+    history = store.get_wardrobe_history(cid)
+    day_ids = (_get_cached_look(cid) or {}).get("item_ids") or []
+    outfits = top_outfits(w, weather_ctx, history, style_block, selected_styles=selected_styles, occasion=occasion,
+                          previous_item_ids=day_ids if occasion == "daily" else None)
+    if not outfits and occasion == "daily" and day_ids:
+        outfits = top_outfits(w, weather_ctx, history, style_block, selected_styles=selected_styles, occasion=occasion)
+    if not outfits:
+        text, _kb_unused = _no_outfit_screen(kb)
+        if status is not None:
+            await status.replace(text, parse_mode="HTML", reply_markup=kb)
+        else:
+            await bot.send_message(chat_id=cid, text=text, parse_mode="HTML", reply_markup=kb)
+        return
+    trends = await asyncio.to_thread(wardrobe_stylist.weekly_trends, tuple(selected_styles), None, False)
+    closet = [{**item, "zone": zone} for zone, _sub, item in _flat_wardrobe_items(w)]
+    pick = await asyncio.to_thread(
+        wardrobe_stylist.choose_for_occasion, outfits, weather_ctx, selected_styles, style_block, trends,
+        occasion, closet, wardrobe_stylist.INTERACTIVE_BUDGET_S + 2)
+    first = pick["index"] if pick else 0
+    second = pick.get("second") if pick else None
+    if second is None:
+        second = next((index for index in range(len(outfits)) if index != first), None)
+    variants = [wardrobe_ui.outfit_item_names({"items": [{"name": public_item_name(item), "zone": item.get("zone")}
+                                                         for item in sorted(outfits[index], key=outfit_display_order)]})
+                for index in (first, second) if index is not None]  # порядок и вид — как в образе дня
+    notes = wardrobe_occasions.checked_notes(pick, w, occasion, weather_ctx.get("real") or weather_ctx)
+    msg = wardrobe_ui.occasion_look_screen(occasion_title(occasion), variants, **notes)
+    store.last_source[str(cid)] = "Гардероб · Новый образ"
+    store.last_answer[str(cid)] = msg.text
+    if status is not None:
+        await status.replace(msg.text, entities=msg.entities, reply_markup=kb, disable_web_page_preview=True)
+    else:
+        await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=kb,
+                               disable_web_page_preview=True)
+    if q is not None and getattr(q, "message", None) is not None:
+        try:  # под образом дня — снова его кнопки, а не поводы
+            await q.message.edit_reply_markup(reply_markup=build_wardrobe_keyboard(cid))
+        except Exception:
+            _log.debug("wardrobe: day look keyboard not restored", exc_info=True)
+
+
 async def send_looks(bot, cid, status=None, kb=None, previous_item_ids=None,
                      previous_style_tip=None, previous_weather_intro=None,
                      previous_style=None, q=None, silent=False,
-                     style=None, anchor_id=None, occasion=""):
+                     style=None, anchor_id=None):
     result_kb = kb or build_wardrobe_keyboard(cid)
     cached = None if previous_item_ids or anchor_id else _get_cached_look(cid)
     weather_now = (None, None)
@@ -583,10 +643,6 @@ async def send_looks(bot, cid, status=None, kb=None, previous_item_ids=None,
         current = weather_signature(*weather_now)
         saved = (cached.get("look_data") or {}).get("weather")
         if current is not None and current != saved:
-            # Погода сменилась — образ собираем заново, но повод дня («На прогулку») сохраняется.
-            kept = (cached.get("look_data") or {}).get("occasion_key") or ""
-            if kept and not style and not occasion:
-                occasion, style = kept, occasion_styles(kept)
             cached = None
     if cached:
         if silent:
@@ -677,19 +733,12 @@ async def send_looks(bot, cid, status=None, kb=None, previous_item_ids=None,
         next_index = (selected_styles.index(previous_style) + 1) % len(selected_styles)
         selected_styles = [selected_styles[next_index]]
     wardrobe_history = store.get_wardrobe_history(cid)
-    occasion = wardrobe_occasions.key(occasion)  # старые поводы из истории чата — через алиасы
     outfits = top_outfits(
         w, weather_ctx, wardrobe_history, style_block,
         previous_item_ids=previous_item_ids,
         selected_styles=selected_styles,
         anchor_id=anchor_id,
-        occasion=occasion,
     )
-    if not outfits and occasion and occasion != "daily" and previous_item_ids:
-        # Повод: другого, чем образ дня, комплекта нет — лучший под повод, а не «не собрать». «Каждый день» — только
-        # другой образ.
-        outfits = top_outfits(w, weather_ctx, wardrobe_history, style_block, selected_styles=selected_styles,
-                              occasion=occasion)
     if not outfits:
         if silent:
             return
@@ -706,20 +755,8 @@ async def send_looks(bot, cid, status=None, kb=None, previous_item_ids=None,
         outfits = fresh_outfits(outfits, wardrobe_history)
     # «Новый образ» (есть прежний образ) — лучший свежий комплект по оценке кода, без ИИ: стилист выбирает только
     # образ дня (утренний прогрев, смена погоды, первое открытие, «Собрать образ»).
-    pick = notes = None
-    if occasion:
-        # «Создать образ»: стилист выбирает комплект под повод и объясняет выбор — «Почему / Аксессуары / Докупить»;
-        # ответ проверяется (wardrobe_occasions.checked_notes), без AI — правила кода.
-        interactive = bot is not None and not silent and not isinstance(status, _WarmCacheStatus)
-        trends = await asyncio.to_thread(wardrobe_stylist.weekly_trends, tuple(selected_styles), None,
-                                         not interactive)
-        closet = [{**item, "zone": zone} for zone, _sub, item in _flat_wardrobe_items(w)]
-        pick = await asyncio.to_thread(
-            wardrobe_stylist.choose_for_occasion, outfits, weather_ctx, selected_styles, style_block, trends,
-            occasion, closet, wardrobe_stylist.INTERACTIVE_BUDGET_S + 2 if interactive else 20)
-        notes = wardrobe_occasions.checked_notes(pick, outfits[pick["index"]] if pick else outfits[0], w, occasion,
-                                                 weather_ctx.get("real") or weather_ctx)
-    elif not previous_item_ids:
+    pick = None
+    if not previous_item_ids:
         # Пользователь ждёт экран (открыл Гардероб, погода сменилась) — тренды только из кэша, стилист не дольше
         # INTERACTIVE_BUDGET_S; ночной прогрев ждёт ИИ дольше и обновляет тренды.
         interactive = bot is not None and not silent and not isinstance(status, _WarmCacheStatus)
@@ -732,8 +769,6 @@ async def send_looks(bot, cid, status=None, kb=None, previous_item_ids=None,
     best_sorted = sorted(best, key=outfit_display_order)
     item_ids = [it.get("id") for it in best_sorted]
     look_data = _look_data(cid, w, best_sorted, weather_ctx, flags, selected_styles, previous_style_tip)
-    # «Создать образ»: в заголовке — повод, а не стиль; под вещами — «Почему / Аксессуары / Докупить».
-    look_data = {**look_data, **occasion_title(occasion), **(notes or {})}
     text, entities = _build_look_message(look_data)
     # Порядок важен: save_outfit_feedback мутирует гардероб (use_count/last_used) и
     # бампает версию через mutate_wardrobe — кэш дня должен сохраняться ПОСЛЕ, иначе

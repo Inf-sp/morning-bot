@@ -64,34 +64,31 @@ def test_old_occasion_keys_map_to_new_ones():
 
 def test_rule_notes_suggest_missing_basics_and_name_owned_accessories():
     w = _closet(TEE, SHIRT, TROUSERS, LOAFERS, WATCH)
-    notes = occasions.rule_notes([SHIRT, TROUSERS, LOAFERS], w, "work", MILD)
-    assert notes["why"].endswith(".") and "работ" in notes["why"]
+    notes = occasions.rule_notes(w, "work", MILD)
+    assert set(notes) == {"accessories", "buy"}  # «Почему» нет
     assert notes["accessories"] == "ремень и серебряные часы."  # часы есть в шкафу — своим именем
     assert notes["buy"].startswith("Тёмно-синий блейзер")  # рубашка, брюки и лоферы уже есть
     full = _closet(SHIRT, TROUSERS, LOAFERS, BLAZER)
-    assert occasions.rule_notes([SHIRT, TROUSERS, LOAFERS], full, "work")["buy"] == ""  # всё есть — строки нет
+    assert occasions.rule_notes(full, "work")["buy"] == ""  # всё есть — строки нет
 
 
 def test_ai_notes_are_checked_and_replaced_by_rules():
     w = _closet(SHIRT, TROUSERS, LOAFERS)
-    items = [{**SHIRT, "zone": "Верх"}, {**TROUSERS, "zone": "Низ"}, {**LOAFERS, "zone": "Обувь"}]
-    good = occasions.checked_notes({"why": "Рубашка и брюки держат деловой силуэт", "accessories": "кожаный ремень",
-                                    "buy": "Тёмно-синий блейзер — соберёт рубашку и брюки в строгий образ"},
-                                   items, w, "work")
-    assert good == {"why": "Рубашка и брюки держат деловой силуэт.", "accessories": "Кожаный ремень.",
+    good = occasions.checked_notes({"accessories": "кожаный ремень",
+                                    "buy": "Тёмно-синий блейзер — соберёт рубашку и брюки в строгий образ"}, w, "work")
+    assert good == {"accessories": "Кожаный ремень.",
                     "buy": "Тёмно-синий блейзер — соберёт рубашку и брюки в строгий образ."}
-    bad = occasions.checked_notes({"why": "Шёлковая рубашка " + "очень " * 40, "accessories": "watch",
-                                   "buy": "Голубая рубашка — к брюкам"}, items, w, "work")
-    rules = occasions.rule_notes(items, w, "work")
+    bad = occasions.checked_notes({"accessories": "watch " * 30, "buy": "Голубая рубашка — к брюкам"}, w, "work")
+    rules = occasions.rule_notes(w, "work")
     assert bad == rules  # длинно, не по-русски, уже есть в шкафу — правила
 
 
-def test_occasion_screen_shows_why_accessories_buy_without_stats():
-    look = {"items": [{"name": "Голубая рубашка", "zone": "Верх"}], "city": "Alkmaar",
-            "stats": {"total": 36}, **wardrobe.occasion_title("work"),
-            "why": "Рубашка и брюки держат деловой силуэт.", "accessories": "Кожаный ремень и часы.",
-            "buy": "Тёмно-синий блейзер — соберёт образ."}
-    text = wardrobe._build_look_message(look)[0]
-    assert text.startswith("💼 Гардероб · Работа")
-    assert text.endswith("• Голубая рубашка\n\nПочему: рубашка и брюки держат деловой силуэт.\n\n"
-                         "Аксессуары: кожаный ремень и часы.\n\nДокупить: тёмно-синий блейзер — соберёт образ.")
+def test_new_look_screen_has_two_variants_accessories_and_buy():
+    from ui import wardrobe as wardrobe_ui
+    msg = wardrobe_ui.occasion_look_screen(
+        wardrobe.occasion_title("daily"), [["Серая рубашка", "Чёрные брюки"], ["Белая футболка", "Синие джинсы"]],
+        accessories="Кожаный ремень и часы.", buy="Тёмно-синий жилет — добавит строгости.")
+    assert msg.text == ("🧢 Новый образ · Каждый день\n\nВариант 1:\n• Серая рубашка\n• Чёрные брюки\n\n"
+                        "Вариант 2:\n• Белая футболка\n• Синие джинсы\n\n"
+                        "Аксессуары: кожаный ремень и часы.\n\nДокупить: тёмно-синий жилет — добавит строгости.")
+    assert "Почему" not in msg.text and "Alkmaar" not in msg.text  # без погоды, города и «Почему»
