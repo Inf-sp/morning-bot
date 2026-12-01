@@ -221,7 +221,15 @@ def build_evening_quiz(cid, today=None) -> dict | None:
     entry = next((word for word in words if str(word.get("id") or "") == str(state.get("id"))), None)
     if not entry:
         return None
-    sentence, correct = (_plain_sentence(part) for part in word_example(entry, 0))  # первый пример — не тот, что утром
+    morning = word_example(entry, 1)  # пример утренней карточки «Слова дня»
+    quiz_example = word_example(entry, 0)  # первый пример — не тот, что утром
+    if quiz_example == morning:
+        # Неполная карточка: оба номера дают один запасной пример — ответ уже был утром. Берём другой пример
+        # карточки; другого нет — викторины сегодня нет.
+        others = [(str(item.get("text") or "").strip(), str(item.get("translation") or "").strip())
+                  for item in entry.get("examples") or [] if isinstance(item, dict)]
+        quiz_example = next((pair for pair in others if all(pair) and pair[0] != morning[0]), ("", ""))
+    sentence, correct = (_plain_sentence(part) for part in quiz_example)
     if not sentence or not correct or len(correct) > _OPTION_MAX:
         return None
     lang = state.get("lang") or _dict_lang(entry)
