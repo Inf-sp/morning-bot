@@ -699,7 +699,7 @@ def _popular_concerts_line(b: MessageBuilder, items):
         return
     b.spacer()
     b.bold("Популярное рядом:")
-    b.newline()
+    b.text_line(" ")  # список — сразу после двоеточия, одной строкой
     for index, item in enumerate(items):
         if index:
             b.text_line(", ")

@@ -184,6 +184,7 @@ EVENT_IMAGE_KEY = "event_image.json"  # {запрос: {ts, value: url}} — к�
 ARTIST_FANS_KEY = "artist_fans.json"  # {артист: {ts, value: {fans}}} — поклонники на Deezer, месяц
 GAME_CATALOG_KEY = "game_catalog.json"  # {язык: [загадки AI, прошедшие проверку]} — до 500 на язык
 PUBLIC_HOLIDAYS_KEY = "public_holidays.json"  # {cc|год: [праздники]} — резерв при сбое Nager.Date
+WEB_CONCERTS_KEY = "web_concerts.json"  # {cc|понедельник: {ts, events}} — концерты недели из открытых источников
 LOCAL_EVENTS_KEY = "local_events.json"  # {город|cc и afisha|город|cc: {ts, events[{name, about, start, end, url}]}} — неделя
 ALBUM_NOTES_KEY = "album_notes.json"  # {«артист|альбом»: {ts, value: короткое описание}} — «Новая музыка»
 PREMIERE_NOTES_KEY = "premiere_notes.json"  # {«вид|id|сезон»: {ts, value: 1–2 предложения}} — лента «Премьеры»

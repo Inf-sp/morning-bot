@@ -228,7 +228,7 @@ def test_weekly_events_add_large_confirmed_music_events(monkeypatch):
 
     assert msg.text.startswith("🎫 Концерты недели\n\nТвои артисты:\n• Romy — ")
     assert "• Romy — " in msg.text and ", Paradiso." in msg.text
-    assert "Популярное рядом:\nLowlands 2026 (" in msg.text
+    assert "Популярное рядом: Lowlands 2026 (" in msg.text
 
 
 def test_weekly_concerts_are_skipped_when_there_are_none(monkeypatch):
@@ -272,7 +272,7 @@ def test_weekly_events_keep_six_unique_concerts_for_the_next_two_months(monkeypa
 
     assert msg.text.count("The Black Keys") == 1  # варианты одного пакета билетов схлопнуты
     assert msg.text.count("• ") == 1  # популярное — одной строкой через запятую
-    assert msg.text.split("Популярное рядом:\n", 1)[1].count("), ") == leisure_concerts._WEEKLY_POPULAR_LIMIT - 1
+    assert msg.text.split("Популярное рядом: ", 1)[1].count("), ") == leisure_concerts._WEEKLY_POPULAR_LIMIT - 1
     # Без оценки известности — по площадке, затем по дате: три ближайших популярных артиста.
     assert "Artist 3" in msg.text and "Artist 4" not in msg.text
 
@@ -357,7 +357,7 @@ def test_popular_is_one_comma_line_of_world_famous_artists(monkeypatch):
     monkeypatch.setattr(leisure_concerts, "artist_notes", notes)
 
     text = asyncio.run(leisure_concerts._build_weekly_events_msg("42", 30, "🎫 Концерты на месяц")).text
-    popular_block = text.split("Популярное рядом:\n", 1)[1]
+    popular_block = text.split("Популярное рядом: ", 1)[1]
 
     assert text.count("Niall Horan") == 1 and "Premium" not in text and "Dinner Party" not in text
     # Только звёзды мировой величины (Local Band — нет), по дате, одной строкой через запятую;
@@ -509,7 +509,7 @@ def test_month_concerts_show_world_stars_up_to_half_a_year_ahead(monkeypatch):
     monkeypatch.setattr(leisure_concerts, "artist_notes", notes)
 
     text = asyncio.run(leisure_concerts.build_month_concerts_msg("42")).text
-    line = text.split("Популярное рядом:\n", 1)[1]
+    line = text.split("Популярное рядом: ", 1)[1]
     assert line.startswith("Kehlani (") and "Thirty Seconds To Mars (" in line
 
 
@@ -546,3 +546,39 @@ def test_artist_with_only_a_package_event_still_has_a_concert():
     package_twin = {**_tm_event("Charli xcx | Premium Packages", 85), "_artist": "Charli xcx"}
     items = leisure_concerts.concert_items_between([only_package, plain, package_twin], today, end, 5)
     assert [item["artist"] for item in items] == ["Charli xcx", "Thirty Seconds to Mars"]  # пакет-дубль — нет
+
+
+def test_web_week_concerts_add_missed_favorites_and_popular(monkeypatch):
+    import asyncio
+    from datetime import date
+    import ai
+    import research
+    import leisure_concerts as lc
+    saved = {}
+    monkeypatch.setattr(lc.store, "_load", lambda _key: saved)
+    monkeypatch.setattr(lc.store, "mutate_kv", lambda _key, change: saved.update(change(dict(saved))[0]))
+    calls = []
+    monkeypatch.setattr(research, "web_search", lambda *_a, **_k: calls.append(1) or [
+        {"title": "Concerts this week", "url": "https://x/agenda", "content": "Placebo at Ziggo Dome, Muse at Ahoy"}])
+    monkeypatch.setattr(ai, "llm_json", lambda *_a, **_k: {"concerts": [
+        {"artist": "Placebo", "date": "2026-12-05", "venue": "Ziggo Dome", "city": "Amsterdam", "url": "https://x/p"},
+        {"artist": "Muse", "date": "2026-12-06", "venue": "Rotterdam Ahoy", "city": "Rotterdam", "url": "https://x/m"},
+        {"artist": "Old", "date": "2026-11-01", "venue": "X", "city": "Y", "url": ""}]})  # вне недели — отсеивается
+    events = lc.web_week_concerts("NL", date(2026, 12, 1))
+    assert [event["_artist"] for event in events] == ["Placebo", "Muse"]
+    assert lc.web_week_concerts("NL", date(2026, 12, 3)) == events and len(calls) == 2  # кэш недели, без нового поиска
+    items = lc.concert_items_between(events, date(2026, 12, 1), date(2026, 12, 7), 5)
+    assert [(item["artist"], item["venue"]) for item in items] == [("Placebo", "Ziggo Dome"), ("Muse", "Rotterdam Ahoy")]
+
+
+def test_web_week_concerts_without_search_results_do_not_call_ai(monkeypatch):
+    from datetime import date
+    import ai
+    import research
+    import leisure_concerts as lc
+    saved = {}
+    monkeypatch.setattr(lc.store, "_load", lambda _key: saved)
+    monkeypatch.setattr(lc.store, "mutate_kv", lambda _key, change: saved.update(change(dict(saved))[0]))
+    monkeypatch.setattr(research, "web_search", lambda *_a, **_k: [])
+    monkeypatch.setattr(ai, "llm_json", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("ИИ без данных")))
+    assert lc.web_week_concerts("NL", date(2026, 12, 1)) == []
