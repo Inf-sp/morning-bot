@@ -12,7 +12,8 @@ _LEADING_DECORATION_RE = re.compile(
     r"^\s*(?:[\U0001F000-\U0010FFFF\u2600-\u27BF]\uFE0F?\s*)+"
 )
 _MOVIE_SUFFIX_RE = re.compile(
-    r"^(?P<title>.+?)\s*\(\s*(?:(?P<kind>фильм|сериал)\s*,?\s*)?(?P<year>\d{4})?\s*\)\s*$",
+    r"^(?P<title>.+?)\s*\(\s*(?:(?P<kind>фильм|сериал|аниме|анимация|мультфильм|мультсериал)\s*,?\s*)?"
+    r"(?P<year>\d{4})?\s*\)\s*$",
     re.IGNORECASE,
 )
 
@@ -64,7 +65,7 @@ def _resolve_movie_label(title, *, allow_ai=False, kind="", year=""):
     try:
         import tmdb
 
-        tmdb_kind = {"сериал": "tv", "фильм": "movie"}.get(kind, kind)
+        tmdb_kind = {"сериал": "tv", "мультсериал": "tv", "фильм": "movie", "мультфильм": "movie"}.get(kind, kind)
         found = tmdb.lookup_title(title, strict=True, kind=tmdb_kind, year=year)
         if found or not allow_ai:
             return found
