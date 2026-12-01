@@ -942,7 +942,7 @@ def save_outfit_feedback(cid, item_ids, weather_tags):
     store.add_wardrobe_history_entry(cid, today, weather_tags, item_ids)
 
 
-# ---------- «+ Теплее / − Прохладнее» под образом: один слой за нажатие ----------
+# ---------- «Теплее / Прохладнее» под образом: один слой за нажатие ----------
 _WARMTH_RANK = {"лёгкие": 0, "обычные": 1, "тёплые": 2}
 _WARM_ACCESSORIES = ("шарф", "шапку", "перчатки")  # «+» добавляет в этом порядке, «−» снимает в обратном
 
@@ -979,7 +979,7 @@ def _replace_warmer(w, items, zone, weather_ctx, history, prefs, styles, directi
 
 
 def warmer(w, items, accessories, weather_ctx, history=None, prefs="", styles=None):
-    """«+ Теплее»: первый подходящий шаг — кофта → куртка → шарф, шапка, перчатки из шкафа → кофта теплее →
+    """«Теплее»: первый подходящий шаг — кофта → куртка → шарф, шапка, перчатки из шкафа → кофта теплее →
     куртка теплее. (items, accessories) или None — теплее в шкафу ничего нет."""
     history, styles = history or [], styles or []
     zones = {item.get("zone") for item in items}
@@ -1002,7 +1002,7 @@ def warmer(w, items, accessories, weather_ctx, history=None, prefs="", styles=No
 
 
 def cooler(w, items, accessories, weather_ctx, history=None, prefs="", styles=None):
-    """«− Прохладнее»: снять кофту → перчатки, шапку, шарф → куртка легче → без куртки (не в дождь и не в сильный
+    """«Прохладнее»: снять кофту → перчатки, шапку, шарф → куртка легче → без куртки (не в дождь и не в сильный
     ветер). (items, accessories) или None — легче уже некуда."""
     history, styles = history or [], styles or []
     layer = next((item for item in items if item.get("zone") == "Кофты"), None)

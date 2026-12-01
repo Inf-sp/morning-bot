@@ -1,4 +1,4 @@
-"""«+ Теплее / − Прохладнее» под образом дня: один слой за нажатие."""
+"""«Теплее / Прохладнее» под образом дня: один слой за нажатие."""
 import asyncio
 
 import wardrobe
@@ -84,4 +84,4 @@ def test_vacation_keyboard_has_no_warmth_buttons(monkeypatch):
     import vacation
     monkeypatch.setattr(vacation, "active", lambda _cid: True)
     labels = [button.text for row in wardrobe.build_wardrobe_keyboard("1").inline_keyboard for button in row]
-    assert "+ Теплее" not in labels
+    assert "Теплее" not in labels
