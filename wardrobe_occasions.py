@@ -1,4 +1,4 @@
-"""«Создать образ»: поводы, подбор вещей под повод и подписи «Почему / Аксессуары / Докупить» без AI.
+"""«Создать образ»: поводы, подбор вещей под повод и подписи «Аксессуары / Докупить» без AI.
 
 Повод меняет сам подбор: вещи, неуместные для повода, убираются из зоны (если есть замена), подходящие
 поднимаются выше до перебора комбинаций. Текст правил — запасной: AI-стилист (wardrobe_stylist.choose)
@@ -42,14 +42,6 @@ ORDER = ("daily", "work", "walk", "meet", "special")
 # Старые кнопки «Создать образ» из истории чата и повод, сохранённый в образе дня до смены списка.
 ALIASES = {"shop": "daily", "guests": "meet", "date": "meet", "dinner": "special", "sport": "walk"}
 
-# Чем объяснить выбор, если AI не ответил.
-_WHY = {
-    "daily": "Другой вариант на сегодня — удобно и по погоде",
-    "work": "Спокойные вещи без спортивных деталей — собранно для работы",
-    "walk": "Удобная обувь и слои по погоде — можно гулять долго",
-    "meet": "Аккуратно, но без строгости — уместно на встрече",
-    "special": "Самые нарядные вещи шкафа — для особого случая",
-}
 # Аксессуары к поводу: (вид по подкатегории/названию, как назвать, если в шкафу его нет).
 _ACCESSORIES = {
     "work": ((("ремен", "ремн"), "ремень"), (("час",), "часы")),
@@ -79,7 +71,7 @@ _ESSENTIALS = {
                 (("брюк",), "Классические брюки — к пиджаку"),
                 (("лофер", "туфл"), "Кожаные лоферы — завершат нарядный образ")),
 }
-_WHY_MAX, _ACCESSORIES_MAX, _BUY_MAX = 160, 80, 120
+_ACCESSORIES_MAX, _BUY_MAX = 80, 120
 
 
 def key(value) -> str:
@@ -151,20 +143,14 @@ def _join(values) -> str:
     return " и ".join(values) if len(values) <= 2 else ", ".join(values[:-1]) + " и " + values[-1]
 
 
-def rule_notes(items, w, occasion, ctx=None) -> dict:
-    """«Почему / Аксессуары / Докупить» без AI: why — из повода и погоды, accessories — вещи шкафа по поводу (своим
-    именем) или вид, buy — первая вещь основы повода, которой нет в шкафу; всё есть — ""."""
+def rule_notes(w, occasion, ctx=None) -> dict:
+    """«Аксессуары / Докупить» без AI: accessories — вещи шкафа по поводу (своим именем) или вид, buy — первая вещь
+    основы повода, которой нет в шкафу; всё есть — ""."""
     occasion = key(occasion)
     if not occasion:
         return {}
     ctx = ctx or {}
     closet = _closet(w)
-    why = _WHY[occasion]
-    outer = next((item for item in items if item.get("zone") == "Верхняя одежда"), None)
-    if ctx.get("has_rain") and outer is not None:
-        why += ", а куртка защитит от дождя"
-    elif rules.colder_than(ctx, rules.WARM_LAYER_FEELS_MAX) and any(it.get("zone") == "Кофты" for it in items):
-        why += ", а кофта согреет"
     accessories = []
     for markers, fallback in _ACCESSORIES.get(occasion, ()):
         owned = next((item for item in closet if item["zone"] == "Аксессуары" and _has(item, markers)), None)
@@ -174,7 +160,7 @@ def rule_notes(items, w, occasion, ctx=None) -> dict:
                            else "кепка" if ctx.get("sunny") else "")
     buy = next((text for markers, text in _ESSENTIALS[occasion]
                 if not any(_has(item, markers) for item in closet)), "")
-    return {"why": why + ".", "accessories": _join(accessories) + "." if any(accessories) else "", "buy": buy + "." if buy else ""}
+    return {"accessories": _join(accessories) + "." if any(accessories) else "", "buy": buy + "." if buy else ""}
 
 
 def _russian(text, limit) -> str:
@@ -193,18 +179,14 @@ def _owned(buy, closet) -> bool:
                                for item in closet)
 
 
-def checked_notes(ai_notes, items, w, occasion, ctx=None) -> dict:
-    """Ответ AI-стилиста → подписи: каждое поле по-русски и в пределах длины; why — без выдуманных фактов о вещах
-    (wardrobe_outfit._claims_are_grounded), buy — не то, что уже есть в шкафу. Не прошло — поле из правил."""
-    from wardrobe_outfit import _claims_are_grounded
-    rules_notes = rule_notes(items, w, occasion, ctx)
+def checked_notes(ai_notes, w, occasion, ctx=None) -> dict:
+    """Ответ AI-стилиста → подписи: каждое поле по-русски и в пределах длины; buy — не то, что уже есть в шкафу.
+    Не прошло — поле из правил."""
+    rules_notes = rule_notes(w, occasion, ctx)
     if not rules_notes:
         return {}
     ai_notes = ai_notes if isinstance(ai_notes, dict) else {}
-    why = _russian(ai_notes.get("why"), _WHY_MAX)
-    why = why if why and _claims_are_grounded(why, items) else ""
     accessories = _russian(ai_notes.get("accessories"), _ACCESSORIES_MAX)
     buy = _russian(ai_notes.get("buy"), _BUY_MAX)
     buy = buy if buy and not _owned(buy, _closet(w)) else ""
-    return {"why": why or rules_notes["why"], "accessories": accessories or rules_notes["accessories"],
-            "buy": buy or rules_notes["buy"]}
+    return {"accessories": accessories or rules_notes["accessories"], "buy": buy or rules_notes["buy"]}

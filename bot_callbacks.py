@@ -461,6 +461,9 @@ ROUTES = (
     R("w_create", _swap_kb(lambda c: wardrobe.occasion_kb())),  # «Создать образ»: поводы на месте кнопок
     R("w_pack", lambda c: wardrobe_suitcase.send(c.bot, c.cid)),  # «Собрать чемодан»: дома — куда и когда
     R("w_pack_*", lambda c: wardrobe_suitcase.handle(c.bot, c.cid, c.data, c.q)),  # подтвердить / пересобрать
+    # «Создать образ» → повод: «Новый образ» — новым сообщением, образ дня остаётся в чате (без _picked).
+    R("w_lookst_occ_*", lambda c: c.status(
+        lambda status: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data, status=status))),
     R("w_lookst_*", _picked(lambda c: c.status(
         lambda status: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data, status=status)))),
     # Кнопка вещи под образом: меняется только она, в том же сообщении.

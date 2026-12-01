@@ -28,6 +28,13 @@ async def handle_callback(bot, cid, q, data, status=None):
         if wardrobe_suitcase.trip_suitcase(cid):  # отпуск с чемоданом: «Ещё вариант» — другой образ на сегодня
             await wardrobe_suitcase.handle(bot, cid, "w_pack_alt_today", q)
             return
+    if data.startswith("w_lookst_occ_"):
+        # «Создать образ» → повод: отдельный экран «Новый образ»; образ дня не трогаем.
+        try:
+            await wardrobe.send_occasion(bot, cid, data[len("w_lookst_occ_"):], status=status, q=q)
+        except Exception as error:
+            await verify.safe_error(bot, cid, error, back="m_wardrobe")
+        return
     if data == "w_look" or data.startswith(("w_lookst_", "w_with_")):
         # w_with_<id> — «Собрать образ» из карточки вещи: образ дня с этой вещью.
         anchor_id = data[len("w_with_"):] if data.startswith("w_with_") else None
@@ -52,7 +59,6 @@ async def handle_callback(bot, cid, q, data, status=None):
                 previous_style=previous_style,
                 style=style,
                 anchor_id=anchor_id,
-                occasion=choice[len("occ_"):] if choice.startswith("occ_") else "",
             )
         except Exception as error:
             await verify.safe_error(bot, cid, error, back="m_wardrobe")
