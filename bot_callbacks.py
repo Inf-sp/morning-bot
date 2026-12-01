@@ -70,8 +70,6 @@ def _status_stages(data):
         return progress("⏳ Ищу рецепт...", "🥕 Сверяю продукты...", "🍳 Готовлю рецепт...", "📝 Пишу шаги...")
     if data in ("m_wardrobe", "w_look") or data.startswith(("w_lookst_", "w_with_")):
         return progress("👕 Открываю шкаф...", "🌦️ Смотрю на погоду...", "🎨 Подбираю цвета...", "🧩 Собираю образ...")
-    if data in ("w_warm", "w_cool"):
-        return progress("🌦️ Смотрю на погоду...", "🧥 Подбираю слой...")
     if data.startswith("w_pack"):
         return progress("🌦️ Смотрю погоду в поездке...", "👕 Перебираю шкаф...", "🧳 Складываю чемодан...",
                         "📝 Готовлю список...")
@@ -466,8 +464,9 @@ ROUTES = (
     R("w_lookst_*", _picked(lambda c: c.status(
         lambda status: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data, status=status)))),
     # Кнопка вещи под образом: меняется только она, в том же сообщении.
-    R("w_warm", lambda c: wardrobe.adjust_warmth(c.bot, c.cid, 1, q=c.q)),  # «Теплее»: слой сверху
-    R("w_cool", lambda c: wardrobe.adjust_warmth(c.bot, c.cid, -1, q=c.q)),  # «Прохладнее»: слой долой
+    # Старые «Теплее / Прохладнее» из истории чата (кнопки убраны) — образ дня.
+    R("w_warm", lambda c: wardrobe.send_looks(c.bot, c.cid, q=c.q)),
+    R("w_cool", lambda c: wardrobe.send_looks(c.bot, c.cid, q=c.q)),
     R("w_sw_*", lambda c: wardrobe.swap_item(c.bot, c.cid, int(c.data[5:]) if c.data[5:].isdigit() else -1, q=c.q)),
     R("w_*", lambda c: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data), sub="wardrobe"),
     R("colr:*", _open_collection_route),

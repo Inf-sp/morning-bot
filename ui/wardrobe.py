@@ -95,6 +95,17 @@ def render_wardrobe_message(look_data):
         for item in items:
             b.line(f"• {item}")
 
+    # «Создать образ»: почему именно этот образ, аксессуары к нему и одна вещь, которую стоит докупить; статистики
+    # шкафа под образом повода нет.
+    notes = [(label, _clean_text(look_data.get(key))) for label, key in
+             (("Почему", "why"), ("Аксессуары", "accessories"), ("Докупить", "buy"))]
+    if look_data.get("occasion") and not look_data.get("trip_flag") and any(value for _label, value in notes):
+        b.spacer()
+        for label, value in notes:
+            if value:
+                b.labeled_line(label, value)
+        return b.build_stripped()
+
     # Нижняя строка курсивом: чего нет в шкафу под погоду → давно не надетая вещь → «Твой шкаф · 36 вещей».
     stats = look_data.get("stats") or {}
     closing = closing_line(stats)
