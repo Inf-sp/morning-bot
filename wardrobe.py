@@ -317,12 +317,26 @@ def occasion_title(key) -> dict:
     return wardrobe_occasions.title(key)
 
 
-def occasion_kb():
-    """Поводы «Создать образ» в один столбец; «Назад» — снова кнопки образа (w_card)."""
+def occasion_kb(prefix="w_lookst_occ_", back="w_card"):
+    """Поводы «Создать образ» в один столбец. Под образом дня (w_lookst_occ_<повод>) «Назад» — снова кнопки образа
+    (w_card); под «Новым образом» (w_occ_go_<повод>, карточка заменяется) — снова его кнопки (w_occ_card_<повод>)."""
     return InlineKeyboardMarkup([
-        *([InlineKeyboardButton(label, callback_data=f"w_lookst_occ_{key}")] for key, label, _emoji, _styles in OCCASIONS),
-        nav_row("w_card"),
+        *([InlineKeyboardButton(label, callback_data=f"{prefix}{key}")] for key, label, _emoji, _styles in OCCASIONS),
+        nav_row(back),
     ])
+
+
+def occasion_look_kb(occasion):
+    """Под «Новым образом», как под рецептом «Из моих продуктов»: «✨ Другой образ» — сразу новые варианты того же
+    повода на месте прежних (w_occ_more_<повод>); «Назад» — выбор повода на месте кнопок (w_occ_list_<повод>)."""
+    occasion = wardrobe_occasions.key(occasion) or "daily"
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("✨ Другой образ", callback_data=f"w_occ_more_{occasion}")],
+        nav_row(f"w_occ_list_{occasion}"),
+    ])
+
+
+_OCCASION_SHOWN = {}  # (чат, повод) → (день, [наборы id показанных вариантов]) — «Другой образ» не повторяет их
 
 
 _wardrobe_home_kb = build_wardrobe_keyboard
@@ -572,13 +586,14 @@ async def swap_item(bot, cid, index, q=None):
     await bot.send_message(chat_id=cid, text=text, entities=entities, reply_markup=kb, disable_web_page_preview=True)
 
 
-async def send_occasion(bot, cid, occasion, status=None, q=None):
+async def send_occasion(bot, cid, occasion, status=None, q=None, more=False, from_day_look=True):
     """«Создать образ» → повод: отдельный экран «🧢 Новый образ · Каждый день» — два варианта под повод, аксессуары и
-    одна вещь, которую стоит докупить. Образ дня не меняется: он остаётся своим экраном, его кнопки возвращаются на
-    место. «Каждый день» — варианты не повторяют образ дня."""
+    одна вещь, которую стоит докупить; кнопки — как у рецепта «Из моих продуктов» (occasion_look_kb). Образ дня не
+    меняется: он остаётся своим экраном, его кнопки возвращаются на место (from_day_look). «Каждый день» — варианты не
+    повторяют образ дня; more — «Другой образ»: без уже показанных сегодня вариантов (прошли все — по кругу)."""
     occasion = wardrobe_occasions.key(occasion) or "daily"
     w = store.load_wardrobe(cid)
-    kb = _kb([[("⬅️ Назад", "m_wardrobe"), ("#️⃣ Главная", "m_menu")]])
+    kb = occasion_look_kb(occasion)
     if not store.wardrobe_to_text(w).strip():
         empty_text, empty_kb = _empty_wardrobe_screen()
         await bot.send_message(chat_id=cid, text=empty_text, parse_mode="HTML", reply_markup=empty_kb)
@@ -595,6 +610,14 @@ async def send_occasion(bot, cid, occasion, status=None, q=None):
                           previous_item_ids=day_ids if occasion == "daily" else None)
     if not outfits and occasion == "daily" and day_ids:
         outfits = top_outfits(w, weather_ctx, history, style_block, selected_styles=selected_styles, occasion=occasion)
+    today = _day_key()
+    day, shown = _OCCASION_SHOWN.get((str(cid), occasion)) or ("", [])
+    shown = shown if more and day == today else []
+    fresh = [outfit for outfit in outfits if frozenset(item.get("id") for item in outfit) not in shown]
+    if outfits and not fresh:  # все варианты уже показаны — по кругу, но не текущие первыми
+        current = shown[-2:]
+        shown, fresh = [], ([o for o in outfits if frozenset(i.get("id") for i in o) not in current] or outfits)
+    outfits = fresh
     if not outfits:
         text, _kb_unused = _no_outfit_screen(kb)
         if status is not None:
@@ -614,6 +637,8 @@ async def send_occasion(bot, cid, occasion, status=None, q=None):
     variants = [wardrobe_ui.outfit_item_names({"items": [{"name": public_item_name(item), "zone": item.get("zone")}
                                                          for item in sorted(outfits[index], key=outfit_display_order)]})
                 for index in (first, second) if index is not None]  # порядок и вид — как в образе дня
+    _OCCASION_SHOWN[(str(cid), occasion)] = (today, [*shown, *(frozenset(item.get("id") for item in outfits[index])
+                                                                for index in (first, second) if index is not None)])
     notes = wardrobe_occasions.checked_notes(pick, w, occasion, weather_ctx.get("real") or weather_ctx)
     msg = wardrobe_ui.occasion_look_screen(occasion_title(occasion), variants, **notes)
     store.last_source[str(cid)] = "Гардероб · Новый образ"
@@ -623,7 +648,7 @@ async def send_occasion(bot, cid, occasion, status=None, q=None):
     else:
         await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=kb,
                                disable_web_page_preview=True)
-    if q is not None and getattr(q, "message", None) is not None:
+    if from_day_look and q is not None and getattr(q, "message", None) is not None:
         try:  # под образом дня — снова его кнопки, а не поводы
             await q.message.edit_reply_markup(reply_markup=build_wardrobe_keyboard(cid))
         except Exception:

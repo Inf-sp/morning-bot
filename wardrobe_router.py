@@ -28,10 +28,13 @@ async def handle_callback(bot, cid, q, data, status=None):
         if wardrobe_suitcase.trip_suitcase(cid):  # отпуск с чемоданом: «Ещё вариант» — другой образ на сегодня
             await wardrobe_suitcase.handle(bot, cid, "w_pack_alt_today", q)
             return
-    if data.startswith("w_lookst_occ_"):
-        # «Создать образ» → повод: отдельный экран «Новый образ»; образ дня не трогаем.
+    if data.startswith(("w_lookst_occ_", "w_occ_go_", "w_occ_more_")):
+        # «Создать образ» → повод: отдельный экран «Новый образ»; образ дня не трогаем. С «Нового образа»: повод из
+        # списка (w_occ_go_) и «Другой образ» (w_occ_more_) — новая карточка вместо прежней.
+        prefix = next(p for p in ("w_lookst_occ_", "w_occ_go_", "w_occ_more_") if data.startswith(p))
         try:
-            await wardrobe.send_occasion(bot, cid, data[len("w_lookst_occ_"):], status=status, q=q)
+            await wardrobe.send_occasion(bot, cid, data[len(prefix):], status=status, q=q,
+                                         more=prefix == "w_occ_more_", from_day_look=prefix == "w_lookst_occ_")
         except Exception as error:
             await verify.safe_error(bot, cid, error, back="m_wardrobe")
         return
