@@ -544,9 +544,7 @@ def food_menu(idea=None, *, meal="", from_fridge=False, cuisine=""):
     missing = [str(item).strip() for item in missing if str(item).strip()] if from_fridge else []
     if missing:
         b.spacer()
-        b.bold("Не хватает:")
-        b.newline()
-        b.line(", ".join(missing))
+        b.labeled_line("Не хватает", ", ".join(missing), lowercase=False)  # не список — сразу после двоеточия
 
     steps = []
     for raw_step in (idea.get("steps") or [])[:3]:

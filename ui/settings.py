@@ -53,8 +53,12 @@ def waste_address_prompt():
 
 def waste_address_error(looks_like_address):
     b = MessageBuilder()
-    b.line("HVC не нашёл этот адрес или сейчас не отвечает — проверь индекс и номер дома и пришли ещё раз."
-           if looks_like_address else "Не похоже на адрес. Пример: 1811 AB 12.")
+    if looks_like_address:
+        b.line("HVC не нашёл этот адрес или сейчас не отвечает — проверь индекс и номер дома и пришли ещё раз.")
+    else:
+        b.line("Не похоже на адрес.")
+        b.spacer()
+        b.labeled_line("Пример", "1811 AB 12", lowercase=False)
     return b.build_stripped()
 
 

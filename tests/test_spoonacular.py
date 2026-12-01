@@ -212,7 +212,7 @@ def test_code_card_formats_source_fields_without_ai():
     assert "порц." not in message.text
     assert "⏱" not in message.text
     assert "25 мин" not in message.text
-    assert "Не хватает:\nparsley" in message.text
+    assert "Не хватает: parsley" in message.text
     assert "Фото блюда" not in message.text
     assert "img.spoonacular.com" not in message.text
 

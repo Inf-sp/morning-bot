@@ -194,9 +194,7 @@ def food_card(data, cuisine_emoji_fallback=None, show_cuisine_emoji=True):
     missing = [" ".join(str(item).split()) for item in missing if str(item).strip()]
     if missing:
         b.spacer()
-        b.bold("Не хватает:")
-        b.newline()
-        b.line(", ".join(missing))
+        b.labeled_line("Не хватает", ", ".join(missing), lowercase=False)  # не список — сразу после двоеточия
     if steps:
         b.spacer()
         b.bold("Приготовление:")
@@ -251,8 +249,7 @@ def fridge_updated(added_by_cat, added, duplicates, rejected, cat_order, cat_emo
     if duplicates:
         b.spacer()
         b.bold("Уже любимые:")
-        b.newline()
-        b.text_line(", ".join(sorted(set(duplicates))[:20]))
+        b.text_line(" " + ", ".join(sorted(set(duplicates))[:20]))  # не список — сразу после двоеточия
     if rejected:
         b.spacer()
         b.bold("Не добавил:")

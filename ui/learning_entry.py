@@ -100,6 +100,16 @@ def _meaning_case(value):
     return text[:1].lower() + text[1:] if text else ""
 
 
+def _conjugation_lines(builder, conjugation):
+    """«Спряжение:» отдельным блоком, формы — пунктами с новой строки («• ik verdien»): после двоеточия список, а не
+    строка через «·» — единый стиль подписей со списком."""
+    builder.spacer()
+    builder.bold("Спряжение:")
+    builder.newline()
+    for form in conjugation:
+        builder.bullet(form)
+
+
 def render_study_card(builder, entry, *, include_exercise=True):
     """Единая сохранённая карточка для словаря и ежедневной рассылки."""
     card = study_card_data(entry)
@@ -121,7 +131,7 @@ def render_study_card(builder, entry, *, include_exercise=True):
 
     conjugation = present_conjugation(entry)
     if conjugation:
-        builder.labeled_line("Спряжение", " · ".join(conjugation), lowercase=False)
+        _conjugation_lines(builder, conjugation)
 
     builder.spacer()
     builder.bold("Живые примеры:")
@@ -174,16 +184,16 @@ def render_learning_entry(
         builder.labeled_line("Формы", " · ".join(forms), lowercase=False)
     conjugation = present_conjugation(entry)
     if conjugation:
-        builder.labeled_line("Спряжение", " · ".join(conjugation), lowercase=False)
+        _conjugation_lines(builder, conjugation)
     example, example_translation = _example(entry, term)
     if example and example_translation:
         related_noun = entry.get("related_noun")
+        # Единый стиль: пустая строка, «Пример:» и пример — сразу после двоеточия, как в «Слове дня».
+        builder.spacer()
+        builder.labeled_line(
+            "Пример", f"{_without_terminal_period(example)} → {_without_terminal_period(example_translation)}",
+            lowercase=False)
         if isinstance(related_noun, dict) and related_noun.get("term") and related_noun.get("translation"):
-            builder.labeled_line("Пример", lowercase=False)
-            builder.text_line(
-                f"{str(example).strip()} → {str(example_translation).strip()}"
-            )
-            builder.newline()
             builder.spacer()
             builder.bold(str(related_noun["term"]).strip())
             builder.text_line(" → ")
@@ -191,12 +201,6 @@ def render_learning_entry(
             related_plural = str(related_noun.get("plural") or "").strip()
             if related_plural:
                 builder.text_line(f" (множественное число: {related_plural})")
-            builder.newline()
-        else:
-            builder.spacer()
-            builder.text_line(
-                f"{_without_terminal_period(example)} → {_without_terminal_period(example_translation)}"
-            )
             builder.newline()
 
 
@@ -288,14 +292,17 @@ def render_word_card(builder, entry, *, explain=False, example_index=0):
         builder.labeled_line("Формы", " · ".join(forms), lowercase=False)
     conjugation = present_conjugation(entry)
     if conjugation:
-        builder.labeled_line("Спряжение", " · ".join(conjugation), lowercase=False)
+        _conjugation_lines(builder, conjugation)
     text, translation = word_example(entry, example_index)
     if text and translation:
+        builder.spacer()  # единый стиль: перед «Пример:» — пустая строка, текст — сразу после двоеточия
         builder.labeled_line("Пример", f"{_without_terminal_period(text)} → {_without_terminal_period(translation)}",
                              lowercase=False)
     related = entry.get("related_noun")
     if isinstance(related, dict) and related.get("term") and related.get("translation"):
-        # У глагола — его существительное: «**Существительное:** het bevel → приказ (de bevelen)».
+        # У глагола — его существительное: «**Существительное:** het bevel → приказ (de bevelen)»; пример — свой
+        # блок, поэтому после него пустая строка.
+        builder.spacer()
         plural = str(related.get("plural") or "").strip()
         builder.labeled_line("Существительное", f"{str(related['term']).strip()} → {str(related['translation']).strip()}"
                              + (f" ({plural})" if plural else ""), lowercase=False)

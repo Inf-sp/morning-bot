@@ -59,7 +59,7 @@ def test_strong_verb_is_enriched_and_rendered_compactly(monkeypatch):
     assert "Vervangen (сильн. гл.) → Заменять · менять" in message.text
     assert "Vervangen (сильн. гл.) → Заменять · менять" in message.text
     assert "Формы: vervangen · verving · heeft vervangen" in message.text
-    assert "Спряжение: ik vervang · jij/u/hij vervangt · wij/jullie/zij vervangen" in message.text
+    assert "Спряжение:\n• ik vervang\n• jij/u/hij vervangt\n• wij/jullie/zij vervangen" in message.text
     assert "Ik ga mijn oude telefoon vervangen → Я собираюсь заменить свой старый телефон" in message.text
     assert "auxiliary" not in message.text
     assert "confidence" not in message.text
@@ -84,7 +84,7 @@ def test_weak_verb_example_with_conjugated_stem_passes_validation(monkeypatch):
 
     assert "Формы: werken · werkte · heeft gewerkt" in text
     assert "Werken (слаб. гл.) → Работать" in text
-    assert "Спряжение: ik werk · jij/u/hij werkt · wij/jullie/zij werken" in text
+    assert "Спряжение:\n• ik werk\n• jij/u/hij werkt\n• wij/jullie/zij werken" in text
     assert "Ik werk vandaag thuis → Сегодня я работаю дома" in text
 
 
@@ -306,9 +306,9 @@ def test_bevelen_card_uses_verb_analysis_and_related_noun():
     assert message.text == (
         "🇳🇱 Добавлено новое слово · Нидерландский\n\n"
         "Bevelen (гл.) → Приказывать\n\n"
-        "Формы: bevelen · beval · bevolen\n"
-        "Спряжение: ik beveel · jij/u/hij beveelt · wij/jullie/zij bevelen\n"
-        "Пример: Ik moet hem bevelen om te stoppen → Мне нужно приказать ему остановиться\n"
+        "Формы: bevelen · beval · bevolen\n\n"
+        "Спряжение:\n• ik beveel\n• jij/u/hij beveelt\n• wij/jullie/zij bevelen\n\n"  # список — с новой строки
+        "Пример: Ik moet hem bevelen om te stoppen → Мне нужно приказать ему остановиться\n\n"  # пример — свой блок
         "Существительное: het bevel → приказ (de bevelen)"
     )
 

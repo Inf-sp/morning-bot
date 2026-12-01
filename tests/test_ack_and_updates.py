@@ -96,3 +96,22 @@ def test_old_messages_after_downtime_are_skipped_fresh_ones_pass():
         raise AssertionError("старое сообщение не отсеяно")
     except ApplicationHandlerStop:
         pass
+
+
+def test_label_style_is_the_same_everywhere():
+    """Подпись с двоеточием: одно значение — в той же строке, список — с новой строки «• »; перед «Пример:» — пустая
+    строка: в «Слове дня», карточке нового слова и рецепте одинаково."""
+    import sys
+    sys.path.insert(0, os.path.dirname(__file__))
+    from test_dictionary_formatting import _complete_study_entry
+    from ui import learning as learning_ui
+    from ui import menu as menu_ui
+    import dictionary_import
+    verb = {**_complete_study_entry("verdienen", "зарабатывать"), "pos": "глагол"}
+    for text in (learning_ui.morning_words("🇳🇱", entries=[verb], language="Нидерландский").text,
+                 dictionary_import._dict_entry_message(verb, status="added").text):
+        assert "\n\nСпряжение:\n• ik verdien\n• jij/u/hij verdient\n• wij/jullie/zij verdienen\n\nПример: " in text
+    recipe = menu_ui.food_menu({"name": "Омлет", "cuisine": "french", "ingredients": ["яйца 2 шт."],
+                                "missing": ["зелень"], "steps": [{"text": "Взбей яйца"}]}, meal="breakfast",
+                               from_fridge=True).text
+    assert "Не хватает: зелень" in recipe and "Не хватает:\n" not in recipe

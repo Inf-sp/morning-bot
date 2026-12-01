@@ -866,7 +866,7 @@ def _trip_titles(b: MessageBuilder, label, items) -> None:
     b.bold(f"{label}:")
     b.newline()
     for item in items:
-        b.text_line("- ")
+        b.text_line("• ")  # пункт списка — «•», как везде
         b.bold_link(item["title"], trailer_link(item))
         meta = [str(item.get("year") or ""), str(item.get("genres") or "").replace(", ", " · ")]
         b.text_line("".join(f" · {value}" for value in meta if value.strip()))
