@@ -698,9 +698,6 @@ async def send_dict_entry_view_by_id(bot, cid, page, word_id, q=None):
         q=q, persistent_inline=True)
 
 
-# В конце: learning_dictionary сам импортирует имена отсюда, поэтому к этому моменту
-# они уже должны быть определены (иначе цикл ломается при импорте dictionary_views первым).
-import learning_dictionary  # noqa: E402
 
 
 # ---------- «Темы обучения»: категории → темы ✅ / □ ----------
@@ -732,3 +729,8 @@ async def send_learning_theme_category(bot, cid, category, q=None):
               if theme[1] == found[0]]
     msg = learning_ui.learning_theme_category(found[1], themes)
     await _show_screen(bot, cid, msg.text, msg.entities, InlineKeyboardMarkup(rows), q=q)
+
+
+# В конце: learning_dictionary сам импортирует имена отсюда, поэтому к этому моменту
+# они уже должны быть определены (иначе цикл ломается при импорте dictionary_views первым).
+import learning_dictionary  # noqa: E402

@@ -20,6 +20,26 @@ def chat_key(update):
     return f"user:{user.id}" if user is not None else "other"
 
 
+def answer_early(update):
+    """Ответ на нажатие кнопки в фоне, до очереди чата; повторный ответ в обработчике глушится там же."""
+    query = getattr(update, "callback_query", None)
+    if query is None:
+        return None
+    task = asyncio.ensure_future(query.answer())
+    _EARLY_ANSWERS.add(task)
+    task.add_done_callback(_finish_early_answer)
+    return task
+
+
+_EARLY_ANSWERS = set()  # ссылки на фоновые ответы, пока они идут (иначе задачу может собрать сборщик мусора)
+
+
+def _finish_early_answer(task):
+    _EARLY_ANSWERS.discard(task)
+    if not task.cancelled():
+        task.exception()  # прочитать ошибку («уже отвечено» и т. п.), чтобы не было предупреждения в логе
+
+
 class PerChatUpdateProcessor(BaseUpdateProcessor):
     def __init__(self, max_concurrent_updates: int = MAX_CONCURRENT_UPDATES):
         super().__init__(max_concurrent_updates)
@@ -29,6 +49,8 @@ class PerChatUpdateProcessor(BaseUpdateProcessor):
     async def do_process_update(self, update, coroutine) -> None:
         key = chat_key(update)
         lock = self._locks.setdefault(key, asyncio.Lock())
+        if lock.locked():  # чат занят долгой сборкой — нажатие отвечаем сразу, а не после очереди (часики до 15 с)
+            answer_early(update)
         self._waiting[key] = self._waiting.get(key, 0) + 1
         try:
             async with lock:

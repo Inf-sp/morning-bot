@@ -3,6 +3,7 @@
 Соединяет чистые engine/exercises/grading, состояние сессии, SRS, словарь и UI.
 """
 
+import ack
 import logging
 import asyncio
 import json
@@ -184,8 +185,8 @@ async def start(bot, cid, language, mode=None):
 async def _render_next(bot, cid):
     state = trainer_session.get(cid)
     if not state:
-        await bot.send_message(
-            chat_id=cid, text="Задание устарело, подбери новое.",
+        await ack.notice(
+            bot, cid, "Задание устарело, подбери новое.",
             reply_markup=back_menu_keyboard("m_learn"))
         return
     queue = state["queue"]
@@ -357,8 +358,8 @@ def _reinsert_failed(state, data):
 async def pick_option(bot, cid, index, *, task_id=""):
     state = trainer_session.get(cid)
     if not state or not state.get("current"):
-        await bot.send_message(
-            chat_id=cid, text="Задание устарело, подбери новое.",
+        await ack.notice(
+            bot, cid, "Задание устарело, подбери новое.",
             reply_markup=back_menu_keyboard("m_learn"))
         return
     data = state["current"]
@@ -388,8 +389,8 @@ async def request_text_answer(bot, cid, *, task_id=""):
 async def give_up(bot, cid, *, task_id=""):
     state = trainer_session.get(cid)
     if not state or not state.get("current"):
-        await bot.send_message(
-            chat_id=cid, text="Задание устарело, подбери новое.",
+        await ack.notice(
+            bot, cid, "Задание устарело, подбери новое.",
             reply_markup=back_menu_keyboard("m_learn"))
         return
     data = state["current"]
@@ -558,8 +559,8 @@ async def reset_tokens(bot, cid, *, task_id=""):
 async def next_exercise(bot, cid, *, task_id=""):
     state = trainer_session.get(cid)
     if not state:
-        await bot.send_message(
-            chat_id=cid, text="Задание устарело, подбери новое.",
+        await ack.notice(
+            bot, cid, "Задание устарело, подбери новое.",
             reply_markup=back_menu_keyboard("m_learn"))
         return
     if (state.get("current") and _task_matches(state["current"], task_id)

@@ -115,6 +115,9 @@ async def add_item(bot, cid, text, *, return_to_home=False):
         await bot.send_message(chat_id=cid, text=_ONLY_CLOTHING, reply_markup=_wardrobe._back_kb())
         return
     saved = store.add_wardrobe_items(cid, items)
+    if saved:
+        import ack
+        await ack.react_added(bot, cid)  # вещь из сообщения в чате — 👌 на него
     if return_to_home and saved:
         await _wardrobe.send_home(bot, cid)
         return
