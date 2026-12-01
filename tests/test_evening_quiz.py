@@ -8,10 +8,10 @@ os.environ.setdefault("TELEGRAM_TOKEN", "test-token")
 import dictionary_morning
 
 TODAY = date(2026, 11, 26)
-IMMERS = {"id": "w1", "lang": "nl", "term": "immers", "translation": "ведь · же", "pos": "наречие",
+IMMERS = {"id": "w1", "lang": "nl", "term": "immers", "translation": "ведь · же", "pos": "наречие", "pronunciation": "[и́ммерс]",
           "essence": "Подчёркивает известный факт.", "insight": "Обычно в середине предложения.",
-          "examples": [{"text": "Het is immers weekend!", "translation": "Сейчас ведь выходные!"},
-                       {"text": "Je bent immers mijn vriend.", "translation": "Ты же мой друг."}],
+          "examples": [{"text": "Het is immers weekend!", "translation": "Сейчас ведь выходные!", "context": "В разговоре"},
+                       {"text": "Je bent immers mijn vriend.", "translation": "Ты же мой друг.", "context": "С другом"}],
           "exercise_ru": "Я ведь читаю.", "exercise_answer": "Ik lees immers.", "study_card_version": 1}
 
 
@@ -60,3 +60,17 @@ def test_quiz_without_ai_uses_other_dictionary_examples_and_is_sent_once(monkeyp
 def test_no_quiz_without_a_morning_word_today(monkeypatch):
     _setup(monkeypatch, [IMMERS], {"date": "2026-11-25", "id": "w1", "lang": "nl"})
     assert dictionary_morning.build_evening_quiz("42", TODAY) is None
+
+
+def test_quiz_never_asks_the_example_already_shown_in_the_morning(monkeypatch):
+    from ui.learning_entry import word_example
+    import ai
+    monkeypatch.setattr(ai, "llm_json", lambda *_a, **_k: {"options": ["Вариант один.", "Вариант два.", "Вариант три."]})
+    draft = {key: value for key, value in IMMERS.items() if key != "pronunciation"}  # карточка ещё не полная
+    morning = word_example(draft, 1)[0]
+    _setup(monkeypatch, [draft], {"date": TODAY.isoformat(), "id": "w1", "lang": "nl"})
+    quiz = dictionary_morning.build_evening_quiz("42", TODAY)
+    assert quiz and morning.rstrip(".!") not in quiz["question"]  # не утренний пример
+    single = {**draft, "examples": draft["examples"][:1]}
+    _setup(monkeypatch, [single], {"date": TODAY.isoformat(), "id": "w1", "lang": "nl"})
+    assert dictionary_morning.build_evening_quiz("42", TODAY) is None  # другого примера нет — без викторины
