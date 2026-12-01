@@ -120,3 +120,11 @@ def test_do_not_add_button_is_red():
     markup = InlineKeyboardMarkup([[InlineKeyboardButton("❌ Не добавлять", callback_data="a_dictbatch_cancel")]])
     button = telegram_runtime._enhance_markup(markup)["inline_keyboard"][0][0]
     assert (button["text"], button["style"]) == ("Не добавлять", "danger")
+
+
+def test_anime_and_cartoons_from_chat_go_to_the_film_library_not_the_dictionary():
+    import assistant
+    assert assistant._detect_love_add("Добавь аниме Унесенные призраками") == (
+        "movies", "Фильмы и сериалы", "Унесенные призраками")
+    assert assistant._detect_love_add("добавь мультфильм Холодное сердце")[2] == "Холодное сердце"
+    assert assistant._detect_love_add("добавь слово Instructies") is None  # слово — по-прежнему словарь
