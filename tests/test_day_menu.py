@@ -328,7 +328,7 @@ def test_mine_recipe_uses_fridge_and_time_of_day(monkeypatch):
     text, markup = shown[0]
     # Без выбора кухни — любая (в приоритете своя кулинарная книга); заголовок — по кухне рецепта.
     assert calls == [(True, None)] and text.startswith("🇫🇷 Горячее · Французская кухня")
-    assert "Не хватает:\nзелень" in text
+    assert "Не хватает: зелень" in text
     assert [[b.callback_data for b in row] for row in markup.inline_keyboard] == [
         ["food_mine_m_dinner_any"], ["food_mine_pick_dinner_any"], ["food_mine", "m_menu"]]
 
