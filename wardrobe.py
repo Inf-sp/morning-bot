@@ -9,6 +9,7 @@ import weather
 import util
 import settings as _settings
 import wardrobe_occasions
+import wardrobe_outfit
 import wardrobe_rules
 import wardrobe_stylist
 import wardrobe_weather
@@ -336,6 +337,7 @@ def occasion_look_kb(occasion):
     ])
 
 
+_OCCASION_POOL = 12  # комплектов-кандидатов для «Нового образа»
 _OCCASION_SHOWN = {}  # (чат, повод) → (день, [наборы id показанных вариантов]) — «Другой образ» не повторяет их
 
 
@@ -606,10 +608,12 @@ async def send_occasion(bot, cid, occasion, status=None, q=None, more=False, fro
     selected_styles = occasion_styles(occasion) or _settings.wardrobe_styles(cid)
     history = store.get_wardrobe_history(cid)
     day_ids = (_get_cached_look(cid) or {}).get("item_ids") or []
+    # Кандидатов вдвое больше, чем для образа дня: второму варианту есть из чего быть по-настоящему другим.
     outfits = top_outfits(w, weather_ctx, history, style_block, selected_styles=selected_styles, occasion=occasion,
-                          previous_item_ids=day_ids if occasion == "daily" else None)
+                          previous_item_ids=day_ids if occasion == "daily" else None, limit=_OCCASION_POOL)
     if not outfits and occasion == "daily" and day_ids:
-        outfits = top_outfits(w, weather_ctx, history, style_block, selected_styles=selected_styles, occasion=occasion)
+        outfits = top_outfits(w, weather_ctx, history, style_block, selected_styles=selected_styles, occasion=occasion,
+                              limit=_OCCASION_POOL)
     today = _day_key()
     day, shown = _OCCASION_SHOWN.get((str(cid), occasion)) or ("", [])
     shown = shown if more and day == today else []
@@ -627,19 +631,19 @@ async def send_occasion(bot, cid, occasion, status=None, q=None, more=False, fro
         return
     trends = await asyncio.to_thread(wardrobe_stylist.weekly_trends, tuple(selected_styles), None, False)
     closet = [{**item, "zone": zone} for zone, _sub, item in _flat_wardrobe_items(w)]
+    # Первый вариант — AI-стилист из лучших по коду; второй — код: самый отличный от первого (низ, обувь, куртка).
     pick = await asyncio.to_thread(
-        wardrobe_stylist.choose_for_occasion, outfits, weather_ctx, selected_styles, style_block, trends,
-        occasion, closet, wardrobe_stylist.INTERACTIVE_BUDGET_S + 2)
-    first = pick["index"] if pick else 0
-    second = pick.get("second") if pick else None
-    if second is None:
-        second = next((index for index in range(len(outfits)) if index != first), None)
+        wardrobe_stylist.choose_for_occasion, outfits[:wardrobe_outfit.TOP_OUTFITS], weather_ctx, selected_styles,
+        style_block, trends, occasion, closet, wardrobe_stylist.INTERACTIVE_BUDGET_S + 2)
+    first = outfits[pick["index"] if pick else 0]
+    chosen = [outfit for outfit in (first, wardrobe_outfit.most_different(first, outfits)) if outfit]
     variants = [wardrobe_ui.outfit_item_names({"items": [{"name": public_item_name(item), "zone": item.get("zone")}
-                                                         for item in sorted(outfits[index], key=outfit_display_order)]})
-                for index in (first, second) if index is not None]  # порядок и вид — как в образе дня
-    _OCCASION_SHOWN[(str(cid), occasion)] = (today, [*shown, *(frozenset(item.get("id") for item in outfits[index])
-                                                                for index in (first, second) if index is not None)])
-    notes = wardrobe_occasions.checked_notes(pick, w, occasion, weather_ctx.get("real") or weather_ctx)
+                                                         for item in sorted(outfit, key=outfit_display_order)]})
+                for outfit in chosen]  # порядок и вид — как в образе дня
+    _OCCASION_SHOWN[(str(cid), occasion)] = (today, [*shown, *(frozenset(item.get("id") for item in outfit)
+                                                                for outfit in chosen)])
+    notes = wardrobe_occasions.checked_notes(pick, w, occasion, weather_ctx.get("real") or weather_ctx,
+                                             [item for outfit in chosen for item in outfit])
     msg = wardrobe_ui.occasion_look_screen(occasion_title(occasion), variants, **notes)
     store.last_source[str(cid)] = "Гардероб · Новый образ"
     store.last_answer[str(cid)] = msg.text

@@ -92,3 +92,42 @@ def test_new_look_screen_has_two_variants_accessories_and_buy():
                         "Вариант 2:\n• Белая футболка\n• Синие джинсы\n\n"
                         "Аксессуары: кожаный ремень и часы.\n\nДокупить: тёмно-синий жилет — добавит строгости.")
     assert "Почему" not in msg.text and "Alkmaar" not in msg.text  # без погоды, города и «Почему»
+
+
+VEST = {"id": "v", "name": "Чёрный жилет без рукавов", "subcategory": "Другое", "temp_range": [5, 30]}
+WIND = {"id": "r", "name": "Чёрная ветровка", "subcategory": "Ветровки", "rain_ok": True}
+BOOTS = {"id": "o", "name": "Коричневые ботинки", "subcategory": "Ботинки", "temp_range": [5, 30]}
+ZONES.update({"v": "Верх", "r": "Верхняя одежда", "o": "Обувь"})
+
+
+def test_second_variant_changes_bottom_and_shoes_not_only_the_top():
+    first = [{**TEE, "zone": "Верх"}, {**JEANS, "zone": "Низ"}, {**SNEAKERS, "zone": "Обувь"}]
+    only_top = [{**SHIRT, "zone": "Верх"}, {**JEANS, "zone": "Низ"}, {**SNEAKERS, "zone": "Обувь"}]
+    other = [{**TEE, "zone": "Верх"}, {**TROUSERS, "zone": "Низ"}, {**BOOTS, "zone": "Обувь"}]
+    assert wardrobe_outfit.most_different(first, [first, only_top, other]) is other
+    assert wardrobe_outfit.most_different(first, [first]) is None
+
+
+def test_vest_and_hoodie_are_two_middle_layers():
+    tee, vest, hoodie = {**TEE, "zone": "Верх"}, {**VEST, "zone": "Верх"}, {**HOODIE, "zone": "Кофты"}
+    wind = {**WIND, "zone": "Верхняя одежда"}
+    assert "два средних слоя" in wardrobe_outfit.outfit_conflicts([tee, vest, hoodie, wind])
+    assert "два средних слоя" not in wardrobe_outfit.outfit_conflicts([tee, vest, wind])
+    assert "два средних слоя" not in wardrobe_outfit.outfit_conflicts([tee, hoodie, wind])
+    w = _closet(TEE, VEST, HOODIE, JEANS, SNEAKERS, WIND)
+    cool = {"tmax": 9, "tmin": 6, "feels_min": 5, "feels_max": 9}
+    for outfit in wardrobe_outfit.top_outfits(w, cool, [], "", selected_styles=[], occasion="walk"):
+        assert not {"v", "h"} <= {item["id"] for item in outfit}
+
+
+def test_buy_must_fit_the_occasion_and_shown_items():
+    w = _closet(TEE, JEANS, SNEAKERS)
+    shown = [{**TEE, "zone": "Верх"}, {**JEANS, "zone": "Низ"}, {**SNEAKERS, "zone": "Обувь"}]
+    rules = occasions.rule_notes(w, "walk")
+    off = occasions.checked_notes({"accessories": "рюкзак", "buy": "Тёмно-синий овершот - дополнит рубашку и брюки в "
+                                   "строгий образ"}, w, "walk", None, shown)
+    assert off["buy"] == rules["buy"]  # рубашки в вариантах нет, «строгий» — не про прогулку
+    blazer = occasions.checked_notes({"buy": "Тёмный блейзер — к джинсам"}, w, "walk", None, shown)
+    assert blazer["buy"] == rules["buy"]  # пиджак/блейзер на прогулку — неуместен
+    good = occasions.checked_notes({"buy": "Лёгкий овершот — второй слой поверх футболки"}, w, "walk", None, shown)
+    assert good["buy"] == "Лёгкий овершот — второй слой поверх футболки."

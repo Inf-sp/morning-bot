@@ -198,6 +198,8 @@ def outfit_conflicts(items) -> list:
     found = []
     if sum(_is_thick_layer(item) for item in clothes) > 1:
         found.append("два толстых слоя")
+    if sum(outfit_role(item) == "layer" for item in clothes) > 1:
+        found.append("два средних слоя")  # жилет и худи, кардиган и свитер — между футболкой и курткой один слой
     if has(_KNIT_OVER_SHIRT) and has(("рубаш",)):
         found.append("худи или флис поверх рубашки")
     if any(_is_oversized_base_top(item) for item in clothes) and has(("рубаш",)):
@@ -207,6 +209,24 @@ def outfit_conflicts(items) -> list:
     if rules.statement_count(clothes) > 1:
         found.append("больше одного заметного элемента")
     return found
+
+
+_DIFFERENCE_WEIGHT = {"bottom": 2, "shoes": 2, "outerwear": 2, "layer": 1, "base_top": 1}
+
+
+def most_different(first, outfits):
+    """Второй вариант «Нового образа»: комплект, который больше всего отличается от первого — низ, обувь и куртка
+    весят 2, верх и кофта — 1; при равной разнице — выше по оценке (раньше в списке). Других нет — None."""
+    first_ids = {item.get("id") for item in first}
+
+    def difference(outfit):
+        return sum(_DIFFERENCE_WEIGHT.get(outfit_role(item), 1) for item in outfit if item.get("id") not in first_ids)
+
+    others = [(index, outfit) for index, outfit in enumerate(outfits)
+              if {item.get("id") for item in outfit} != first_ids]
+    if not others:
+        return None
+    return max(others, key=lambda pair: (difference(pair[1]), -pair[0]))[1]
 
 
 def _soft_conflicts(items) -> list:

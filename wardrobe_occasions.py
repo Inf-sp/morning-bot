@@ -11,26 +11,26 @@ import wardrobe_rules as rules
 # ключ → подпись, эмодзи заголовка, стили (None — из предпочтений), неуместное (убирается из зоны, если есть
 # замена), уместное (выше в зоне и в оценке), мягко неуместное (ниже в оценке), маркеры поля occasions вещи.
 PROFILES = {
-    "daily": {"label": "Каждый день", "emoji": "🧢", "styles": None, "avoid": (), "prefer": (), "soft": (),
+    "daily": {"accessories_hint": "часы, рюкзак или сумка", "label": "Каждый день", "emoji": "🧢", "styles": None, "avoid": (), "prefer": (), "soft": (),
               "occasions": ("повседнев", "каждый день", "город")},
-    "work": {"label": "Работа", "emoji": "💼", "styles": ("Классический", "Минимализм"),
+    "work": {"accessories_hint": "ремень, часы, сумка", "label": "Работа", "emoji": "💼", "styles": ("Классический", "Минимализм"),
              "avoid": ("худи", "толстовк", "спортив", "шорт", "джоггер", "майк", "тапоч", "сандал", "шлёпан"),
              "prefer": ("рубаш", "поло", "брюк", "чинос", "лофер", "ботин", "пиджак", "блейзер", "кардиган",
                         "свитер", "джемпер", "водолаз", "пальто", "formal", "smart"),
              "soft": ("кроссов", "карго", "оверсайз", "принт", "логотип"),
              "occasions": ("работ", "офис", "делов")},
-    "walk": {"label": "Прогулка", "emoji": "🌳", "styles": ("Повседневный", "Скандинавский"),
+    "walk": {"accessories_hint": "рюкзак, кепка или шапка по погоде", "label": "Прогулка", "emoji": "🌳", "styles": ("Повседневный", "Скандинавский"),
              "avoid": ("лофер", "туфл", "пиджак", "блейзер"),
              "prefer": ("кроссов", "кед", "ботин", "джинс", "чинос", "худи", "свитш", "ветровк", "куртк", "парк"),
              "soft": ("рубаш", "formal"),
              "occasions": ("прогул", "путешеств", "город")},
-    "meet": {"label": "Встреча", "emoji": "☕", "styles": ("Минимализм", "Повседневный"),
+    "meet": {"accessories_hint": "часы, ремень", "label": "Встреча", "emoji": "☕", "styles": ("Минимализм", "Повседневный"),
              "avoid": ("спортив", "шорт", "джоггер", "тапоч", "шлёпан"),
              "prefer": ("рубаш", "поло", "лонгслив", "свитер", "джемпер", "кардиган", "водолаз", "джинс", "чинос",
                         "лофер", "кед", "ботин", "пальто"),
              "soft": ("худи", "кроссов", "карго"),
              "occasions": ("встреч", "свидан", "вечер")},
-    "special": {"label": "Особый случай", "emoji": "✨", "styles": ("Классический",),
+    "special": {"accessories_hint": "ремень, часы", "label": "Особый случай", "emoji": "✨", "styles": ("Классический",),
                 "avoid": ("худи", "толстовк", "спортив", "шорт", "джоггер", "футболк", "майк", "карго", "кроссов",
                           "тапоч", "сандал", "ветровк"),
                 "prefer": ("пиджак", "блейзер", "рубаш", "брюк", "лофер", "туфл", "ботин", "пальто", "водолаз",
@@ -179,14 +179,34 @@ def _owned(buy, closet) -> bool:
                                for item in closet)
 
 
-def checked_notes(ai_notes, w, occasion, ctx=None) -> dict:
-    """Ответ AI-стилиста → подписи: каждое поле по-русски и в пределах длины; buy — не то, что уже есть в шкафу.
-    Не прошло — поле из правил."""
+# Вещи, которые «Докупить» может упомянуть в пояснении: только те, что есть в показанных вариантах.
+_GARMENTS = ("рубаш", "брюк", "джинс", "чинос", "футболк", "худи", "свитер", "пиджак", "блейзер", "куртк", "ветровк",
+             "кроссов", "ботин", "лофер", "кед", "шорт")
+_FORMAL_WORDS = ("строг", "делов")
+
+
+def _buy_fits(buy, occasion, shown_items) -> bool:
+    """«Вещь — зачем» по делу: зачем упоминает только вещи показанных вариантов (shown_items; не переданы — не
+    проверяем), «строгий / деловой» — только на Работе и в Особом случае, сама вещь — не из неуместных для повода."""
+    head, *rest = re.split(r"\s+[—–-]\s+", buy.casefold(), maxsplit=1)
+    why = rest[0] if rest else ""
+    if shown_items is not None:
+        names = " ".join(str(item.get("name") or "") for item in shown_items).casefold()
+        if any(stem in why and stem not in names for stem in _GARMENTS):
+            return False
+    if occasion not in ("work", "special") and any(word in buy.casefold() for word in _FORMAL_WORDS):
+        return False
+    return not any(marker in head for marker in PROFILES[occasion]["avoid"])
+
+
+def checked_notes(ai_notes, w, occasion, ctx=None, shown_items=None) -> dict:
+    """Ответ AI-стилиста → подписи: каждое поле по-русски и в пределах длины; buy — не то, что уже есть в шкафу, и
+    по делу (_buy_fits). Не прошло — поле из правил."""
     rules_notes = rule_notes(w, occasion, ctx)
     if not rules_notes:
         return {}
     ai_notes = ai_notes if isinstance(ai_notes, dict) else {}
     accessories = _russian(ai_notes.get("accessories"), _ACCESSORIES_MAX)
     buy = _russian(ai_notes.get("buy"), _BUY_MAX)
-    buy = buy if buy and not _owned(buy, _closet(w)) else ""
+    buy = buy if buy and not _owned(buy, _closet(w)) and _buy_fits(buy, key(occasion), shown_items) else ""
     return {"accessories": accessories or rules_notes["accessories"], "buy": buy or rules_notes["buy"]}

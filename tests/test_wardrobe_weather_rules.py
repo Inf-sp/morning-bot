@@ -497,6 +497,8 @@ def test_created_look_is_its_own_screen_and_keeps_the_day_look(monkeypatch):
     assert text.startswith("💼 Новый образ · Работа\n\nВариант 1:\n") and "Вариант 2:" in text
     first = text.split("Вариант 2:")[0]
     assert "Голубая рубашка" in first and "Чёрные брюки" in first and "Коричневые лоферы" in first
+    second = text.split("Вариант 2:")[1].split("\n\n")[0]
+    assert "Чёрные брюки" not in second or "Коричневые лоферы" not in second  # второй — не только другой верх
     assert text.endswith("Аксессуары: кожаный ремень.\n\nДокупить: тёмно-синий блейзер — соберёт рубашку и брюки.")
     assert "Alkmaar" not in text and "Почему" not in text
     labels = [[button.text for button in row] for row in bot.sent[0]["reply_markup"].inline_keyboard]
