@@ -115,3 +115,26 @@ def test_label_style_is_the_same_everywhere():
                                 "missing": ["зелень"], "steps": [{"text": "Взбей яйца"}]}, meal="breakfast",
                                from_fridge=True).text
     assert "Не хватает: зелень" in recipe and "Не хватает:\n" not in recipe
+
+
+def test_label_lines_in_a_row_get_a_blank_line_between_them():
+    from ui.builder import MessageBuilder
+    b = MessageBuilder()
+    b.title("🔴 Сбой NS")
+    b.labeled_line("Причина", "сбой поезда.")
+    b.labeled_line("Ожидаемое восстановление", "18:15.", lowercase=False)
+    b.text_line("🚲 ")  # значок в начале строки — пустая строка встаёт перед ним
+    b.labeled_line("Велосипед", "сухо")
+    b.spacer()
+    b.labeled_line("Причины")  # подпись-заголовок: пункты под ним и строки группы — вплотную
+    b.bullet("ветер")
+    b.labeled_line("Утром")
+    b.labeled_line("Температура", "+4°", lowercase=False)
+    b.labeled_line("Ветер", "5 м/с", lowercase=False)
+    msg = b.build_stripped()
+    assert msg.text == ("🔴 Сбой NS\n\nПричина: сбой поезда.\n\nОжидаемое восстановление: 18:15.\n\n🚲 Велосипед: сухо\n\n"
+                        "Причины:\n• ветер\nУтром:\nТемпература: +4°\nВетер: 5 м/с")
+    raw = msg.text.encode("utf-16-le")
+    bold = [raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le") for e in msg.entities]
+    assert bold == ["🔴 Сбой NS", "Причина:", "Ожидаемое восстановление:", "Велосипед:", "Причины:", "Утром:",
+                    "Температура:", "Ветер:"]  # entities сдвинуты вместе со вставленной строкой

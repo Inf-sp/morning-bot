@@ -550,7 +550,7 @@ def test_tomorrow_warning_uses_tomorrow_and_only_important_hazards(monkeypatch):
     today = weather_warn.build_warning(data, "42")
     assert today.text.startswith("☀️ Погодное предупреждение\n")  # сегодня — только высокий UV
     msg = weather_warn.build_warning(data, "42", tomorrow=True)
-    assert msg.text.startswith("💨 Погодное предупреждение на завтра\n\nГород: Alkmaar\nПричины:\n"
+    assert msg.text.startswith("💨 Погодное предупреждение на завтра\n\nГород: Alkmaar\n\nПричины:\n"
                                "• Порывы ветра до 22 м/с.\n• Ожидается дождь с вероятностью 90%.")
     assert "Когда: 12:00–18:00" in msg.text
     calm = {**data, "daily": {**data["daily"], "windgusts_10m_max": [9, 9], "precipitation_probability_max": [10, 10],
@@ -577,7 +577,7 @@ def test_full_forecast_is_one_line_per_part_of_day():
          {"icon": "🌧️", "label": "Днём", "value": "+4° · ветер 5–6 м/с · дождь 70%"}],
         "Восход 08:21 → закат 16:34", "", "Золотой час будет с 15:36 по 17:00.")
     assert msg.text == ("Полный прогноз · Чт, 26 ноября · Alkmaar, NL 🇳🇱\n\nВосход 08:21 → закат 16:34\n\n"
-                        "❄️ Утром: -1° · ветер 5–6 м/с\n🌧️ Днём: +4° · ветер 5–6 м/с · дождь 70%\n\n"
+                        "❄️ Утром: -1° · ветер 5–6 м/с\n\n🌧️ Днём: +4° · ветер 5–6 м/с · дождь 70%\n\n"
                         "Золотой час будет с 15:36 по 17:00.")
     assert weather.degrees(-0.3) == "0°" and weather.degrees(1.6) == "+2°"
 

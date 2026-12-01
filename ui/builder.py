@@ -63,6 +63,8 @@ class MessageBuilder:
         self._chunks = []
         self._entities = []
         self._has_content = False
+        self._label_end = -1  # где кончилась последняя строка «**Подпись:** значение» (символы текста)
+        self._header_end = -1  # где кончилась последняя подпись-заголовок без значения («**Утром:**», «**Причины:**»)
 
     @property
     def text(self) -> str:
@@ -176,6 +178,7 @@ class MessageBuilder:
         Telegram-карточках. Двоеточие входит в bold-entity; обычная фраза после
         него по умолчанию начинается со строчной буквы.
         """
+        self._gap_after_label()
         title = str(title or "").strip().rstrip(":") + ":"
         self.bold(title)
         if content is not None:
@@ -187,10 +190,35 @@ class MessageBuilder:
         return self
 
     def labeled_line(self, title: str, content=None, *, lowercase: bool = True):
-        """label(), завершённый переводом строки."""
+        """label(), завершённый переводом строки. Строки с подписью подряд разделяются пустой строкой."""
         self.label(title, content, lowercase=lowercase)
         self.newline()
+        self._label_end = len(self.text)
+        if content is None or not str(content).strip():
+            self._header_end = self._label_end
         return self
+
+    def _gap_after_label(self):
+        """Предыдущая строка — тоже «**Подпись:** значение»: одна пустая строка между ними, так читается легче. Под
+        подписью-заголовком без значения строки идут одним блоком до пустой строки.
+        Значок в начале строки («🚲 ») уже стоит — пустая строка встаёт перед ним, entities после неё сдвигаются."""
+        text = self.text
+        line_start = text.rfind("\n") + 1
+        if self._label_end <= 0 or line_start != self._label_end:
+            return
+        if self._header_end > 0 and "\n\n" not in text[self._header_end - 1:]:
+            return  # строки под подписью-заголовком («🌤️ Утром:» → «Температура:», «Осадки:») — одним блоком
+        if line_start == len(text):
+            self.add("\n")
+            return
+        shift_from = u16_len(text[:line_start])
+        self._chunks = [text[:line_start], "\n", text[line_start:]]
+        self._entities = [
+            entity if entity.offset < shift_from else MessageEntity(
+                entity.type, entity.offset + 1, entity.length, url=entity.url, user=entity.user,
+                language=entity.language, custom_emoji_id=entity.custom_emoji_id)
+            for entity in self._entities
+        ]
 
     def line(self, text: str):
         """Обычная строка контента раздела."""

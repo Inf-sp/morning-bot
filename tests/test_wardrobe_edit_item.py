@@ -21,7 +21,7 @@ def test_edit_button_asks_new_description_and_replaces_item(monkeypatch):
     asyncio.run(wardrobe_router.handle_callback(bot, "42", None, "w_edit_t1"))
 
     assert store.pending_input["42"] == "wardrobe_edit" and store.wardrobe_edit_item["42"] == "t1"
-    assert sent[-1]["text"].startswith("✏️ Изменить вещь\n\nСейчас: Синяя футболка\nЦвет: синий")
+    assert sent[-1]["text"].startswith("✏️ Изменить вещь\n\nСейчас: Синяя футболка\n\nЦвет: синий")
 
     async def parse(_text):
         return [{"name": "Голубая футболка", "color": "голубой", "zone": "Верх", "subcategory": "Футболки"}]

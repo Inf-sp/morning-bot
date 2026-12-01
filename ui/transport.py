@@ -91,14 +91,17 @@ def _clock(moment) -> str:
 
 
 def ns_alert(city, disruption, titles=None, _buses=None) -> MessageSpec:
-    """Сбой NS коротко: «🔴 Сбой NS», участки к городу, причина, ожидаемое восстановление."""
+    """Сбой NS коротко: «🔴 Сбой NS», участки к городу жирной строкой без подписи, причина, ожидаемое восстановление —
+    через пустую строку."""
     title = "Авария NS" if disruption.get("type") == "CALAMITY" else "Сбой NS"
     b = MessageBuilder()
     b.section(f"🔴 {title}")  # город — в строке участка, как у восстановления
     b.spacer()
     route = route_label(titles or [disruption.get("title") or ""], city)
-    if route:
-        b.labeled_line("Маршрут", route, lowercase=False)
+    if route:  # «**Haarlem → Alkmaar**» — без подписи «Маршрут:»
+        b.bold(route)
+        b.newline()
+        b.spacer()
     cause = _sentence(disruption.get("cause"))
     if cause:
         b.labeled_line("Причина", cause)  # после подписи — со строчной: «неисправность сигнализации.»
@@ -111,13 +114,16 @@ def ns_alert(city, disruption, titles=None, _buses=None) -> MessageSpec:
 
 
 def ns_restored(title, *, since="", until="", cause="", city="", titles=None) -> MessageSpec:
-    """«🟢 Движение поездов NS восстановлено» (без города — он в строке участка), участки и сколько длился сбой."""
+    """«🟢 Движение поездов NS восстановлено» (без города — он в строке участка), участки жирной строкой без подписи и
+    сколько длился сбой."""
     b = MessageBuilder()
     b.section("🟢 Движение поездов NS восстановлено")  # город — уже в строке участка
     b.spacer()
     route = route_label(titles or ([title] if title else []), city)
     if route:
-        b.labeled_line("Маршрут", route, lowercase=False)
+        b.bold(route)
+        b.newline()
+        b.spacer()
     else:
         b.line("Поезда снова ходят.")
     start, end = _time_label(since), _time_label(until)
