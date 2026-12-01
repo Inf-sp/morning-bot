@@ -82,7 +82,7 @@ def test_nothing_to_change_answers_on_the_button(monkeypatch):
 
 def test_warmth_buttons_are_inside_create_look():
     labels = [[button.text for button in row] for row in wardrobe.occasion_kb().inline_keyboard]
-    assert labels[0] == ["Теплее", "Прохладнее"] and labels[-1] == ["⬅️ Назад", "#️⃣ Главная"]
+    assert labels[:2] == [["Теплее"], ["Прохладнее"]] and labels[-1] == ["⬅️ Назад", "#️⃣ Главная"]
     home = [button.text for row in wardrobe.build_wardrobe_keyboard().inline_keyboard for button in row]
     assert "Теплее" not in home
 

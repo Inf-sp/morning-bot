@@ -716,7 +716,7 @@ def test_create_look_offers_occasions_and_each_picks_styles():
     import routing
     import wardrobe_router
     kb = wardrobe.occasion_kb()
-    labels = [row[0].text for row in kb.inline_keyboard[1:-1]]  # первая строка — «Теплее | Прохладнее»
+    labels = [row[0].text for row in kb.inline_keyboard[2:-1]]  # сверху «Теплее», «Прохладнее»
     assert labels[:2] == ["В магазин", "На работу"] and "В спортзал" in labels
     assert kb.inline_keyboard[-1][0].callback_data == "w_card"  # «Назад» — к кнопкам образа
     assert wardrobe_router._settings_style("occ_work") == ["Классический", "Минимализм"]

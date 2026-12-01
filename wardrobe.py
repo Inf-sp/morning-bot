@@ -323,11 +323,11 @@ def occasion_title(key) -> dict:
 
 
 def occasion_kb():
-    """«Создать образ»: первой строкой «Теплее | Прохладнее» (один слой за нажатие, adjust_warmth), ниже поводы в
+    """«Создать образ»: сверху «Теплее», «Прохладнее» в один столбец (один слой за нажатие, adjust_warmth), ниже поводы в
     один столбец; «Назад» — снова кнопки образа (w_card)."""
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("Теплее", callback_data="w_warm"),
-         InlineKeyboardButton("Прохладнее", callback_data="w_cool")],
+        [InlineKeyboardButton("Теплее", callback_data="w_warm")],
+        [InlineKeyboardButton("Прохладнее", callback_data="w_cool")],
         *([InlineKeyboardButton(label, callback_data=f"w_lookst_occ_{key}")] for key, label, _emoji, _styles in OCCASIONS),
         nav_row("w_card"),
     ])
