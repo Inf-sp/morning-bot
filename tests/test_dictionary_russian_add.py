@@ -1253,3 +1253,10 @@ def test_dictionary_view_callback_stays_within_telegram_limit_for_long_term(monk
     )
 
     assert len(view_button.callback_data.encode("utf-8")) <= 64
+
+
+def test_word_suggested_from_chat_has_no_back_button():
+    import dictionary_import
+    kb = dictionary_import._dict_word_suggestion_kb("nl", "instructies")
+    labels = [[button.text for button in row] for row in kb.inline_keyboard]
+    assert labels == [["✅ Добавить Instructies"], ["❌ Не добавлять"], ["#️⃣ Главная"]]

@@ -1767,7 +1767,7 @@ def _dict_word_suggestion_kb(lang, term):
             f"✅ Добавить {_cap(term)}", callback_data="a_dictbatch_add",
         )],
         [InlineKeyboardButton("❌ Не добавлять", callback_data="a_dictbatch_cancel")],
-        nav_row(f"a_dictlang_{lang}"),
+        [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],  # из чата — «Назад» некуда
     ])
 
 
