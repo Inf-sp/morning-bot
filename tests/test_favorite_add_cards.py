@@ -141,7 +141,7 @@ def test_collection_choice_saves_only_the_selected_candidate(monkeypatch):
         ],
     }
 
-    async def save(_bot, cid, key, value, origin="base", *, confirmed=False):
+    async def save(_bot, cid, key, value, origin="base", *, confirmed=False, verified=False):
         selected.append((cid, key, value, origin, confirmed))
 
     monkeypatch.setattr(personal_collections, "love_add_done", save)
@@ -253,3 +253,36 @@ def test_tapping_a_favorite_artist_opens_card_with_delete():
     finally:
         rich_delivery.show = original
         countries.artist_photo, countries.artist_summary = original_photo, original_summary
+
+
+def test_verified_choice_is_added_without_a_second_lookup_and_failure_keeps_choices(monkeypatch):
+    import asyncio
+    import personal_collections as pc
+    added, sent = [], []
+
+    class Bot:
+        async def send_message(self, **kwargs):
+            sent.append(kwargs.get("text"))
+
+    monkeypatch.setattr(pc, "_resolve_movie_label", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("повтор")))
+    monkeypatch.setattr(pc.store, "add_to_list", lambda _key, _cid, item: added.append(item))
+    monkeypatch.setattr(pc, "_love_items", lambda *_a: [])
+
+    async def card(_bot, _cid, items):
+        sent.append(("card", items))
+
+    import leisure_movies
+    monkeypatch.setattr(leisure_movies, "send_favorite_movies_added_card", card)
+    pc._add_choices["tok1"] = {"cid": "42", "key": "movies", "origin": "base", "created_at": pc.time.time(),
+                               "choices": [{"value": "Унесённые призраками (фильм, 2001)", "label": "x",
+                                            "verified": True}]}
+    asyncio.run(pc.confirm_collection_choice(Bot(), "42", None, "tok1", 0))
+    assert added == ["Унесённые призраками (фильм, 2001)"] and "tok1" not in pc._add_choices
+    # Непроверенный вариант не подтвердился — выбор не «устаревает», можно нажать другой.
+    monkeypatch.setattr(pc, "_resolve_movie_label", lambda *_a, **_k: None)
+    pc._add_choices["tok2"] = {"cid": "42", "key": "movies", "origin": "base", "created_at": pc.time.time(),
+                               "choices": [{"value": "Нечто", "label": "Нечто"},
+                                           {"value": "Spirited Away (аниме, 2001)", "label": "y"}]}
+    asyncio.run(pc.confirm_collection_choice(Bot(), "42", None, "tok2", 0))
+    assert "tok2" in pc._add_choices and sent[-1].startswith("Не получилось подтвердить")
+    assert pc._movie_parts("Spirited Away (аниме, 2001)") == ("Spirited Away", "аниме", "2001")

@@ -261,6 +261,8 @@ JSON: {{"items": [{{"value": "точный поисковый запрос", "la
 _MOVIE_KIND_WORDS = {
     "сериал": "сериал", "сериала": "сериал", "series": "сериал", "show": "сериал", "tv": "сериал",
     "фильм": "фильм", "фильма": "фильм", "film": "фильм", "movie": "фильм",
+    # Аниме и мультфильмы — тот же поиск, тип по сути: мультсериал — сериал, остальное — фильм.
+    "мультсериал": "сериал", "мультфильм": "фильм", "мульт": "фильм",
 }
 
 
@@ -309,7 +311,7 @@ async def _verified_movie_choices(choices):
             continue
         seen.add(metadata.get("id"))
         label = canonical_movie_label(choice["value"], metadata)
-        result.append({"value": label, "label": label[:60]})
+        result.append({"value": label, "label": label[:60], "verified": True})  # уже найден в TMDb
     return result[:3]
 
 
@@ -359,14 +361,18 @@ async def confirm_collection_choice(bot, cid, q, token, index):
     choices = state.get("choices") or []
     if not 0 <= int(index) < len(choices):
         return
-    _add_choices.pop(token, None)
-    await love_add_done(
-        bot, cid, state["key"], choices[int(index)]["value"],
-        origin=state.get("origin") or "base", confirmed=True,
+    choice = choices[int(index)]
+    added = await love_add_done(
+        bot, cid, state["key"], choice["value"],
+        origin=state.get("origin") or "base", confirmed=True, verified=bool(choice.get("verified")),
     )
+    if added is not False:  # не подтвердился — остальные варианты выбора остаются рабочими
+        _add_choices.pop(token, None)
 
 
-async def love_add_done(bot, cid, key, text, origin="base", *, confirmed=False):
+async def love_add_done(bot, cid, key, text, origin="base", *, confirmed=False, verified=False):
+    """Добавить в «Мою фильмотеку» / «Мою музыку». verified — вариант уже найден в TMDb при выборе: второй поиск
+    не нужен (он мог не пройти — «Унесённые призраками»). Не подтвердился — False."""
     collection = _COLLECTIONS.get(key)
     if collection is None:
         import settings
@@ -379,7 +385,7 @@ async def love_add_done(bot, cid, key, text, origin="base", *, confirmed=False):
     store_key, collection_id = collection
     # Подтверждённый вариант — одна запись: «Adults (сериал, 2025)» нельзя резать по запятой.
     items = [text] if confirmed else _unique_items(re.split(r"[,;\n]+", text or ""))
-    if key == "movies":
+    if key == "movies" and not verified:
         import asyncio
 
         try:
@@ -403,7 +409,7 @@ async def love_add_done(bot, cid, key, text, origin="base", *, confirmed=False):
                 chat_id=cid,
                 text="Не получилось подтвердить этот фильм или сериал. Уточни название и год.",
             )
-            return
+            return False
     else:
         items = [plain_label(item) for item in items if plain_label(item)]
     existing = {
