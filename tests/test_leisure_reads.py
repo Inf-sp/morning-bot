@@ -285,3 +285,16 @@ def test_political_articles_are_skipped():
         assert not leisure_reads.is_announcement({"original_title": title, "title": title}), title
     for title in ("Cabinet design by Studio X", "Democratizing type design"):  # дизайн — не политика
         assert not leisure_reads.is_political({"title": title}), title
+
+
+def test_every_article_theme_has_label_interests_and_https_sources():
+    import leisure_reads as reads
+    for theme in reads._THEMES:
+        assert reads.THEME_LABELS[theme] and reads._INTERESTS[theme], theme
+        assert reads.SOURCES[theme] and all(url.startswith("https://") for _name, url in reads.SOURCES[theme]), theme
+    names = {theme: {name for name, _url in sources} for theme, sources in reads.SOURCES.items()}
+    assert {"MIT Technology Review", "Undark", "Nautilus"} <= names["science"] and "IGNANT" in names["design"]
+    assert "BPS Research Digest" in names["mind"] and "Gastro Obscura" in names["food"]
+    assert {"De Correspondent", "Follow the Money"} <= names["nl"] and reads._SOURCE_LANG["Follow the Money"] == "NL"
+    assert {"Autostraddle", "LGBTQ Nation", "GCN", "Out Magazine", "Advocate"} <= names["lgbt"]
+    assert names["places"] == {"Atlas Obscura", "Smithsonian Magazine"} and names["nature"] == {"Mongabay"}
