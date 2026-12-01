@@ -76,11 +76,12 @@ def full_forecast(header, current, periods, sunrise_line="", sunset_line="", adv
         b.section(current.get("title") or "Сейчас")
         for line in current.get("lines") or []:
             b.bullet(line)
-    if periods and "value" in periods[0]:  # части суток строками «❄️ **Утром:** -1° · ветер 5–6 м/с»
+    if periods and "value" in periods[0]:  # части суток строками подряд: «❄️ **Утром** -1° · ветер 5–6 м/с»
         b.spacer()
-        for period in periods:
+        for period in periods:  # без двоеточия и без пустых строк между частями суток
             b.text_line(f"{period['icon']} ")
-            b.labeled_line(period["label"], period["value"], lowercase=False)
+            b.bold(period["label"])
+            b.line(f" {period['value']}")
     for period in periods if not periods or "value" not in periods[0] else ():
         b.spacer()
         b.section(period.get("title") or period.get("label") or "Прогноз")
