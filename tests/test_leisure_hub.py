@@ -536,7 +536,7 @@ def test_empty_hub_refreshes_day_cards_in_background_without_waiting(monkeypatch
     monkeypatch.setattr(vacation, "active", lambda _cid: False)
     asyncio.run(leisure_hub.send_hub(None, "cards-42"))
     # Карточки «Фильм / Сериал / Музыка» — фоном для их кнопок; экран не ждёт и показывает свежее.
-    assert refreshed == ["cards-42"] and "Премьеры фильмов:\n• Дюна (фильм)" in shown[0]
+    assert refreshed == ["cards-42"] and "Премьеры фильмов и сериалов:\n• Дюна (фильм)" in shown[0]
 
 
 def _today_picks(monkeypatch):
@@ -573,7 +573,7 @@ def test_today_screen_has_fact_premieres_and_library(monkeypatch):
     assert msg.text == (
         "🍿 Досуг · Нидерланды\n\n"
         "Tuschinski открылся в 1921 году.\n\n"
-        "Премьеры фильмов:\n"
+        "Премьеры фильмов и сериалов:\n"
         "• Билли и мир магии (фильм · приключения · анимация · 🇺🇸 USA · 25 ноября) — Билли открывает в себе магию "
         "и попадает в Хекс, мир ведьм.\n\n"
         "Твоя библиотека · 55 фильмов · 42 артиста"
@@ -1090,11 +1090,12 @@ def test_today_screen_has_three_sections_of_up_to_three_and_changes_daily():
     first = leisure_hub.pick_today_sections(feed, today, count=3)
     sections = {kind: [leisure_ui.today_week_premiere(kind, item) for item in items] for kind, items in first.items()}
     text = leisure_ui.leisure_today_screen({"fact": "Факт.", "sections": sections}).text
-    assert "Премьеры фильмов:\n• Фильм" in text and "(фильм · криминал · комедия · 🇺🇸 США · 25 ноября)" in text
-    assert "Новые сериалы:\n• The Hunting Wives · 2 сезон (сериал · триллер · Netflix · 26 ноября) — Тайны" in text
+    assert "Премьеры фильмов и сериалов:\n• Фильм" in text and "(фильм · криминал · комедия · 🇺🇸 США · 25 ноября)" in text
+    assert "Новые сериалы" not in text  # фильмы и сериалы — одним блоком, сериал сразу под фильмом
+    assert "25 ноября)" in text and "\n• The Hunting Wives · 2 сезон (сериал · триллер · Netflix · 26 ноября) — Тайны" in text
     assert "Новые музыкальные альбомы:\n• Foreign Tongues (The Rolling Stones · рок · 27 ноября)" in text
-    only_movies = {"movie": sections["movie"]}
-    assert "Новые сериалы" not in leisure_ui.leisure_today_screen({"sections": only_movies}).text  # пустой блок скрыт
+    only_music = {"music": sections["music"]}
+    assert "Премьеры фильмов" not in leisure_ui.leisure_today_screen({"sections": only_music}).text  # пустой блок скрыт
 
 
 def test_hub_collects_a_missing_section_instead_of_showing_it_empty(monkeypatch):
@@ -1119,7 +1120,21 @@ def test_hub_collects_a_missing_section_instead_of_showing_it_empty(monkeypatch)
     leisure_hub._TODAY_WARM_TRIED.clear()
     asyncio.run(leisure_hub.send_hub(None, "42"))
     assert warmed == [["series", "music"]]  # недостающие виды собраны при открытии
-    assert "Новые сериалы:\n• Сёгун" in shown[0] and "Новые музыкальные альбомы:\n• SWIM" in shown[0]
+    assert "Премьеры фильмов и сериалов:\n• Дюна" in shown[0] and "\n• Сёгун" in shown[0]
+    assert "Новые музыкальные альбомы:\n• SWIM" in shown[0]
+
+
+def test_hub_premiere_about_is_short():
+    long_about = ("Третий сезон показывает, как в далёком Средиземье древнее зло вновь просыпается, а эльфы, гномы "
+                  "и люди ищут союзников. Второе предложение.")
+    item = {"name": "Кольца Власти", "season_number": 3, "network": "Prime Video", "note": long_about}
+    pick = leisure_ui.today_week_premiere("series", {**item, "note_short": "древнее зло просыпается в Средиземье"})
+    text = leisure_ui.leisure_today_screen({"sections": {"series": [pick]}}).text
+    assert "— Древнее зло просыпается в Средиземье." in text and "Третий сезон" not in text
+    fallback = leisure_ui.leisure_today_screen({"sections": {"series": [
+        leisure_ui.today_week_premiere("series", item)]}}).text
+    about = fallback.split(" — ", 1)[1]
+    assert about.endswith("…") and len(about) <= 91 and "Второе" not in about
 
 
 def test_premieres_are_this_week_this_year_and_not_rereleases():
