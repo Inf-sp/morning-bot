@@ -762,7 +762,6 @@ def _finish_sentence(text) -> str:
 
 _TODAY_PREMIERE_TYPE = {"movie": "фильм", "series": "сериал", "music": "альбом"}
 _TODAY_ABOUT_MAX = 160  # описание премьеры в плане на завтра — одно предложение, не длиннее
-_TODAY_SHORT_MAX = 90  # суть премьеры на главном экране Досуга — коротко, одной фразой
 
 
 def today_premiere(card) -> dict:
@@ -781,8 +780,8 @@ def today_premiere(card) -> dict:
             "meta": [*meta, _event_date_label(card.get("date"))], "about": card.get("about") or ""}
 
 
-# Главный экран Досуга: фильмы и сериалы — одним блоком, альбомы — своим.
-_TODAY_BLOCKS = (("Премьеры фильмов и сериалов:", ("movie", "series")), ("Новые музыкальные альбомы:", ("music",)))
+# Главный экран Досуга: премьеры одним списком — фильм, сериал, альбом.
+_TODAY_BLOCKS = (("Премьеры:", ("movie", "series", "music")),)
 
 
 def today_week_premiere(kind, item) -> dict:
@@ -805,7 +804,7 @@ def today_week_premiere(kind, item) -> dict:
     return {"kind": kind, "name": " ".join(str(name or "").split()), "url": url or "",
             "meta": [" ".join(str(value).split()) for value in meta if str(value or "").strip()],
             "about": item.get("note") or about or (premiere_fallback_about(item, kind) if kind != "music" else ""),
-            "short": item.get("note_short") or ""}
+            "country": item.get("country_label") or ""}
 
 
 def _premiere_line(b: MessageBuilder, pick) -> None:
@@ -813,25 +812,12 @@ def _premiere_line(b: MessageBuilder, pick) -> None:
     name = " ".join(str(pick.get("name") or "").split())
     url = str(pick.get("url") or "").strip()
     b.bold_link(name, url) if url.startswith("http") else b.bold(name)
-    values = [" ".join(str(value).split()) for value in pick.get("meta") or () if str(value or "").strip()]
+    country = " ".join(str(pick.get("country") or "").split())
+    values = [" ".join(str(value).split()) for value in pick.get("meta") or ()
+              if str(value or "").strip() and " ".join(str(value).split()) != country]  # страна — не на главном экране
     if values:
         b.text_line(f" ({' · '.join(values)})")
-    about = _short_about(pick.get("short"), pick.get("about"))
-    if about:
-        b.text_line(f" — {about}")
-    b.newline()
-
-
-def _short_about(short, about) -> str:
-    """Суть премьеры для главного экрана: готовая короткая фраза (AI, «Комедийный боевик о Санта-Клаусе»), иначе
-    первое предложение описания до _TODAY_SHORT_MAX символов (длиннее — по слову, с «…»)."""
-    short = " ".join(str(short or "").split())
-    if short and re.search(r"[а-яё]", short, re.I):
-        return _finish_sentence(short[:1].upper() + short[1:])
-    text = _one_sentence(about)
-    if len(text) > _TODAY_SHORT_MAX:
-        text = text[:_TODAY_SHORT_MAX].rsplit(" ", 1)[0].rstrip(",;:—- ") + "…"
-    return text
+    b.newline()  # без описания: главный экран короткий, описания — в разделах и в плане на завтра
 
 
 def _one_sentence(text) -> str:
@@ -846,9 +832,9 @@ def _one_sentence(text) -> str:
 
 
 def leisure_today_screen(lineup, *, place="", library=None, reply_markup=None) -> MessageSpec:
-    """«🍿 Досуг · Нидерланды» (страна дома), ниже обычным текстом факт дня (кино, музыка, книги, игры), блоки
-    «**Премьеры фильмов и сериалов:**» и «**Новые музыкальные альбомы:**» — пункты «• **Имя** (вид · жанры · страна ·
-    дата) — суть одной короткой фразой»; внизу курсивом библиотека.
+    """«🍿 Досуг · Нидерланды» (страна дома), ниже обычным текстом факт дня (кино, музыка, книги, игры), «**Премьеры:**»
+    одним списком — фильм, сериал, альбом: «• **Имя** (вид · жанры · дата)», без страны и описания; внизу курсивом
+    библиотека.
     Фильм, сериал, музыка и статьи — кнопками разделов."""
     b = MessageBuilder()
     b.title("🍿 Досуг" + (f" · {str(place).strip()}" if str(place or "").strip() else ""))
