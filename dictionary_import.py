@@ -1,5 +1,6 @@
 """Добавление, нормализация и пакетный импорт словарных записей."""
 
+import ack
 import asyncio
 import hashlib
 import time
@@ -1596,8 +1597,8 @@ async def choose_dict_clarification(bot, cid, index):
     try:
         selected = choices[int(index)]
     except (TypeError, ValueError, IndexError):
-        await bot.send_message(
-            chat_id=cid, text="Этот вариант уже устарел. Напиши перевод словами.",
+        await ack.notice(
+            bot, cid, "Этот вариант уже устарел. Напиши перевод словами.",
             reply_markup=_dictionary_nav(cid, pending.get("lang")),
         )
         return
@@ -1643,8 +1644,8 @@ async def retry_pending_dict_add(bot, cid):
     """Совместимость со старыми сообщениями, где ещё была смена перевода."""
     entry = store.dict_pending_add.get(str(cid))
     if not entry:
-        await bot.send_message(
-            chat_id=cid, text="Уточнение устарело. Пришли слово ещё раз.",
+        await ack.notice(
+            bot, cid, "Уточнение устарело. Пришли слово ещё раз.",
             reply_markup=_dictionary_nav(cid))
         return
     seen = entry.get("_seen_translations") or [entry.get("translation", "")]
@@ -1695,8 +1696,8 @@ async def cancel_pending_dict_add(bot, cid):
 async def confirm_pending_dict_add(bot, cid):
     entry = store.dict_pending_add.pop(str(cid), None)
     if not entry:
-        await bot.send_message(
-            chat_id=cid, text="Уточнение устарело. Пришли слово ещё раз.",
+        await ack.notice(
+            bot, cid, "Уточнение устарело. Пришли слово ещё раз.",
             reply_markup=_dictionary_nav(cid))
         return
     entry = await learning_data_quality.check_new_entry(entry)
@@ -1796,8 +1797,8 @@ async def offer_study_word_from_text(bot, cid, text, lang="nl"):
 async def confirm_dict_batch(bot, cid):
     pending = store.dict_pending_batch.pop(str(cid), None)
     if not pending:
-        await bot.send_message(
-            chat_id=cid, text="Подборка устарела. Пришли текст ещё раз.",
+        await ack.notice(
+            bot, cid, "Подборка устарела. Пришли текст ещё раз.",
             reply_markup=_dictionary_nav(cid))
         return
     lang = pending.get("lang", "nl")
@@ -1885,6 +1886,8 @@ async def add_words_batch(bot, cid, text, lang="nl", detailed_confirmation=False
             chat_id=cid, text="Не удалось распознать слова. Попробуй ещё раз.",
             reply_markup=_dictionary_nav(cid, lang)); return
 
+    if added_entries:
+        await ack.react_added(bot, cid)  # слово из сообщения в чате — 👌 на него
     if len(added_entries) <= _BATCH_CARD_LIMIT:
         for saved in added_entries:
             msg = _dict_entry_message(saved, status="added")

@@ -1,12 +1,12 @@
 import asyncio
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 from telegram import ReplyKeyboardRemove
 from telegram.error import Conflict
 from telegram.request import HTTPXRequest
-from telegram.ext import (Application, CommandHandler, MessageHandler, filters,
+from telegram.ext import (Application, ApplicationHandlerStop, CommandHandler, MessageHandler, filters,
                           ContextTypes, CallbackQueryHandler, PollAnswerHandler)
 
 import config
@@ -149,6 +149,8 @@ async def answer_callback(update, context):
     marker = getattr(bot, "mark_transient_message", None)
     if marker and menu.is_main_menu_markup(getattr(q.message, "reply_markup", None)):
         marker(cid, q.message.message_id)
+    import ack
+    ack.set_callback(cid, getattr(q, "id", None))  # служебные фразы — эфемерным ответом на это нажатие
     answer_task = asyncio.create_task(q.answer())
     # Даём answerCallbackQuery начать отправку до синхронного чтения БД в обработчике.
     await asyncio.sleep(0)
@@ -198,6 +200,20 @@ async def text_router(update, context):
         await verify.safe_error(bot, cid, e)
     finally:
         tracking.finish_action(trace, ok=ok)
+
+
+STALE_MESSAGE_SECONDS = 10 * 60  # сообщение, пролежавшее дольше (бот был выключен), не обрабатываем
+
+
+async def _skip_stale_message(update, _context):
+    """Перезапуск больше не выбрасывает очередь: свежие сообщения обрабатываются, а пролежавшие дольше
+    STALE_MESSAGE_SECONDS (долгий простой) — нет, чтобы бот не отвечал на старое. Нажатия кнопок — всегда."""
+    message = getattr(update, "message", None)
+    sent = getattr(message, "date", None)
+    if sent is not None and (datetime.now(timezone.utc) - sent).total_seconds() > STALE_MESSAGE_SECONDS:
+        _log.info("skip stale message chat=%s age=%.0fs", getattr(update.effective_chat, "id", "?"),
+                  (datetime.now(timezone.utc) - sent).total_seconds())
+        raise ApplicationHandlerStop
 
 
 async def message_activity_handler(update, _context):
@@ -639,6 +655,7 @@ def _build_application():
     app = (Application.builder().bot(bot).post_init(post_init)
            .concurrent_updates(update_processor.PerChatUpdateProcessor()).build())
     app.add_error_handler(global_error_handler)
+    app.add_handler(MessageHandler(filters.ALL, _skip_stale_message), group=-2)
     app.add_handler(MessageHandler(filters.ALL, message_activity_handler), group=-1)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("menu", menu_command))
@@ -774,7 +791,9 @@ def main():
             "Polling starting pid=%s hostname=%s application=%s",
             identity["pid"], identity["hostname"], id(app),
         )
-        app.run_polling(drop_pending_updates=True, bootstrap_retries=0)
+        # Сообщения и нажатия, присланные во время перезапуска (каждый пуш в main — деплой), не выбрасываются:
+        # старые текстовые сообщения после долгого простоя отсекает _skip_stale_message.
+        app.run_polling(drop_pending_updates=False, bootstrap_retries=0)
     finally:
         _log.info(
             "Process stopping pid=%s hostname=%s",

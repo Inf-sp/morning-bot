@@ -31,6 +31,8 @@ async def handle(update, context, remove_reply_keyboard):
         await bot.send_message(chat_id=cid, text="❌ Бот приватный. Попроси владельца прислать инвайт.")
         return
     tracking.touch(cid)
+    import ack
+    ack.set_message(cid, getattr(update.message, "message_id", None))  # 👌 на это сообщение, если из него что-то добавлено
     await remove_reply_keyboard(bot, cid)
 
     flags = secure.injection_flags(text)

@@ -4,6 +4,7 @@
 Они остаются только в пользовательском экспорте, чтобы не терять старые данные.
 """
 
+import ack
 import logging
 import io
 import re
@@ -356,7 +357,7 @@ async def confirm_collection_choice(bot, cid, q, token, index):
     if (not state or state.get("cid") != str(cid)
             or time.time() - float(state.get("created_at") or 0) > _ADD_CHOICE_TTL):
         _add_choices.pop(token, None)
-        await bot.send_message(chat_id=cid, text="Выбор устарел. Добавь название ещё раз.")
+        await ack.notice(bot, cid, "Выбор устарел. Добавь название ещё раз.")
         return
     choices = state.get("choices") or []
     if not 0 <= int(index) < len(choices):
@@ -423,6 +424,8 @@ async def love_add_done(bot, cid, key, text, origin="base", *, confirmed=False, 
             store.add_to_list(store_key, cid, item)
             existing.add(dedupe_key)
             added.append(item)
+    if added:
+        await ack.react_added(bot, cid)  # добавлено из сообщения в чате — 👌 на него
     if key == "artists" and added:
         import leisure_music
 

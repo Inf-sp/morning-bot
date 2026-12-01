@@ -1,5 +1,6 @@
 """Мастер начального наполнения учебного словаря."""
 
+import ack
 import logging
 from datetime import datetime
 
@@ -210,8 +211,8 @@ async def seed_set_level(bot, cid, lang, level, q=None):
 async def seed_add_selected(bot, cid, q=None):
     st = _seed_state_get(cid)
     if not st:
-        await bot.send_message(
-            chat_id=cid, text="Подборка устарела. Открой словарь заново.",
+        await ack.notice(
+            bot, cid, "Подборка устарела. Открой словарь заново.",
             reply_markup=back_menu_keyboard("m_learn"))
         return
     if st.get("confirmed"):
