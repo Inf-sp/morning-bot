@@ -292,10 +292,8 @@ def build_wardrobe_keyboard(cid=None):
     # «Пропустить» — красная, первой строкой: образ не подошёл — сразу новый (тот же w_look, что «Новый образ»).
     # «Создать образ» (стандартного цвета) — выбор повода (в магазин, на работу…), кнопки — на месте. «Пропустить»
     # нет; старая w_look из истории чата по-прежнему даёт новый образ.
-    # «Теплее / Прохладнее» — первой строкой: один слой за нажатие (adjust_warmth), стандартного цвета.
+    # «Теплее / Прохладнее» — внутри «Создать образ» (occasion_kb).
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("Теплее", callback_data="w_warm"),
-         InlineKeyboardButton("Прохладнее", callback_data="w_cool")],
         [InlineKeyboardButton("Создать образ", callback_data="w_create")],
         *_kb([[("🎚️ Настроить шкаф", "w_closet"), ("#️⃣ Главная", "m_menu")]]).inline_keyboard,
     ])
@@ -325,8 +323,11 @@ def occasion_title(key) -> dict:
 
 
 def occasion_kb():
-    """Поводы «Создать образ» в один столбец; «Назад» — снова кнопки образа (w_card)."""
+    """«Создать образ»: первой строкой «Теплее | Прохладнее» (один слой за нажатие, adjust_warmth), ниже поводы в
+    один столбец; «Назад» — снова кнопки образа (w_card)."""
     return InlineKeyboardMarkup([
+        [InlineKeyboardButton("Теплее", callback_data="w_warm"),
+         InlineKeyboardButton("Прохладнее", callback_data="w_cool")],
         *([InlineKeyboardButton(label, callback_data=f"w_lookst_occ_{key}")] for key, label, _emoji, _styles in OCCASIONS),
         nav_row("w_card"),
     ])
@@ -562,7 +563,7 @@ async def adjust_warmth(bot, cid, direction, q=None):
     _save_cached_look(cid, [item.get("id") for item in items], look_data=look_data)
     text, entities = _build_look_message(look_data)
     store.last_answer[str(cid)] = text
-    kb = build_wardrobe_keyboard(cid)
+    kb = occasion_kb()  # остаёмся внутри «Создать образ»: можно нажать ещё раз, «Назад» — кнопки образа
     if q is not None:
         try:
             await q.message.edit_text(text, entities=entities, reply_markup=kb, disable_web_page_preview=True)

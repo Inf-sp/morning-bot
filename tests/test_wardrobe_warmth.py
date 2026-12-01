@@ -80,6 +80,13 @@ def test_nothing_to_change_answers_on_the_button(monkeypatch):
     assert answers == ["Легче уже некуда"]
 
 
+def test_warmth_buttons_are_inside_create_look():
+    labels = [[button.text for button in row] for row in wardrobe.occasion_kb().inline_keyboard]
+    assert labels[0] == ["Теплее", "Прохладнее"] and labels[-1] == ["⬅️ Назад", "#️⃣ Главная"]
+    home = [button.text for row in wardrobe.build_wardrobe_keyboard().inline_keyboard for button in row]
+    assert "Теплее" not in home
+
+
 def test_vacation_keyboard_has_no_warmth_buttons(monkeypatch):
     import vacation
     monkeypatch.setattr(vacation, "active", lambda _cid: True)
