@@ -68,7 +68,7 @@ def _status_stages(data):
                         "📝 Пишу рецепт...")
     if data.startswith(("as_food", "as_fridge_cook", "food_", "as_recipe")):
         return progress("⏳ Ищу рецепт...", "🥕 Сверяю продукты...", "🍳 Готовлю рецепт...", "📝 Пишу шаги...")
-    if data in ("m_wardrobe", "w_look") or data.startswith(("w_lookst_", "w_with_")):
+    if data in ("m_wardrobe", "w_look") or data.startswith(("w_lookst_", "w_with_", "w_occ_go_", "w_occ_more_")):
         return progress("👕 Открываю шкаф...", "🌦️ Смотрю на погоду...", "🎨 Подбираю цвета...", "🧩 Собираю образ...")
     if data.startswith("w_pack"):
         return progress("🌦️ Смотрю погоду в поездке...", "👕 Перебираю шкаф...", "🧳 Складываю чемодан...",
@@ -464,6 +464,14 @@ ROUTES = (
     # «Создать образ» → повод: «Новый образ» — новым сообщением, образ дня остаётся в чате (без _picked).
     R("w_lookst_occ_*", lambda c: c.status(
         lambda status: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data, status=status))),
+    # «Новый образ», как рецепт «Из моих продуктов»: «Другой образ» и повод из списка — новая карточка вместо прежней;
+    # «Назад» — поводы на месте кнопок, их «Назад» — снова кнопки образа.
+    R("w_occ_more_*", _replaced(lambda c: c.status(
+        lambda status: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data, status=status)))),
+    R("w_occ_go_*", _replaced(lambda c: c.status(
+        lambda status: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data, status=status)))),
+    R("w_occ_list_*", _swap_kb(lambda c: wardrobe.occasion_kb("w_occ_go_", f"w_occ_card_{c.data[11:]}"))),
+    R("w_occ_card_*", _swap_kb(lambda c: wardrobe.occasion_look_kb(c.data[11:]))),
     R("w_lookst_*", _picked(lambda c: c.status(
         lambda status: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data, status=status)))),
     # Кнопка вещи под образом: меняется только она, в том же сообщении.

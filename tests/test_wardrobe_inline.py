@@ -726,6 +726,15 @@ def test_create_look_offers_occasions_and_each_picks_styles():
         assert routing.resolve_callback_handler(data)["handled"]
 
 
+def test_new_look_back_shows_occasions_in_place_and_returns_to_its_buttons():
+    import routing
+    kb = wardrobe.occasion_kb("w_occ_go_", "w_occ_card_meet")
+    assert kb.inline_keyboard[0][0].callback_data == "w_occ_go_daily"
+    assert kb.inline_keyboard[-1][0].callback_data == "w_occ_card_meet"
+    for data in ("w_occ_more_meet", "w_occ_go_work", "w_occ_list_meet", "w_occ_card_meet"):
+        assert routing.resolve_callback_handler(data)["handled"]
+
+
 def test_create_look_is_standard_color():
     import telegram_runtime
     rows = telegram_runtime._enhance_markup(wardrobe.build_wardrobe_keyboard())["inline_keyboard"]
