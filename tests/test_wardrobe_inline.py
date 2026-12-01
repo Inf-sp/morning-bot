@@ -716,11 +716,13 @@ def test_create_look_offers_occasions_and_each_picks_styles():
     import routing
     import wardrobe_router
     kb = wardrobe.occasion_kb()
-    labels = [row[0].text for row in kb.inline_keyboard[2:-1]]  # сверху «Теплее», «Прохладнее»
-    assert labels[:2] == ["В магазин", "На работу"] and "В спортзал" in labels
+    labels = [row[0].text for row in kb.inline_keyboard[:-1]]
+    assert labels == ["Каждый день", "Работа", "Прогулка", "Встреча", "Особый случай"]
     assert kb.inline_keyboard[-1][0].callback_data == "w_card"  # «Назад» — к кнопкам образа
     assert wardrobe_router._settings_style("occ_work") == ["Классический", "Минимализм"]
-    for data in ("w_create", "w_lookst_occ_shop"):
+    assert wardrobe_router._settings_style("occ_daily") is None  # «Каждый день» — стили из предпочтений
+    assert wardrobe_router._settings_style("occ_dinner") == ["Классический"]  # старая кнопка → «Особый случай»
+    for data in ("w_create", "w_lookst_occ_shop", "w_lookst_occ_meet", "w_warm"):
         assert routing.resolve_callback_handler(data)["handled"]
 
 
@@ -731,8 +733,9 @@ def test_create_look_is_standard_color():
 
 
 def test_created_look_title_shows_the_occasion():
-    assert wardrobe.occasion_title("walk") == {"occasion": "На прогулку", "occasion_emoji": "🧢", "occasion_key": "walk"}
+    assert wardrobe.occasion_title("walk") == {"occasion": "Прогулка", "occasion_emoji": "🌳", "occasion_key": "walk"}
     assert wardrobe.occasion_title("work")["occasion_emoji"] == "💼" and wardrobe.occasion_title("x") == {}
+    assert wardrobe.occasion_title("date")["occasion"] == "Встреча"  # старый повод из истории чата
     look = {"items": [], "primary_style": "Повседневный", **wardrobe.occasion_title("walk")}
     text = wardrobe._build_look_message(look)[0]
-    assert text.startswith("🧢 Гардероб · На прогулку") and "Повседневный" not in text.split("\n")[0]
+    assert text.startswith("🌳 Гардероб · Прогулка") and "Повседневный" not in text.split("\n")[0]
