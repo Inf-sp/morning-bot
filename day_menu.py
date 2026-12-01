@@ -214,7 +214,7 @@ def cuisine_label(cuisine) -> str:
 
 
 def day_cuisine(cid, day) -> str:
-    """Кухня дня: в отпуске — кухня страны; дома по кругу из предпочтений, без них — из всех."""
+    """Кухня: в отпуске — кухня страны; дома по кругу из предпочтений, без них — из всех."""
     import vacation
     trip = vacation.cuisine(cid)
     if trip:

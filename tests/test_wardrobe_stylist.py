@@ -57,7 +57,7 @@ def test_outfit_card_shows_three_base_items_without_weather_intro():
 
     assert _entities(message, MessageEntity.ITALIC) == []
     assert "Жарко и сухо" not in message.text
-    assert "Надень сегодня" in message.text
+    assert "Гардероб" in message.text
     assert "• Белая футболка" in message.text
     assert "• Широкие брюки" in message.text
     assert "• Белые кеды" in message.text
@@ -114,7 +114,7 @@ def test_outfit_card_capitalizes_item_names_without_lowercasing_the_rest():
 
     assert "• Цепочка со значком сторон света" in message.text and "Дополнительно" not in message.text
     assert "• Футболка Levi's" in message.text
-    assert "Надень сегодня" in message.text
+    assert "Гардероб" in message.text
 
 
 def test_outfit_card_shows_selected_accessories_after_main_items():
@@ -170,14 +170,14 @@ def test_outfit_card_shows_outerwear_as_an_extra_only_when_selected():
         ],
     })
 
-    assert "Надень сегодня · Повседневный\n\n• Фиолетовая футболка" in message.text
+    assert "Гардероб · Повседневный\n\n• Фиолетовая футболка" in message.text
     assert "• Белые кеды\n• Лёгкая ветровка" in message.text
     assert "Верхняя одежда:" not in message.text
 
 
 def test_outfit_header_uses_emoji_of_selected_style():
-    assert outfit_header("Повседневный") == "🧢 Надень сегодня · Повседневный"
-    assert outfit_header("Классический") == "🧥 Надень сегодня · Классический"
+    assert outfit_header("Повседневный") == "🧢 Гардероб · Повседневный"
+    assert outfit_header("Классический") == "🧥 Гардероб · Классический"
 
     # Карточка показывает группу стиля: выбранную кнопкой, иначе по стилю образа (старые образы тоже).
     assert outfit_group({"primary_style": "Минимализм", "style_group": "Классический"}) == "Классический"

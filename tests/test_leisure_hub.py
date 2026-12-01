@@ -571,7 +571,7 @@ def test_today_screen_has_fact_premieres_and_library(monkeypatch):
     msg = leisure_ui.leisure_today_screen({"fact": "Tuschinski открылся в 1921 году.", "sections": {"movie": [premiere]}},
                                           place=data["country"], library=data["library"])
     assert msg.text == (
-        "🍿 Досуг сегодня · Нидерланды\n\n"
+        "🍿 Досуг · Нидерланды\n\n"
         "Tuschinski открылся в 1921 году.\n\n"
         "Премьеры фильмов:\n"
         "• Билли и мир магии (фильм · приключения · анимация · 🇺🇸 USA · 25 ноября) — Билли открывает в себе магию "
@@ -635,7 +635,7 @@ def test_hub_open_reads_caches_without_network_or_ai(monkeypatch):
     asyncio.run(leisure_hub.send_hub(bot, "42"))
 
     text = bot.sent[0]["text"]
-    assert text.startswith("🍿 Досуг сегодня · Нидерланды\n\n") and "Восставший" not in text  # фильм — кнопкой
+    assert text.startswith("🍿 Досуг · Нидерланды\n\n") and "Восставший" not in text  # фильм — кнопкой
     assert _callbacks(bot.sent[0]["reply_markup"])[0] == "lz_prem_movie"  # Кино — сразу премьеры
 
 
@@ -1245,8 +1245,8 @@ def test_back_from_a_photo_card_replaces_it_with_the_hub_menu():
         async def send_message(self, **kwargs):
             sent.append(kwargs["text"])
 
-    asyncio.run(leisure_hub._show(Bot(), "42", MessageSpec("🍿 Досуг сегодня"), Query()))
-    assert sent == ["🍿 Досуг сегодня"] and deleted == [1]  # карточка с листанием убрана — в чате одно меню
+    asyncio.run(leisure_hub._show(Bot(), "42", MessageSpec("🍿 Досуг"), Query()))
+    assert sent == ["🍿 Досуг"] and deleted == [1]  # карточка с листанием убрана — в чате одно меню
     asyncio.run(rich_delivery.show(Bot(), "42", MessageSpec("🎚️ Моя фильмотека"), query=Query()))
     assert deleted == [1, 1]
 

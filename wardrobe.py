@@ -228,7 +228,7 @@ def _get_cached_look(cid):
 
 
 def _with_trip_flag(cid, look_data):
-    """В отпуске заголовок образа — «🇿🇦 Надень сегодня в отпуске»: флаг страны поездки; дома — без него."""
+    """В отпуске заголовок образа — «🇿🇦 Гардероб в отпуске»: флаг страны поездки; дома — без него."""
     import util
     import vacation
     flag = (util.flag_from_cc(vacation.trip_cc(cid)) or "✈️") if vacation.active(cid) else ""

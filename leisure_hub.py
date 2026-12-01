@@ -554,13 +554,13 @@ async def _show(bot, cid, msg, q=None):
 
 
 def _home_country(cid) -> str:
-    """Страна дома для заголовка «🍿 Досуг сегодня · Нидерланды»: по коду, иначе из настроек, иначе город."""
+    """Страна дома для заголовка «🍿 Досуг · Нидерланды»: по коду, иначе из настроек, иначе город."""
     import countries
     place = store.get_settings(cid) or {}
     return countries.name_ru(place.get("cc")) or str(place.get("country") or "") or str(place.get("city") or "")
 
 
-# ---------- «Досуг сегодня»: план из персональных карточек дня ----------
+# ---------- «Досуг»: план из персональных карточек дня ----------
 
 _TODAY_KINDS = ("movie", "tv", "music")  # главное — фильм, ещё одна карточка — вариантом строкой
 _USUAL_COUNTRIES = {"US", "USA", "GB", "UK"}  # страна в строке — только неожиданная: «DE», а не «USA»
@@ -598,7 +598,7 @@ def _music_pick(artist):
             "meta": [*released[:1], genre, *released[1:]], "about": ""}
 
 
-# «Досуг сегодня» — одна карточка, по кругу при каждом открытии (даже в течение дня), только свежее: ближайший
+# «Досуг» — одна карточка, по кругу при каждом открытии (даже в течение дня), только свежее: ближайший
 # концерт → мероприятие города (фестиваль, выставка, праздник) → премьера или новинка → статья дня. Старые фильмы
 # и сериалы-рекомендации здесь не показываются — они кнопками «Фильм» и «Сериал». Нет данных вида — он пропускается;
 # внутри вида карточки тоже идут по кругу.
@@ -627,10 +627,10 @@ def pick_premieres(cards, today, count=_TODAY_PREMIERES_MAX) -> list:
     return [mixed[(start + offset) % len(mixed)] for offset in range(count)]
 
 
-TODAY_SECTIONS = ("movie", "series", "music")  # «Досуг сегодня»: премьеры фильмов, новые сериалы, альбомы
+TODAY_SECTIONS = ("movie", "series", "music")  # «Досуг»: премьеры фильмов, новые сериалы, альбомы
 
 
-_TODAY_PER_SECTION = 1  # «Досуг сегодня»: по одной премьере каждого вида в день
+_TODAY_PER_SECTION = 1  # «Досуг»: по одной премьере каждого вида в день
 
 
 def _interest(item) -> tuple:
@@ -695,7 +695,7 @@ def today_options(cid, today) -> dict:
 
 
 def today_lineup(data, options, today=None) -> dict:
-    """«🍿 Досуг сегодня»: факт дня и до трёх премьер недели. Нет премьер — их блока нет."""
+    """«🍿 Досуг»: факт дня и до трёх премьер недели. Нет премьер — их блока нет."""
     return {"fact": leisure_fact(today) if today else "",
             "sections": {kind: picks for kind, picks in (options.get("sections") or {}).items() if picks}}
 
@@ -714,7 +714,7 @@ def next_today_pick(cid, options, advance=True):
 
 
 def today_data(cid, day=None) -> dict:
-    """Досуг сегодня: персональные карточки дня (фильм, сериал, артист) из кэшей и статистика библиотеки; статью,
+    """Досуг: персональные карточки дня (фильм, сериал, артист) из кэшей и статистика библиотеки; статью,
     премьеру и концерт для ротации добавляет today_options. Без AI и сети."""
     today = day or _today_and_cc(cid)[0]
     picks = []
@@ -815,7 +815,7 @@ async def send_hub(bot, cid, q=None):
     await _show(bot, cid, msg, q)
 
 
-_TODAY_WAIT = 12  # «Досуг сегодня» без премьер вида ждёт их сбора не дольше
+_TODAY_WAIT = 12  # «Досуг» без премьер вида ждёт их сбора не дольше
 _TODAY_WARM_PAUSE = 30 * 60  # сбор не дал недостающий вид — следующая попытка с экрана не раньше
 _TODAY_WARM_TRIED = {}  # чат → время неудачного сбора
 

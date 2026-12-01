@@ -35,9 +35,9 @@ def outfit_header(primary_style="", trip_flag=""):
     """Единый заголовок образа: эмодзи отражает выбранный стиль; в отпуске — флаг страны и «в отпуске»."""
     style = _clean_text(primary_style)
     if trip_flag:
-        return f"{trip_flag} Надень сегодня в отпуске" + (f" · {style}" if style else "")
+        return f"{trip_flag} Гардероб в отпуске" + (f" · {style}" if style else "")
     emoji = outfit_emoji(style)
-    return f"{emoji} Надень сегодня" + (f" · {style}" if style else "")
+    return f"{emoji} Гардероб" + (f" · {style}" if style else "")
 
 
 def outfit_group(look_data) -> str:
@@ -71,8 +71,8 @@ def render_wardrobe_message(look_data):
     """
     look_data = look_data or {}
     b = MessageBuilder()
-    if look_data.get("occasion") and not look_data.get("trip_flag"):  # «Создать образ»: «🧢 Гардероб сегодня · На прогулку»
-        b.section(f"{look_data.get('occasion_emoji') or '🧢'} Гардероб сегодня · {look_data['occasion']}")
+    if look_data.get("occasion") and not look_data.get("trip_flag"):  # «Создать образ»: «🧢 Гардероб · На прогулку»
+        b.section(f"{look_data.get('occasion_emoji') or '🧢'} Гардероб · {look_data['occasion']}")
     else:
         b.section(outfit_header(outfit_group(look_data), look_data.get("trip_flag") or ""))
 
@@ -476,7 +476,7 @@ def _day_condition(look) -> str:
 def suitcase_day_card(data, look, index, total, today=""):
     """Образ одного дня поездки: «🇿🇦 Образы в отпуске · ЮАР · 17 дней» (страна, не город); жирным день недели
     (поездка дольше недели — «· день N»; «· сегодня»; город этого дня), пометка об условиях, если она влияет на выбор,
-    вещи списком «- …», как в «Надень сегодня» (носков нет — их выбирает пользователь); курсивом «Твой чемодан ·
+    вещи списком «- …», как в «Гардероб» (носков нет — их выбирает пользователь); курсивом «Твой чемодан ·
     12 вещей · 17 образов».
     Дат и температуры нет. Листание — кнопками."""
     data, look = data or {}, look or {}
