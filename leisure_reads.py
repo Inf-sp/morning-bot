@@ -25,12 +25,16 @@ _log = logging.getLogger(__name__)
 SOURCES = {
     "science": (("Quanta", "https://api.quantamagazine.org/feed/"),
                 ("Science News", "https://www.sciencenews.org/feed"),
-                ("New Scientist", "https://www.newscientist.com/feed/home/")),
+                ("New Scientist", "https://www.newscientist.com/feed/home/"),
+                ("MIT Technology Review", "https://www.technologyreview.com/feed/"),
+                ("Undark", "https://undark.org/feed/"),
+                ("Nautilus", "https://nautil.us/feed/")),
     "design": (("It's Nice That", "https://feeds.feedburner.com/itsnicethat/SlXC"),
                ("Creative Boom", "https://www.creativeboom.com/feed/"),
                ("Eye on Design", "https://eyeondesign.aiga.org/feed/"),
                ("Dezeen", "https://www.dezeen.com/feed/"),
-               ("Colossal", "https://www.thisiscolossal.com/feed/")),
+               ("Colossal", "https://www.thisiscolossal.com/feed/"),
+               ("IGNANT", "https://www.ignant.com/feed/")),
     "ux": (("Nielsen Norman Group", "https://www.nngroup.com/feed/rss/"),
            ("Smashing Magazine", "https://www.smashingmagazine.com/feed/"),
            ("UX Collective", "https://uxdesign.cc/feed")),
@@ -42,27 +46,42 @@ SOURCES = {
               ("The Marginalian", "https://www.themarginalian.org/feed")),
     "mind": (("Psyche", "https://psyche.co/feed"),
              ("Aeon", "https://aeon.co/feed.rss"),
-             ("ADDitude", "https://www.additudemag.com/feed/")),
+             ("ADDitude", "https://www.additudemag.com/feed/"),
+             ("BPS Research Digest", "https://www.bps.org.uk/research-digest/rss.xml")),
     "nl": (("DutchNews.nl", "https://www.dutchnews.nl/feed/"),
-           ("NL Times", "https://nltimes.nl/rss")),
+           ("NL Times", "https://nltimes.nl/rss"),
+           ("De Correspondent", "https://decorrespondent.nl/feed"),
+           ("Follow the Money", "https://www.ftm.nl/feed")),
     # Еда — новости и открытия (что едят, откуда, наука о еде), не рецепты: Bon Appétit почти весь из рецептов.
     "food": (("Eater", "https://www.eater.com/rss/index.xml"),
-             ("Civil Eats", "https://civileats.com/feed/")),
+             ("Civil Eats", "https://civileats.com/feed/"),
+             ("Gastro Obscura", "https://www.atlasobscura.com/feeds/gastro")),
     "lgbt": (("PinkNews", "https://www.thepinknews.com/feed/"),
              ("them", "https://www.them.us/feed/rss"),
-             ("Expreszo", "https://www.expreszo.nl/feed/")),
+             ("Expreszo", "https://www.expreszo.nl/feed/"),
+             ("Autostraddle", "https://www.autostraddle.com/feed/"),
+             ("LGBTQ Nation", "https://www.lgbtqnation.com/feed/"),
+             ("GCN", "https://gcn.ie/feed/"),
+             ("Out Magazine", "https://www.out.com/rss.xml"),
+             ("Advocate", "https://www.advocate.com/rss.xml")),
+    # Необычные места, история и открытия; природа и экология.
+    "places": (("Atlas Obscura", "https://www.atlasobscura.com/feeds/latest"),
+               ("Smithsonian Magazine", "https://www.smithsonianmag.com/rss/latest_articles/")),
+    "nature": (("Mongabay", "https://news.mongabay.com/feed/"),),
 }
 # Нидерландские источники науки — рядом с английскими.
 SOURCES["science"] = (*SOURCES["science"],
                       ("Scientias", "https://www.scientias.nl/feed/"),
                       ("NEMO Kennislink", "https://www.nemokennislink.nl/feeds/publicaties/"))
 # Порядок — как на экране «Темы статей»: самые близкие владельцу первыми.
-_THEMES = ("science", "design", "ux", "photo", "books", "mind", "nl", "lgbt", "food")
-_DEFAULT_THEMES = ("science", "design", "lgbt")  # ничего не выбрано или старый профиль — прежний набор, не все девять
+_THEMES = ("science", "design", "ux", "photo", "books", "mind", "nl", "lgbt", "food", "places", "nature")
+_DEFAULT_THEMES = ("science", "design", "lgbt")  # ничего не выбрано или старый профиль — прежний набор, не все одиннадцать
 THEME_LABELS = {"science": "🔭 Наука и космос", "design": "🎨 Дизайн и типографика", "ux": "🧩 UI/UX и продукт",
                 "photo": "📷 Фотография", "books": "📚 Книги и фантастика", "mind": "🧠 Психология и мозг",
-                "nl": "🌷 Нидерланды", "lgbt": "🏳️‍🌈 ЛГБТК+", "food": "🍳 Еда: открытия и тренды"}
-_SOURCE_LANG = {"Scientias": "NL", "NEMO Kennislink": "NL", "Expreszo": "NL"}  # остальные — английские (ENG)
+                "nl": "🌷 Нидерланды", "lgbt": "🏳️‍🌈 ЛГБТК+", "food": "🍳 Еда: открытия и тренды",
+                "places": "🧭 История и необычные места", "nature": "🌿 Природа и экология"}
+_SOURCE_LANG = {"Scientias": "NL", "NEMO Kennislink": "NL", "Expreszo": "NL", "De Correspondent": "NL",
+                "Follow the Money": "NL"}  # остальные — английские (ENG)
 THEMES_KEY = "read_themes"  # настройки: выбранные темы статей; нет — все
 # Интересы владельца: фантастика и наука, дизайн и фото по профессии — статья с ними поднимается выше.
 _INTERESTS = {
@@ -85,6 +104,10 @@ _INTERESTS = {
              "restaurant", "cuisine", "street food", "spice"),
     "lgbt": ("queer", "trans", "pride", "gay", "lesbian", "lgbt", "bisexual", "rights", "culture", "film", "art",
              "music", "history", "nederland", "amsterdam", "roze"),
+    "places": ("history", "ancient", "museum", "ruin", "castle", "island", "cave", "hidden", "abandoned", "map",
+               "archaeolog", "travel", "village", "discover", "mystery", "medieval"),
+    "nature": ("wildlife", "animal", "species", "forest", "ocean", "bird", "rainforest", "conservation", "climate",
+               "biodivers", "whale", "coral", "insect", "nature", "ecolog"),
 }
 PROFILE_KEY = "hub_reads"  # {date, items[{title, link, source, lang, minutes, about, image, published}], index, seen}
 _FRESH_DAYS, _SEEN_DAYS = 7, 30

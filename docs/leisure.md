@@ -456,18 +456,22 @@ _Главное правило: все активности планируй д�
 `Статьи → 🎚️ Настроить ленту статей` (`lz_rt`, `leisure_hub.send_read_themes`, `ui/leisure.read_themes_screen`) —
 переключатели тем `✅ / □` (`lz_rt_<тема>`) в два столбца, хотя бы одна остаётся; над кнопками — источники выбранных
 тем строками «**Наука и космос:** Quanta · Science News · …». Темы и источники:
-- 🔭 Наука и космос — Quanta, Science News, New Scientist, нидерландские Scientias и NEMO Kennislink;
-- 🎨 Дизайн и типографика — It's Nice That, Creative Boom, AIGA Eye on Design, Dezeen, Colossal;
+- 🔭 Наука и космос — Quanta, Science News, New Scientist, MIT Technology Review, Undark, Nautilus, нидерландские Scientias и NEMO Kennislink;
+- 🎨 Дизайн и типографика — It's Nice That, Creative Boom, AIGA Eye on Design, Dezeen, Colossal, IGNANT;
 - 🧩 UI/UX и продукт — Nielsen Norman Group, Smashing Magazine, UX Collective;
 - 📷 Фотография — Magnum Photos, PetaPixel, The Guardian Photography;
 - 📚 Книги и фантастика — Reactor, Literary Hub, The Marginalian;
-- 🧠 Психология и мозг — Psyche, Aeon, ADDitude (СДВГ, внимание, привычки);
-- 🌷 Нидерланды — DutchNews.nl, NL Times;
-- 🏳️‍🌈 ЛГБТК+ — PinkNews, them, нидерландский Expreszo;
-- 🍳 Еда: открытия и тренды — Eater, Civil Eats (новости, история и наука о еде; рецептов нет).
+- 🧠 Психология и мозг — Psyche, Aeon, ADDitude (СДВГ, внимание, привычки), BPS Research Digest;
+- 🌷 Нидерланды — DutchNews.nl, NL Times, нидерландские De Correspondent и Follow the Money;
+- 🏳️‍🌈 ЛГБТК+ — PinkNews, them, Autostraddle, LGBTQ Nation, GCN, Out Magazine, Advocate, нидерландский Expreszo;
+- 🍳 Еда: открытия и тренды — Eater, Civil Eats, Gastro Obscura (новости, история и наука о еде; рецептов нет);
+- 🧭 История и необычные места — Atlas Obscura, Smithsonian Magazine;
+- 🌿 Природа и экология — Mongabay.
+
+Политика и фотогалереи отсеиваются у всех источников (`leisure_reads.is_political`, `_GALLERY_RE`). Источник, чья лента RSS не отвечает, просто не даёт статей и сбор набора не ломает.
 
 Выбор — `read_themes` в настройках; нет выбора или старый профиль — прежние три темы (наука, дизайн, ЛГБТК+), а не все
-девять. В наборе дня до 15 статей: 3 темы — по 5, больше тем — меньше каждой, минимум 2 (`leisure_reads.per_theme`). Набор дня
+одиннадцать. В наборе дня до 15 статей: 3 темы — по 5, больше тем — меньше каждой, минимум 2 (`leisure_reads.per_theme`). Набор дня
 берёт статьи из выбранных тем, тема дня — по очереди; смена тем — набор собирается заново при следующем открытии
 «Статей». Заголовки всех статей — по-русски, рядом — язык оригинала (ENG / NL).
 
