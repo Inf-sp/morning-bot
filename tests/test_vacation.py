@@ -246,7 +246,7 @@ def test_city_with_dates_skips_question_and_manual_date_works(monkeypatch):
 
 def test_ask_days_screen_shows_flag_facts_and_italic_question():
     msg = vacation_ui.ask_days("Кейптаун", "🇿🇦", [("Столица", "Pretoria"), ("Валюта", "ZAR (R) · 1 € = 18,53 R")])
-    assert msg.text.startswith("✈️ Кейптаун 🇿🇦\n\nСтолица: Pretoria\nВалюта:")
+    assert msg.text.startswith("✈️ Кейптаун 🇿🇦\n\nСтолица: Pretoria\n\nВалюта:")
     italic = [msg.text.encode("utf-16-le")[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")
               for e in msg.entities if e.type == "italic"]
     assert italic and italic[-1].startswith("До какого дня отпуск?") and "дату в чат" in italic[-1]
@@ -661,7 +661,7 @@ def test_settings_on_vacation_show_trip_home_trip_language_and_skip_paused_learn
     asyncio.run(settings.send_home(bot, "42"))
 
     text = bot.sent[-1]["text"]
-    assert "Отпуск: Кейптаун, ЮАР 🇿🇦 · до 4 ноября\nДома: Алкмар\nЯзык в поездке: Африкаанс — фразы на каждый день" \
+    assert "Отпуск: Кейптаун, ЮАР 🇿🇦 · до 4 ноября\n\nДома: Алкмар\n\nЯзык в поездке: Африкаанс — фразы на каждый день" \
         in text
     assert "ZA ·" not in text and "Язык обучения" not in text and "кнопкой «Настроить»" not in text
     # «Обучение языку» в отпуске на паузе: не считается и не показывается следующим.

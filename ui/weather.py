@@ -58,6 +58,8 @@ def weather_warning(events, when="", icon="⚠️", country="", city="", tomorro
         for ev in events:
             b.line(f"• {_finish_sentence(cap_sentence(ev))}")
     if when:
+        if len(events) > 1:  # после списка причин — тоже через пустую строку
+            b.spacer()
         b.labeled_line("Когда", when)
     return b.build_stripped()
 

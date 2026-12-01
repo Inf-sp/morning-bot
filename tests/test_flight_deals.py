@@ -62,7 +62,7 @@ def test_first_check_only_remembers_then_sends_new_once(monkeypatch):
     asyncio.run(flight_deals.check_user(RecordingBot(sent), "42", [old, new]))
     asyncio.run(flight_deals.check_user(RecordingBot(sent), "42", [old, new]))
     assert len(sent) == 1
-    assert sent[0]["text"].startswith("✈️ Амстердам → Tokyo, Japan\n\nЦена: от €450 · туда-обратно\nИсточник: Fly4free")
+    assert sent[0]["text"].startswith("✈️ Амстердам → Tokyo, Japan\n\nЦена: от €450 · туда-обратно\n\nИсточник: Fly4free")
     assert sent[0]["reply_markup"].inline_keyboard[0][0].url == "https://example.com/b"
 
 
@@ -78,7 +78,7 @@ def test_deal_card_says_where_from_and_to_in_russian_with_price_dates_and_flight
     info = flight_deals._clean_info(CAPE_VERDE_AI, CAPE_VERDE)
     text = transport_ui.flight_deal(CAPE_VERDE, info).text
     assert text.startswith("✈️ Амстердам → Кабо-Верде и Ресифи 🇨🇻 🇧🇷\n\n"
-                           "Цена: от €526 · туда-обратно\nКогда: февраль–май 2027\nВ полёте: ~10 ч\n")
+                           "Цена: от €526 · туда-обратно\n\nКогда: февраль–май 2027\n\nВ полёте: ~10 ч\n")
     assert "Exotic combination" not in text  # огромного английского заголовка нет
 
 

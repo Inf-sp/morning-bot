@@ -53,13 +53,20 @@ def test_alert_card_is_short_route_cause_and_restoration_time():
     text = transport_ui.ns_alert("Alkmaar", {**ns_api.parse_disruption(RAW), "cause": "человек на путях",
                                              "situation": "меньше поездов"},
                                  ["Amsterdam Centraal - Alkmaar", "Haarlem - Alkmaar"]).text
-    assert text == ("🔴 Сбой NS\n\nМаршрут: Amsterdam / Haarlem → Alkmaar\nПричина: человек на путях.\n"
-                    "Ожидаемое восстановление: 18:30.")
+    assert text == ("🔴 Сбой NS\n\nAmsterdam / Haarlem → Alkmaar\n\nПричина: человек на путях.\n\n"
+                    "Ожидаемое восстановление: 18:30.")  # маршрут — жирным, без «Маршрут:»
+
+
+def test_alert_route_is_bold_without_label():
+    msg = transport_ui.ns_alert("Alkmaar", {"title": "Haarlem - Alkmaar", "cause": "сбой поезда", "until": "18:15"})
+    raw = msg.text.encode("utf-16-le")
+    bold = [raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le") for e in msg.entities]
+    assert "Маршрут" not in msg.text and "Haarlem → Alkmaar" in bold and "Причина:" in bold
 
 
 def test_alert_without_cause_and_time_says_what_ns_writes():
     text = transport_ui.ns_alert("Alkmaar", {"title": "Alkmaar - Hoorn", "situation": "меньше поездов"}).text
-    assert text == "🔴 Сбой NS\n\nМаршрут: Hoorn → Alkmaar\nМеньше поездов."
+    assert text == "🔴 Сбой NS\n\nHoorn → Alkmaar\n\nМеньше поездов."
 
 
 def _user(monkeypatch, cc="NL"):
@@ -91,7 +98,7 @@ def test_each_disruption_is_sent_once_then_restoration(monkeypatch):
 
     feed["items"] = []
     asyncio.run(ns_alerts.check_user(bot, "42"))
-    assert bot.sent[-1]["text"].startswith("🟢 Движение поездов NS восстановлено\n\nМаршрут: Amsterdam → Alkmaar")
+    assert bot.sent[-1]["text"].startswith("🟢 Движение поездов NS восстановлено\n\nAmsterdam → Alkmaar")
     assert [b.text for b in bot.sent[-1]["reply_markup"].inline_keyboard[0]] == ["🎚️ Настроить уведомления", "#️⃣ Главная"]
     assert profile["ns_alerts"] == {"active": {}}
 
@@ -213,7 +220,7 @@ def test_one_incident_on_two_routes_is_sent_and_restored_once(monkeypatch):
     asyncio.run(ns_alerts.check_user(bot, "42"))
     asyncio.run(ns_alerts.check_user(bot, "42"))
     # Два маршрута одного инцидента — одно сообщение, участки к городу одной строкой.
-    assert len(bot.sent) == 1 and bot.sent[0]["text"].split("\n")[2] == "Маршрут: Amsterdam / Haarlem → Alkmaar"
+    assert len(bot.sent) == 1 and bot.sent[0]["text"].split("\n")[2] == "Amsterdam / Haarlem → Alkmaar"
 
     feed["items"] = [second]  # один маршрут уже восстановлен, инцидент ещё идёт
     asyncio.run(ns_alerts.check_user(bot, "42"))
@@ -242,7 +249,7 @@ def test_restored_card_is_short_with_route_and_duration():
     message = transport_ui.ns_restored("Alkmaar - Den Helder", since="2026-10-14T08:29", until="2026-10-14T11:47",
                                        cause="неисправный мост", city="Alkmaar",
                                        titles=["Amsterdam Centraal - Alkmaar", "Haarlem - Alkmaar"])
-    assert message.text == ("🟢 Движение поездов NS восстановлено\n\nМаршрут: Amsterdam / Haarlem → Alkmaar\n"
+    assert message.text == ("🟢 Движение поездов NS восстановлено\n\nAmsterdam / Haarlem → Alkmaar\n\n"
                             "Сбой длился: 08:29 - 11:47.")
 
 
