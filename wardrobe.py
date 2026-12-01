@@ -292,7 +292,10 @@ def build_wardrobe_keyboard(cid=None):
     # «Пропустить» — красная, первой строкой: образ не подошёл — сразу новый (тот же w_look, что «Новый образ»).
     # «Создать образ» (стандартного цвета) — выбор повода (в магазин, на работу…), кнопки — на месте. «Пропустить»
     # нет; старая w_look из истории чата по-прежнему даёт новый образ.
+    # «+ Теплее / − Прохладнее» — первой строкой: один слой за нажатие (adjust_warmth), стандартного цвета.
     return InlineKeyboardMarkup([
+        [InlineKeyboardButton("+ Теплее", callback_data="w_warm"),
+         InlineKeyboardButton("− Прохладнее", callback_data="w_cool")],
         [InlineKeyboardButton("Создать образ", callback_data="w_create")],
         *_kb([[("🎚️ Настроить шкаф", "w_closet"), ("#️⃣ Главная", "m_menu")]]).inline_keyboard,
     ])
@@ -485,8 +488,10 @@ def _no_outfit_screen(result_kb, alternative=False, anchored=False):
     return text, result_kb
 
 
-def _look_data(cid, w, best_sorted, weather_ctx, flags, selected_styles, previous_style_tip=None) -> dict:
-    """Данные карточки образа: вещи, совет, строка о погоде, заголовок стиля, статистика шкафа."""
+def _look_data(cid, w, best_sorted, weather_ctx, flags, selected_styles, previous_style_tip=None,
+               accessories=None) -> dict:
+    """Данные карточки образа: вещи, совет, строка о погоде, заголовок стиля, статистика шкафа. accessories — набор,
+    выбранный кнопками «Теплее / Прохладнее»: тогда аксессуары по погоде не подбираются (снятая шапка не вернётся)."""
     fallback_tip = build_style_tip(
         best_sorted,
         weather_ctx,
@@ -495,8 +500,10 @@ def _look_data(cid, w, best_sorted, weather_ctx, flags, selected_styles, previou
     real = weather_ctx.get("real") or weather_ctx
     # Шапка, перчатки, шарф или очки по погоде (с поправкой «Мёрзну / Жарко») — вещами из шкафа в списке, а не только
     # советом в строке о погоде.
-    accessories = [{**item, "zone": zone} for zone, _sub, item in _flat_wardrobe_items(w) if zone == "Аксессуары"]
-    shown = [*best_sorted, *(item for item in wardrobe_rules.weather_accessories(weather_ctx, accessories)
+    if accessories is None:
+        owned = [{**item, "zone": zone} for zone, _sub, item in _flat_wardrobe_items(w) if zone == "Аксессуары"]
+        accessories = wardrobe_rules.weather_accessories(weather_ctx, owned)
+    shown = [*best_sorted, *(item for item in accessories
                              if not any(item.get("name") == it.get("name") for it in best_sorted))]
     look_data = {
         "primary_style": choose_outfit_style(best_sorted, selected_styles),
@@ -514,7 +521,55 @@ def _look_data(cid, w, best_sorted, weather_ctx, flags, selected_styles, previou
     look_data["style_group"] = (_settings.style_group_labels(groups)[0] if len(groups) == 1
                                 else wardrobe_ui.outfit_group(look_data))
     look_data["stats"] = wardrobe_counts(w, weather_ctx)  # низ: чего нет под погоду / давно не надевал / «Твой шкаф · 36 вещей»
+    look_data["acc_ids"] = [item.get("id") for item in shown if item.get("zone") == "Аксессуары"]
     return _with_trip_flag(cid, look_data)
+
+
+async def adjust_warmth(bot, cid, direction, q=None):
+    """«+ Теплее» (direction 1) / «− Прохладнее» (−1) под образом дня: один слой за нажатие (wardrobe_outfit.warmer /
+    cooler), остальной образ тот же; сообщение правится на месте. Менять нечего — короткий ответ на кнопке."""
+    from wardrobe_outfit import cooler, warmer
+    cached = _get_cached_look(cid)
+    w = store.load_wardrobe(cid)
+    by_id = {item.get("id"): {**item, "zone": zone} for zone, _sub, item in _flat_wardrobe_items(w)}
+    current = [by_id[item_id] for item_id in (cached or {}).get("item_ids") or [] if item_id in by_id]
+    if not cached or not current:
+        await send_looks(bot, cid, q=q)
+        return
+    look = cached.get("look_data") or {}
+    weather_ctx, flags = await asyncio.to_thread(_wear_weather, store.get_settings(cid), cid)
+    if "acc_ids" in look:
+        worn = [by_id[item_id] for item_id in look.get("acc_ids") or [] if item_id in by_id]
+    else:  # образ, сохранённый до кнопок: аксессуары — те, что в списке
+        names = {str(item.get("name") if isinstance(item, dict) else item).casefold() for item in look.get("items") or []}
+        worn = [item for item in by_id.values() if item.get("zone") == "Аксессуары"
+                and public_item_name(item).casefold() in names]
+    styles = _settings.wardrobe_styles(cid)
+    changed = (warmer if direction > 0 else cooler)(
+        w, current, worn, weather_ctx, store.get_wardrobe_history(cid), _settings.wardrobe_prefs_context(cid), styles)
+    if changed is None:
+        if q is not None:
+            try:
+                await q.answer("Теплее в шкафу ничего нет" if direction > 0 else "Легче уже некуда", show_alert=False)
+            except Exception:
+                pass
+        return
+    items, accessories = changed
+    look_data = _look_data(cid, w, items, weather_ctx, flags, styles, accessories=accessories)
+    # Заголовок и повод дня — как были («🧢 Гардероб · На прогулку»).
+    look_data = {**look_data, **{key: look[key] for key in ("style_group", "occasion_key", "occasion",
+                                                          "occasion_emoji", "primary_style") if key in look}}
+    _save_cached_look(cid, [item.get("id") for item in items], look_data=look_data)
+    text, entities = _build_look_message(look_data)
+    store.last_answer[str(cid)] = text
+    kb = build_wardrobe_keyboard(cid)
+    if q is not None:
+        try:
+            await q.message.edit_text(text, entities=entities, reply_markup=kb, disable_web_page_preview=True)
+            return
+        except Exception:
+            _log.debug("wardrobe: warmth edit failed", exc_info=True)
+    await bot.send_message(chat_id=cid, text=text, entities=entities, reply_markup=kb, disable_web_page_preview=True)
 
 
 def swap_choice(w, current, index, weather_ctx, history, prefs, styles, tried=()):
