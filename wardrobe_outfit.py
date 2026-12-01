@@ -940,3 +940,82 @@ def save_outfit_feedback(cid, item_ids, weather_tags):
 
     store.mutate_wardrobe(cid, _mut)
     store.add_wardrobe_history_entry(cid, today, weather_tags, item_ids)
+
+
+# ---------- «+ Теплее / − Прохладнее» под образом: один слой за нажатие ----------
+_WARMTH_RANK = {"лёгкие": 0, "обычные": 1, "тёплые": 2}
+_WARM_ACCESSORIES = ("шарф", "шапку", "перчатки")  # «+» добавляет в этом порядке, «−» снимает в обратном
+
+
+def _warmth_rank(item) -> int:
+    return _WARMTH_RANK.get(item.get("warmth"), 1)
+
+
+def _zone_pool(w, zone, weather_ctx):
+    """Вещи зоны шкафа, которые проходят жёсткие правила погоды (шорты в дождь и т. п.); порог «не холодно — без
+    тёплого» не применяется: человек сам просит теплее."""
+    return [{**item, "zone": zone} for item_zone, _sub, item in _flat_wardrobe_items(w)
+            if item_zone == zone and rules.allowed({**item, "zone": zone}, weather_ctx)]
+
+
+def _best_fit(pool, rest, weather_ctx, history, prefs, styles):
+    """Лучшая по оценке всего образа вещь из pool, которая не конфликтует с rest; нет — None."""
+    fits = [item for item in pool if not outfit_conflicts([*rest, item])]
+    return max(fits, key=lambda item: score_outfit([*rest, item], weather_ctx, history, prefs, styles), default=None)
+
+
+def _replace_warmer(w, items, zone, weather_ctx, history, prefs, styles, direction):
+    """Вещь зоны в образе → самая подходящая теплее (direction 1) или легче (−1); в дождь куртка — только
+    непромокаемая. Заменить нечем — None."""
+    current = next((item for item in items if item.get("zone") == zone), None)
+    if current is None:
+        return None
+    rest = [item for item in items if item is not current]
+    pool = [item for item in _zone_pool(w, zone, weather_ctx)
+            if (_warmth_rank(item) - _warmth_rank(current)) * direction > 0
+            and not (zone == "Верхняя одежда" and weather_ctx.get("has_rain") and not item.get("rain_ok"))]
+    new = _best_fit(pool, rest, weather_ctx, history, prefs, styles)
+    return None if new is None else sorted([*rest, new], key=outfit_display_order)
+
+
+def warmer(w, items, accessories, weather_ctx, history=None, prefs="", styles=None):
+    """«+ Теплее»: первый подходящий шаг — кофта → куртка → шарф, шапка, перчатки из шкафа → кофта теплее →
+    куртка теплее. (items, accessories) или None — теплее в шкафу ничего нет."""
+    history, styles = history or [], styles or []
+    zones = {item.get("zone") for item in items}
+    for zone in ("Кофты", "Верхняя одежда"):
+        if zone not in zones:
+            new = _best_fit(_zone_pool(w, zone, weather_ctx), items, weather_ctx, history, prefs, styles)
+            if new is not None:
+                return sorted([*items, new], key=outfit_display_order), list(accessories)
+    worn = {rules._accessory_kind(item) for item in accessories}
+    owned = _zone_pool(w, "Аксессуары", weather_ctx)
+    for kind in _WARM_ACCESSORIES:
+        found = next((item for item in owned if rules._accessory_kind(item) == kind), None)
+        if kind not in worn and found is not None:
+            return list(items), [*accessories, found]
+    for zone in ("Кофты", "Верхняя одежда"):
+        swapped = _replace_warmer(w, items, zone, weather_ctx, history, prefs, styles, 1)
+        if swapped is not None:
+            return swapped, list(accessories)
+    return None
+
+
+def cooler(w, items, accessories, weather_ctx, history=None, prefs="", styles=None):
+    """«− Прохладнее»: снять кофту → перчатки, шапку, шарф → куртка легче → без куртки (не в дождь и не в сильный
+    ветер). (items, accessories) или None — легче уже некуда."""
+    history, styles = history or [], styles or []
+    layer = next((item for item in items if item.get("zone") == "Кофты"), None)
+    if layer is not None:
+        return [item for item in items if item is not layer], list(accessories)
+    for kind in reversed(_WARM_ACCESSORIES):
+        worn = next((item for item in accessories if rules._accessory_kind(item) == kind), None)
+        if worn is not None:
+            return list(items), [item for item in accessories if item is not worn]
+    swapped = _replace_warmer(w, items, "Верхняя одежда", weather_ctx, history, prefs, styles, -1)
+    if swapped is not None:
+        return swapped, list(accessories)
+    outer = next((item for item in items if item.get("zone") == "Верхняя одежда"), None)
+    if outer is not None and not weather_ctx.get("has_rain") and not weather_ctx.get("strong_wind"):
+        return [item for item in items if item is not outer], list(accessories)
+    return None
