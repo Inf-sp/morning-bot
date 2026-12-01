@@ -40,7 +40,7 @@ def _click(monkeypatch, data, ready):
         return Status()
 
     async def send_home(_bot, _cid, status=None):
-        await status.replace("Надень сегодня")
+        await status.replace("Гардероб")
 
     monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(home_cache, "is_ready", lambda _section, _cid: ready)
@@ -59,7 +59,7 @@ def test_back_to_ready_section_edits_screen_without_waiting_indicator(monkeypatc
     started, message, bot = _click(monkeypatch, "m_wardrobe", ready=True)
 
     assert started == []
-    assert message.edits == ["Надень сегодня"] and bot.sent == []
+    assert message.edits == ["Гардероб"] and bot.sent == []
 
 
 def test_section_without_cache_still_shows_waiting_indicator(monkeypatch):

@@ -255,7 +255,7 @@ def learning_menu(home: dict):
             [("✨ Сгенерировать набор слов", f"a_dictseed_start_{code}")],
         ]))
 
-    b.bold(f"{flag} Обучение сегодня · {title}")
+    b.bold(f"{flag} Обучение · {title}")
     b.newline()
 
     # Грамматика дня (фраза дня — в «Моём дне»): суть одной строкой, где тема — жирным, «…:» и под ней 2–3 факта,
@@ -471,7 +471,7 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
     from .constants import CUISINE_COUNTRY
     cuisine = str((menu or {}).get("cuisine") or "")
     country = CUISINE_COUNTRY.get(cuisine) or f"{cuisine_label} кухня"
-    b.section(f"{flag} Кухня дня · {country}")  # «🇯🇵 Кухня дня · Япония»
+    b.section(f"{flag} Кухня · {country}")  # «🇯🇵 Кухня · Япония»
     if intro:  # факт о кухне — сразу под заголовком, обычным текстом
         b.spacer()
         b.line(intro)

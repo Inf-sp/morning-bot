@@ -749,9 +749,9 @@ def test_every_trip_screen_says_in_the_title_that_it_is_a_vacation():
         "🇿🇦 Образы в отпуске · ЮАР · 8 дней"  # страна, а не город
     assert title(wardrobe_ui.render_wardrobe_message({"items": [{"name": "Белая футболка", "zone": "Верх"}],
                                                       "primary_style": "Повседневный", "trip_flag": "🇿🇦"})) \
-        .startswith("🇿🇦 Надень сегодня в отпуске")
+        .startswith("🇿🇦 Гардероб в отпуске")
     assert title(wardrobe_ui.render_wardrobe_message({"items": [{"name": "Белая футболка", "zone": "Верх"}],
-                                                      "primary_style": "Повседневный"})).startswith("🧢 Надень сегодня ·")
+                                                      "primary_style": "Повседневный"})).startswith("🧢 Гардероб ·")
     assert title(wardrobe_ui.suitcase_screen(trip, saved=True, trip=True)).startswith("🧳 Чемодан в отпуске · Кейптаун")
     assert title(wardrobe_ui.suitcase_screen(trip, saved=True)).startswith("🧳 Чемодан · Кейптаун")  # дома
     assert title(leisure_ui.trip_leisure_screen("Кейптаун", {}, flag="🇿🇦")) == "🇿🇦 Досуг в отпуске · Кейптаун"

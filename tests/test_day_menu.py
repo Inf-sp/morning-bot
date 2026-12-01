@@ -117,7 +117,7 @@ def test_day_menu_screen_shows_dishes_with_short_cooking_and_no_meal_buttons():
         stats={"tomorrow": "Японская", "favorites": 6})
 
     assert msg.text == (
-        "🇮🇹 Кухня дня · Италия\n\n"
+        "🇮🇹 Кухня · Италия\n\n"
         "Свежие продукты и простые сочетания.\n\n"
         "Lasagna · 90 мин · ~700 ккал:\n"  # одно блюдо дня — ужин
         "Сложи слоями листы пасты, рагу и бешамель. Запекай 40 минут при 180 °C.\n\n"
@@ -202,7 +202,7 @@ def test_menu_has_only_chosen_meals_and_matching_buttons(monkeypatch):
     msg = menu_ui.day_menu(menu_data, cuisine_label="Итальянская")
 
     assert list(menu_data["dishes"]) == ["dinner"]
-    assert "Завтрак" not in msg.text and msg.text.startswith("🇮🇹 Кухня дня · Италия")
+    assert "Завтрак" not in msg.text and msg.text.startswith("🇮🇹 Кухня · Италия")
     assert not any(b.callback_data.startswith("a_recipe_") for row in msg.reply_markup.inline_keyboard for b in row)
 
 
