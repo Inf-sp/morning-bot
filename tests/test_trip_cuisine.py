@@ -520,6 +520,11 @@ def test_weather_warning_has_bold_labels_city_and_local_when(monkeypatch):
     styled = {(e.type, utf16[2 * e.offset:2 * (e.offset + e.length)].decode("utf-16-le")) for e in msg.entities}
     assert {("bold", "Город:"), ("bold", "Причины:"), ("bold", "Когда:")} <= styled
     assert not any(kind == "italic" for kind, _ in styled)
+    rain = weather_ui.weather_warning(["Ожидается дождь с вероятностью 88%."],
+                                      "08:00–09:00 · дождь 100%\n10:00–15:00 · дождь 70–100%", "🌧️", city="Alkmaar",
+                                      tomorrow=True)
+    assert rain.text == ("🌧️ Завтра · Погодное предупреждение\n\nГород: Alkmaar\n\nПричина: Ожидается дождь с "
+                         "вероятностью 88%.\n\nКогда:\n• 08:00–09:00 · дождь 100%\n• 10:00–15:00 · дождь 70–100%")
     one = weather_ui.weather_warning(["Возможен гололёд."], "в течение дня", "❄️", city="Alkmaar")
     assert one.text == "❄️ Погодное предупреждение\n\nГород: Alkmaar\n\nПричина: Возможен гололёд.\n\nКогда: в течение дня"
 

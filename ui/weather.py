@@ -42,10 +42,11 @@ def forecast_unavailable():
 def weather_warning(events, when="", icon="⚠️", country="", city="", tomorrow=False):
     """Погодное предупреждение в стиле уведомлений — подпись до двоеточия жирным:
     «❄️ Погодное предупреждение», «**Город:** Alkmaar», «**Причина:** Возможен гололёд.», «**Когда:** в течение
-    дня». Несколько явлений — «**Причины:**» и пункты «•». Страны в заголовке нет (country — для совместимости).
+    дня». Несколько явлений — «**Причины:**» и пункты «•»; несколько интервалов «Когда» — тоже пунктами. Накануне —
+    «🌧️ Завтра · Погодное предупреждение». Страны в заголовке нет (country — для совместимости).
     Эмодзи только в заголовке; рекомендаций «Что сделать» нет."""
     b = MessageBuilder()
-    title = "Погодное предупреждение на завтра" if tomorrow else "Погодное предупреждение"
+    title = "Завтра · Погодное предупреждение" if tomorrow else "Погодное предупреждение"
     b.section(f"{icon or '⚠️'} {title}")
     b.newline()
     if city:
@@ -57,10 +58,17 @@ def weather_warning(events, when="", icon="⚠️", country="", city="", tomorro
         b.labeled_line("Причины")
         for ev in events:
             b.line(f"• {_finish_sentence(cap_sentence(ev))}")
-    if when:
+    periods = [line.strip() for line in str(when or "").splitlines() if line.strip()]
+    if periods:
         if len(events) > 1:  # после списка причин — тоже через пустую строку
             b.spacer()
-        b.labeled_line("Когда", when)
+        if len(periods) == 1:
+            b.labeled_line("Когда", periods[0])
+        else:  # «08:00–09:00 · дождь 100%», «10:00–15:00 · дождь 70–100%» — списком, как причины
+            b.spacer()
+            b.labeled_line("Когда")
+            for period in periods:
+                b.line(f"• {period}")
     return b.build_stripped()
 
 
