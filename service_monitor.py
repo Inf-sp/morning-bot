@@ -311,6 +311,10 @@ def attention(critical_only=False) -> list[str]:
             out.append(f"{label} — лимит исчерпан")
         else:
             out.append(f"{label} — {state.get('last_error') or 'не отвечает'}")
+    if not critical_only:  # уведомление не ушло по вине Telegram — шапка админки не пишет «всё работает»
+        row = telegram_row(current.get("telegram") or provider_runtime.get_state("telegram"))
+        if row.startswith("🔴"):
+            out.append("Telegram — " + row.split(" · ", 1)[1])
     for service in config.API_FREE_LIMITS:
         if _configured(service):
             label = SPEC_BY_KEY[service].label if service in SPEC_BY_KEY else service
@@ -352,13 +356,45 @@ def rows(compact=False) -> list[str]:
         out.append(row)
     if quiet:
         out.append(f"{_DOT[OK]} Ещё работают: {', '.join(quiet)}")
-    for service in ("telegram", "database"):
+    telegram = telegram_row(current.get("telegram") or provider_runtime.get_state("telegram"))
+    if telegram:
+        out.append(telegram)
+    for service in ("database",):
         state = current.get(service) or provider_runtime.get_state(service)
         if state.get("status") not in (OK, UNKNOWN):
             label = "База данных" if service == "database" else "Telegram"
             detail = "нет подключения" if service == "database" else "ошибка отправки"
             out.append(f"🔴 {label} · {detail}")
     return out
+
+
+# Записи до разбора причины хранили только класс ошибки Telegram.
+_OLD_SEND_ERRORS = {"Forbidden": "пользователь заблокировал бота", "TimedOut": "Telegram не ответил",
+                    "NetworkError": "Telegram не ответил", "RetryAfter": "лимит Telegram",
+                    "BadRequest": "Telegram отклонил сообщение"}
+_SEND_FAILURE_SHOWN_S = 24 * 3600  # не ушедшее уведомление видно в админке сутки
+
+
+def telegram_row(state) -> str:
+    """Строка о не ушедшем уведомлении: «🔴 Telegram · не отправлено «План на завтра» · 07:01 · Telegram не ответил».
+    Сбой Telegram (сеть, лимит, отказ) — красная, пока после него не ушло ни одно уведомление; блокировка бота
+    пользователем и ошибка подготовки — «⚪ Уведомления · …» сутки, Telegram от них не краснеет. Нет — ""."""
+    from datetime import datetime
+    usage = api_usage.service_usage("telegram")
+    at = int(usage.get("last_error_at") or 0)
+    reason, _sep, title = str(usage.get("last_error_reason") or "").partition(" · ")
+    reason = _OLD_SEND_ERRORS.get(reason, reason) or "ошибка отправки"
+    red = state.get("status") not in (OK, UNKNOWN)
+    if not at or time.time() - at > _SEND_FAILURE_SHOWN_S:
+        return "🔴 Telegram · ошибка отправки" if red else ""
+    if red and at < int(usage.get("last_success_at") or 0):
+        red = False  # после сбоя уведомления уходят
+    telegram_fault = reason not in ("пользователь заблокировал бота", "чат удалён", "ошибка при подготовке")
+    if telegram_fault and not red:
+        return ""
+    what = f"не отправлено «{title}»" if title else "уведомление не отправлено"
+    when = datetime.fromtimestamp(at, config.TZ).strftime("%H:%M")
+    return f"{'🔴 Telegram' if red else '⚪ Уведомления'} · {what} · {when} · {reason}"
 
 
 def _probe_request(service: str):
