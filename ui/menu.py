@@ -476,7 +476,7 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
         b.spacer()
         b.line(intro)
     # Одно блюдо дня — самое сытное из меню: ужин, иначе обед, иначе завтрак (выбранные приёмы пищи).
-    # «**Набэ · 15 мин · ~250 ккал:**», ниже обычным текстом — короткое приготовление.
+    # «**Манты по-турецки (Mantı):**», ниже обычным текстом — короткое приготовление; время и калории не пишутся.
     dishes = (menu or {}).get("dishes") or {}
     dish = next((dishes[meal] for meal in DISH_OF_DAY_ORDER if (dishes.get(meal) or {}).get("name")), None)
     if dish:
@@ -484,11 +484,8 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
         name = re.sub(r"\s*\([^)]*\)", "", str(dish["name"])).strip() or dish["name"]  # без пояснения в скобках
         if dish.get("original"):  # «Курица терияки (Tori no teriyaki)» — по-русски, в скобках оригинал
             name = f"{name} ({dish['original']})"
-        minutes, kcal = dish.get("minutes"), dish.get("kcal")
-        head = " · ".join(part for part in (name, f"{minutes} мин" if minutes else "",
-                                             f"~{kcal} ккал" if kcal else "") if part)
         how = _short_cooking(dish.get("how"))
-        b.bold(f"{head}:" if how else head)
+        b.bold(f"{name}:" if how else name)
         b.newline()
         if how:
             b.line(how)
