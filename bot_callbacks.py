@@ -161,6 +161,15 @@ async def _run_with_waiting(q, data, task, status_used):
                 await message.edit_reply_markup(reply_markup=original)
             except Exception:
                 _log.debug("waiting indicator: markup restore failed data=%s", data, exc_info=True)
+        elif own:
+            # Обработчик правил сообщение, но запрос плашки мог дойти до Telegram позже его правки и затереть новые
+            # кнопки (листание статьи) — ставим кнопки обработчика ещё раз; совпали — «not modified», это норма.
+            edited, markup = telegram_runtime.last_markup(chat_id, message_id)
+            if edited:
+                try:
+                    await message.edit_reply_markup(reply_markup=markup)
+                except Exception:
+                    _log.debug("waiting indicator: handler markup reapply skipped data=%s", data, exc_info=True)
 
 
 class R(NamedTuple):

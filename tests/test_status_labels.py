@@ -203,6 +203,44 @@ def test_waiting_indicator_stops_when_handler_shows_new_screen(monkeypatch):
     assert edits == ["Раз..."]  # новый экран не затёрт ни следующей фразой, ни старыми кнопками
 
 
+def test_late_waiting_plaque_does_not_hide_handler_buttons(monkeypatch):
+    """Плашка ожидания ушла до правки обработчика, а дошла после: кнопки обработчика (листание статьи) ставятся
+    ещё раз, а не остаются затёртыми плашкой."""
+    import telegram_runtime
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    arrows = InlineKeyboardMarkup([[InlineKeyboardButton("◀️", callback_data="lz_reads_0"),
+                                    InlineKeyboardButton("▶️", callback_data="lz_reads_2")]])
+    shown = []
+
+    class Message:
+        chat_id, message_id, reply_markup = "44", 9, "ORIGINAL"
+
+        async def edit_reply_markup(self, reply_markup=None):
+            telegram_runtime._count_edit("editMessageReplyMarkup",
+                                         {"chat_id": "44", "message_id": 9, "reply_markup": reply_markup})
+            await asyncio.sleep(0.03)  # запрос плашки ещё летит — обработчик успевает показать карточку
+            shown.append(reply_markup)
+
+    class Query:
+        message = Message()
+
+    monkeypatch.setattr(bot_callbacks, "_WAITING_AFTER", 0.01)
+    monkeypatch.setattr(bot_callbacks, "_status_stages", lambda _data: ((0, "📰 Читаю..."),))
+
+    async def handler_shows_card():
+        await asyncio.sleep(0.015)
+        telegram_runtime._count_edit("editMessageMedia", {"chat_id": "44", "message_id": 9, "reply_markup": arrows})
+        shown.append(arrows)
+
+    async def run():
+        await bot_callbacks._run_with_waiting(Query(), "lz_reads_1", asyncio.ensure_future(handler_shows_card()),
+                                              lambda: False)
+
+    asyncio.run(run())
+    assert shown[-1] is arrows  # последними в сообщении — кнопки карточки, а не плашка
+    assert telegram_runtime.last_markup("44", 9) == (True, arrows)
+
+
 def test_fast_button_shows_no_waiting_indicator():
     class Query:
         message = None

@@ -444,17 +444,33 @@ def test_album_descriptions_are_stored_once(monkeypatch):
         saved.clear()
         saved.update(data)
 
-    async def ai_ok(*_a, **_k):
-        calls.append(1)
-        return {"items": [{"id": 0, "about": "Мечтательный инди-поп"}]}
+    async def ai_ok(prompt, *_a, **_k):
+        calls.append(prompt)
+        return {"items": [{"id": 0, "about": "Третий альбом канадцев записан вживую за пару дней"}]}
 
+    import premiere_facts
+    monkeypatch.setattr(premiere_facts, "facts", lambda kind, key, item: "Blue Rev is the third album by Alvvays.")
     monkeypatch.setattr(leisure_hub.store, "mutate_kv", mutate)
     monkeypatch.setattr(leisure_hub.ai, "allm_json", ai_ok)
+    leisure_hub._NOTES_TRIED.clear()
     album = {"title": "Blue Rev", "artist": "Alvvays"}
     asyncio.run(leisure_hub.describe_albums([album]))
     asyncio.run(leisure_hub.describe_albums([album]))
 
-    assert leisure_hub._album_notes()["alvvays|blue rev"] == "Мечтательный инди-поп." and calls == [1]
+    assert leisure_hub._album_notes()["alvvays|blue rev"] == "Третий альбом канадцев записан вживую за пару дней."
+    assert len(calls) == 1 and "third album by Alvvays" in calls[0]  # факты — в запросе, описание — один раз
+    assert saved["alvvays|blue rev"]["v"] == leisure_hub._NOTES_VERSION
+
+
+def test_album_cliches_are_rejected_and_old_notes_ignored(monkeypatch):
+    import leisure_hub
+    assert leisure_hub._lively("Мечтательный инди-поп с шумными гитарами") == ""
+    assert leisure_hub._lively("Электронный альбом с синтами", "Электроника") == ""  # не с жанра
+    assert leisure_hub._lively("Классический рок с блюзовыми риффами и драйвом") == ""
+    assert leisure_hub._lively("Первый за 22 года альбом Питера Гэбриела") == "Первый за 22 года альбом Питера Гэбриела."
+    old = {"a|b": {"ts": leisure_hub.time.time(), "value": "Мечтательный инди-поп."}}  # без версии — пересобрать
+    monkeypatch.setattr(leisure_hub.store, "_load", lambda _key: old)
+    assert leisure_hub._album_notes() == {}
 
 
 def test_hub_shows_most_popular_on_monday_then_next_each_day():
@@ -1167,11 +1183,13 @@ def test_failed_attempts_are_not_repeated_on_every_open(monkeypatch):
 
     monkeypatch.setattr(leisure_hub.ai, "allm_json", fake_json)
     monkeypatch.setattr(leisure_hub, "_notes", lambda _key: {})
+    import premiere_facts
+    monkeypatch.setattr(premiere_facts, "facts", lambda *_a: "")
     leisure_hub._NOTES_TRIED.clear()
-    feed = [("music", {"title": "Album", "artist": "A"})]
+    feed = [("movie", {"title": "Film", "id": 1}), ("music", {"title": "Album", "artist": "A"})]
     asyncio.run(leisure_hub.describe_premieres(feed))
     asyncio.run(leisure_hub.describe_premieres(feed))
-    assert len(asked) == 1
+    assert len(asked) == 1 and "Album" not in asked[0]  # альбомы описывает describe_albums
     # Карточки дня: только недостающие виды, без стилей музыки — без артиста; неудача — раз в день.
     monkeypatch.setattr(leisure_hub.leisure_movies, "_cached_movie", lambda _cid, kind, stale=False: kind == "movie")
     monkeypatch.setattr(leisure_hub.leisure_music, "_music_styles", lambda _cid: [])
@@ -1399,3 +1417,17 @@ def test_hub_does_not_wait_again_right_after_a_failed_collect(monkeypatch):
     asyncio.run(leisure_hub.send_hub(None, "43"))
     asyncio.run(leisure_hub.send_hub(None, "43"))
     assert len(calls) == 1  # второе открытие — сразу, без нового ожидания 12 с
+
+
+def test_album_note_is_the_same_everywhere(monkeypatch):
+    import leisure_hub
+    from datetime import date
+    album = {"title": "o\\i", "artist": "Peter Gabriel", "date": "2026-11-27"}
+    monkeypatch.setattr(leisure_hub, "week_data", lambda _cid, kind, _day, _fetch: kind)
+    monkeypatch.setattr(leisure_hub.leisure_ui, "week_items", lambda kind, _data: [album] if kind == "music" else [])
+    monkeypatch.setattr(leisure_hub, "_notes", lambda key: (
+        {"peter gabriel|o\\i": "Первый за 22 года альбом Питера Гэбриела."} if key == leisure_hub.config.ALBUM_NOTES_KEY
+        else {"music|peter gabriel|o\\i": "Экспериментальный рок с атмосферными синтами."}))
+    monkeypatch.setattr(leisure_hub, "_premiere_titles", lambda: {})
+    feed = leisure_hub.premieres_feed("42", day=date(2026, 11, 30))
+    assert feed[0][1]["note"] == "Первый за 22 года альбом Питера Гэбриела."  # не прежнее описание премьер

@@ -299,6 +299,26 @@ _content_edits: dict = {}
 _chat_sends: dict = {}
 
 
+_last_markup: dict = {}  # (чат, сообщение) → кнопки последней правки обработчика (без плашки ожидания)
+
+
+def _is_waiting_plaque(markup) -> bool:
+    """Плашка ожидания роутера — одна неактивная кнопка noop."""
+    rows = getattr(markup, "inline_keyboard", None)
+    if rows is None and isinstance(markup, dict):
+        rows = markup.get("inline_keyboard")
+    buttons = [button for row in rows or () for button in row]
+    data = [getattr(button, "callback_data", None) if not isinstance(button, dict) else button.get("callback_data")
+            for button in buttons]
+    return len(buttons) == 1 and data == ["noop"]
+
+
+def last_markup(chat_id, message_id):
+    """(есть ли правка, кнопки) последней правки обработчика: плашка ожидания роутера не в счёт; без кнопок — None."""
+    key = (str(chat_id), int(message_id or 0))
+    return (key in _last_markup), _last_markup.get(key)
+
+
 def message_content_edits(chat_id, message_id) -> int:
     return _content_edits.get((str(chat_id), int(message_id or 0)), 0)
 
@@ -316,6 +336,10 @@ def _count_edit(endpoint, data):
             _content_edits.clear()
         key = (str(data.get("chat_id")), int(data["message_id"]))
         _message_edits[key] = _message_edits.get(key, 0) + 1
+        if endpoint != "deleteMessage" and not _is_waiting_plaque(data.get("reply_markup")):
+            if len(_last_markup) > _MESSAGE_EDITS_MAX:
+                _last_markup.clear()
+            _last_markup[key] = data.get("reply_markup")
         if endpoint in _CONTENT_ENDPOINTS:
             _content_edits[key] = _content_edits.get(key, 0) + 1
 

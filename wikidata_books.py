@@ -119,6 +119,16 @@ def search_image(query, lang="en") -> str:
     return url if url.startswith("https://") else ""
 
 
+def search_titles(query, lang="en", limit=3) -> list[str]:
+    """Заголовки самых подходящих статей Википедии по запросу (list=search); нет — []; сбой — исключение."""
+    response = requests.get(f"https://{lang}.wikipedia.org/w/api.php", params={
+        "action": "query", "format": "json", "list": "search", "srsearch": query, "srlimit": limit},
+        headers=_HEADERS, timeout=_TIMEOUT_SECONDS)
+    response.raise_for_status()
+    rows = (response.json().get("query") or {}).get("search") or []
+    return [str(row.get("title") or "") for row in rows if row.get("title")]
+
+
 def article_intro(lang, title, sentences=2) -> str:
     """Первые предложения статьи Википедии (REST summary — без скобок с датами и сносок); сбой — исключение."""
     response = requests.get(f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/{quote(title.replace(' ', '_'))}",
