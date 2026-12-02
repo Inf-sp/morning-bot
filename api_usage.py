@@ -114,6 +114,9 @@ def service_usage(service: str) -> dict:
         "neurons_today": _count(svc, "day", "neurons"),
         "credits_month": _count(svc, "month", "credits"),
         "headers": dict(svc.get("last_headers") or {}),
+        "last_error_reason": str(svc.get("last_error_reason") or ""),
+        "last_error_at": int(svc.get("last_error_at") or 0),
+        "last_success_at": int(svc.get("last_success_at") or 0),
     }
 
 

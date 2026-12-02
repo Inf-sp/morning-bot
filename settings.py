@@ -475,6 +475,30 @@ class _NoKbBot:
         return orig
 
 
+def send_failure_reason(error) -> tuple[str, bool]:
+    """Почему уведомление не ушло — (причина по-русски, сбой Telegram?). Блокировка бота и удалённый чат — состояние
+    пользователя, ошибка до отправки — наша; Telegram в админке от них не краснеет."""
+    from telegram import error as tg
+    text = str(error).casefold()
+    if isinstance(error, tg.Forbidden) or "blocked" in text or "deactivated" in text:
+        return "пользователь заблокировал бота", False
+    if "chat not found" in text:
+        return "чат удалён", False
+    if isinstance(error, tg.RetryAfter):
+        return "лимит Telegram", True
+    if "too long" in text:
+        return "слишком длинное сообщение", True
+    if "parse entities" in text or "entity" in text:
+        return "ошибка разметки", True
+    if isinstance(error, tg.BadRequest):  # BadRequest — подкласс NetworkError, поэтому раньше сети
+        return "Telegram отклонил сообщение", True
+    if isinstance(error, (tg.TimedOut, tg.NetworkError)):
+        return "Telegram не ответил", True
+    if isinstance(error, tg.TelegramError):
+        return "Telegram отклонил сообщение", True
+    return "ошибка при подготовке", False
+
+
 class _NotificationTrackingBot:
     """Count actual notification sends and failed delivery attempts."""
 
@@ -495,9 +519,11 @@ class _NotificationTrackingBot:
         self.failed = True
         import api_usage
         import tracking
+        reason, telegram_fault = send_failure_reason(error)
+        # «причина · уведомление» — строка Telegram в админке; Telegram краснеет только от своих сбоев.
         api_usage.record_request(
             "telegram", ok=False, units={"requests": 0, "failures": 1},
-            error=type(error).__name__,
+            error=f"{reason} · {_NOTIF_TITLES.get(self._kind, self._kind)}", monitor_result=telegram_fault,
         )
         tracking.log_error(
             "broadcast", str(error), kind=f"notif:{self._kind}", exc=error,
