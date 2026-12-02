@@ -73,6 +73,8 @@ _TAVILY_SCENARIOS = {
     "local_events": {"ttl": 7 * 86400, "economy": False, "advanced": False},  # раз в неделю на город
     # Вопрос ассистенту о свежих фактах (дата выхода, премьера, новости): без поиска модель отвечает по старым знаниям.
     "fresh_facts": {"ttl": 6 * 3600, "economy": False, "advanced": False},
+    # Факты о премьере недели (альбом, фильм, сериал), когда нет обзора TMDb и статьи Википедии: ~5–15 запросов в неделю.
+    "premiere_facts": {"ttl": 30 * 86400, "economy": True, "advanced": False},
 }
 _EXPLICIT_RESEARCH_RE = re.compile(
     r"\b(?:найди\s+(?:актуальн|источник)|что\s+сейчас\s+известно|проверь\s+в\s+интернете|"
