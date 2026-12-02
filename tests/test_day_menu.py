@@ -119,7 +119,7 @@ def test_day_menu_screen_shows_dishes_with_short_cooking_and_no_meal_buttons():
     assert msg.text == (
         "🇮🇹 Кухня · Италия\n\n"
         "Свежие продукты и простые сочетания.\n\n"
-        "Lasagna · 90 мин · ~700 ккал:\n"  # одно блюдо дня — ужин
+        "Lasagna:\n"  # одно блюдо дня — ужин
         "Сложи слоями листы пасты, рагу и бешамель. Запекай 40 минут при 180 °C.\n\n"
         "Завтра — японская кухня · Кулинарное путешествие по 6 кухням мира"
     )
@@ -662,7 +662,7 @@ def test_dish_name_is_russian_with_latin_original_in_brackets(monkeypatch):
     assert menu_data["dishes"]["dinner"]["original"] == "Tori no teriyaki"
     assert menu_data["dishes"]["lunch"]["name"] != "鶏の照り焼き"  # без русского названия — запасное блюдо
     msg = menu_ui.day_menu(menu_data, cuisine_label="Японская")
-    assert "Курица терияки (Tori no teriyaki) · 25 мин · ~440 ккал:" in msg.text
+    assert "Курица терияки (Tori no teriyaki):" in msg.text
 
 
 def test_saved_recipe_of_wrong_kind_is_not_shown_again(monkeypatch):
