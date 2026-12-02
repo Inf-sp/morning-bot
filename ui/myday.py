@@ -514,15 +514,22 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
         values = [card["name"], card.get("time") or "", card.get("place") or "", until,
                   "бесплатно" if card.get("free") else "", "твой артист" if card.get("mine") else ""]
         extra.append((emoji, label, " · ".join(value for value in values if value), str(card.get("about") or "")))
-    for kind, item in plan.get("week_premieres") or []:  # «🎬 Премьера фильма: Название (Original) · драма»
+    def with_about(values, about):
+        """Премьера — одной строкой: «Фьорд · драма · 🇷🇴 RO · Румынская семья переезжает…» (описание без переноса)."""
+        about = str(about or "").strip()
+        if len(about.split()) < 3:  # запасное «Сериал.» без сути — в строке лишнее
+            return " · ".join(values)
+        return " · ".join([*values, finish_dot(about[:1].upper() + about[1:])])
+
+    for kind, item in plan.get("week_premieres") or []:  # «🎬 Премьера фильма: Название · драма · описание»
         pick = leisure_ui.today_week_premiere(kind, item)
         meta = [value for value in pick["meta"][1:] if value and not value[:1].isdigit()]  # без «фильм» и даты
-        extra.append((*_TOMORROW_PREMIERE[kind], " · ".join([pick["name"], *meta]),
-                      leisure_ui._one_sentence(pick.get("about"))))
+        extra.append((*_TOMORROW_PREMIERE[kind],
+                      with_about([pick["name"], *meta], leisure_ui._one_sentence(pick.get("about")))))
     for card in plan.get("premieres") or []:
         emoji, _label, meta = leisure_ui._event_meta(card)
         values = [value for value in meta[:-1] if str(value or "").strip()]  # без даты — она завтра
-        extra.append((emoji, "Премьера", " · ".join([card["name"], *values]), str(card.get("about") or "")))
+        extra.append((emoji, "Премьера", with_about([card["name"], *values], card.get("about"))))
     if extra:
         # Каждый пункт — через пустую строку; описание события — сразу под ним: «что это и чем интересно».
         for entry in extra:

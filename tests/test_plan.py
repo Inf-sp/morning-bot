@@ -138,8 +138,9 @@ def test_tomorrow_plan_lists_each_item_apart_and_tomorrows_premieres():
         "works": [], "official": [], "holidays": [], "events": [], "premieres": []})
     assert ("🌧️ Погода: дождь вечером, от +4° до +6° · ветер до 8 м/с\n\n"
             "🚲 Велосипед: сухо 07:00–19:00, потом дождь\n\n") in msg.text  # пустая строка между пунктами
-    assert "🎬 Премьера фильма: Бумажный тигр (Paper Tiger) · криминал\nДва брата втянуты в криминал." in msg.text
-    assert "\n\n📺 Новый сериал: Blade Runner 2099 · Prime Video" in msg.text
+    # Описание премьеры — в той же строке, без переноса.
+    assert "🎬 Премьера фильма: Бумажный тигр (Paper Tiger) · криминал · Два брата втянуты в криминал.\n" in msg.text
+    assert msg.text.endswith("\n\n📺 Новый сериал: Blade Runner 2099 · Prime Video")  # без пустого «· Сериал.»
 
 
 def test_tomorrow_premieres_come_from_the_leisure_feed(monkeypatch):
