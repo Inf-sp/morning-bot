@@ -334,6 +334,49 @@ def _texts_ru_batch(items) -> dict:
     return result
 
 
+_SKIP_CONFIDENCE = 0.7  # решение «не статья» берём только уверенное
+_DECISION_SKIP = ("Is this NOT a real article worth reading: an advertisement, sponsored post, event or course "
+                  "announcement, sale, photo gallery, recipe, or political news (elections, government, war)?")
+_DECISION_INTEREST = "How interesting and substantial is this article for a curious reader into: {interests}? 0–1."
+
+
+def _decided(pools, limit) -> list:
+    """[(тема, статьи)] → до limit статей темы. Gemini Decisions одним запросом на все статьи: «не статья» (объявление,
+    галерея, политика) — вон, остальные по интересности. Нет ответа — первые limit по своим правилам (_candidates)."""
+    rows = [(theme, index, item) for theme, items in pools for index, item in enumerate(items)]
+    fallback = [(theme, items[:limit]) for theme, items in pools]
+    if not rows:
+        return fallback
+    lines, questions = [], {}
+    for number, (theme, _index, item) in enumerate(rows):
+        lines.append(f"[i{number}] {item.get('title') or ''} — {_plain(item.get('summary'))[:240]}")
+        questions[f"i{number}_skip"] = {"type": "noul", "instructions": f"Article [i{number}]. {_DECISION_SKIP}"}
+        questions[f"i{number}_interest"] = {"type": "score", "instructions": f"Article [i{number}]. " + (
+            _DECISION_INTEREST.format(interests=", ".join(_INTERESTS[theme][:10])))}
+    try:
+        answers = ai.decide("\n".join(lines), questions)
+    except Exception:
+        _log.warning("reads: decisions failed", exc_info=True)
+        answers = None
+    if not answers:
+        return fallback
+
+    def score(number):
+        value = (answers.get(f"i{number}_interest") or {}).get("choice")
+        return float(value) if isinstance(value, (int, float)) else 0.5
+
+    result = []
+    for theme, items in pools:
+        kept = []
+        for number, (row_theme, index, item) in enumerate(rows):
+            skip = answers.get(f"i{number}_skip") or {}
+            if row_theme != theme or (skip.get("choice") == "yes" and skip.get("confidence", 0) >= _SKIP_CONFIDENCE):
+                continue
+            kept.append((-score(number), index, item))  # равные — в своём порядке (интересы, свежесть)
+        result.append((theme, [item for _score, _index, item in sorted(kept, key=lambda row: row[:2])][:limit]))
+    return result
+
+
 def build(cid, now=None, force=False) -> dict:
     """Набор статей дня (ночной прогрев, сеть и AI — вне обработчика). Уже собран сегодня — как есть; у статей без
     анонса (AI не ответил при сборке) он дописывается. force — «Запустить сборку» в админке: собрать заново."""
@@ -347,8 +390,11 @@ def build(cid, now=None, force=False) -> dict:
     seen = {link: day for link, day in (saved.get("seen") or {}).items() if cutoff <= day < now.date().isoformat()}
     chosen = themes(cid)
     first = theme_of(now.date(), chosen)
-    picked = [{**item, "theme": theme} for theme in (first, *(theme for theme in chosen if theme != first))
-              for item in _candidates(theme, now, seen, per_theme(len(chosen)))]
+    limit = per_theme(len(chosen))
+    # С запасом вдвое: Decisions API отсеет объявления и скучное; не ответил — первые по своим правилам.
+    pools = [(theme, _candidates(theme, now, seen, limit * 2))
+             for theme in (first, *(theme for theme in chosen if theme != first))]
+    picked = [{**item, "theme": theme} for theme, items in _decided(pools, limit) for item in items]
     if not picked:
         return saved
     picked = [{**item, "text": _excerpt(item["link"])} for item in picked]
