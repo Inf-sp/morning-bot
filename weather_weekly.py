@@ -104,7 +104,7 @@ def day_note(day) -> str:
 
 
 def week_story(days) -> tuple[str, str]:
-    """(вступление, итог): «К четвергу теплеет: с +1° до +8°. Дождь — в вс и ср.» и «Лучший день — пятница:
+    """(вступление, итог): «Теплеет с +1° до +8° к четвергу. Без дождя всю неделю.» / «Погода от +3° до +9°.» (без двоеточия) и «Лучший день — пятница:
     солнечно и сухо. Выходные: сб сухо, вс дождь.»; без AI, по тем же дням, что строки недели."""
     if not days:
         return "", ""
@@ -112,13 +112,13 @@ def week_story(days) -> tuple[str, str]:
     start, end = sum(temps[:2]) / len(temps[:2]), sum(temps[-2:]) / len(temps[-2:])
     peak = max(range(len(days)), key=lambda index: temps[index])
     if end - start >= TREND_DEGREES:
-        trend = f"Теплеет: с {_deg(temps[0])} до {_deg(temps[peak])} {_TO.get(days[peak]['name'], '')}".strip()
+        trend = f"Теплеет с {_deg(temps[0])} до {_deg(temps[peak])} {_TO.get(days[peak]['name'], '')}".strip()
     elif start - end >= TREND_DEGREES:
         low = min(range(len(days)), key=lambda index: temps[index])
-        trend = f"Холодает: с {_deg(temps[0])} до {_deg(temps[low])} {_TO.get(days[low]['name'], '')}".strip()
+        trend = f"Холодает с {_deg(temps[0])} до {_deg(temps[low])} {_TO.get(days[low]['name'], '')}".strip()
     else:
         low_t, high_t = _deg(min(temps)), _deg(max(temps))
-        trend = f"Ровно: около {high_t}" if low_t == high_t else f"Ровно: от {low_t} до {high_t}"
+        trend = f"Погода около {high_t}" if low_t == high_t else f"Погода от {low_t} до {high_t}"
     wet = [day for day in days if day.get("rain_real")]
     # Дни с дождём видны пометками в строках — во вступлении только итог недели, если он есть.
     rain = ("Без дождя всю неделю." if not wet else "Дождь почти каждый день." if len(wet) >= len(days) - 1 else "")

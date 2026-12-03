@@ -615,7 +615,7 @@ def test_week_is_a_short_story_with_trend_notes_best_day_and_weekend():
                        ("Вт", "вторник", 5, 0, 6, "cloudy"), ("Ср", "среда", 8, 70, 12, "cloudy"),
                        ("Чт", "четверг", 8, 0, 7, "partly")])
     intro, advice = weather_weekly.week_story(days)
-    assert intro == "Теплеет: с +1° до +8° к среде."
+    assert intro == "Теплеет с +1° до +8° к среде."
     assert advice == "Лучший день — пятница: солнечно, без дождя, +1°. Выходные: сб сухо, вс дождь."
     for day in days:
         day["note"] = weather_weekly.day_note(day)
@@ -623,7 +623,10 @@ def test_week_is_a_short_story_with_trend_notes_best_day_and_weekend():
     assert "Вс · ☁️ +4° · дождь 80%\n" in text and "Ср · ☁️ +8° · дождь 70% · ветер 12 м/с\n" in text
     assert "Пт · ☁️ +1°\n" in text  # без пометки — короткая строка
     dry = _week_days([("Пн", "понедельник", 6, 0, 4, "partly")] * 7)
-    assert weather_weekly.week_story(dry)[0] == "Ровно: около +6°. Без дождя всю неделю."
+    assert weather_weekly.week_story(dry)[0] == "Погода около +6°. Без дождя всю неделю."
+    mixed = _week_days([("Пт", "пятница", 6, 0, 4, "partly"), ("Сб", "суббота", 9, 0, 4, "partly"),
+                        ("Вс", "воскресенье", 3, 0, 4, "partly"), ("Пн", "понедельник", 6, 0, 4, "partly")])
+    assert weather_weekly.week_story(mixed)[0] == "Погода от +3° до +9°. Без дождя всю неделю."  # не «Ровно:»
 
 
 def test_full_forecast_golden_hour_is_its_own_line_and_advice_is_italic_last():
