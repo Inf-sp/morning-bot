@@ -516,3 +516,34 @@ def test_dictionary_shows_review_count_and_due_words_first():
     ]
     assert [item["term"] for item in dictionary_views._review_order(entries)] == ["kiezen", "fiets", "huis"]
     assert dictionary_views._review_counts(entries) == (1, 1)
+
+
+def test_dictionary_home_shows_todays_morning_word(monkeypatch):
+    import dictionary_morning
+    from datetime import date, datetime
+    entries = [{"id": "w1", "lang": "nl", "term": "wachten", "translation": "ждать", "pos": "глагол",
+                "breakdown": "глагол"}]
+    monkeypatch.setattr(learning_dictionary, "_dict_lang_entries", lambda *_args: entries)
+    monkeypatch.setattr(dictionary_views, "_dict_lang_entries", lambda *_args: entries)
+    monkeypatch.setattr(dictionary_views, "_entry_by_id",
+                        lambda _cid, word_id: next((e for e in entries if e["id"] == word_id), None))
+    today = datetime.now(dictionary_morning.config.TZ).date().isoformat()
+    profile = {dictionary_morning.QUIZ_KEY: {"date": today, "id": "w1", "lang": "nl"}}
+    monkeypatch.setattr(dictionary_morning.store, "get_profile", lambda _cid: profile)
+
+    class Bot:
+        messages = []
+
+        async def send_message(self, **kwargs):
+            self.messages.append(kwargs)
+
+    bot = Bot()
+    asyncio.run(learning_dictionary.send_dict_lang(bot, "42", "nl"))
+    text = bot.messages[-1]["text"]
+    buttons = [(b.text, b.callback_data) for row in bot.messages[-1]["reply_markup"].inline_keyboard for b in row]
+    assert "Слово дня: Wachten → ждать\n\nПовторить сегодня:" in text
+    assert ("Слово дня · Wachten", "a_dictviewid_0_w1") in buttons
+
+    profile[dictionary_morning.QUIZ_KEY] = {"date": date(2020, 1, 1).isoformat(), "id": "w1", "lang": "nl"}
+    asyncio.run(learning_dictionary.send_dict_lang(bot, "42", "nl"))
+    assert "Слово дня" not in bot.messages[-1]["text"]  # вчерашнее слово — нет

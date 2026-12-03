@@ -101,6 +101,11 @@ async def send_dict_lang(bot, cid, lang, back="m_learn", q=None, page=0):
     rows.append([InlineKeyboardButton("📝 Выбрать язык", callback_data="set_learning_dict")])
     if lang == "nl":  # темы «Обучение»: включить или выключить, изученные гаснут
         rows.append([InlineKeyboardButton("Темы обучения", callback_data="a_lthemes")])
+    import dictionary_morning
+    word_of_day = dictionary_morning.today_word(cid, lang, _entry_by_id)  # утренняя рассылка — найти и открыть
+    if word_of_day:
+        rows.append([InlineKeyboardButton(f"Слово дня · {word_of_day[1]}",
+                                          callback_data=f"a_dictviewid_0_{word_of_day[0]}")])
     for category in _DICT_VISIBLE_CATEGORY_ORDER:
         index = _DICT_CATEGORY_ORDER.index(category)
         count = sum(1 for item in entries if _dictionary_category(item) == category)
@@ -119,6 +124,8 @@ async def send_dict_lang(bot, cid, lang, back="m_learn", q=None, page=0):
         due, learned = _review_counts(entries)
         b.line(f"{flag} Мой словарь · {total} {ru_plural(total, 'слово', 'слова', 'слов')}")
         b.spacer()
+        if word_of_day:  # «**Слово дня:** Wachten op → ждать» — то, что пришло утром
+            b.labeled_line("Слово дня", f"{word_of_day[1]} → {word_of_day[2]}", lowercase=False)
         b.labeled_line("Повторить сегодня", f"{due} {ru_plural(due, 'слово', 'слова', 'слов')} · выучено {learned}",
                        lowercase=False)  # подпись жирным — двоеточие только после жирной подписи
         b.spacer()
