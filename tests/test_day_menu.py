@@ -330,7 +330,7 @@ def test_mine_recipe_uses_fridge_and_time_of_day(monkeypatch):
     assert calls == [(True, None)] and text.startswith("🇫🇷 Горячее · Французская кухня")
     assert "Не хватает: зелень" in text
     assert [[b.callback_data for b in row] for row in markup.inline_keyboard] == [
-        ["food_mine_m_dinner_any"], ["food_mine_pick_dinner_any"], ["food_mine", "m_menu"]]
+        ["food_pin_dinner_any"], ["food_mine_m_dinner_any"], ["food_mine_pick_dinner_any"], ["food_mine", "m_menu"]]
 
     # «Другой рецепт» → кухня → новый рецепт из тех же продуктов в этой кухне; чужой код — кухня меню дня.
     kb = menu_ui.food_cuisine_kb([("italian", "🍕 Итальянская")], prefix="food_mine_go_", back="food_mine_card")
@@ -616,7 +616,7 @@ def test_mine_offers_what_to_cook_and_passes_the_choice(monkeypatch):
     asyncio.run(menu.send_mine_recipe(object(), "42", status=Status(), meal="baking"))
     text, markup = shown[0]
     assert calls == ["baking"] and text.startswith("🇷🇺 Выпечка · Русская кухня")
-    assert markup.inline_keyboard[0][0].callback_data == "food_mine_m_baking_any"  # «Другой рецепт» — сразу та же выпечка
+    assert markup.inline_keyboard[1][0].callback_data == "food_mine_m_baking_any"  # «Другой рецепт» — сразу та же выпечка
     assert "выпечку" in recipe_generation._HOME_MEAL_LABELS["baking"]
 
 
@@ -733,11 +733,12 @@ def test_ai_dish_name_with_foreign_letters_is_rejected():
 
 def test_mine_recipe_buttons_say_what_they_do():
     rows = [[(b.text, b.callback_data) for b in row] for row in menu_ui.mine_recipe_kb("baking", "").inline_keyboard]
-    assert rows[0] == [("✨ Другой рецепт", "food_mine_m_baking_any")]  # сразу новый рецепт, без выбора кухни
-    assert rows[1] == [("Выбрать кухню", "food_mine_pick_baking_any")]
-    assert rows[2][0][1] == "food_mine"  # «Назад» — к выбору «Завтрак / Обед / Выпечка…»
+    assert rows[0] == [("□ Закрепить", "food_pin_baking_any")]  # переключатель, первой строкой
+    assert rows[1] == [("✨ Другой рецепт", "food_mine_m_baking_any")]  # сразу новый рецепт, без выбора кухни
+    assert rows[2] == [("Выбрать кухню", "food_mine_pick_baking_any")]
+    assert rows[3][0][1] == "food_mine"  # «Назад» — к выбору «Завтрак / Обед / Выпечка…»
     picked = menu_ui.mine_recipe_kb("soup", "georgian").inline_keyboard
-    assert picked[0][0].callback_data == "food_mine_m_soup_georgian"  # та же выбранная кухня
+    assert picked[1][0].callback_data == "food_mine_m_soup_georgian"  # та же выбранная кухня
     for row in (*menu_ui.mine_recipe_kb("soup", "georgian").inline_keyboard, *menu_ui.mine_recipe_kb().inline_keyboard):
         for button in row:
             assert routing.resolve_callback_handler(button.callback_data)["handled"], button.callback_data
@@ -841,3 +842,60 @@ def test_mine_button_replaces_screen_with_explanation_and_kinds(monkeypatch):
     rows = kwargs["reply_markup"].inline_keyboard
     assert rows[0][0].callback_data.startswith("food_mine_k_")
     assert rows[-1][0].callback_data == "food_card"
+
+
+
+def test_ingredients_are_one_comma_line_and_to_taste_is_kept():
+    import recipe_generation
+    text = menu_ui.food_menu({"cuisine": "thai", "name": "Том-ям", "ingredients": ["курица 200 г", "лайм 1 шт."],
+                              "steps": ["Свари суп."]}, meal="soup", from_fridge=True).text
+    assert "Ингредиенты: курица 200 г, лайм 1 шт.\n" in text and "• курица" not in text
+    assert recipe_generation._home_natural_ingredient("соль по вкусу") == "соль по вкусу"
+    assert recipe_generation._home_natural_ingredient("соль и перец по вкусу") == "соль и перец по вкусу"
+
+
+def test_pin_mine_recipe_shows_on_top_and_drops_on_other_recipe(monkeypatch):
+    import asyncio
+    import menu
+    import recipe_generation
+    import store
+    import telegram_runtime
+    idea = {"cuisine": "thai", "name": "Том-ям с курицей", "ingredients": ["курица 200 г"], "steps": ["Свари."]}
+    profile = {}
+    monkeypatch.setattr(store, "get_profile", lambda _cid: profile)
+
+    def mutate(_cid, change):
+        new, _ = change(dict(profile))
+        profile.clear()
+        profile.update(new)
+
+    monkeypatch.setattr(store, "mutate_profile", mutate)
+    monkeypatch.setattr(recipe_generation, "get_cached_cooking_home_idea", lambda *_a, **_k: idea)
+
+    class Message:
+        text = "🇹🇭 Суп · Тайская кухня\n\nТом-ям с курицей"
+
+        def __init__(self):
+            self.markups = []
+
+        async def edit_reply_markup(self, reply_markup=None):
+            self.markups.append(reply_markup)
+
+    message = Message()
+    q = type("Q", (), {"message": message})()
+    asyncio.run(menu.toggle_pin(None, "42", "food_pin_soup_any", q=q))
+    assert profile[menu.PIN_KEY]["idea"]["name"] == "Том-ям с курицей"
+    top = message.markups[-1].inline_keyboard[0][0]
+    assert top.text == "✅ Закрепить"
+    rows = telegram_runtime._enhance_markup(message.markups[-1])["inline_keyboard"]
+    assert (rows[0][0]["text"], rows[0][0].get("style")) == ("Закрепить", "success")  # зелёная, на месте
+
+    intro = menu_ui.mine_intro_screen(pinned_name="Том-ям с курицей").reply_markup.inline_keyboard
+    assert (intro[0][0].text, intro[0][0].callback_data) == ("📌 Том-ям с курицей", "food_pinned")
+
+    asyncio.run(menu.toggle_pin(None, "42", "food_pin_soup_any", q=q))  # повторное нажатие — снимает
+    assert menu.PIN_KEY not in profile and message.markups[-1].inline_keyboard[0][0].text == "□ Закрепить"
+
+    asyncio.run(menu.toggle_pin(None, "42", "food_pin_soup_any", q=q))
+    menu._set_pin("42")  # то, что делает «Другой рецепт» (refresh=True) перед новым рецептом
+    assert menu.pinned_recipe("42") is None

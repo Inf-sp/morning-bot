@@ -841,6 +841,10 @@ def _tidy_numbers(text) -> str:
 def _home_natural_ingredient(value) -> str:
     text = " ".join(_tidy_numbers(value).lower().replace("ё", "е").split()).strip(" -•.,")
     quantity = ""
+    to_taste = re.fullmatch(r"(.+?)\s+(по\s+вкусу)", text)
+    if to_taste:  # «соль по вкусу» — количество, как «200 г»; иначе чистка имени обрезала бы хвост («соль по»)
+        names = [_home_natural_ingredient(part) for part in re.split(r"\s+и\s+", to_taste.group(1))]
+        return f"{' и '.join(name for name in names if name)} по вкусу".strip()
     prefix = re.fullmatch(rf"({_HOME_QUANTITY})\s+(.+)", text, re.I)
     suffix = re.fullmatch(rf"(.+?)\s+({_HOME_QUANTITY})", text, re.I)
     if prefix:

@@ -187,8 +187,9 @@ def food_card(data, cuisine_emoji_fallback=None, show_cuisine_emoji=True):
         b.bold(name)
     if ingredients:
         b.spacer()
-        # «мука, яйца (2 шт., крупные), молоко» → пункты; запятая внутри скобок — не граница
-        b.labeled_list("Ингредиенты", re.split(r"\s*[,;]\s*(?![^()]*\))", ingredients))
+        # «мука, яйца (2 шт., крупные), молоко» — одной строкой через запятую сразу после двоеточия
+        items = [item for item in re.split(r"\s*[,;]\s*(?![^()]*\))", ingredients) if item.strip()]
+        b.labeled_line("Ингредиенты", ", ".join(items), lowercase=False)
     missing = data.get("missing_ingredients") or []
     if isinstance(missing, str):
         missing = [missing]
