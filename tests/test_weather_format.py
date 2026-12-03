@@ -624,8 +624,8 @@ def test_week_is_a_short_story_with_trend_notes_best_day_and_weekend():
     assert "Пт · ☁️ +1°\n" in text  # без пометки — короткая строка
     dry = _week_days([("Пн", "понедельник", 6, 0, 4, "partly")] * 7)
     assert weather_weekly.week_story(dry)[0] == "Погода около +6°. Без дождя всю неделю."
-    mixed = _week_days([("Пт", "пятница", 6, 0, 4, "partly"), ("Сб", "суббота", 9, 0, 4, "partly"),
-                        ("Вс", "воскресенье", 3, 0, 4, "partly"), ("Пн", "понедельник", 6, 0, 4, "partly")])
+    mixed = _week_days([("Пт", "пятница", 3, 0, 4, "partly"), ("Сб", "суббота", 9, 0, 4, "partly"),
+                        ("Вс", "воскресенье", 6, 0, 4, "partly"), ("Пн", "понедельник", 6, 0, 4, "partly")])
     assert weather_weekly.week_story(mixed)[0] == "Погода от +3° до +9°. Без дождя всю неделю."  # не «Ровно:»
 
 
