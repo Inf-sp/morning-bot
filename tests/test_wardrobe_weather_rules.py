@@ -477,10 +477,21 @@ def test_created_look_is_its_own_screen_and_keeps_the_day_look(monkeypatch):
     monkeypatch.setattr(store, "clear_wardrobe_daylook", lambda *_a: saved.update(cleared=True))
     monkeypatch.setattr(wardrobe_stylist, "weekly_trends", lambda _styles, *_a: list(wardrobe_stylist.BASE_TRENDS))
 
-    def choose(outfits, _ctx, _styles, _prefs, _trends, occasion, _closet, _budget):
+    profile = {}
+    monkeypatch.setattr(store, "get_profile", lambda _cid: profile)
+    monkeypatch.setattr(store, "mutate_profile", lambda _cid, change: profile.update(change(dict(profile))[0]))
+
+    def describe(looks, names, _ctx, _styles, _prefs, occasion, _closet, _budget):
         asked.append(occasion)
-        return {"index": 0, "second": None, "accessories": "кожаный ремень",
-                "buy": "Тёмно-синий блейзер — соберёт рубашку и брюки"}
+        return {"about": ["Собранный образ без строгости, а тёмно-синий блейзер сделает его офисным."] * len(looks),
+                "accessories": "кожаный ремень"}
+
+    class Message:
+        def __init__(self, bot):
+            self.bot = bot
+
+        async def edit_text(self, text, **kwargs):
+            self.bot.sent.append({"text": text, **kwargs})
 
     class Bot:
         def __init__(self):
@@ -489,23 +500,24 @@ def test_created_look_is_its_own_screen_and_keeps_the_day_look(monkeypatch):
         async def send_message(self, **kwargs):
             self.sent.append(kwargs)
 
-    monkeypatch.setattr(wardrobe_stylist, "choose_for_occasion", choose)
+    class Query:
+        def __init__(self, bot):
+            self.message = Message(bot)
+
+    monkeypatch.setattr(wardrobe_stylist, "describe_studio", describe)
     bot = Bot()
     asyncio.run(wardrobe.send_occasion(bot, 1, "work"))
     assert asked == ["work"] and "day" not in saved and "cleared" not in saved  # образ дня не тронут
     text = bot.sent[0]["text"]
-    assert text.startswith("💼 Другие образы · Работа\n\n01 · ") and "\n\n02 · " in text
-    first = text.split("\n\n02 · ")[0]
-    assert "голубая рубашка" in first and "чёрные брюки" in first and "коричневые лоферы" in first
-    assert first.startswith("💼 Другие образы · Работа\n\n01 · Smart casual")  # рубашка, брюки, лоферы — собранный
-    second = text.split("\n\n02 · ")[1].split("\n\n")[0]
-    assert "чёрные брюки" not in second or "коричневые лоферы" not in second  # второй — не только другой верх
-    assert text.endswith("Детали образа: кожаный ремень.\n\n"
-                         "Идея для гардероба: тёмно-синий блейзер — соберёт рубашку и брюки.")
-    assert "Alkmaar" not in text and "Почему" not in text
-    labels = [[button.text for button in row] for row in bot.sent[0]["reply_markup"].inline_keyboard]
-    assert labels == [["✨ Ещё сочетания"], ["⬅️ Назад", "#️⃣ Главная"]]  # как у рецепта «Из моих продуктов»
-    assert bot.sent[0]["reply_markup"].inline_keyboard[1][0].callback_data == "w_occ_list_work"
-    asyncio.run(wardrobe.send_occasion(bot, 1, "work", more=True, from_day_look=False))
-    again = bot.sent[1]["text"]
-    assert again.split("\n\n02 · ")[0] != text.split("\n\n02 · ")[0]  # «Другой образ» — не те же варианты
+    assert text.startswith("💼 Другие образы · Работа\n\nSmart casual")  # рубашка, брюки, лоферы — собранный
+    assert "Голубая рубашка" in text and "Коричневые лоферы" in text and "01 ·" not in text
+    assert "Собранный образ без строгости, а тёмно-синий блейзер сделает его офисным." in text
+    assert text.endswith("Детали образа: кожаный ремень.") and "Идея для гардероба" not in text
+    rows = bot.sent[0]["reply_markup"].inline_keyboard
+    assert rows[-1][0].callback_data == "m_wardrobe"  # «Назад» — главный экран Гардероба
+    assert rows[0][-1].callback_data == "w_occ_p_work_1"  # листание к следующему образу
+    asyncio.run(wardrobe.studio_page(bot, 1, "w_occ_p_work_1", q=Query(bot)))
+    assert asked == ["work"]  # листание — из набора дня, без AI
+    second = bot.sent[1]["text"]
+    assert second != text and "Smart casual" not in second.split("\n")[2]  # другое настроение
+    assert "Чёрные брюки" not in second or "Коричневые лоферы" not in second  # не только другой верх

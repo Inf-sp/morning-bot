@@ -9,7 +9,6 @@ import weather
 import util
 import settings as _settings
 import wardrobe_occasions
-import wardrobe_outfit
 import wardrobe_rules
 import wardrobe_stylist
 import wardrobe_weather
@@ -327,18 +326,20 @@ def occasion_kb(prefix="w_lookst_occ_", back="w_card"):
     ])
 
 
-def occasion_look_kb(occasion):
-    """Под «Другими образами», как под рецептом «Из моих продуктов»: «✨ Ещё сочетания» — сразу новые образы того же
-    повода на месте прежних (w_occ_more_<повод>); «Назад» — выбор повода на месте кнопок (w_occ_list_<повод>)."""
+def occasion_look_kb(occasion, index=0, total=1):
+    """Под «Другими образами»: листание ◀️ ▶️ по образам набора (w_occ_p_<повод>_<n>, по кругу; счётчик убирает
+    telegram_runtime), ниже «Назад» — главный экран Гардероба (m_wardrobe) | «Главная»."""
     occasion = wardrobe_occasions.key(occasion) or "daily"
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("✨ Ещё сочетания", callback_data=f"w_occ_more_{occasion}")],
-        nav_row(f"w_occ_list_{occasion}"),
-    ])
+    rows = []
+    if total > 1:
+        rows.append([InlineKeyboardButton("◀️", callback_data=f"w_occ_p_{occasion}_{(index - 1) % total}"),
+                     InlineKeyboardButton(f"{index + 1}/{total}", callback_data="noop"),
+                     InlineKeyboardButton("▶️", callback_data=f"w_occ_p_{occasion}_{(index + 1) % total}")])
+    return InlineKeyboardMarkup([*rows, nav_row("m_wardrobe")])
 
 
-_OCCASION_POOL = 12  # комплектов-кандидатов для «Нового образа»
-_OCCASION_SHOWN = {}  # (чат, повод) → (день, [наборы id показанных вариантов]) — «Ещё сочетания» не повторяют их
+_OCCASION_POOL = 12  # комплектов-кандидатов для «Других образов»
+_STUDIO_KEY = "wardrobe_studio"  # профиль: {повод: {date, looks: [{ids, name, notes, about}], details}} — набор дня
 
 
 _wardrobe_home_kb = build_wardrobe_keyboard
@@ -588,67 +589,86 @@ async def swap_item(bot, cid, index, q=None):
     await bot.send_message(chat_id=cid, text=text, entities=entities, reply_markup=kb, disable_web_page_preview=True)
 
 
-async def send_occasion(bot, cid, occasion, status=None, q=None, more=False, from_day_look=True):
-    """«Другие образы» → повод: экран-стилист «🧢 Другие образы · Каждый день» — два образа разного настроения
-    (Fresh / Urban / Minimal / Smart casual, светлее · акцент), «Детали образа» и «Идея для гардероба»; кнопки — как у рецепта «Из моих продуктов» (occasion_look_kb). Образ дня не
-    меняется: он остаётся своим экраном, его кнопки возвращаются на место (from_day_look). «Каждый день» — варианты не
-    повторяют образ дня; more — «Другой образ»: без уже показанных сегодня вариантов (прошли все — по кругу)."""
-    occasion = wardrobe_occasions.key(occasion) or "daily"
-    w = store.load_wardrobe(cid)
-    kb = occasion_look_kb(occasion)
-    if not store.wardrobe_to_text(w).strip():
-        empty_text, empty_kb = _empty_wardrobe_screen()
-        await bot.send_message(chat_id=cid, text=empty_text, parse_mode="HTML", reply_markup=empty_kb)
-        return
-    weather_ctx, _flags = await asyncio.to_thread(_wear_weather, store.get_settings(cid), cid)
-    w = await migrate_item_attrs(cid, w)
+def _studio_saved(cid, occasion):
+    """Набор «Других образов» повода на сегодня из профиля; нет или вчерашний — None."""
+    entry = ((store.get_profile(cid) or {}).get(_STUDIO_KEY) or {}).get(occasion) or {}
+    return entry if entry.get("date") == _day_key() and entry.get("looks") else None
+
+
+async def _build_studio(cid, occasion):
+    """Набор «Других образов» на день: до шести образов разного настроения (wardrobe_occasions.studio_sequence), на
+    каждый — подпись гаммы и одно предложение о стиле с идеей для гардероба (AI одним запросом, проверка — правила
+    кода), общие «Детали образа». Сохраняется в профиле; образов нет — None."""
+    w = await migrate_item_attrs(cid, store.load_wardrobe(cid))
     import wardrobe_suitcase
     w = wardrobe_suitcase.packed_wardrobe(cid, w)
+    weather_ctx, _flags = await asyncio.to_thread(_wear_weather, store.get_settings(cid), cid)
     style_block = _settings.wardrobe_prefs_context(cid)
     selected_styles = occasion_styles(occasion) or _settings.wardrobe_styles(cid)
     history = store.get_wardrobe_history(cid)
     day_ids = (_get_cached_look(cid) or {}).get("item_ids") or []
-    # Кандидатов вдвое больше, чем для образа дня: второму варианту есть из чего быть по-настоящему другим.
+    # Кандидатов вдвое больше, чем для образа дня: образам есть из чего быть по-настоящему разными.
     outfits = top_outfits(w, weather_ctx, history, style_block, selected_styles=selected_styles, occasion=occasion,
                           previous_item_ids=day_ids if occasion == "daily" else None, limit=_OCCASION_POOL)
     if not outfits and occasion == "daily" and day_ids:
         outfits = top_outfits(w, weather_ctx, history, style_block, selected_styles=selected_styles, occasion=occasion,
                               limit=_OCCASION_POOL)
-    today = _day_key()
-    day, shown = _OCCASION_SHOWN.get((str(cid), occasion)) or ("", [])
-    shown = shown if more and day == today else []
-    fresh = [outfit for outfit in outfits if frozenset(item.get("id") for item in outfit) not in shown]
-    if outfits and not fresh:  # все варианты уже показаны — по кругу, но не текущие первыми
-        current = shown[-2:]
-        shown, fresh = [], ([o for o in outfits if frozenset(i.get("id") for i in o) not in current] or outfits)
-    outfits = fresh
     if not outfits:
+        return None
+    looks = wardrobe_occasions.studio_sequence(outfits[0], outfits)
+    names = wardrobe_occasions.studio_names(looks)  # одно настроение на набор не повторяется
+    closet = [{**item, "zone": zone} for zone, _sub, item in _flat_wardrobe_items(w)]
+    texts = await asyncio.to_thread(
+        wardrobe_stylist.describe_studio, looks, names, weather_ctx, selected_styles, style_block, occasion, closet,
+        wardrobe_stylist.INTERACTIVE_BUDGET_S + 2) or {}
+    about = list(texts.get("about") or [""] * len(looks))
+    notes = wardrobe_occasions.checked_notes({"accessories": texts.get("accessories", "")}, w, occasion,
+                                             weather_ctx.get("real") or weather_ctx)
+    entry = {"date": _day_key(), "details": notes.get("accessories", ""),
+             "looks": [{"ids": [item.get("id") for item in look], "name": name,
+                        "notes": wardrobe_occasions.gamut_notes(look),
+                        "about": wardrobe_occasions.checked_look_about(about[index] if index < len(about) else "",
+                                                                       name, w, occasion)}
+                       for index, (look, name) in enumerate(zip(looks, names))]}
+    store.mutate_profile(cid, lambda profile: (
+        {**profile, _STUDIO_KEY: {**(profile.get(_STUDIO_KEY) or {}), occasion: entry}}, None))
+    return entry
+
+
+def _studio_page(cid, occasion, entry, index):
+    """(сообщение, кнопки) образа index набора: вещи — по id из шкафа, образ с удалённой вещью пропускается."""
+    by_id = {item.get("id"): {**item, "zone": zone} for zone, _sub, item in _flat_wardrobe_items(store.load_wardrobe(cid))}
+    looks = [look for look in entry.get("looks") or () if look.get("ids") and all(i in by_id for i in look["ids"])]
+    if not looks:
+        return None, None
+    index %= len(looks)
+    look = looks[index]
+    items = [{"name": public_item_name(by_id[i]), "zone": by_id[i].get("zone")}
+             for i in sorted(look["ids"], key=lambda i: outfit_display_order(by_id[i]))]
+    msg = wardrobe_ui.outfit_studio_screen(occasion_title(occasion), {**look, "items": items}, entry.get("details", ""))
+    return msg, occasion_look_kb(occasion, index, len(looks))
+
+
+async def send_occasion(bot, cid, occasion, status=None, q=None, more=False, from_day_look=True):
+    """«Другие образы» → повод: экран-стилист «💼 Другие образы · Работа» — один образ на экран, остальные листанием;
+    набор дня собирается один раз (_build_studio), повторный вход — из профиля. Образ дня не меняется: он остаётся
+    своим экраном, его кнопки возвращаются на место (from_day_look). more — старая «Ещё сочетания»: набор заново."""
+    occasion = wardrobe_occasions.key(occasion) or "daily"
+    if not store.wardrobe_to_text(store.load_wardrobe(cid)).strip():
+        empty_text, empty_kb = _empty_wardrobe_screen()
+        await bot.send_message(chat_id=cid, text=empty_text, parse_mode="HTML", reply_markup=empty_kb)
+        return
+    entry = None if more else _studio_saved(cid, occasion)
+    entry = entry or await _build_studio(cid, occasion)
+    msg, kb = _studio_page(cid, occasion, entry, 0) if entry else (None, None)
+    if msg is None:
+        kb = occasion_look_kb(occasion)
         text, _kb_unused = _no_outfit_screen(kb)
         if status is not None:
             await status.replace(text, parse_mode="HTML", reply_markup=kb)
         else:
             await bot.send_message(chat_id=cid, text=text, parse_mode="HTML", reply_markup=kb)
         return
-    trends = await asyncio.to_thread(wardrobe_stylist.weekly_trends, tuple(selected_styles), None, False)
-    closet = [{**item, "zone": zone} for zone, _sub, item in _flat_wardrobe_items(w)]
-    # Первый вариант — AI-стилист из лучших по коду; второй — код: самый отличный от первого (низ, обувь, куртка).
-    pick = await asyncio.to_thread(
-        wardrobe_stylist.choose_for_occasion, outfits[:wardrobe_outfit.TOP_OUTFITS], weather_ctx, selected_styles,
-        style_block, trends, occasion, closet, wardrobe_stylist.INTERACTIVE_BUDGET_S + 2)
-    first = outfits[pick["index"] if pick else 0]
-    # Второй — другое настроение (Fresh / Urban / Minimal / Smart casual) и самый отличный по вещам.
-    chosen = [outfit for outfit in (first, wardrobe_occasions.studio_second(first, outfits)) if outfit]
-    names, notes_under = wardrobe_occasions.studio_moods(chosen), wardrobe_occasions.studio_notes(chosen)
-    looks = [{"name": name, "notes": notes_line,
-              "groups": wardrobe_ui.studio_groups([{"name": public_item_name(item), "zone": item.get("zone")}
-                                                   for item in sorted(outfit, key=outfit_display_order)])}
-             for outfit, name, notes_line in zip(chosen, names, notes_under)]
-    _OCCASION_SHOWN[(str(cid), occasion)] = (today, [*shown, *(frozenset(item.get("id") for item in outfit)
-                                                                for outfit in chosen)])
-    notes = wardrobe_occasions.checked_notes(pick, w, occasion, weather_ctx.get("real") or weather_ctx,
-                                             [item for outfit in chosen for item in outfit])
-    msg = wardrobe_ui.outfit_studio_screen(occasion_title(occasion), looks, details=notes.get("accessories", ""),
-                                           idea=notes.get("buy", ""))
     store.last_source[str(cid)] = "Гардероб · Другие образы"
     store.last_answer[str(cid)] = msg.text
     if status is not None:
@@ -661,6 +681,23 @@ async def send_occasion(bot, cid, occasion, status=None, q=None, more=False, fro
             await q.message.edit_reply_markup(reply_markup=build_wardrobe_keyboard(cid))
         except Exception:
             _log.debug("wardrobe: day look keyboard not restored", exc_info=True)
+
+
+async def studio_page(bot, cid, data, q=None):
+    """Листание «Других образов» (w_occ_p_<повод>_<n>): тот же экран на месте, образ n из набора дня, без AI; набора
+    нет (новый день, перезапуск) — собираем."""
+    occasion_part, _sep, number = data[len("w_occ_p_"):].rpartition("_")
+    occasion = wardrobe_occasions.key(occasion_part) or "daily"
+    entry = _studio_saved(cid, occasion) or await _build_studio(cid, occasion)
+    msg, kb = _studio_page(cid, occasion, entry, int(number) if number.isdigit() else 0) if entry else (None, None)
+    if msg is None:
+        await send_home(bot, cid, q=q)
+        return
+    try:
+        await q.message.edit_text(msg.text, entities=msg.entities, reply_markup=kb, disable_web_page_preview=True)
+    except Exception:
+        await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=kb,
+                               disable_web_page_preview=True)
 
 
 async def send_looks(bot, cid, status=None, kb=None, previous_item_ids=None,

@@ -1,6 +1,6 @@
 import re
 
-from .builder import MessageBuilder
+from .builder import MessageBuilder, MessageSpec
 from .text import ru_plural
 from wardrobe_model import public_zone_name, zone_of
 
@@ -84,17 +84,7 @@ def render_wardrobe_message(look_data):
         b.line(weather_reason)
 
     if items:  # вещи группами: «**Одежда:**», «**Обувь и верхняя одежда:**», «**Аксессуары:**» — ниже пункты «•»
-        slots = _outfit_slots(look_data.get("items") or [])
-        groups = (("Одежда", [*slots["Верх"], *slots["Кофты"], *slots["Низ"], *slots["Другое"]]),
-                  ("Обувь и верхняя одежда", [*slots["Обувь"], *slots["Верхняя одежда"]]),
-                  ("Аксессуары", [name for name in slots["Аксессуары"] if "носк" not in name.casefold()]))
-        for label, names in groups:
-            if names:
-                b.spacer()
-                b.bold(f"{label}:")
-                b.newline()
-                for name in names:
-                    b.line(f"• {name}")
+        _look_groups(b, look_data.get("items") or [])
 
     # Нижняя строка курсивом: чего нет в шкафу под погоду → давно не надетая вещь → «Твой шкаф · 36 вещей».
     stats = look_data.get("stats") or {}
@@ -107,47 +97,43 @@ def render_wardrobe_message(look_data):
     return b.build_stripped()
 
 
-def outfit_studio_screen(title, looks, details="", idea=""):
-    """«Другие образы» — стилист, а не второй образ дня: «🌳 Другие образы · Прогулка», образы «**01 · Fresh casual**»
-    с подписью «Светлее · мятный акцент» и вещами строками «**Верх:** мятная футболка, серая худи», «**Низ и обувь:**…»,
-    «**Верхняя одежда:**…»; внизу «**Детали образа:**» (аксессуары) и «**Идея для гардероба:**». Без погоды и города.
-    looks — [{"name", "notes": [...], "groups": [(подпись, [вещи])]}]."""
-    title = title or {}
+def _look_groups(b: MessageBuilder, items) -> None:
+    """Вещи образа группами — общий вид образа дня и «Других образов»: «**Одежда:**» (верх, кофта, низ),
+    «**Обувь и верхняя одежда:**», «**Аксессуары:**» (без носков) — пунктами «•», группы через пустую строку."""
+    slots = _outfit_slots(items)
+    groups = (("Одежда", [*slots["Верх"], *slots["Кофты"], *slots["Низ"], *slots["Другое"]]),
+              ("Обувь и верхняя одежда", [*slots["Обувь"], *slots["Верхняя одежда"]]),
+              ("Аксессуары", [name for name in slots["Аксессуары"] if "носк" not in name.casefold()]))
+    for label, names in groups:
+        if names:
+            b.spacer()
+            b.bold(f"{label}:")
+            b.newline()
+            for name in names:
+                b.line(f"• {name}")
+
+
+def outfit_studio_screen(title, look, details="") -> MessageSpec:
+    """«Другие образы» — один образ на экран (листание ← →): «💼 Другие образы · Работа», «**Urban casual** (тёмная
+    гамма · оливковый акцент)», ниже одно предложение о стиле с идеей для гардероба, вещи группами, как в образе дня,
+    внизу «**Детали образа:** ремень, часы.». Без погоды, города и номера образа.
+    look — {"name", "notes": [...], "about", "items": [{name, zone}]}."""
+    title, look = title or {}, look or {}
     b = MessageBuilder()
     b.title(f"{title.get('occasion_emoji') or '🧢'} Другие образы · {title.get('occasion') or 'Каждый день'}")
-    for number, look in enumerate(looks or (), 1):
-        if number > 1:
-            b.spacer()
-        b.bold(f"{number:02d} · {look.get('name') or 'Образ'}")
-        b.newline()
-        notes = [str(note).strip() for note in look.get("notes") or () if str(note).strip()]
-        if notes:
-            b.line(_upper_first(" · ".join(notes)))
-        for label, names in look.get("groups") or ():
-            if names:  # подпись и вещи в одну строку — образ читается одним блоком
-                b.bold(f"{label}:")
-                b.line(" " + ", ".join(_name_in_line(name) for name in names))
-    notes = [(label, _clean_text(value)) for label, value in (("Детали образа", details), ("Идея для гардероба", idea))]
-    if any(value for _label, value in notes):
+    b.bold(str(look.get("name") or "Образ"))
+    notes = [str(note).strip() for note in look.get("notes") or () if str(note).strip()]
+    b.text_line(f" ({' · '.join(notes)})" if notes else "")
+    b.newline()
+    about = _clean_text(look.get("about"))
+    if about:
+        b.line(_upper_first(about))
+    _look_groups(b, look.get("items") or [])
+    details = _clean_text(details)
+    if details:
         b.spacer()
-        for label, value in notes:
-            if value:
-                b.labeled_line(label, value)
+        b.labeled_line("Детали образа", details)
     return b.build_stripped()
-
-
-def _name_in_line(name) -> str:
-    """Вещь внутри строки — со строчной («мятная футболка»), но бренд латиницей первым словом остаётся («Uniqlo»)."""
-    name = _clean_text(name)
-    cyrillic = bool(name) and ("А" <= name[0].upper() <= "Я" or name[0] in "Ёё")
-    return _lower_first(name) if cyrillic else name
-
-
-def studio_groups(items) -> list:
-    """Вещи образа группами «Другие образы»: Верх (верх и кофта), Низ и обувь, Верхняя одежда."""
-    slots = _outfit_slots(items)
-    return [("Верх", [*slots["Верх"], *slots["Кофты"]]), ("Низ и обувь", [*slots["Низ"], *slots["Обувь"]]),
-            ("Верхняя одежда", slots["Верхняя одежда"])]
 
 
 def _item_display(it):

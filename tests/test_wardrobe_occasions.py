@@ -83,42 +83,54 @@ def test_ai_notes_are_checked_and_replaced_by_rules():
     assert bad == rules  # длинно, не по-русски, уже есть в шкафу — правила
 
 
-def test_outfit_studio_screen_is_a_stylist_not_a_second_day_look():
+def test_outfit_studio_screen_is_one_look_with_style_and_idea():
     from ui import wardrobe as wardrobe_ui
-    fresh = [{"name": "Мятная футболка", "zone": "Верх"}, {"name": "Серая худи с капюшоном", "zone": "Кофты"},
-             {"name": "Чёрные брюки", "zone": "Низ"}, {"name": "Чёрные Timberland кроссовки", "zone": "Обувь"},
-             {"name": "Чёрная Uniqlo ветровка", "zone": "Верхняя одежда"}]
-    urban = [{"name": "Чёрная футболка", "zone": "Верх"}, {"name": "Оливковое худи с капюшоном", "zone": "Кофты"},
-             *fresh[2:]]
-    looks = [{"name": name, "notes": notes, "groups": wardrobe_ui.studio_groups(look)}
-             for look, name, notes in zip((fresh, urban), occasions.studio_moods([fresh, urban]),
-                                          occasions.studio_notes([fresh, urban]))]
-    msg = wardrobe_ui.outfit_studio_screen(wardrobe.occasion_title("walk"), looks, details="Кепка и рюкзак.",
-                                           idea="Небольшой рюкзак освободит руки на прогулке.")
+    look = [{"name": "Серая рубашка в клетку", "zone": "Верх", "colors": ["серый"]},
+            {"name": "Чёрные брюки от дождя", "zone": "Низ"}, {"name": "Чёрные Timberland кроссовки", "zone": "Обувь"},
+            {"name": "Чёрная Uniqlo ветровка", "zone": "Верхняя одежда"}]
+    assert occasions.gamut_notes(look) == ["тёмная гамма"]
+    msg = wardrobe_ui.outfit_studio_screen(
+        wardrobe.occasion_title("work"),
+        {"name": "Urban casual", "notes": ["тёмная гамма", "оливковый акцент"], "items": look,
+         "about": "тёмная база — собранно без строгости, а тёмно-синий блейзер сделает образ офисным."},
+        "ремень, часы.")
     assert msg.text == (
-        "🌳 Другие образы · Прогулка\n\n"
-        "01 · Fresh casual\nСветлее · мятный акцент\nВерх: мятная футболка, серая худи с капюшоном\n"
-        "Низ и обувь: чёрные брюки, чёрные Timberland кроссовки\nВерхняя одежда: чёрная Uniqlo ветровка\n\n"
-        "02 · Urban casual\nТемнее · оливковый акцент\nВерх: чёрная футболка, оливковое худи с капюшоном\n"
-        "Низ и обувь: чёрные брюки, чёрные Timberland кроссовки\nВерхняя одежда: чёрная Uniqlo ветровка\n\n"
-        "Детали образа: кепка и рюкзак.\n\nИдея для гардероба: небольшой рюкзак освободит руки на прогулке.")
-    assert "Вариант" not in msg.text and "Докупить" not in msg.text and "Alkmaar" not in msg.text
+        "💼 Другие образы · Работа\n\n"
+        "Urban casual (тёмная гамма · оливковый акцент)\n"
+        "Тёмная база — собранно без строгости, а тёмно-синий блейзер сделает образ офисным.\n\n"
+        "Одежда:\n• Серая рубашка в клетку\n• Чёрные брюки от дождя\n\n"
+        "Обувь и верхняя одежда:\n• Чёрные Timberland кроссовки\n• Чёрная Uniqlo ветровка\n\n"
+        "Детали образа: ремень, часы.")
+    assert "01" not in msg.text and "Идея для гардероба" not in msg.text and "Вариант" not in msg.text
 
 
-def test_second_look_has_another_mood():
+def test_studio_sequence_changes_mood_and_about_falls_back_to_rules():
     light = [{**TEE, "zone": "Верх"}, {**JEANS, "zone": "Низ"}, {**SNEAKERS, "zone": "Обувь"}]
     smart = [{**SHIRT, "zone": "Верх"}, {**TROUSERS, "zone": "Низ"}, {**LOAFERS, "zone": "Обувь"}]
     same = [{**TEE, "zone": "Верх"}, {**TROUSERS, "zone": "Низ"}, {**SNEAKERS, "zone": "Обувь"}]
     assert occasions.mood(smart) == "Smart casual"
-    assert occasions.studio_second(light, [light, same, smart]) is smart  # другое настроение, а не та же футболка
-    assert occasions.studio_moods([light, light]) == ["Fresh casual", "Urban casual"]  # имена не повторяются
-    assert occasions.studio_moods([smart, smart])[0] == "Smart casual"
+    assert occasions.studio_sequence(light, [light, same, smart])[:2] == [light, smart]  # другое настроение вторым
+    assert occasions.studio_names([smart, smart, smart])[:2] == ["Smart casual", "Fresh casual"]  # имена не повторяются
+    w = _closet(SHIRT, TROUSERS, LOAFERS)
+    rule = occasions.rule_look_about("Smart casual", w, "work")
+    assert rule.startswith("Собранный образ без строгости") and "блейзер" in rule  # идея из основы повода
+    assert occasions.checked_look_about("Строгий деловой образ с пиджаком.", "Minimal", w, "walk") == \
+        occasions.rule_look_about("Minimal", w, "walk")  # «строгий» и пиджак на прогулке — правило
+    good = "Светлая база с мятным акцентом, а лёгкий овершот добавит слой в прохладу."
+    assert occasions.checked_look_about(good, "Fresh casual", w, "walk") == good
 
 
 VEST = {"id": "v", "name": "Чёрный жилет без рукавов", "subcategory": "Другое", "temp_range": [5, 30]}
 WIND = {"id": "r", "name": "Чёрная ветровка", "subcategory": "Ветровки", "rain_ok": True}
 BOOTS = {"id": "o", "name": "Коричневые ботинки", "subcategory": "Ботинки", "temp_range": [5, 30]}
 ZONES.update({"v": "Верх", "r": "Верхняя одежда", "o": "Обувь"})
+
+
+def test_hoodie_never_goes_over_a_shirt_even_without_other_tops():
+    w = _closet(SHIRT, HOODIE, JEANS, SNEAKERS)
+    cool = {"tmax": 9, "tmin": 6, "feels_min": 5, "feels_max": 9}
+    for outfit in wardrobe_outfit.top_outfits(w, cool, [], "", selected_styles=[]):
+        assert not {"s", "h"} <= {item["id"] for item in outfit}  # рубашка мнётся — худи поверх нельзя
 
 
 def test_second_variant_changes_bottom_and_shoes_not_only_the_top():

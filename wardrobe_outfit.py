@@ -166,6 +166,7 @@ _THICK_MARKERS = ("худи", "свитш", "толстов", "свитер", "�
 _LIGHT_LAYER_MARKERS = ("жилет", "overshirt", "оверши", "shacket", "шакет", "пиджак", "блейзер")
 # Мягкое и спортивное (худи, свитшот, флис) — поверх футболки, лонгслива или водолазки, не поверх рубашки.
 _KNIT_OVER_SHIRT = ("худи", "свитш", "толстов", *_FLEECE_MARKERS)
+_KNIT_OVER_SHIRT_CONFLICT = "худи или флис поверх рубашки"
 _SPORTY_MARKERS = ("худи", "свитш", "толстов", "джоггер", "спортив", "трениров", "треник", "sport",
                    *_FLEECE_MARKERS)
 _FORMAL_MARKERS = ("строг", "костюмн", "пиджак", "блейзер", "оксфорд", "дерби", "броги", "туфл", "делов",
@@ -201,7 +202,7 @@ def outfit_conflicts(items) -> list:
     if sum(outfit_role(item) == "layer" for item in clothes) > 1:
         found.append("два средних слоя")  # жилет и худи, кардиган и свитер — между футболкой и курткой один слой
     if has(_KNIT_OVER_SHIRT) and has(("рубаш",)):
-        found.append("худи или флис поверх рубашки")
+        found.append(_KNIT_OVER_SHIRT_CONFLICT)
     if any(_is_oversized_base_top(item) for item in clothes) and has(("рубаш",)):
         found.append("рубашка с оверсайз-футболкой")
     if has(_SPORTY_MARKERS) and has(_FORMAL_MARKERS):
@@ -736,6 +737,8 @@ def top_outfits(w, weather_ctx, wardrobe_history, prefs_text, previous_item_ids=
                                          loved=likes_shirt_layer(prefs_text))
         if anchor:
             built = [combo for combo in built if any(it.get("id") == anchor_id for it in combo)]
+        # Худи, свитшот или флис поверх рубашки — никогда: рубашка мнётся. Без них не собрать — образа нет.
+        built = [combo for combo in built if _KNIT_OVER_SHIRT_CONFLICT not in outfit_conflicts(combo)]
         return _least_conflicts(built)
 
     previous_item_ids = set(previous_item_ids or [])
