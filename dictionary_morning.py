@@ -88,13 +88,7 @@ def build_daily_practice(cid, language, *, mark_shown=False):
     now_iso = datetime.now(config.TZ).isoformat()
     entries = []
     for word in chosen:
-        term = capitalize_initial(
-            normalize_term_case(_entry_term(word), dictionary._kind_of(_entry_term(word)))
-        )
-        translation = _entry_translation(word)
-        override = CANONICAL_ENTRY_OVERRIDES.get(normalize_key(_entry_term(word)))
-        if override:
-            term, translation = override
+        term, translation = _display_pair(word)
         entries.append({**word, **study_card_data(word),
             "term": term,
             "translation": translation,
@@ -108,6 +102,28 @@ def build_daily_practice(cid, language, *, mark_shown=False):
         store.set_list(config.DICT_KEY, cid, words)
 
     return {"flag": _flag(language), "entries": entries}
+
+
+def _display_pair(word) -> tuple:
+    """(термин, перевод) как в рассылке: термин с заглавной, канонические поправки."""
+    term = capitalize_initial(normalize_term_case(_entry_term(word), dictionary._kind_of(_entry_term(word))))
+    translation = _entry_translation(word)
+    override = CANONICAL_ENTRY_OVERRIDES.get(normalize_key(_entry_term(word)))
+    return override if override else (term, translation)
+
+
+def today_word(cid, lang, find):
+    """Слово сегодняшней утренней рассылки для экрана «Мой словарь»: (id, термин, перевод) или None — рассылки
+    сегодня ещё не было, другой язык или слово удалено. find(cid, id) — запись словаря по id."""
+    saved = (store.get_profile(cid) or {}).get(QUIZ_KEY) or {}
+    if (saved.get("date") != datetime.now(config.TZ).date().isoformat() or saved.get("lang") != lang
+            or not saved.get("id")):
+        return None
+    word = find(cid, saved["id"])
+    if not word:
+        return None
+    term, translation = _display_pair(word)
+    return (str(saved["id"]), term, translation) if term and translation else None
 
 
 def _build_morning_word(cid, language):
