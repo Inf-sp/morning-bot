@@ -83,14 +83,18 @@ def render_wardrobe_message(look_data):
         b.spacer()
         b.line(weather_reason)
 
-    if items:  # как в погодном предупреждении: «Alkmaar:» жирным, ниже вещи с «•»
-        b.spacer()
-        city = _clean_text(look_data.get("city"))
-        if city:
-            b.bold(f"{city}:")
-            b.newline()
-        for item in items:
-            b.line(f"• {item}")
+    if items:  # вещи группами: «**Одежда:**», «**Обувь и верхняя одежда:**», «**Аксессуары:**» — ниже пункты «•»
+        slots = _outfit_slots(look_data.get("items") or [])
+        groups = (("Одежда", [*slots["Верх"], *slots["Кофты"], *slots["Низ"], *slots["Другое"]]),
+                  ("Обувь и верхняя одежда", [*slots["Обувь"], *slots["Верхняя одежда"]]),
+                  ("Аксессуары", [name for name in slots["Аксессуары"] if "носк" not in name.casefold()]))
+        for label, names in groups:
+            if names:
+                b.spacer()
+                b.bold(f"{label}:")
+                b.newline()
+                for name in names:
+                    b.line(f"• {name}")
 
     # Нижняя строка курсивом: чего нет в шкафу под погоду → давно не надетая вещь → «Твой шкаф · 36 вещей».
     stats = look_data.get("stats") or {}
