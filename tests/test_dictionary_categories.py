@@ -507,7 +507,7 @@ def test_dictionary_category_list_uses_two_columns(monkeypatch):
     assert [len(row) for row in rows[:-1]] == [2, 1]
 
 
-def test_dictionary_shows_review_count_and_due_words_first():
+def test_dictionary_shows_due_words_first():
     import dictionary_views
     entries = [
         {"term": "huis", "srs_level": 5, "srs_due_at": "2999-01-01"},   # выучено, не сегодня
@@ -515,7 +515,6 @@ def test_dictionary_shows_review_count_and_due_words_first():
         {"term": "kiezen", "srs_level": 2, "srs_due_at": "2000-01-01"},  # пора повторить
     ]
     assert [item["term"] for item in dictionary_views._review_order(entries)] == ["kiezen", "fiets", "huis"]
-    assert dictionary_views._review_counts(entries) == (1, 1)
 
 
 def test_dictionary_home_shows_todays_morning_word(monkeypatch):
@@ -541,7 +540,7 @@ def test_dictionary_home_shows_todays_morning_word(monkeypatch):
     asyncio.run(learning_dictionary.send_dict_lang(bot, "42", "nl"))
     text = bot.messages[-1]["text"]
     buttons = [(b.text, b.callback_data) for row in bot.messages[-1]["reply_markup"].inline_keyboard for b in row]
-    assert "Слово дня: Wachten → ждать\n\nПовторить сегодня:" in text
+    assert "Слово дня: Wachten → ждать\n\nСлова разложены" in text and "Повторить сегодня" not in text
     assert ("Слово дня · Wachten", "a_dictviewid_0_w1") in buttons
 
     profile[dictionary_morning.QUIZ_KEY] = {"date": date(2020, 1, 1).isoformat(), "id": "w1", "lang": "nl"}

@@ -81,14 +81,6 @@ def _review_order(entries) -> list:
     return [item for _index, item in sorted(enumerate(entries), key=key)]
 
 
-def _review_counts(entries) -> tuple:
-    """(на повторение сегодня, выучено)."""
-    import srs
-    states = [srs.normalize_state(item) for item in entries]
-    return (sum(1 for state in states if srs.is_due(state)),
-            sum(1 for state in states if state["srs_level"] >= _LEARNED_LEVEL))
-
-
 async def send_dict_lang(bot, cid, lang, back="m_learn", q=None, page=0):
     """Главный экран языкового словаря: категории вместо плоской сетки."""
     # Открытие словаря — быстрый UI-маршрут. Тяжёлые одноразовые AI-миграции
@@ -121,14 +113,11 @@ async def send_dict_lang(bot, cid, lang, back="m_learn", q=None, page=0):
     if entries:
         from ui.text import ru_plural
         total = len(entries)
-        due, learned = _review_counts(entries)
         b.line(f"{flag} Мой словарь · {total} {ru_plural(total, 'слово', 'слова', 'слов')}")
         b.spacer()
         if word_of_day:  # «**Слово дня:** Wachten op → ждать» — то, что пришло утром
             b.labeled_line("Слово дня", f"{word_of_day[1]} → {word_of_day[2]}", lowercase=False)
-        b.labeled_line("Повторить сегодня", f"{due} {ru_plural(due, 'слово', 'слова', 'слов')} · выучено {learned}",
-                       lowercase=False)  # подпись жирным — двоеточие только после жирной подписи
-        b.spacer()
+            b.spacer()
         b.italic("Слова разложены по темам; в теме сначала те, что пора повторить.")
     else:
         b.line(f"{flag} Мой словарь")
