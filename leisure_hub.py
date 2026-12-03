@@ -576,7 +576,7 @@ async def _show(bot, cid, msg, q=None):
                 msg.text, entities=msg.entities, reply_markup=msg.reply_markup,
                 disable_web_page_preview=True,
             )
-            return
+            return True
         except Exception:
             _log.debug("_show: ignored error", exc_info=True)
     await bot.send_message(
@@ -807,6 +807,33 @@ async def send_hub(bot, cid, q=None):
     if vacation.active(cid):
         await _show(bot, cid, await asyncio.to_thread(_trip_screen, cid, vacation.trip_leisure(cid)), q)
         return
+    try:
+        msg, missing = await _hub_screen(cid)
+    except Exception:
+        # Экран обязан смениться: что-то сломалось — хаб без подборки, но с кнопками разделов, а не главное меню.
+        _log.warning("leisure hub: screen failed cid=%s", cid, exc_info=True)
+        msg, missing = leisure_ui.leisure_today_screen(
+            {"sections": {}}, place=_home_country(cid), library={}, reply_markup=leisure_ui.leisure_hub_kb()), []
+    in_place = await _show(bot, cid, msg, q)
+    running = _HUB_WARM_TASKS.get(str(cid))
+    if (missing and (running is None or running.done())
+            and time.time() - _TODAY_WARM_TRIED.get(str(cid), 0) >= _TODAY_WARM_PAUSE):
+        # Недостающих премьер не ждём: экран уже открыт, вид собирается фоном и дописывается в тот же экран
+        # (если хаб открыт правкой на месте; иначе — к следующему открытию).
+        target = q if in_place else None
+        _HUB_WARM_TASKS[str(cid)] = util.background(
+            _complete_hub(bot, cid, target, missing, _edits(getattr(target, "message", None))), "leisure hub warm")
+
+
+def _edits(message):
+    import telegram_runtime
+    if message is None:
+        return 0
+    return telegram_runtime.message_edits(message.chat_id, message.message_id)
+
+
+async def _hub_screen(cid):
+    """Хаб из готовых кэшей: (экран, недостающие виды премьер)."""
     data = await asyncio.to_thread(today_data, cid)
     if len(data["picks"]) < len(_TODAY_KINDS):  # карточки «Фильм / Сериал / Музыка» стёрты — фоном, к их кнопкам
         refresh_cards(cid)
@@ -816,13 +843,6 @@ async def send_hub(bot, cid, q=None):
     today = _today_and_cc(cid)[0]
     options = await asyncio.to_thread(today_options, cid, today)
     missing = [kind for kind in TODAY_SECTIONS if not (options.get("sections") or {}).get(kind)]
-    if missing and time.time() - _TODAY_WARM_TRIED.get(str(cid), 0) >= _TODAY_WARM_PAUSE:
-        # У каждого блока должна быть премьера: недостающий вид собираем сейчас, не дольше _TODAY_WAIT; не вышло —
-        # пауза, чтобы хаб не ждал 12 с на каждом открытии, пока источник не отвечает.
-        await _warm_today_sections(cid, missing)
-        options = await asyncio.to_thread(today_options, cid, today)
-        if any(not (options.get("sections") or {}).get(kind) for kind in missing):
-            _TODAY_WARM_TRIED[str(cid)] = time.time()
     picks = today_lineup(data, options, today)  # факт дня и премьеры; статьи, фильм и музыка — кнопками
     if any(not pick.get("about") for items in picks["sections"].values() for pick in items):
         # Описаний премьер ещё нет — фоном, как в разделах: следующее открытие покажет их у каждого пункта.
@@ -834,7 +854,25 @@ async def send_hub(bot, cid, q=None):
         picks, place=data.get("country") or data["city"], library=data["library"],
         reply_markup=leisure_ui.leisure_hub_kb(),
     )
+    return msg, missing
+
+
+async def _complete_hub(bot, cid, q, missing, edits):
+    """Фоном: недостающие премьеры (не дольше _TODAY_WAIT) → тот же экран хаба на месте, если пользователь ещё на
+    нём (сообщение не менялось). Не вышло — пауза _TODAY_WARM_PAUSE, чтобы не собирать на каждом открытии."""
+    await _warm_today_sections(cid, missing)
+    msg, still = await _hub_screen(cid)
+    if len(still) == len(missing):
+        _TODAY_WARM_TRIED[str(cid)] = time.time()
+        return
+    if still:
+        _TODAY_WARM_TRIED[str(cid)] = time.time()
+    if q is None or _edits(getattr(q, "message", None)) != edits:
+        return  # хаб не на месте или пользователь уже ушёл с экрана — его не возвращаем
     await _show(bot, cid, msg, q)
+
+
+_HUB_WARM_TASKS = {}  # чат → фоновая сборка недостающих премьер хаба
 
 
 _TODAY_WAIT = 12  # «Досуг» без премьер вида ждёт их сбора не дольше

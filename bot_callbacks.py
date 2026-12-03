@@ -501,7 +501,9 @@ ROUTES = (
     # (предпочтения не меняются). m_food_next — новое меню той же кухни. food_meal_* — старые сообщения.
     R(("food_pick", "food_meal_*"), _swap_kb(lambda c: menu_ui.food_cuisine_kb(settings.CUISINE_OPTIONS))),
     R("food_skip", _replaced(_food_skip)),
-    R("food_card", _swap_kb(lambda c: menu_ui.food_card_kb(show_mine=not vacation.active(c.cid)))),
+    # «Назад» к Кухне (из «Из моих продуктов», выбора кухни): экран Кухни целиком на месте, из кэша.
+    R("food_card", lambda c: c.status(
+        lambda status: menu.send_food_menu(c.bot, c.cid, status=status), preserve_message=False)),
     R("food_go_*", _picked(_food_recipe)),
     # «Другое блюдо» в отпуске: следующее блюдо на месте прежнего.
     R("food_trip_next", _replaced(lambda c: c.status(
@@ -570,9 +572,10 @@ ROUTES = (
     R("lz_holidays", lambda c: leisure_hub.send_holidays(c.bot, c.cid, q=c.q)),  # «Праздники» в хабе
     R("vac_train", lambda c: vacation.send_quiz(c.bot, c.cid)),
     # «Из моих продуктов»: кнопки меняются на выбор — завтрак, обед, ужин, выпечка, закуска, суп.
-    R("food_mine", _swap_kb(lambda c: menu_ui.mine_kinds_kb())),
+    R("food_mine", lambda c: menu.send_mine_intro(c.bot, c.cid, q=c.q)),  # объяснение и выбор вида блюда
+    # Вид блюда: рецепт заменяет экран-объяснение на месте.
     R("food_mine_k_*", lambda c: c.status(lambda status: menu.send_mine_recipe(
-        c.bot, c.cid, status=status, meal=c.data.removeprefix("food_mine_k_")))),
+        c.bot, c.cid, status=status, meal=c.data.removeprefix("food_mine_k_")), preserve_message=False)),
     # food_mine_pick_<вид>[_<кухня>] — список кухонь; «Назад» — прежние кнопки рецепта (food_mine_card_<вид>_<кухня>).
     R("food_mine_pick_*", _swap_kb(lambda c: menu_ui.food_cuisine_kb(
         settings.CUISINE_OPTIONS, prefix=f"food_mine_m_{c.data.removeprefix('food_mine_pick_').split('_', 1)[0]}_",

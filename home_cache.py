@@ -14,7 +14,7 @@ _log = logging.getLogger(__name__)
 SECTION_BY_CALLBACK = {
     "m_myday": "myday", "m_wardrobe": "wardrobe", "m_food": "cooking",
     "m_learn": "learning", "m_leisure": "leisure",
-    "w_card": "wardrobe",  # «Назад» к образу дня из «Пересобрать»
+    "w_card": "wardrobe", "food_card": "cooking",  # «Назад» к образу дня из «Пересобрать»
 }
 
 

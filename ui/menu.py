@@ -590,11 +590,22 @@ def mine_recipe_kb(meal="", cuisine=""):
 
 def mine_kinds_kb():
     """«Из моих продуктов»: что приготовить — Завтрак, Обед, Ужин, Выпечка, Закуска, Суп в один столбец
-    (food_mine_k_<вид>); «Назад» — снова кнопки Кухни (food_card)."""
+    (food_mine_k_<вид>); «Назад» — снова экран Кухни (food_card)."""
     return InlineKeyboardMarkup([
         *([InlineKeyboardButton(label, callback_data=f"food_mine_k_{key}")] for key, label in MINE_KINDS),
         nav_row("food_card"),
     ])
+
+
+def mine_intro_screen():
+    """«Из моих продуктов» (food_mine): экран целиком меняется на объяснение и выбор вида блюда."""
+    b = MessageBuilder()
+    b.title("🥕 Из моих продуктов")
+    b.line("Рецепт из того, что ты отметил в «Моих продуктах», плюс базовое: соль, масло, лук, чеснок.")
+    b.spacer()
+    b.italic("Выбери, что хочешь приготовить.")
+    b.newline()
+    return b.build_stripped(reply_markup=mine_kinds_kb())
 
 
 def fridge_empty_for_mine():
