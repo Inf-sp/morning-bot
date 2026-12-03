@@ -83,15 +83,36 @@ def test_ai_notes_are_checked_and_replaced_by_rules():
     assert bad == rules  # длинно, не по-русски, уже есть в шкафу — правила
 
 
-def test_new_look_screen_has_two_variants_accessories_and_buy():
+def test_outfit_studio_screen_is_a_stylist_not_a_second_day_look():
     from ui import wardrobe as wardrobe_ui
-    msg = wardrobe_ui.occasion_look_screen(
-        wardrobe.occasion_title("daily"), [["Серая рубашка", "Чёрные брюки"], ["Белая футболка", "Синие джинсы"]],
-        accessories="Кожаный ремень и часы.", buy="Тёмно-синий жилет — добавит строгости.")
-    assert msg.text == ("🧢 Новый образ · Каждый день\n\nВариант 1:\n• Серая рубашка\n• Чёрные брюки\n\n"
-                        "Вариант 2:\n• Белая футболка\n• Синие джинсы\n\n"
-                        "Аксессуары: кожаный ремень и часы.\n\nДокупить: тёмно-синий жилет — добавит строгости.")
-    assert "Почему" not in msg.text and "Alkmaar" not in msg.text  # без погоды, города и «Почему»
+    fresh = [{"name": "Мятная футболка", "zone": "Верх"}, {"name": "Серая худи с капюшоном", "zone": "Кофты"},
+             {"name": "Чёрные брюки", "zone": "Низ"}, {"name": "Чёрные Timberland кроссовки", "zone": "Обувь"},
+             {"name": "Чёрная Uniqlo ветровка", "zone": "Верхняя одежда"}]
+    urban = [{"name": "Чёрная футболка", "zone": "Верх"}, {"name": "Оливковое худи с капюшоном", "zone": "Кофты"},
+             *fresh[2:]]
+    looks = [{"name": name, "notes": notes, "groups": wardrobe_ui.studio_groups(look)}
+             for look, name, notes in zip((fresh, urban), occasions.studio_moods([fresh, urban]),
+                                          occasions.studio_notes([fresh, urban]))]
+    msg = wardrobe_ui.outfit_studio_screen(wardrobe.occasion_title("walk"), looks, details="Кепка и рюкзак.",
+                                           idea="Небольшой рюкзак освободит руки на прогулке.")
+    assert msg.text == (
+        "🌳 Другие образы · Прогулка\n\n"
+        "01 · Fresh casual\nСветлее · мятный акцент\nВерх: мятная футболка, серая худи с капюшоном\n"
+        "Низ и обувь: чёрные брюки, чёрные Timberland кроссовки\nВерхняя одежда: чёрная Uniqlo ветровка\n\n"
+        "02 · Urban casual\nТемнее · оливковый акцент\nВерх: чёрная футболка, оливковое худи с капюшоном\n"
+        "Низ и обувь: чёрные брюки, чёрные Timberland кроссовки\nВерхняя одежда: чёрная Uniqlo ветровка\n\n"
+        "Детали образа: кепка и рюкзак.\n\nИдея для гардероба: небольшой рюкзак освободит руки на прогулке.")
+    assert "Вариант" not in msg.text and "Докупить" not in msg.text and "Alkmaar" not in msg.text
+
+
+def test_second_look_has_another_mood():
+    light = [{**TEE, "zone": "Верх"}, {**JEANS, "zone": "Низ"}, {**SNEAKERS, "zone": "Обувь"}]
+    smart = [{**SHIRT, "zone": "Верх"}, {**TROUSERS, "zone": "Низ"}, {**LOAFERS, "zone": "Обувь"}]
+    same = [{**TEE, "zone": "Верх"}, {**TROUSERS, "zone": "Низ"}, {**SNEAKERS, "zone": "Обувь"}]
+    assert occasions.mood(smart) == "Smart casual"
+    assert occasions.studio_second(light, [light, same, smart]) is smart  # другое настроение, а не та же футболка
+    assert occasions.studio_moods([light, light]) == ["Fresh casual", "Urban casual"]  # имена не повторяются
+    assert occasions.studio_moods([smart, smart])[0] == "Smart casual"
 
 
 VEST = {"id": "v", "name": "Чёрный жилет без рукавов", "subcategory": "Другое", "temp_range": [5, 30]}

@@ -107,29 +107,47 @@ def render_wardrobe_message(look_data):
     return b.build_stripped()
 
 
-def occasion_look_screen(title, variants, accessories="", buy=""):
-    """«Создать образ»: «🧢 Новый образ · Каждый день», «**Вариант 1:**» и «**Вариант 2:**» — вещи пунктами, ниже
-    «**Аксессуары:**» и «**Докупить:**». Без строки погоды, города и статистики шкафа — образ дня остаётся своим
-    экраном. Один вариант — без подписи «Вариант 1:»."""
+def outfit_studio_screen(title, looks, details="", idea=""):
+    """«Другие образы» — стилист, а не второй образ дня: «🌳 Другие образы · Прогулка», образы «**01 · Fresh casual**»
+    с подписью «Светлее · мятный акцент» и вещами строками «**Верх:** мятная футболка, серая худи», «**Низ и обувь:**…»,
+    «**Верхняя одежда:**…»; внизу «**Детали образа:**» (аксессуары) и «**Идея для гардероба:**». Без погоды и города.
+    looks — [{"name", "notes": [...], "groups": [(подпись, [вещи])]}]."""
     title = title or {}
     b = MessageBuilder()
-    b.title(f"{title.get('occasion_emoji') or '🧢'} Новый образ · {title.get('occasion') or 'Каждый день'}")
-    variants = [names for names in variants or () if names]
-    for number, names in enumerate(variants, 1):
+    b.title(f"{title.get('occasion_emoji') or '🧢'} Другие образы · {title.get('occasion') or 'Каждый день'}")
+    for number, look in enumerate(looks or (), 1):
         if number > 1:
             b.spacer()
-        if len(variants) > 1:
-            b.bold(f"Вариант {number}:")
-            b.newline()
-        for name in names:
-            b.bullet(name)
-    notes = [(label, _clean_text(value)) for label, value in (("Аксессуары", accessories), ("Докупить", buy))]
+        b.bold(f"{number:02d} · {look.get('name') or 'Образ'}")
+        b.newline()
+        notes = [str(note).strip() for note in look.get("notes") or () if str(note).strip()]
+        if notes:
+            b.line(_upper_first(" · ".join(notes)))
+        for label, names in look.get("groups") or ():
+            if names:  # подпись и вещи в одну строку — образ читается одним блоком
+                b.bold(f"{label}:")
+                b.line(" " + ", ".join(_name_in_line(name) for name in names))
+    notes = [(label, _clean_text(value)) for label, value in (("Детали образа", details), ("Идея для гардероба", idea))]
     if any(value for _label, value in notes):
         b.spacer()
         for label, value in notes:
             if value:
                 b.labeled_line(label, value)
     return b.build_stripped()
+
+
+def _name_in_line(name) -> str:
+    """Вещь внутри строки — со строчной («мятная футболка»), но бренд латиницей первым словом остаётся («Uniqlo»)."""
+    name = _clean_text(name)
+    cyrillic = bool(name) and ("А" <= name[0].upper() <= "Я" or name[0] in "Ёё")
+    return _lower_first(name) if cyrillic else name
+
+
+def studio_groups(items) -> list:
+    """Вещи образа группами «Другие образы»: Верх (верх и кофта), Низ и обувь, Верхняя одежда."""
+    slots = _outfit_slots(items)
+    return [("Верх", [*slots["Верх"], *slots["Кофты"]]), ("Низ и обувь", [*slots["Низ"], *slots["Обувь"]]),
+            ("Верхняя одежда", slots["Верхняя одежда"])]
 
 
 def _item_display(it):
