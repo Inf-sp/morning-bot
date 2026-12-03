@@ -476,7 +476,7 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
         b.spacer()
         b.line(intro)
     # Одно блюдо дня — самое сытное из меню: ужин, иначе обед, иначе завтрак (выбранные приёмы пищи).
-    # «**Манты по-турецки (Mantı):**», ниже обычным текстом — короткое приготовление; время и калории не пишутся.
+    # «**Манты по-турецки (Mantı):**», ниже шаги приготовления пунктами «•»; время и калории не пишутся.
     dishes = (menu or {}).get("dishes") or {}
     dish = next((dishes[meal] for meal in DISH_OF_DAY_ORDER if (dishes.get(meal) or {}).get("name")), None)
     if dish:
@@ -487,8 +487,8 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
         how = _short_cooking(dish.get("how"))
         b.bold(f"{name}:" if how else name)
         b.newline()
-        if how:
-            b.line(how)
+        for step in re.split(r"(?<=[.!?…])\s+", how) if how else ():  # шаг — пунктом «•», как список
+            b.bullet(step)
     if stats:
         b.spacer()
         b.italic(tomorrow_line(stats.get("tomorrow"), stats.get("favorites")))
