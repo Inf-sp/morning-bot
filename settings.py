@@ -131,7 +131,7 @@ _NOTIF_TITLES = {
 
 # Блоки «Моего дня»: выключенный блок не показывается и не готовится.
 MYDAY_BLOCKS = [
-    ("weather", "Погода"), ("golden", "Золотой час"),
+    ("weather", "Погода"), ("air", "Воздух и пыльца"), ("golden", "Золотой час"),
     ("word", "Фраза дня"), ("rail", "Работы на ЖД"), ("holidays", "Праздники"),
     ("leisure", "Событие дня"), ("premiere", "Премьера дня"), ("read", "Статья дня"), ("city", "Город в цифрах"),
     ("fact", "Факт о стране"), ("quote", "Цитата"),
@@ -142,10 +142,25 @@ def myday_block_on(cid, key) -> bool:
     return key not in (get(cid, "myday_off", []) or [])
 
 
+async def send_pollen_allergy(bot, cid, toggle="", q=None):
+    """«🌿 Аллергия на пыльцу»: виды пыльцы переключателями (set_pollen_<вид>); отмеченные — в «Моём дне» и утреннем
+    предупреждении при средней и высокой концентрации; «Назад» — блоки «Моего дня»."""
+    import air_quality
+    chosen = air_quality.toggle_allergy(cid, toggle) if toggle else air_quality.allergy(store.get_settings(cid))
+    if toggle:
+        import myday
+        myday.reset_day_cache(cid)  # строка «Пыльца» в сводке — по новому списку
+    rows = [[InlineKeyboardButton(("✅ " if species in chosen else "□ ") + label, callback_data=f"set_pollen_{species}")]
+            for species, (label, _genitive, _limits) in air_quality.SPECIES.items()]
+    rows.append(nav_row("set_myday"))
+    await rich_delivery.show(bot, cid, settings_ui.pollen_allergy(), reply_markup=InlineKeyboardMarkup(rows), query=q)
+
+
 async def send_myday_blocks(bot, cid, q=None):
     rows = [[InlineKeyboardButton(("✅ " if myday_block_on(cid, key) else "□ ") + label,
                                   callback_data=f"set_mydaytgl_{key}")]
             for key, label in MYDAY_BLOCKS]
+    rows.append([InlineKeyboardButton("🌿 Аллергия на пыльцу", callback_data="set_pollen")])  # пыльца в «Моём дне»
     rows.append(nav_row("set_preferences"))  # вход — «☀️ Мой день» в Предпочтениях
     await rich_delivery.show(bot, cid, settings_ui.myday_blocks(), reply_markup=InlineKeyboardMarkup(rows), query=q)
 
@@ -1504,6 +1519,10 @@ async def handle_callback(bot, cid, data, q=None):
     elif data.startswith("set_vacd_"):
         import vacation
         await vacation.set_days(bot, cid, data[len("set_vacd_"):], q)
+    elif data == "set_pollen":  # «🌿 Аллергия на пыльцу»
+        await send_pollen_allergy(bot, cid, q=q)
+    elif data.startswith("set_pollen_"):  # вид пыльцы — переключатель на месте
+        await send_pollen_allergy(bot, cid, data[len("set_pollen_"):], q)
     elif data == "set_vachome":
         import vacation
         await vacation.return_home(bot, cid)

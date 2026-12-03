@@ -20,6 +20,17 @@ def myday_blocks():
     return b.build_stripped()
 
 
+def pollen_allergy():
+    b = MessageBuilder()
+    b.section("🌿 Аллергия на пыльцу")
+    b.line("Отметь, на что аллергия: при средней и высокой концентрации пыльцы скажу в «Моём дне», при высокой — "
+           "в утреннем погодном предупреждении.")
+    b.spacer()
+    b.italic("Данные о пыльце — для Европы, CAMS через Open-Meteo.")
+    b.newline()
+    return b.build_stripped()
+
+
 def notif_option(notif_label, title, hint="", *, multi=False):
     b = MessageBuilder()
     b.section(f"🔔 {notif_label} · {title}")

@@ -488,6 +488,18 @@ def _event_of_day(cid, day=None):
     return next((card for card in today if card["kind"] == "concert"), None) or next(iter(today), None)
 
 
+def _air_line(settings_data, day):
+    """«😷 Воздух: плохой (индекс 65) · пыльца берёзы — высокая» / «🌿 Пыльца: берёза — высокая» — из кэша (прогрев
+    тянет данные заранее), только когда есть что сказать; иначе None."""
+    import air_quality
+    try:
+        data = air_quality.fetch(settings_data.get("lat"), settings_data.get("lon"), network=False)
+        return air_quality.summary(air_quality.day_values(data, day), air_quality.allergy(settings_data)) if data else None
+    except Exception:
+        _log.warning("myday: air line failed", exc_info=True)
+        return None
+
+
 def _city_fact(settings_data, day) -> str:
     """Город в цифрах из CBS (только Нидерланды, кэш на месяц, без сети): факт по кругу по датам; нет — ""."""
     if str(settings_data.get("cc") or "").upper() != "NL":
@@ -719,6 +731,7 @@ def _build_day_text(cid, *, refresh_current=False):
     event = _event_of_day(cid, now.date()) if on("leisure") else None
     read = _read_of_day(cid) if on("read") and not trip else None
     city_fact = _city_fact(s, now.date()) if on("city") and not trip else ""
+    air = _air_line(s, now.date()) if on("air") else None
     msg = myday_ui.day_summary(
         header,
         s.get("city", ""),
@@ -730,6 +743,7 @@ def _build_day_text(cid, *, refresh_current=False):
         ),
         weather_icon=weather_icon,
         weather_line=weather_line,
+        air=air,
         word_line=word_line,
         word_lang=word_lang,
         word_title=word_title,
@@ -805,6 +819,12 @@ async def warm_day_cache(cid, bot=None, force=False):
         await asyncio.wait_for(asyncio.to_thread(local_events.events, cid, True, force), _SOURCE_WAIT)
     except Exception:
         _log.warning("myday warm: local events failed cid=%s", cid, exc_info=True)
+    try:
+        import air_quality  # воздух и пыльца на сегодня — в кэш (час), сводка сеть не ждёт
+        place = store.get_settings(cid) or {}
+        await asyncio.wait_for(asyncio.to_thread(air_quality.fetch, place.get("lat"), place.get("lon")), _SOURCE_WAIT)
+    except Exception:
+        _log.warning("myday warm: air quality failed cid=%s", cid, exc_info=True)
     try:
         import cbs
         place = store.get_settings(cid) or {}
