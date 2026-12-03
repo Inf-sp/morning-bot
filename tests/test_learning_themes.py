@@ -94,3 +94,8 @@ def test_themes_button_is_green_under_language_and_categories_have_no_counts(mon
     monkeypatch.setattr(dictionary_views, "_show_screen", show)
     asyncio.run(dictionary_views.send_learning_themes(None, "42"))
     assert shown[0][:5] == [full for _n, full, _s in learning_themes.CATEGORIES]  # без «· 12 из 16»
+
+
+def test_fit_check_button_is_green_like_preferences():
+    import telegram_runtime
+    assert telegram_runtime._PREFS_RE.match("Надо ли оно мне?")  # в шкафу — зелёная, под «Выбрать предпочтения»
