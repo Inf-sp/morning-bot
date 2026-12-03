@@ -466,13 +466,15 @@ ROUTES = (
         lambda status: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data, status=status))), sub="wardrobe"),
     # «Новый образ»: выбор направления под образом, затем новый образ в этом стиле.
     R("w_pick", _swap_kb(lambda c: wardrobe.style_picker_kb())),
-    R("w_card", _swap_kb(lambda c: wardrobe.build_wardrobe_keyboard(c.cid))),
-    R("w_create", _swap_kb(lambda c: wardrobe.occasion_kb())),  # «Создать образ»: поводы на месте кнопок
+    # «Назад» из выбора стиля или повода: образ дня целиком на месте экрана.
+    R("w_card", lambda c: c.status(
+        lambda status: wardrobe.send_home(c.bot, c.cid, status=status), preserve_message=False)),
+    R("w_create", lambda c: wardrobe.send_occasion_intro(c.bot, c.cid, q=c.q)),  # «Пересобрать»: объяснение и поводы
     R("w_pack", lambda c: wardrobe_suitcase.send(c.bot, c.cid)),  # «Собрать чемодан»: дома — куда и когда
     R("w_pack_*", lambda c: wardrobe_suitcase.handle(c.bot, c.cid, c.data, c.q)),  # подтвердить / пересобрать
-    # «Создать образ» → повод: «Новый образ» — новым сообщением, образ дня остаётся в чате (без _picked).
+    # «Пересобрать» → повод: образ повода заменяет экран-объяснение на месте.
     R("w_lookst_occ_*", lambda c: c.status(
-        lambda status: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data, status=status))),
+        lambda status: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data, status=status), preserve_message=False)),
     R("w_occ_p_*", lambda c: wardrobe.studio_page(c.bot, c.cid, c.data, q=c.q)),  # «Другой образ» того же повода
     R("w_fit_add", lambda c: _wardrobe_management().fit_decision(c.bot, c.cid, True, q=c.q)),  # фото → в шкаф
     R("w_fit_skip", lambda c: _wardrobe_management().fit_decision(c.bot, c.cid, False, q=c.q)),  # фото → не нужно
