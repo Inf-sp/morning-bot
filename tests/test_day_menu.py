@@ -120,7 +120,7 @@ def test_day_menu_screen_shows_dishes_with_short_cooking_and_no_meal_buttons():
         "🇮🇹 Кухня · Италия\n\n"
         "Свежие продукты и простые сочетания.\n\n"
         "Lasagna:\n"  # одно блюдо дня — ужин
-        "Сложи слоями листы пасты, рагу и бешамель. Запекай 40 минут при 180 °C.\n\n"
+        "• Сложи слоями листы пасты, рагу и бешамель.\n• Запекай 40 минут при 180 °C.\n\n"  # шаги — пунктами
         "Завтра — японская кухня · Кулинарное путешествие по 6 кухням мира"
     )
     rows = [[(b.text, b.callback_data) for b in row] for row in msg.reply_markup.inline_keyboard]
