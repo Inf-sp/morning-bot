@@ -114,18 +114,14 @@ def _look_groups(b: MessageBuilder, items) -> None:
 
 
 def outfit_studio_screen(title, look, details="") -> MessageSpec:
-    """«Пересобрать» — один образ на экран («✨ Другой образ» — следующий того же повода): «💼 Гардероб · Работа», «**Urban casual** (тёмная
-    гамма · оливковый акцент)», ниже одно предложение о стиле с идеей для гардероба, вещи группами, как в образе дня,
+    """«Пересобрать» — один образ на экран («✨ Другой образ» — следующий того же повода): «💼 Гардероб · Работа», сразу одно предложение
+    о стиле с идеей для гардероба (без названия настроения и гаммы), вещи группами, как в образе дня,
     внизу «**Детали образа:** ремень, часы.». Без погоды, города и номера образа.
     look — {"name", "notes": [...], "about", "items": [{name, zone}]}."""
     title, look = title or {}, look or {}
     b = MessageBuilder()
     b.title(f"{title.get('occasion_emoji') or '🧢'} Гардероб · {title.get('occasion') or 'Каждый день'}")
-    b.bold(str(look.get("name") or "Образ"))
-    notes = [str(note).strip() for note in look.get("notes") or () if str(note).strip()]
-    b.text_line(f" ({' · '.join(notes)})" if notes else "")
-    b.newline()
-    about = _clean_text(look.get("about"))
+    about = _clean_text(look.get("about"))  # названия настроения и гаммы на экране нет — только описание
     if about:
         b.line(_upper_first(about))
     _look_groups(b, look.get("items") or [])

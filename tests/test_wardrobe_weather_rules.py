@@ -509,7 +509,7 @@ def test_created_look_is_its_own_screen_and_keeps_the_day_look(monkeypatch):
     asyncio.run(wardrobe.send_occasion(bot, 1, "work"))
     assert asked == ["work"] and "day" not in saved and "cleared" not in saved  # образ дня не тронут
     text = bot.sent[0]["text"]
-    assert text.startswith("💼 Гардероб · Работа\n\nSmart casual")  # рубашка, брюки, лоферы — собранный
+    assert text.startswith("💼 Гардероб · Работа\n\nСобранный образ без строгости")  # без названия настроения
     assert "Голубая рубашка" in text and "Коричневые лоферы" in text and "01 ·" not in text
     assert "Собранный образ без строгости, а тёмно-синий блейзер сделает его офисным." in text
     assert text.endswith("Детали образа: кожаный ремень.") and "Идея для гардероба" not in text
@@ -520,5 +520,5 @@ def test_created_look_is_its_own_screen_and_keeps_the_day_look(monkeypatch):
     asyncio.run(wardrobe.studio_page(bot, 1, "w_occ_p_work_1", q=Query(bot)))
     assert asked == ["work"]  # листание — из набора дня, без AI
     second = bot.sent[1]["text"]
-    assert second != text and "Smart casual" not in second.split("\n")[2]  # другое настроение
+    assert second != text and "casual" not in second  # другой образ, названия настроения на экране нет
     assert "Чёрные брюки" not in second or "Коричневые лоферы" not in second  # не только другой верх

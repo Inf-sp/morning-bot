@@ -752,7 +752,7 @@ def test_created_look_title_shows_the_occasion():
     assert wardrobe.occasion_title("work")["occasion_emoji"] == "💼" and wardrobe.occasion_title("x") == {}
     assert wardrobe.occasion_title("date")["occasion"] == "Встреча"  # старый повод из истории чата
     text = wardrobe_ui_screen(wardrobe.occasion_title("walk"), [["Белая футболка"]]).text
-    assert text == "🌳 Гардероб · Прогулка\n\nMinimal\n\nОдежда:\n• Белая футболка"  # без номера
+    assert text == "🌳 Гардероб · Прогулка\n\nОдежда:\n• Белая футболка"  # без номера
     # Образ дня — свой заголовок стиля, повода в нём нет.
     day = wardrobe._build_look_message({"items": [], "primary_style": "Повседневный"})[0]
     assert "Прогулка" not in day
