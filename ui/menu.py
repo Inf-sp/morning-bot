@@ -499,7 +499,7 @@ def tomorrow_line(tomorrow, favorites=0) -> str:
     return f"Завтра — {label} кухня · {tail}" if label else tail
 
 
-def food_menu(idea=None, *, meal="", from_fridge=False, cuisine="", pinned=False):
+def food_menu(idea=None, *, meal="", from_fridge=False, cuisine=""):
     """Полный рецепт блюда из меню дня для выбранного приёма пищи.
 
     from_fridge — рецепт «Из моих продуктов»: строка «Не хватает» и кнопка «Другой рецепт»;
@@ -556,7 +556,7 @@ def food_menu(idea=None, *, meal="", from_fridge=False, cuisine="", pinned=False
         b.italic(tip)  # финальная подсказка экрана — курсивом
         b.newline()
 
-    return b.build_stripped(reply_markup=mine_recipe_kb(meal, cuisine, pinned=pinned) if from_fridge else
+    return b.build_stripped(reply_markup=mine_recipe_kb(meal, cuisine) if from_fridge else
                             InlineKeyboardMarkup([nav_row("m_food")]))
 
 
@@ -574,17 +574,14 @@ def dish_recipe_unavailable(name, meal=""):
     ] if meal in dict(_MEAL_NAMES) else [nav_row("m_food")]))
 
 
-def mine_recipe_kb(meal="", cuisine="", pinned=False):
-    """Под рецептом «Из моих продуктов»: первой строкой переключатель «Закрепить» (food_pin_<вид>_<кухня>; закреплён —
-    «✅ Закрепить», в чате зелёная, иначе «□ Закрепить» — стандартного цвета); «Другой рецепт» — сразу новый рецепт
-    того же вида и кухни (food_mine_m_<вид>_<кухня>, без выбранной кухни — any; снимает закрепление), «Выбрать кухню» —
-    список кухонь для того же вида, «Назад» — снова выбор вида блюда (food_mine). Без вида — старые кнопки из истории."""
+def mine_recipe_kb(meal="", cuisine=""):
+    """Под рецептом «Из моих продуктов»: «Другой рецепт» — сразу новый рецепт того же вида и кухни
+    (food_mine_m_<вид>_<кухня>, без выбранной кухни — any), «Выбрать кухню» — список кухонь для того же вида,
+    «Назад» — снова выбор вида блюда (food_mine). Без вида — старые кнопки из истории чата."""
     if not meal:
         return InlineKeyboardMarkup([[InlineKeyboardButton("✨ Другой рецепт", callback_data="food_mine_pick")],
                                      nav_row("m_food")])
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton(f"{'✅' if pinned else '□'} Закрепить",
-                              callback_data=f"food_pin_{meal}_{cuisine or 'any'}")],
         [InlineKeyboardButton("✨ Другой рецепт", callback_data=f"food_mine_m_{meal}_{cuisine or 'any'}")],
         [InlineKeyboardButton("Выбрать кухню", callback_data=f"food_mine_pick_{meal}_{cuisine or 'any'}")],
         nav_row("food_mine"),
@@ -600,20 +597,15 @@ def mine_kinds_kb():
     ])
 
 
-def mine_intro_screen(pinned_name=""):
-    """«Из моих продуктов» (food_mine): экран целиком меняется на объяснение и выбор вида блюда; закреплённый рецепт —
-    первой строкой кнопкой «📌 Название» (food_pinned)."""
+def mine_intro_screen():
+    """«Из моих продуктов» (food_mine): экран целиком меняется на объяснение и выбор вида блюда."""
     b = MessageBuilder()
     b.title("🥕 Из моих продуктов")
     b.line("Рецепт из того, что ты отметил в «Моих продуктах», плюс базовое: соль, масло, лук, чеснок.")
     b.spacer()
     b.italic("Выбери, что хочешь приготовить.")
     b.newline()
-    kb = mine_kinds_kb()
-    if pinned_name:
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"📌 {pinned_name}", callback_data="food_pinned")],
-                                   *kb.inline_keyboard])
-    return b.build_stripped(reply_markup=kb)
+    return b.build_stripped(reply_markup=mine_kinds_kb())
 
 
 def fridge_empty_for_mine():
