@@ -72,6 +72,15 @@ async def handle_callback(bot, cid, q, data, status=None):
     if data in ("w_closet", "w_del_g"):
         await wardrobe.send_wardrobe_zones(bot, cid, q=q)
         return
+    if data == "w_fitask":  # «Надо ли оно мне?»: ждём фото, ссылку или описание вещи
+        store.pending_input[str(cid)] = "wardrobe_fit"
+        await bot.send_message(
+            chat_id=cid,
+            text=("Пришли фото вещи, ссылку на неё или опиши её — скажу, нужна ли она тебе: с чем сочетается, есть ли "
+                  "похожая. В шкаф добавлю, только если попросишь.\n\nПример: Чёрный лонгслив из хлопка."),
+            reply_markup=wardrobe._back_kb(),
+        )
+        return
     if data == "w_add":
         store.pending_input[str(cid)] = "wardrobe_add"
         await bot.send_message(

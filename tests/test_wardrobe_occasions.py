@@ -213,6 +213,12 @@ def test_item_card_shows_weather_status_and_how_often_recommended(monkeypatch):
     monkeypatch.setattr(wardrobe.store, "get_wardrobe_history", lambda _cid: [
         {"date": "2026-12-01", "item_ids": ["k"]}, {"date": "2026-11-20", "item_ids": ["k"]}])
     rating = wardrobe.item_rating("42", {"id": "k", "name": "Чёрные Vans", "zone": "Обувь"}, date(2026, 12, 3))
-    assert rating == {"weather": "не для дождя и снега", "shown": 2, "last_days": 2}
+    assert rating == {"weather": "не для дождя и снега", "shown": 2, "last_days": 2, "temperature": "прохладно",
+                      "worn": 2}
     text = wardrobe_ui.item_card({"name": "Чёрные Vans", "zone": "Обувь"}, **rating).text
-    assert "Погода: не для дождя и снега" in text and "В образах: 2 раза за месяц · последний — 2 дня назад" in text
+    assert "Температура: прохладно" in text and "Погода: не для дождя и снега" in text
+    assert "Носил: 2 раза · 2 за месяц · последний — 2 дня назад" in text
+    import wardrobe_rules as rules
+    assert rules.temperature_mode({"temp_range": [-20, 18]}) == "холод · прохладно · тепло"
+    assert rules.temperature_mode({"temp_range": [15, 35]}) == "тепло"
+    assert rules.temperature_mode({"warmth": "тёплые"}) == "холод"

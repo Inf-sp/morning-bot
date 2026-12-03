@@ -110,6 +110,19 @@ def rain_shoe_ok(item):
     return not (_has(item, _CANVAS_SHOES) and not _has(item, _WATERPROOF))
 
 
+def temperature_mode(item) -> str:
+    """Температурный режим вещи: «холод», «прохладно», «тепло» или несколько через « · » — по диапазону temp_range
+    (ниже +5 — холод, +5…+15 — прохладно, от +15 — тепло), без него — по теплу вещи."""
+    span = item.get("temp_range")
+    if isinstance(span, (list, tuple)) and len(span) == 2 and all(isinstance(v, (int, float)) for v in span):
+        low, high = span
+        modes = [label for label, ok in (("холод", low < 5), ("прохладно", low < 15 and high >= 5),
+                                         ("тепло", high >= 15)) if ok]
+        if modes:
+            return " · ".join(modes)
+    return {"тёплые": "холод", "лёгкие": "тепло"}.get(item.get("warmth"), "прохладно")
+
+
 def weather_status(item) -> str:
     """Для какой погоды вещь — по правилам подбора, для нидерландского климата (дождь, ветер, мягкая зима): «круглый
     год», «не для дождя и снега», «только летом», «для холода»… Показывается в карточке вещи."""

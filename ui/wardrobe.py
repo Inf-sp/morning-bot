@@ -232,23 +232,30 @@ def category_screen(zone, items, total=None):
     return b.build_stripped()
 
 
-def fit_check_screen(item_name, verdict, names, similar="", extra=0) -> MessageSpec:
-    """Фото вещи (из магазина или интернета) → «🛍️ Примерка · Серая худи с капюшоном», «**Вердикт:** подходит —
-    сочетается с 6 вещами из шкафа.», «**Отлично сочетается с:**» и вещи пунктами «•», «**Похожая уже есть:** …»;
-    на фото несколько вещей — внизу курсивом, сколько ещё распознано."""
+_FIT_BADGES = {"match": "✅ Подходит", "duplicate": "🔁 Похожая уже есть", "conflict": "⛔ Не подходит"}
+
+
+def fit_check_screen(item_name, kind, reason, names=(), similar=(), extra=0) -> MessageSpec:
+    """«Надо ли оно мне?» — фото, ссылка или описание вещи из магазина: «🛍️ Надо ли оно мне? · Чёрный лонгслив»,
+    жирный вердикт («✅ Подходит» / «🔁 Похожая уже есть» / «⛔ Не подходит»), под ним одно предложение — почему; ниже
+    «**Отлично сочетается с:**» (подходит) или «**Похожие в шкафу:**» (повтор) пунктами «•»; на фото несколько вещей —
+    внизу курсивом, сколько ещё распознано."""
     b = MessageBuilder()
-    b.title(f"🛍️ Примерка · {_upper_first(_clean_text(item_name)) or 'Вещь'}")
-    b.labeled_line("Вердикт", verdict)
+    b.title(f"🛍️ Надо ли оно мне? · {_upper_first(_clean_text(item_name)) or 'Вещь'}")
+    b.bold(_FIT_BADGES.get(kind, _FIT_BADGES["match"]))
+    b.newline()
+    if _clean_text(reason):
+        b.line(_upper_first(_clean_text(reason)))
     names = [_upper_first(_clean_text(name)) for name in names or () if _clean_text(name)]
-    if names:
-        b.spacer()
-        b.bold("Отлично сочетается с:")
-        b.newline()
-        for name in names:
-            b.bullet(name)
-    if _clean_text(similar):
-        b.spacer()
-        b.labeled_line("Похожая уже есть", _clean_text(similar))
+    similar = [_upper_first(_clean_text(name)) for name in similar or () if _clean_text(name)][:3]
+    for label, values in (("Отлично сочетается с", names if kind != "duplicate" else []),
+                          ("Похожие в шкафу", similar if kind == "duplicate" else [])):
+        if values:
+            b.spacer()
+            b.bold(f"{label}:")
+            b.newline()
+            for value in values:
+                b.bullet(value)
     if extra:
         b.spacer()
         b.italic(f"На фото ещё {extra} {ru_plural(extra, 'вещь', 'вещи', 'вещей')} — «Добавить в шкаф» сохранит все.")
@@ -272,7 +279,7 @@ def wear_with_screen(item_name, names) -> MessageSpec:
     return b.build_stripped()
 
 
-def item_card(item, weather="", shown=None, last_days=None):
+def item_card(item, weather="", shown=None, last_days=None, temperature="", worn=None):
     """Карточка вещи: категория, цвет, тепло, свойства; «Погода:» — для какой погоды (wardrobe_rules.weather_status);
     «В образах:» — сколько раз советовали за месяц и когда последний раз (ротация шкафа)."""
     item = item or {}
@@ -291,9 +298,17 @@ def item_card(item, weather="", shown=None, last_days=None):
         b.labeled_line("Посадка", item["fit"])
     if item.get("style"):
         b.labeled_line("Стиль", str(item["style"]).replace("/", " · "))
+    if temperature:
+        b.labeled_line("Температура", temperature)
     if weather:
         b.labeled_line("Погода", weather)
-    if shown is not None:
+    if worn is not None:  # счётчик носки: сколько раз вещь была в образе дня всего, за месяц и когда последний раз
+        times = f"{worn} {ru_plural(worn, 'раз', 'раза', 'раз')}" if worn else "ещё ни разу"
+        month = f" · {shown} за месяц" if worn and shown is not None else ""
+        when = ("" if last_days is None else " · последний — сегодня" if last_days == 0
+                else f" · последний — {last_days} {ru_plural(last_days, 'день', 'дня', 'дней')} назад")
+        b.labeled_line("Носил", times + month + when)
+    elif shown is not None:
         times = f"{shown} {ru_plural(shown, 'раз', 'раза', 'раз')} за месяц" if shown else "ни разу за месяц"
         when = ("" if last_days is None else " · последний — сегодня" if last_days == 0
                 else f" · последний — {last_days} {ru_plural(last_days, 'день', 'дня', 'дней')} назад")

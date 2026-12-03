@@ -883,7 +883,9 @@ async def send_wardrobe_zones(bot, cid, q=None):
     total, counts = wardrobe_stats(w)
     rows = [[InlineKeyboardButton("✅ Добавить вещь", callback_data="w_add")],
             # Зелёная, сразу под «Добавить вещь» (telegram_runtime._PREFS_RE): стиль и «Рубашка поверх футболки».
-            [InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="set_pref_style")]]
+            [InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="set_pref_style")],
+            # Вещь из магазина: фото, ссылка или описание → «подходит / похожая уже есть / не подходит».
+            [InlineKeyboardButton("🛍️ Надо ли оно мне?", callback_data="w_fitask")]]
     for zone in CLOSET_ZONE_ORDER:
         count = counts.get(zone, 0)
         if not count:  # пустая категория не показывается: добавить вещь — кнопкой сверху
@@ -989,7 +991,9 @@ def item_rating(cid, item, today=None) -> dict:
         last_days = (today - _date.fromisoformat(last[:10])).days if last else None
     except ValueError:
         last_days = None
-    return {"weather": wardrobe_rules.weather_status(item), "shown": shown, "last_days": last_days}
+    return {"weather": wardrobe_rules.weather_status(item), "shown": shown, "last_days": last_days,
+            "temperature": wardrobe_rules.temperature_mode(item),
+            "worn": max(int(item.get("use_count") or 0), shown)}
 
 
 async def send_item_card(bot, cid, item_id, q=None):
@@ -1018,13 +1022,18 @@ _WEAR_WITH_LIMIT = {"Верх": 2, "Кофты": 1, "Низ": 2, "Обувь": 2
 _MILD_DAY = {"tmax": 15, "tmin": 10, "feels_min": 10, "feels_max": 15}  # под погоду не собралось — обычный день
 
 
-def wear_with(w, item_id, weather_ctx, history=(), prefs="", styles=()) -> list:
-    """Вещи шкафа, которые лучше всего сочетаются с этой: из комплектов с ней (top_outfits с anchor_id — те же правила
-    сочетаний, слоёв и «худи не поверх рубашки») — чем выше комплект, тем больше вес; по зонам в порядке образа, до
-    _WEAR_WITH_LIMIT в зоне. Под погоду не собралось — под обычный день."""
-    combos = (top_outfits(w, weather_ctx, list(history), prefs, selected_styles=list(styles), limit=12, anchor_id=item_id)
-              or top_outfits(w, _MILD_DAY, list(history), prefs, selected_styles=list(styles), limit=12,
-                             anchor_id=item_id))
+def _anchor_combos(w, item_id, weather_ctx, history=(), prefs="", styles=()) -> list:
+    """Комплекты с вещью (top_outfits с anchor_id — те же правила сочетаний, слоёв и «худи не поверх рубашки») под
+    погоду; не собралось — под обычный день."""
+    return (top_outfits(w, weather_ctx, list(history), prefs, selected_styles=list(styles), limit=12, anchor_id=item_id)
+            or top_outfits(w, _MILD_DAY, list(history), prefs, selected_styles=list(styles), limit=12,
+                           anchor_id=item_id))
+
+
+def wear_with(w, item_id, weather_ctx, history=(), prefs="", styles=(), combos=None) -> list:
+    """Вещи шкафа, которые лучше всего сочетаются с этой: из комплектов с ней (_anchor_combos) — чем выше комплект, тем
+    больше вес; по зонам в порядке образа, до _WEAR_WITH_LIMIT в зоне."""
+    combos = _anchor_combos(w, item_id, weather_ctx, history, prefs, styles) if combos is None else combos
     zones = {item.get("id"): zone for zone, _sub, item in _flat_wardrobe_items(w)}
     weight, found = {}, {}
     for rank, combo in enumerate(combos):
@@ -1042,40 +1051,98 @@ def wear_with(w, item_id, weather_ctx, history=(), prefs="", styles=()) -> list:
     return sorted(picked, key=outfit_display_order)
 
 
-def similar_item(w, item):
-    """Похожая вещь уже в шкафу: та же подкатегория и тот же основной цвет (по основе слова) — иначе None."""
+def similar_items(w, item) -> list:
+    """Похожие вещи в шкафу: та же подкатегория и тот же основной цвет (по основе слова)."""
     def color_stem(value):
         word = (re.findall(r"[а-яё]+", str((value.get("color") or value.get("name") or "")).casefold()) or [""])[0]
         return word[:4]
     stem = color_stem(item)
-    for zone, subcategory, other in _flat_wardrobe_items(w):
-        if (zone == item.get("zone") and subcategory == item.get("subcategory") and stem
-                and color_stem(other) == stem):
-            return other
-    return None
+    return [other for zone, subcategory, other in _flat_wardrobe_items(w)
+            if zone == item.get("zone") and subcategory == item.get("subcategory") and stem
+            and color_stem(other) == stem]
+
+
+def similar_item(w, item):
+    """Первая похожая вещь в шкафу или None."""
+    return next(iter(similar_items(w, item)), None)
+
+
+_CONFLICT_ZONES = (("Обувь", "Не подходит ни к одной твоей паре обуви"), ("Низ", "Не подходит ни к одним твоим брюкам"),
+                   ("Верх", "Не подходит ни к одному твоему верху"))
+
+
+def _in_phrase(name) -> str:
+    """«Оливковые брюки» → «оливковым брюкам» — для «зайдёт к …» (грубо, по окончаниям; не узнали — как есть)."""
+    words = wardrobe_ui._lower_first(_clean_text(name)).split()
+    out = []
+    for word in words[:3]:
+        for ending, dative in (("ые", "ым"), ("ие", "им"), ("ая", "ой"), ("яя", "ей"), ("ое", "ому"), ("ий", "ему"),
+                               ("ый", "ому"), ("ки", "кам"), ("ны", "нам"), ("сы", "сам"), ("ка", "ке"), ("ля", "ле")):
+            if word.endswith(ending):
+                word = word[:-len(ending)] + dative
+                break
+        out.append(word)
+    return " ".join(out)
 
 
 def fit_check(w, item) -> dict:
-    """Подходит ли новая вещь к шкафу (без AI): с чем сочетается (wear_with для вещи, как будто она уже в шкафу, в
-    обычный день), есть ли похожая; {"verdict", "matches", "similar"}."""
+    """«Надо ли оно мне?» без AI: с чем вещь сочетается (как будто она уже в шкафу, в обычный день), сколько сочетаний,
+    есть ли похожие. kind — match / duplicate / conflict, reason — вердикт одним предложением:
+    «Отлично зайдёт к оливковым брюкам и бежевой рубашке — 6 сочетаний.» / «У тебя уже есть 3 похожих…» /
+    «Не подходит ни к одной твоей паре обуви.»"""
     probe = {**item, "id": "__fit__"}
     trial = {**w, "zones": {zone: {sub: list(items) for sub, items in (subs or {}).items()}
                             for zone, subs in (w.get("zones") or {}).items()}}
     trial["zones"].setdefault(item.get("zone") or "Другое", {}).setdefault(item.get("subcategory") or "Другое",
                                                                              []).append(probe)
-    matches = wear_with(trial, "__fit__", _MILD_DAY)
-    similar = similar_item(w, item)
-    count = len(matches)
-    things = f"{count} {wardrobe_ui.ru_plural(count, 'вещью', 'вещами', 'вещами')} из шкафа"
-    if not matches:
-        verdict = "пока не сочетается — к ней в шкафу нечего надеть"
-    elif similar:
-        verdict = f"сочетается с {things}, но похожая уже есть — можно не брать"
-    elif count >= 4:
-        verdict = f"подходит — сочетается с {things}"
+    combos = _anchor_combos(trial, "__fit__", _MILD_DAY)
+    matches = wear_with(trial, "__fit__", _MILD_DAY, combos=combos)
+    similar = similar_items(w, item)
+    plural = wardrobe_ui.ru_plural
+    if similar:
+        names = [public_item_name(other) for other in similar]
+        reason = (f"У тебя уже есть похожая: {wardrobe_ui._lower_first(names[0])} — можно не брать." if len(names) == 1
+                  else f"У тебя уже есть {len(names)} {plural(len(names), 'похожая вещь', 'похожие вещи', 'похожих вещей')}"
+                       " — не бери.")
+        kind = "duplicate"
+    elif not combos:
+        kind = "conflict"
+        from wardrobe_outfit import outfit_conflicts
+        # Где именно не сходится: в зоне (обувь, низ, верх) нет ни одной вещи, которая не спорит с новой.
+        reason = next((text + "." for zone, text in _CONFLICT_ZONES
+                       if zone != item.get("zone") and not any(
+                           not outfit_conflicts([probe, {**other, "zone": z}])
+                           for z, _sub, other in _flat_wardrobe_items(w) if z == zone)), "")
+        reason = reason or "Не собирается ни в один образ с вещами из шкафа."
     else:
-        verdict = f"подходит, но вариантов мало — сочетается с {things}"
-    return {"verdict": verdict, "matches": matches, "similar": public_item_name(similar) if similar else ""}
+        kind = "match"
+        tops = [match for match in matches if match.get("zone") != "Обувь"][:2] or matches[:2]
+        with_what = " и ".join(_in_phrase(public_item_name(match)) for match in tops)
+        reason = (f"Отлично зайдёт к {with_what} — {len(combos)} "
+                  f"{plural(len(combos), 'сочетание', 'сочетания', 'сочетаний')}.")
+    return {"kind": kind, "reason": reason, "matches": matches, "combos": len(combos),
+            "similar": [public_item_name(other) for other in similar]}
+
+
+_FIT_KINDS = ("match", "duplicate", "conflict")
+
+
+def checked_fit_verdict(answer, facts, w, item) -> dict:
+    """Вердикт AI — только если честный: вид из трёх; «подходит» — только когда код собрал сочетания; «похожая есть» —
+    только когда в шкафу есть вещь той же подкатегории; объяснение по-русски, до 200 символов, без «купи» и без вещей,
+    которых нет ни в шкафу, ни в самой вещи. Иначе — вердикт кода (fit_check)."""
+    import wardrobe_occasions
+    answer = answer if isinstance(answer, dict) else {}
+    kind = str(answer.get("kind") or "").strip().casefold()
+    reason = wardrobe_occasions._russian(answer.get("reason"), 200)
+    names = " ".join([public_item_name(item), *(public_item_name(it) for _z, _s, it in _flat_wardrobe_items(w))])
+    same_kind = any(z == item.get("zone") and sub == item.get("subcategory") for z, sub, _it in _flat_wardrobe_items(w))
+    honest = (kind in _FIT_KINDS and reason and not re.search(r"\b(?:купи|докупи)", reason, re.I)
+              and not (kind == "match" and not facts.get("combos"))
+              and not (kind == "duplicate" and not same_kind)
+              and not any(stem in reason.casefold() and stem not in names.casefold()
+                          for stem in wardrobe_occasions._GARMENTS))
+    return {**facts, "kind": kind, "reason": reason} if honest else facts
 
 
 async def send_wear_with(bot, cid, item_id, q=None):

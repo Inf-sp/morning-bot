@@ -89,6 +89,9 @@ async def handle(update, context, remove_reply_keyboard):
                 return
         if kind == "wardrobe_add":
             await wardrobe.add_item(bot, cid, text); return
+        if kind == "wardrobe_fit":  # «Надо ли оно мне?»: ссылка или описание вещи
+            import wardrobe_management
+            await wardrobe_management.fit_from_text(bot, cid, text); return
         if kind == "wardrobe_fill":
             await wardrobe.add_item(bot, cid, text, return_to_home=True); return
         if kind == "wardrobe_add_set":
