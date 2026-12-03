@@ -61,7 +61,7 @@ def test_outfit_card_shows_three_base_items_without_weather_intro():
     assert "• Белая футболка" in message.text
     assert "• Широкие брюки" in message.text
     assert "• Белые кеды" in message.text
-    assert message.text.split("\n\n")[1].endswith("• Белые кеды")  # носков нет: их выбирает пользователь
+    assert message.text.split("\n\n")[2] == "Обувь и верхняя одежда:\n• Белые кеды"  # носков нет
     assert "носки" not in message.text
     assert "Как носить:" not in message.text
     assert "Главный акцент" not in message.text
@@ -157,7 +157,7 @@ def test_selected_accessory_is_listed_and_no_socks_advice():
         "sock_recommendation": "Белые носки",
     })
 
-    assert message.text.endswith("• Чёрные брюки\n• Серебристый браслет")
+    assert message.text.endswith("• Чёрные брюки\n\nАксессуары:\n• Серебристый браслет")
 
 
 def test_outfit_card_shows_outerwear_as_an_extra_only_when_selected():
@@ -170,8 +170,8 @@ def test_outfit_card_shows_outerwear_as_an_extra_only_when_selected():
         ],
     })
 
-    assert "Гардероб · Повседневный\n\n• Фиолетовая футболка" in message.text
-    assert "• Белые кеды\n• Лёгкая ветровка" in message.text
+    assert "Гардероб · Повседневный\n\nОдежда:\n• Фиолетовая футболка" in message.text
+    assert "Обувь и верхняя одежда:\n• Белые кеды\n• Лёгкая ветровка" in message.text
     assert "Верхняя одежда:" not in message.text
 
 
@@ -608,9 +608,9 @@ def test_accessories_are_in_the_list_and_old_accent_is_hidden():
         "items": items, "sock_recommendation": "Жёлтые носки", "main_accent": "Спокойная палитра связывает вещи.",
     })
 
-    assert text.split("\n\n")[1] == (
-        "• Белая футболка\n• Синие джинсы\n• Белые кеды\n• Серые часы\n• Чёрная кепка"
-    )
+    assert text.split("\n\n")[1:4] == [  # без города — группами: одежда, обувь и верхняя одежда, аксессуары
+        "Одежда:\n• Белая футболка\n• Синие джинсы", "Обувь и верхняя одежда:\n• Белые кеды",
+        "Аксессуары:\n• Серые часы\n• Чёрная кепка"]
     assert "Главный акцент" not in text and "Спокойная палитра" not in text
 
 
