@@ -528,3 +528,37 @@ def test_created_look_is_its_own_screen_and_keeps_the_day_look(monkeypatch):
     second = bot.sent[1]["text"]
     assert second != text and "casual" not in second  # другой образ, названия настроения на экране нет
     assert "Чёрные брюки" not in second or "Коричневые лоферы" not in second  # не только другой верх
+
+
+def _closet_without_zone_fields():
+    """Шкаф, где у вещей нет поля zone (старые записи): зона — только ключ шкафа."""
+    return {"zones": {
+        "Верх": {"Футболки": [{"id": "t1", "name": "Бежевая футболка с оранжевым принтом", "colors": ["бежевый", "оранжевый"]},
+                              {"id": "t2", "name": "Белая футболка", "colors": ["белый"]},
+                              {"id": "t3", "name": "Чёрная футболка", "colors": ["чёрный"]}]},
+        "Кофты": {"Худи": [{"id": "h1", "name": "Серая худи с капюшоном", "colors": ["серый"]}]},
+        "Низ": {"Брюки": [{"id": "b1", "name": "Серые шорты", "colors": ["серый"]},
+                          {"id": "b2", "name": "Чёрные джинсы", "colors": ["чёрный"]}]},
+        "Обувь": {"Кроссовки": [{"id": "s1", "name": "Чёрные Timberland кроссовки", "colors": ["чёрный"], "rain_ok": True}]},
+        "Верхняя одежда": {"Куртки": [{"id": "o1", "name": "Чёрная Uniqlo ветровка", "colors": ["чёрный"], "rain_ok": True}]},
+    }}
+
+
+def test_basic_black_or_white_tee_under_hoodie_and_no_shorts_in_cold_rain():
+    cold_rain = {"tmax": 8, "tmin": 4, "feels_min": 2, "feels_max": 6, "has_rain": True, "wind_ms": 6}
+    outfits = top_outfits(_closet_without_zone_fields(), cold_rain, [], "", limit=4)
+    assert outfits
+    for outfit in outfits:
+        names = {item["name"] for item in outfit}
+        assert "Серые шорты" not in names  # нет поля zone — правило «шорты только летом» всё равно действует
+        if "Серая худи с капюшоном" in names:
+            assert names & {"Белая футболка", "Чёрная футболка"}
+            assert "Бежевая футболка с оранжевым принтом" not in names
+
+
+def test_basic_tee_rank():
+    from wardrobe_outfit import basic_tee_rank
+    assert basic_tee_rank({"zone": "Верх", "name": "Белая футболка", "colors": ["белый"]}) == 0
+    assert basic_tee_rank({"zone": "Верх", "name": "Серая футболка", "colors": ["серый"]}) == 1
+    assert basic_tee_rank({"zone": "Верх", "name": "Чёрная футболка с принтом", "colors": ["чёрный"]}) == 2
+    assert basic_tee_rank({"zone": "Верх", "name": "Голубая рубашка", "colors": ["голубой"]}) == 2
