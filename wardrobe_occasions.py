@@ -71,7 +71,7 @@ _ESSENTIALS = {
                 (("брюк",), "Классические брюки — к пиджаку"),
                 (("лофер", "туфл"), "Кожаные лоферы — завершат нарядный образ")),
 }
-_ACCESSORIES_MAX, _BUY_MAX = 80, 120
+_ACCESSORIES_MAX = 80
 
 
 def key(value) -> str:
@@ -171,48 +171,20 @@ def _russian(text, limit) -> str:
     return text if text[-1:] in ".!?" else text + "."
 
 
-def _owned(buy, closet) -> bool:
-    """«Белая рубашка — …» уже в шкафу: все значимые слова вещи (по основам) есть в названии одной вещи."""
-    head = re.split(r"\s+[—–-]\s+", buy, maxsplit=1)[0].casefold()
-    stems = [word[:5] for word in re.findall(r"[а-яёa-z]+", head) if len(word) > 3]
-    return bool(stems) and any(all(stem in str(item.get("name") or "").casefold() for stem in stems)
-                               for item in closet)
-
-
-# Вещи, которые «Докупить» может упомянуть в пояснении: только те, что есть в показанных вариантах.
+# Вещи по основе слова: объяснение AI («Надо ли оно мне?») не может упоминать вещи, которых нет в шкафу.
 _GARMENTS = ("рубаш", "брюк", "джинс", "чинос", "футболк", "худи", "свитер", "пиджак", "блейзер", "куртк", "ветровк",
              "кроссов", "ботин", "лофер", "кед", "шорт")
 _FORMAL_WORDS = ("строг", "делов")
 
 
-def _buy_fits(buy, occasion, shown_items) -> bool:
-    """«Вещь — зачем» по делу: зачем упоминает только вещи показанных вариантов (shown_items; не переданы — не
-    проверяем), «строгий / деловой» — только на Работе и в Особом случае, сама вещь — не из неуместных для повода."""
-    head, *rest = re.split(r"\s+[—–-]\s+", buy.casefold(), maxsplit=1)
-    if not rest:  # фраза без тире: «Небольшой рюкзак освободит руки…» — вещь в первых словах, дальше — зачем
-        words = head.split()
-        head, rest = " ".join(words[:3]), [" ".join(words[3:])]
-    why = rest[0]
-    if shown_items is not None:
-        names = " ".join(str(item.get("name") or "") for item in shown_items).casefold()
-        if any(stem in why and stem not in names for stem in _GARMENTS):
-            return False
-    if occasion not in ("work", "special") and any(word in buy.casefold() for word in _FORMAL_WORDS):
-        return False
-    return not any(marker in head for marker in PROFILES[occasion]["avoid"])
-
-
-def checked_notes(ai_notes, w, occasion, ctx=None, shown_items=None) -> dict:
-    """Ответ AI-стилиста → подписи: каждое поле по-русски и в пределах длины; buy — не то, что уже есть в шкафу, и
-    по делу (_buy_fits). Не прошло — поле из правил."""
+def checked_notes(ai_notes, w, occasion, ctx=None) -> dict:
+    """«Детали образа» от AI-стилиста — по-русски и в пределах длины; не прошло — аксессуары повода по правилам
+    (rule_notes). Идея «что добавить в гардероб» — в описании образа (checked_look_about)."""
     rules_notes = rule_notes(w, occasion, ctx)
     if not rules_notes:
         return {}
-    ai_notes = ai_notes if isinstance(ai_notes, dict) else {}
-    accessories = _russian(ai_notes.get("accessories"), _ACCESSORIES_MAX)
-    buy = _russian(ai_notes.get("buy"), _BUY_MAX)
-    buy = buy if buy and not _owned(buy, _closet(w)) and _buy_fits(buy, key(occasion), shown_items) else ""
-    return {"accessories": accessories or rules_notes["accessories"], "buy": buy or rules_notes["buy"]}
+    accessories = _russian((ai_notes if isinstance(ai_notes, dict) else {}).get("accessories"), _ACCESSORIES_MAX)
+    return {"accessories": accessories or rules_notes["accessories"]}
 
 
 # ---------- «Другие образы»: настроение образа (Fresh casual, Urban casual, Minimal, Smart casual) ----------

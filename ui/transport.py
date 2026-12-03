@@ -12,51 +12,6 @@ def _time_label(value):
         return ""
 
 
-def _mentions(text, phrase, *, min_len) -> bool:
-    """Упомянуто ли phrase в text: все значимые слова (по началу, чтобы падежи совпадали)."""
-    text = str(text or "").casefold()
-    words = [word for word in re.findall(r"\w+", str(phrase or "").casefold()) if len(word) >= min_len]
-    return bool(words) and all(word[:min_len] in text for word in words)
-
-
-def _route_line(b, route, text):
-    """Участок жирным отдельной строкой («**Amsterdam Sloterdijk - Hoorn Kersenboogerd**»), через пустую строку —
-    что случилось, с заглавной: длинное название участка не сливается с причиной."""
-    b.bold(route)
-    b.newline()
-    b.spacer()
-    text = str(text or "").strip()
-    b.line(text[:1].upper() + text[1:])
-
-
-def _cause_line(b, cause):
-    """Отдельный блок «**Причина:** Неисправный мост.» — с заглавной и точкой."""
-    cause = str(cause or "").strip().rstrip(".")
-    b.spacer()
-    b.labeled_line("Причина:", f"{cause[:1].upper()}{cause[1:]}.", lowercase=False)
-
-
-def practical_lines(item, *, with_level=True) -> list:
-    """Пункты для пассажира: «Поезда: Alkmaar – Hoorn — поездов нет или почти нет», «Вместо поездов: автобусы»,
-    «Заложи: +30 мин», «Совет: …». Только то, что есть в данных NS."""
-    lines = []
-    sections = ", ".join(item.get("sections") or [])
-    level = str(item.get("level") or "") if with_level else ""
-    if sections and level:
-        lines.append(f"Поезда: {sections} — {level}")
-    elif sections:
-        lines.append(f"Затронуты: {sections}")
-    elif level:
-        lines.append(level[:1].upper() + level[1:])
-    if item.get("alternative"):
-        lines.append(f"Вместо поездов: {_lower(item['alternative'])}")
-    if item.get("extra_min"):
-        lines.append(f"Заложи: {item['extra_min']} к дороге")
-    if item.get("advice"):
-        lines.append(f"Совет: {_lower(item['advice'])}")
-    return [line.rstrip(".") + "." for line in lines]
-
-
 def _lower(text) -> str:
     text = str(text or "").strip()
     return text[:1].lower() + text[1:] if text[:2] != text[:2].upper() else text

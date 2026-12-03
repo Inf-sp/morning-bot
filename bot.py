@@ -496,17 +496,6 @@ async def job_week_holidays(context: ContextTypes.DEFAULT_TYPE):
             logging.exception("job_week_holidays failed for cid=%s", cid)
 
 
-async def job_holidays(context: ContextTypes.DEFAULT_TYPE):
-    """18:00: праздник страны или местное событие завтра — короткое напоминание."""
-    for cid in access.get_allowed_cids():
-        if not settings.notif_on(cid, "holidays") or not _slot_due(context, cid, "holidays"):
-            continue
-        try:
-            await settings.send_scheduled_notification(context.bot, cid, "holidays")
-        except Exception:
-            logging.exception("job_holidays failed for cid=%s", cid)
-
-
 async def job_trip_day(context: ContextTypes.DEFAULT_TYPE):
     """Утром в отпуске — план дня: сводка «Мой день в отпуске» в выбранный час (по умолчанию 08:00) по местному
     времени поездки, а не Амстердама; раз в день (отметка — по местной дате). Дома не приходит."""
@@ -748,7 +737,6 @@ def _build_application():
         ("weekend_events", job_weekend_events, (4,)),
         ("daily_words", job_daily_words, tuple(range(7))),
         ("evening_weather", job_evening_weather, tuple(range(7))),
-        ("holidays", job_holidays, tuple(range(7))),
         ("week_holidays", job_week_holidays, (0,)),
     )
     for kind, job, days in notification_jobs:

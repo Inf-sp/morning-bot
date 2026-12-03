@@ -192,17 +192,6 @@ def no_holidays(city, period) -> MessageSpec:
     return b.build_stripped()
 
 
-def holidays_eve(city, lines):
-    """Рассылка накануне в стиле уведомлений: заголовок «🎉 Завтра праздник · Alkmaar» (не жирный, как у всех), ниже
-    пункты «• Sinterklaasavond — вечер подарков и шуточных стихов»."""
-    b = MessageBuilder()
-    b.title(" · ".join(part for part in ("🎉 Завтра праздник" if len(lines) == 1 else "🎉 Завтра праздники",
-                                         str(city or "").strip()) if part))
-    for line in lines:
-        b.line(f"• {line}")
-    return b.build_stripped()
-
-
 _USUAL_COUNTRIES = {"US", "USA", "GB", "UK"}
 _PREMIERE_GENRES = 2  # жанров в строке премьеры: больше — шум
 _READ_TITLE_MAX = 60  # заголовок статьи дня — в одну строку на телефоне

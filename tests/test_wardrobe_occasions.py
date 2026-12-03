@@ -74,13 +74,10 @@ def test_rule_notes_suggest_missing_basics_and_name_owned_accessories():
 
 def test_ai_notes_are_checked_and_replaced_by_rules():
     w = _closet(SHIRT, TROUSERS, LOAFERS)
-    good = occasions.checked_notes({"accessories": "кожаный ремень",
-                                    "buy": "Тёмно-синий блейзер — соберёт рубашку и брюки в строгий образ"}, w, "work")
-    assert good == {"accessories": "Кожаный ремень.",
-                    "buy": "Тёмно-синий блейзер — соберёт рубашку и брюки в строгий образ."}
-    bad = occasions.checked_notes({"accessories": "watch " * 30, "buy": "Голубая рубашка — к брюкам"}, w, "work")
-    rules = occasions.rule_notes(w, "work")
-    assert bad == rules  # длинно, не по-русски, уже есть в шкафу — правила
+    good = occasions.checked_notes({"accessories": "кожаный ремень"}, w, "work")
+    assert good == {"accessories": "Кожаный ремень."}
+    bad = occasions.checked_notes({"accessories": "watch " * 30}, w, "work")
+    assert bad == {"accessories": occasions.rule_notes(w, "work")["accessories"]}  # не по-русски, длинно — правила
 
 
 def test_outfit_studio_screen_is_one_look_with_style_and_idea():
@@ -150,19 +147,6 @@ def test_vest_and_hoodie_are_two_middle_layers():
     cool = {"tmax": 9, "tmin": 6, "feels_min": 5, "feels_max": 9}
     for outfit in wardrobe_outfit.top_outfits(w, cool, [], "", selected_styles=[], occasion="walk"):
         assert not {"v", "h"} <= {item["id"] for item in outfit}
-
-
-def test_buy_must_fit_the_occasion_and_shown_items():
-    w = _closet(TEE, JEANS, SNEAKERS)
-    shown = [{**TEE, "zone": "Верх"}, {**JEANS, "zone": "Низ"}, {**SNEAKERS, "zone": "Обувь"}]
-    rules = occasions.rule_notes(w, "walk")
-    off = occasions.checked_notes({"accessories": "рюкзак", "buy": "Тёмно-синий овершот - дополнит рубашку и брюки в "
-                                   "строгий образ"}, w, "walk", None, shown)
-    assert off["buy"] == rules["buy"]  # рубашки в вариантах нет, «строгий» — не про прогулку
-    blazer = occasions.checked_notes({"buy": "Тёмный блейзер — к джинсам"}, w, "walk", None, shown)
-    assert blazer["buy"] == rules["buy"]  # пиджак/блейзер на прогулку — неуместен
-    good = occasions.checked_notes({"buy": "Лёгкий овершот — второй слой поверх футболки"}, w, "walk", None, shown)
-    assert good["buy"] == "Лёгкий овершот — второй слой поверх футболки."
 
 
 def test_wear_with_lists_matching_items_from_the_closet(monkeypatch):

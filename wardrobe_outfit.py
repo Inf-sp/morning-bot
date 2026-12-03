@@ -137,18 +137,6 @@ def urban_2026_item_score(item):
     return score
 
 
-def is_urban_2026_base_top(item):
-    """Есть ли в шкафу базовый верх для современного городского комплекта."""
-    if outfit_role(item) != "base_top":
-        return False
-    facts = _item_facts(item)
-    if any(marker in facts for marker in _CITY_2026_STRICT_MARKERS) and not any(
-        marker in facts for marker in _CITY_2026_RELAXED_MARKERS
-    ):
-        return False
-    return any(marker in facts for marker in _CITY_2026_BASE_MARKERS + _CITY_2026_RELAXED_MARKERS)
-
-
 def _city_style_selected(selected_styles):
     return any(str(style or "").casefold() == _CITY_STYLE for style in (selected_styles or []))
 
@@ -488,49 +476,6 @@ def outfit_style_score(items, style):
     return score
 
 
-# ---------- подсчёт образов шкафа (статистика «Твой шкаф · 37 вещей · 528 образов») ----------
-# Два представительных дня: тёплый (без верхней одежды) и холодный (верхняя
-# одежда обязательна). Жёсткие фильтры — те же, что у подбора образа дня.
-_COUNT_DAYS = (({"tmax": 22, "warm": True}, False), ({"tmax": 2}, True))
-_MAX_BRIGHT_COLORS = 2  # три ярких цвета — уже не образ
-
-
-def _bright_count(item):
-    return min(_MAX_BRIGHT_COLORS + 1, sum(not _is_neutral_color(c) for c in (item.get("colors") or [])))
-
-
-def _count_pools(w, weather_ctx, cold):
-    candidates = select_outfit_candidates(w, weather_ctx)
-    pools = [
-        [it for it in candidates.get("Верх", []) if outfit_role(it) not in ("layer", "outerwear")],
-        candidates.get("Низ", []),
-        candidates.get("Обувь", []),
-    ]
-    if cold:
-        pools.append([it for it in candidates.get("Верхняя одежда", []) if outfit_role(it) == "outerwear"])
-    return pools
-
-
-def count_outfits(w):
-    """Точное число полных образов шкафа: верх + низ + обувь (+ верхняя одежда
-    в холод) без конфликта по погоде и не больше двух ярких цветов.
-
-    Считается по гистограмме ярких цветов, без перебора комбинаций, поэтому
-    результат точный и для большого шкафа.
-    """
-    total = 0
-    for weather_ctx, cold in _COUNT_DAYS:
-        dist = {0: 1}
-        for pool in _count_pools(w, weather_ctx, cold):
-            nxt = {}
-            for bright, count in dist.items():
-                for item in pool:
-                    value = bright + _bright_count(item)
-                    if value <= _MAX_BRIGHT_COLORS:
-                        nxt[value] = nxt.get(value, 0) + count
-            dist = nxt
-        total += sum(dist.values())
-    return total
 
 
 def choose_outfit_style(items, selected_styles):
@@ -906,71 +851,6 @@ def build_how_to_wear(items, style_tip=""):
     return actions[:3]
 
 
-_COLOR_CLAIM_MARKERS = (
-    "бел", "чёрн", "черн", "сер", "беж", "син", "голуб", "красн", "зелён",
-    "зелен", "корич", "бордов", "жёлт", "желт", "оранж", "розов", "фиолет",
-    "серебр", "золот",
-)
-_MATERIAL_CLAIM_MARKERS = (
-    "лён", "лен", "льнян", "хлоп", "шерст", "кашемир", "кож", "замш", "деним",
-    "шёлк", "шелк", "полиэстер", "вискоз", "трикотаж",
-)
-_FIT_CLAIM_MARKERS = ("посадк", "объём", "объем", "свободн", "широк", "узк", "прям", "притал", "оверсайз")
-_WARMTH_CLAIM_MARKERS = ("тёпл", "тепл", "утепл", "толст", "плотн", "лёгк", "легк", "тонк")
-_LENGTH_CLAIM_MARKERS = ("длинн", "коротк", "укороч")
-_DETAIL_CLAIM_MARKERS = ("воротник", "карман", "манжет", "капюшон", "принт", "вышив", "пуговиц", "молни", "фактур")
-_GARMENT_CLAIM_MARKERS = (
-    "верх", "низ", "обув", "аксессуар", "рубаш", "футбол", "лонгслив", "свитер", "худи", "куртк", "пиджак", "пальто",
-    "плащ", "ветровк", "брюк", "джинс", "чинос", "шорт", "юбк", "кед", "кроссов",
-    "лофер", "ботин", "сандал", "часы", "ремн", "сумк", "рюкзак", "шарф", "кепк", "очк",
-)
-
-
-def _facts_text(items):
-    chunks = []
-    for item in items:
-        chunks.extend(str(item.get(key) or "") for key in (
-            "name", "zone", "subcategory", "color", "color_secondary", "material", "length", "warmth",
-            "style", "fit", "formality",
-        ))
-        for key in ("colors", "season", "occasions"):
-            chunks.extend(str(value) for value in (item.get(key) or []))
-    return " ".join(chunks).casefold()
-
-
-def _claims_are_grounded(text, items):
-    """Проверяет только проверяемые фактические утверждения, без AI-семантики."""
-    claim = str(text or "").casefold()
-    facts = _facts_text(items)
-    if not claim:
-        return False
-    for markers in (_COLOR_CLAIM_MARKERS, _MATERIAL_CLAIM_MARKERS, _LENGTH_CLAIM_MARKERS,
-                    _DETAIL_CLAIM_MARKERS, _GARMENT_CLAIM_MARKERS):
-        for marker in markers:
-            if marker in claim and marker not in facts:
-                return False
-    if "светл" in claim and not any(marker in facts for marker in ("светл", "бел", "беж", "серебр", "голуб")):
-        return False
-    if any(marker in claim for marker in ("тём", "темн")) and not any(
-        marker in facts for marker in ("тём", "темн", "чёрн", "черн", "син", "корич", "бордов")
-    ):
-        return False
-    if any(marker in claim for marker in _FIT_CLAIM_MARKERS):
-        fit_facts = " ".join(str(item.get("fit") or "") + " " + str(item.get("name") or "") for item in items).casefold()
-        if not any(marker in fit_facts for marker in _FIT_CLAIM_MARKERS):
-            return False
-    physical_warmth_claim = re.sub(
-        r"л[её]гк\w*\s+(?:баз\w*|палитр\w*|образ\w*)",
-        "",
-        claim,
-    )
-    if any(marker in physical_warmth_claim for marker in _WARMTH_CLAIM_MARKERS):
-        warmth_facts = " ".join(str(item.get("warmth") or "") + " " + str(item.get("name") or "") for item in items).casefold()
-        if not any(marker in warmth_facts for marker in _WARMTH_CLAIM_MARKERS):
-            return False
-    if re.search(r"(?:объ[её]мн\w*\s+рукав|рукав\w*\s+объ[её]мн)", claim):
-        return False
-    return True
 
 
 def save_outfit_feedback(cid, item_ids, weather_tags):

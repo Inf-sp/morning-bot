@@ -373,11 +373,6 @@ def _card_args(c):
     return token, short_id, int(genre_index), int(page)
 
 
-def _token_id(c):
-    _op, token, short_id = c.data.split(":", 2)
-    return token, short_id
-
-
 def _genre_args(c):
     _op, token, genre_index, page = c.data.split(":", 3)
     return token, int(genre_index), int(page)

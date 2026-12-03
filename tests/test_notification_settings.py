@@ -42,6 +42,9 @@ def test_every_time_option_has_a_scheduled_job(monkeypatch):
         if kind == "trip_day":  # по местному времени поездки — одна задача каждые 15 минут
             assert "trip_day_repeating" in names
             continue
+        if kind == "holidays":  # снята: праздники и концерты завтра — в «Плане на завтра», задания нет
+            assert not any(name.startswith("holidays_") for name in names)
+            continue
         for slot in options:
             assert f"{kind}_{slot.replace(':', '')}" in names
 
@@ -128,72 +131,6 @@ def test_myday_skips_disabled_blocks_without_preparing_them(monkeypatch):
     text, _entities = myday._build_day_text("42")
 
     assert "Погода" not in text and "©" not in text
-
-
-def test_holidays_eve_sends_tomorrow_holiday_and_local_events_only_when_any(monkeypatch):
-    import asyncio
-    import local_events
-    import public_holidays
-    sent = []
-
-    class Bot:
-        async def send_message(self, **kwargs):
-            sent.append(kwargs)
-
-    monkeypatch.setattr(settings.store, "get_settings", lambda _cid: {"city": "Амстердам", "cc": "NL"})
-    import leisure_concerts
-    monkeypatch.setattr(leisure_concerts, "favorite_concerts_on", lambda _cid, _day: [])
-    monkeypatch.setattr(public_holidays, "holiday_lines", lambda _cc, _day: ["Сегодня: A", "Завтра: Koningsdag — День короля"])
-    monkeypatch.setattr(local_events, "starting_on", lambda _cid, _day, fetch=True: ["Amsterdam Pride — прайд-фестиваль"])
-    asyncio.run(settings._send_holidays_eve(Bot(), "42"))
-    assert sent[0]["text"] == "🎉 Завтра праздники · Амстердам\n\n• Koningsdag — День короля\n• Amsterdam Pride — прайд-фестиваль"
-
-    sent.clear()
-    monkeypatch.setattr(public_holidays, "holiday_lines", lambda *_a: [])
-    monkeypatch.setattr(local_events, "starting_on", lambda *_a, **_k: [])
-    asyncio.run(settings._send_holidays_eve(Bot(), "42"))
-    assert sent == []  # нечего сказать — без сообщения
-
-
-def test_concert_eve_comes_for_favorite_artist_tomorrow_even_without_holidays(monkeypatch):
-    import asyncio
-    from datetime import date
-    import leisure_concerts
-    import local_events
-    import public_holidays
-    sent = []
-
-    class Bot:
-        async def send_message(self, **kwargs):
-            sent.append(kwargs)
-
-    tomorrow = date(2026, 11, 4)
-    event = {"name": "Muse: Will of the People Tour", "url": "https://tickets.example/muse",
-             "dates": {"start": {"localDate": tomorrow.isoformat(), "localTime": "20:00:00"}},
-             "classifications": [{"genre": {"name": "Rock"}}],
-             "priceRanges": [{"min": 65, "currency": "EUR"}],
-             "_embedded": {"venues": [{"name": "Ziggo Dome", "address": {"line1": "De Passage 100"},
-                                       "city": {"name": "Amsterdam"}}]}}
-    later = {**event, "name": "Placebo", "dates": {"start": {"localDate": "2026-11-09"}}}
-    monkeypatch.setattr(leisure_concerts.store, "get_settings", lambda _cid: {"city": "Alkmaar", "cc": "NL"})
-    monkeypatch.setattr(leisure_concerts, "_concerts_cache_get", lambda _cid, _cc: [event, later])
-    assert [c["artist"] for c in leisure_concerts.favorite_concerts_on("42", tomorrow)] == ["Muse"]
-
-    monkeypatch.setattr(settings.store, "get_settings", lambda _cid: {"city": "Alkmaar", "cc": "NL"})
-    monkeypatch.setattr(public_holidays, "holiday_lines", lambda *_a: [])
-    monkeypatch.setattr(local_events, "starting_on", lambda *_a, **_k: [])
-    async def notes(names):
-        return {leisure_concerts._concert_identity_text("Muse"): {"about": "Стадионный рок с оркестром.", "fame": 9}}
-    monkeypatch.setattr(leisure_concerts, "artist_notes", notes)
-    asyncio.run(settings._send_concerts_eve(Bot(), "42", tomorrow))
-    text = sent[0]["text"]
-    assert text.startswith("🎫 Завтра концерт · среда, 4 ноября\n\nMuse — Стадионный рок с оркестром.\n"
-                           "Начало: 20:00\n\nГде: Ziggo Dome, De Passage 100, Amsterdam\n")
-    assert "Билеты: от 65 EUR" in text and "Тур: Muse: Will of the People Tour" in text
-    assert [e.url for e in sent[0]["entities"] if e.type == "text_link"] == ["https://tickets.example/muse"]
-    sent.clear()
-    asyncio.run(settings._send_concerts_eve(Bot(), "42", date(2026, 11, 5)))
-    assert sent == []
 
 
 def test_trip_day_comes_at_8_local_time_once_a_day(monkeypatch):

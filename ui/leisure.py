@@ -746,38 +746,11 @@ def runtime_label(minutes, *, episode=False) -> str:
 
 
 
-def _today_name(b: MessageBuilder, pick, meta=True) -> None:
-    """«**Имя**(ссылка) · метаданные» без перевода строки."""
-    name = " ".join(str(pick.get("name") or "").split())
-    url = str(pick.get("url") or "").strip()
-    b.bold_link(name, url) if url else b.bold(name)
-    values = [" ".join(str(value).split()) for value in pick.get("meta") or () if str(value or "").strip()]
-    if meta and values:
-        b.text_line(" · " + " · ".join(values))
-
-
 def _finish_sentence(text) -> str:
     return text if text[-1:] in ".!?…" else f"{text}."
 
 
-_TODAY_PREMIERE_TYPE = {"movie": "фильм", "series": "сериал", "music": "альбом"}
 _TODAY_ABOUT_MAX = 160  # описание премьеры в плане на завтра — одно предложение, не длиннее
-
-
-def today_premiere(card) -> dict:
-    """Премьера «Событий» → строка «Премьер недели»: «**Билли и мир магии** (фильм · приключения · анимация ·
-    🇺🇸 USA · 25 ноября) — описание»; у альбома — «**Stray Kids** (альбом «SUIATSU» · Поп · 🇰🇷 KR · 25 ноября)».
-    Жанров — не больше двух."""
-    kind = card.get("premiere")
-    values = [" ".join(str(value).split()) for value in card.get("meta") or () if str(value or "").strip()]
-    label = _TODAY_PREMIERE_TYPE.get(kind, "фильм")
-    if kind == "music" and values and values[0].startswith("«"):
-        label, values = f"{label} {values[0]}", values[1:]
-    meta = [label]
-    for value in values:
-        meta += value.split(" · ")[:2] if " · " in value else [value]
-    return {"kind": "premiere", "name": card.get("name") or "", "url": card.get("url") or "",
-            "meta": [*meta, _event_date_label(card.get("date"))], "about": card.get("about") or ""}
 
 
 # Главный экран Досуга: премьеры одним списком — фильм, сериал, альбом.
@@ -858,21 +831,6 @@ def leisure_today_screen(lineup, *, place="", library=None, reply_markup=None) -
         b.italic(library_stats_line(library.get("movies"), library.get("artists")))
         b.newline()
     return b.build_stripped(reply_markup=reply_markup)
-
-
-def _trip_titles(b: MessageBuilder, label, items) -> None:
-    """«Кино страны:» — по строке на фильм или сериал: название жирной ссылкой на трейлер · год · жанры."""
-    if not items:
-        return
-    b.spacer()
-    b.bold(f"{label}:")
-    b.newline()
-    for item in items:
-        b.text_line("• ")  # пункт списка — «•», как везде
-        b.bold_link(item["title"], trailer_link(item))
-        meta = [str(item.get("year") or ""), str(item.get("genres") or "").replace(", ", " · ")]
-        b.text_line("".join(f" · {value}" for value in meta if value.strip()))
-        b.newline()
 
 
 def _trip_music(b: MessageBuilder, hits, legends) -> None:
@@ -1111,48 +1069,6 @@ def concert_genres_kb(genres):
     rows.append([InlineKeyboardButton("Все концерты", callback_data="lz_conc_0")])
     rows.append(nav_row("lz_conc_0"))
     return InlineKeyboardMarkup(rows)
-
-
-def concerts_eve(concerts, day=None) -> MessageSpec:
-    """Рассылка накануне: «🎫 Завтра концерт · среда, 4 ноября», на концерт — имя жирной ссылкой на билеты, фраза об
-    артисте и строки «**Начало:** 20:00 / Где / Жанр / Билеты / Тур» — подпись жирным, как во всех уведомлениях
-    (только то, что известно)."""
-    b = MessageBuilder()
-    when = ""
-    if day is not None:
-        weekday = ("понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье")[day.weekday()]
-        when = f"{weekday}, {_format_date_label(day, include_year=False)}"
-    b.title(" · ".join(part for part in ("🎫 Завтра концерт" if len(concerts) == 1 else "🎫 Завтра концерты", when)
-                       if part))
-    for number, concert in enumerate(concerts):
-        if number:
-            b.spacer()
-        name, url = str(concert.get("artist") or concert.get("title") or "").strip(), str(concert.get("url") or "")
-        b.bold_link(name, url) if url.startswith("http") else b.bold(name)
-        about = str(concert.get("about") or "").strip()
-        b.text_line(f" — {about}" if about else "")
-        b.newline()
-        place = ", ".join(part for part in (concert.get("venue"), concert.get("address"), concert.get("city"))
-                          if str(part or "").strip())
-        title = str(concert.get("title") or "").strip()
-        rows = [
-            ("Начало", concert.get("time")),
-            ("Где", place),
-            ("Жанр", str(concert.get("genre") or "").lower()),
-            ("Билеты", concert.get("price")),
-            ("Тур", title if title and title.casefold() != name.casefold() else ""),
-        ]
-        for label, value in rows:
-            if str(value or "").strip():
-                b.labeled_line(label, str(value).strip(), lowercase=False)
-    return b.build_stripped()
-
-
-def no_month_concerts(title="🎫 Ближайшие концерты") -> MessageSpec:
-    b = MessageBuilder()
-    b.title(title)
-    b.line("В ближайшие 30 дней концертов рядом не нашлось.")
-    return b.build_stripped()
 
 
 WEEK_PAGES = ("movie", "series", "music")  # «Премьеры недели»: виды в меню по порядку

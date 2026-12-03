@@ -185,7 +185,7 @@ JSON без Markdown: {{"looks":[{{"id":0,"about":""}}],"accessories":""}}"""
 
 def describe_studio(looks, names, ctx, styles, prefs_text, occasion, closet, budget_seconds=20):
     """«Другие образы»: {"about": [предложение на образ], "accessories": ""} — сырые тексты AI (проверяет
-    wardrobe_occasions.checked_look_about / checked_notes). AI не ответил — None: всё из правил кода."""
+    wardrobe_occasions.checked_look_about, checked_notes). AI не ответил — None: всё из правил кода."""
     if not looks:
         return None
     try:
