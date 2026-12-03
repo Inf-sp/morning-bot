@@ -211,6 +211,35 @@ def describe_studio(looks, names, ctx, styles, prefs_text, occasion, closet, bud
     return {"about": about, "accessories": str(data.get("accessories") or "")}
 
 
+def fit_verdict(item, facts, closet, budget_seconds=8):
+    """«Надо ли оно мне?»: вердикт стилиста по вещи и шкафу — {"kind": match|duplicate|conflict, "reason": ""}; код уже
+    посчитал сочетания и похожие (facts), AI объясняет по-человечески. Сбой — None (вердикт кода)."""
+    import secure
+    closet_lines = "\n".join(f"- {it.get('zone')}: {public_item_name(it)}" for it in closet)
+    known = (f"сочетаний с вещами шкафа: {facts.get('combos', 0)}; лучше всего с: "
+             f"{', '.join(public_item_name(m) for m in facts.get('matches') or []) or 'ни с чем'}; "
+             f"похожие в шкафу: {', '.join(facts.get('similar') or []) or 'нет'}")
+    prompt = f"""Ты персональный стилист. Пользователь в магазине и спрашивает, нужна ли ему эта вещь.
+Новая вещь: {secure.wrap_untrusted(_item_line(item), "вещь")}
+Расчёт по правилам сочетаний: {known}
+Шкаф:
+{secure.wrap_untrusted(closet_lines, "шкаф")}
+
+kind — match (хорошо дополнит шкаф), duplicate (похожие уже есть — не нужна), conflict (не сочетается с тем, что
+есть). reason — одно предложение по-русски до 160 символов, конкретно, с вещами из шкафа и числом сочетаний, без «купи»:
+match — «Отлично зайдёт к оливковым брюкам и бежевой рубашке — 6 сочетаний»; duplicate — «У тебя уже есть 3 похожих
+чёрных лонгслива — не бери»; conflict — «Не подходит ни к одной твоей паре обуви». Не выдумывай вещи, которых нет в
+шкафу.
+JSON без Markdown: {{"kind":"match","reason":""}}"""
+    try:
+        data = ai.llm_json(prompt, 300, tier="smart", module="wardrobe", budget_seconds=budget_seconds,
+                           schema=ai.schema_object({"kind": "string", "reason": "string"}, ("kind", "reason")))
+    except Exception as exc:
+        _log.warning("Wardrobe fit verdict failed: %s", exc)
+        return None
+    return data if isinstance(data, dict) else None
+
+
 INTERACTIVE_BUDGET_S = 6  # пользователь ждёт экран: стилист не ответил за 6 с — лучший комплект по оценке кода
 
 

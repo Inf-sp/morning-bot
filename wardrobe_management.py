@@ -160,15 +160,109 @@ JSON: {{"items":[{{"zone":"","subcategory":"","name":"","brand":"","color":"","c
     await send_fit_check(bot, cid, clothes)
 
 
+_URL_RE = re.compile(r"https?://\S+", re.I)
+_LINK_TIMEOUT = 8
+_LINK_MAX_BYTES = 2 * 1024 * 1024
+
+
+def _public_host(url) -> bool:
+    """Ссылка ведёт в интернет, а не на сервер бота: адрес хоста не частный, не локальный и не служебный (защита от
+    запросов к метаданным облака и внутренним адресам)."""
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False
+    try:
+        addresses = {info[4][0] for info in socket.getaddrinfo(parsed.hostname, parsed.port or None)}
+    except OSError:
+        return False
+    return bool(addresses) and all(ipaddress.ip_address(address.split("%")[0]).is_global for address in addresses)
+
+
+def _fetch(url, accept="text/html"):
+    """GET публичной ссылки без авто-редиректов (каждый редирект проверяется заново), до _LINK_MAX_BYTES; иначе None."""
+    import requests
+    from urllib.parse import urljoin
+    for _hop in range(4):
+        if not _public_host(url):
+            return None
+        response = requests.get(url, timeout=_LINK_TIMEOUT, allow_redirects=False, stream=True,
+                                headers={"User-Agent": "Mozilla/5.0 (compatible; personal-bot)", "Accept": accept})
+        if response.is_redirect and response.headers.get("location"):
+            url = urljoin(url, response.headers["location"])
+            continue
+        if response.status_code != 200:
+            return None
+        body = response.raw.read(_LINK_MAX_BYTES + 1, decode_content=True)
+        return None if len(body) > _LINK_MAX_BYTES else (body, response.headers.get("content-type", ""))
+    return None
+
+
+def _meta(html, name) -> str:
+    import html as html_lib
+    match = re.search(rf'<meta[^>]+(?:property|name)=["\']{re.escape(name)}["\'][^>]*content=["\']([^"\']+)', html,
+                      re.I) or re.search(rf'<meta[^>]+content=["\']([^"\']+)["\'][^>]*(?:property|name)=["\']'
+                                         rf'{re.escape(name)}["\']', html, re.I)
+    return html_lib.unescape(match.group(1)).strip() if match else ""
+
+
+async def fit_from_text(bot, cid, text):
+    """«Надо ли оно мне?» по ссылке или описанию: ссылка на товар — картинка товара (og:image) через распознавание
+    фото, нет картинки — название и описание страницы как текст; просто текст — разбор как при добавлении."""
+    import asyncio
+    url = (_URL_RE.search(text or "") or [None])[0]
+    if url:
+        try:
+            page = await asyncio.to_thread(_fetch, url)
+            html = page[0].decode("utf-8", "replace") if page else ""
+            image_url = _meta(html, "og:image")
+            image = await asyncio.to_thread(_fetch, image_url, "image/*") if image_url.startswith("http") else None
+            if image and image[1].startswith("image/"):
+                await add_item_photo(bot, cid, image[0], image[1].split(";")[0],
+                                     secure.clamp(_meta(html, "og:title") or ""))
+                return
+            text = " ".join(part for part in (_meta(html, "og:title"), _meta(html, "og:description")) if part)
+        except Exception:
+            _log.info("fit check: link not readable", exc_info=True)
+            text = ""
+        if not text:
+            store.pending_input[str(cid)] = "wardrobe_fit"
+            await bot.send_message(chat_id=cid, text="Не получилось открыть ссылку. Пришли фото вещи или опиши её.",
+                                   reply_markup=_wardrobe._back_kb())
+            return
+    try:
+        items = await _parse_items(text)
+    except Exception as error:
+        await verify.safe_error(bot, cid, error, back="m_wardrobe")
+        return
+    clothes = [item for item in items or () if is_clothing(item)]
+    if not clothes:
+        store.pending_input[str(cid)] = "wardrobe_fit"
+        await bot.send_message(chat_id=cid, text="Не понял, что за вещь. Пришли фото или опиши её: «Чёрный лонгслив».",
+                               reply_markup=_wardrobe._back_kb())
+        return
+    await send_fit_check(bot, cid, clothes)
+
+
 _PENDING_FIT = {}  # чат → вещи с фото, ждут «Добавить в шкаф» / «Не добавлять» (в памяти: фото — разовый вопрос)
 
 
 async def send_fit_check(bot, cid, items):
-    """Фото вещи → «🛍️ Примерка»: вердикт, с чем из шкафа сочетается, есть ли похожая (wardrobe.fit_check, без AI);
-    в шкаф вещь не попадает, пока не нажата «✅ Добавить в шкаф» (w_fit_add); «Не добавлять» (w_fit_skip) — забыть."""
-    check = _wardrobe.fit_check(store.load_wardrobe(cid), items[0])
+    """«Надо ли оно мне?»: вещь (фото, ссылка или описание) → вердикт «подходит / похожая уже есть / не подходит».
+    Сочетания и похожие считает код (wardrobe.fit_check), объяснение пишет стилист (wardrobe_stylist.fit_verdict,
+    проверка — wardrobe.checked_fit_verdict; сбой — вердикт кода). В шкаф вещь не попадает, пока не нажата
+    «✅ Добавить в шкаф» (w_fit_add); «Не добавлять» (w_fit_skip) — забыть."""
+    import asyncio
+    import wardrobe_stylist
+    w = store.load_wardrobe(cid)
+    facts = _wardrobe.fit_check(w, items[0])
+    closet = [{**item, "zone": zone} for zone, _sub, item in _flat_wardrobe_items(w)]
+    answer = await asyncio.to_thread(wardrobe_stylist.fit_verdict, items[0], facts, closet)
+    check = _wardrobe.checked_fit_verdict(answer, facts, w, items[0])
     _PENDING_FIT[str(cid)] = list(items)
-    msg = wardrobe_ui.fit_check_screen(public_item_name(items[0]), check["verdict"],
+    msg = wardrobe_ui.fit_check_screen(public_item_name(items[0]), check["kind"], check["reason"],
                                        [public_item_name(match) for match in check["matches"]],
                                        check["similar"], len(items) - 1)
     kb = _wardrobe._kb([[("✅ Добавить в шкаф", "w_fit_add")], [("Не добавлять", "w_fit_skip")],
