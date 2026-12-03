@@ -129,3 +129,11 @@ def _everyone_recently_active(monkeypatch):
     """Ночной прогрев в тестах идёт всем пользователям; фильтр по активности проверяет свой тест."""
     import tracking
     monkeypatch.setattr(tracking, "recently_active", lambda cids, _days, now=None: list(cids))
+
+
+@pytest.fixture(autouse=True)
+def _no_gemini_decisions(monkeypatch):
+    """Gemini Decisions API в тестах не вызывается: сценарии идут по своим правилам; нужный тест подставит ответ."""
+    import ai
+    monkeypatch.setattr(ai, "decide", lambda *_a, **_k: None)
+    yield

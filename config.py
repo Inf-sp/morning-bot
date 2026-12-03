@@ -58,6 +58,8 @@ ADMIN_ALERTS_KEY = "admin_alerts.json"  # {сервис: дата} — что у
 API_LIMIT_RESERVE_SHARE = 0.95
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
 GEMINI_DAILY_LIMIT = _env_int("GEMINI_DAILY_LIMIT", 0)
+# Gemini Decisions API (пилот на «Статьях»): модель структурированных решений; пусто — пилот выключен.
+GEMINI_DECISION_MODEL = os.environ.get("GEMINI_DECISION_MODEL", "gemini-decision-1").strip()
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 GROQ_SIMPLE_MODEL = os.environ.get("GROQ_SIMPLE_MODEL", "openai/gpt-oss-20b").strip() or "openai/gpt-oss-20b"
 GROQ_STANDARD_MODEL = os.environ.get("GROQ_STANDARD_MODEL", "qwen/qwen3.8-27b").strip() or "qwen/qwen3.8-27b"

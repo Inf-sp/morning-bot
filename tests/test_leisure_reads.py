@@ -5,9 +5,12 @@ from datetime import date, datetime
 os.environ.setdefault("TELEGRAM_TOKEN", "test-token")
 os.environ.setdefault("GEMINI_API_KEY", "test-key")
 
+import ai
 import config
 import leisure_reads
 from ui import leisure as leisure_ui
+
+_REAL_DECIDE = ai.decide  # conftest отключает Decisions API; здесь проверяется сам вызов
 
 
 def _profile(monkeypatch):
@@ -298,3 +301,57 @@ def test_every_article_theme_has_label_interests_and_https_sources():
     assert {"De Correspondent", "Follow the Money"} <= names["nl"] and reads._SOURCE_LANG["Follow the Money"] == "NL"
     assert {"Autostraddle", "LGBTQ Nation", "GCN", "Out Magazine", "Advocate"} <= names["lgbt"]
     assert names["places"] == {"Atlas Obscura", "Smithsonian Magazine"} and names["nature"] == {"Mongabay"}
+
+
+def test_decisions_drop_non_articles_and_rank_by_interest(monkeypatch):
+    pools = [("science", [{"title": "Webinar: register now", "summary": ""},
+                          {"title": "Black holes merge", "summary": ""},
+                          {"title": "Quantum clock", "summary": ""}])]
+    calls = []
+
+    def decide(text, questions, budget_seconds=8):
+        calls.append((text, questions))
+        return {"i0_skip": {"choice": "yes", "confidence": 0.9}, "i1_skip": {"choice": "no", "confidence": 0.9},
+                "i2_skip": {"choice": "yes", "confidence": 0.4},  # неуверенно — остаётся
+                "i0_interest": {"choice": 0.9, "confidence": 1}, "i1_interest": {"choice": 0.3, "confidence": 1},
+                "i2_interest": {"choice": 0.8, "confidence": 1}}
+
+    monkeypatch.setattr(leisure_reads.ai, "decide", decide)
+    assert leisure_reads._decided(pools, 2) == [("science", [pools[0][1][2], pools[0][1][1]])]
+    assert len(calls) == 1 and calls[0][1]["i0_skip"]["type"] == "noul"  # один запрос на все статьи
+    assert calls[0][1]["i1_interest"]["type"] == "score"
+
+
+def test_without_decisions_reads_keep_own_order():
+    pools = [("science", [{"title": "A"}, {"title": "B"}, {"title": "C"}]), ("design", [])]
+    assert leisure_reads._decided(pools, 2) == [("science", [{"title": "A"}, {"title": "B"}]), ("design", [])]
+
+
+def test_decision_answers_accept_dict_or_list():
+    import ai
+    assert ai.decision_answers({"answers": {"a": {"choice": "YES", "confidence": "0.8"}}}) == {
+        "a": {"choice": "yes", "confidence": 0.8}}
+    assert ai.decision_answers({"answers": [{"question": "b", "answer": "0.6"}, {"name": "c"}]}) == {
+        "b": {"choice": 0.6, "confidence": 1.0}}
+    assert ai.decision_answers({"error": "x"}) == {} and ai.decision_answers(None) == {}
+
+
+def test_decide_posts_one_request_and_pauses_after_404(monkeypatch):
+    sent = []
+
+    class Response:
+        def __init__(self, status, body):
+            self.status_code, self.ok, self._body = status, status < 400, body
+
+        def json(self):
+            return self._body
+
+    replies = [Response(200, {"answers": {"x": {"choice": "no", "confidence": 0.9}}}), Response(404, {})]
+    monkeypatch.setattr(ai.requests, "post", lambda url, headers, json, timeout: sent.append((url, json)) or replies.pop(0))
+    monkeypatch.setattr(ai.config, "GEMINI_DECISION_MODEL", "gemini-decision-1")
+    monkeypatch.setattr(ai, "_DECISIONS_OFF_UNTIL", {"ts": 0.0})
+    questions = {"x": {"type": "noul", "instructions": "Is it?"}}
+    assert _REAL_DECIDE("text", questions) == {"x": {"choice": "no", "confidence": 0.9}}
+    assert sent[0][0].endswith("/v1beta/decisions") and sent[0][1]["model"] == "gemini-decision-1"
+    assert _REAL_DECIDE("text", questions) is None  # 404 — схема не та
+    assert _REAL_DECIDE("text", questions) is None and len(sent) == 2  # сутки без запросов

@@ -2255,3 +2255,72 @@ async def achat_chain_stream(history, cid=None, on_delta=None,
             # thread. It is bounded by the free-chat deadline and its queued
             # output is no longer consumed by a cancelled Telegram update.
             worker_task.cancel()
+
+
+# ---------- Gemini Decisions API: структурированные решения (пилот на «Статьях») ----------
+_DECISIONS_URL = "https://generativelanguage.googleapis.com/v1beta/decisions"
+_DECISIONS_OFF_SECONDS = 24 * 3600  # 400 / 404 — схема или модель не та: сутки не пробуем, работают обычные фильтры
+_DECISIONS_OFF_UNTIL = {"ts": 0.0}
+
+
+def _decision_value(raw):
+    """Ответ на один вопрос → {"choice": "yes"/"no"/вариант или число, "confidence": 0–1}; непонятное — None."""
+    if not isinstance(raw, dict):
+        return None
+    choice = next((raw[key] for key in ("choice", "answer", "value", "score") if raw.get(key) is not None), None)
+    if choice is None:
+        return None
+    if isinstance(choice, str):
+        choice = choice.strip().casefold()
+        with contextlib.suppress(ValueError):
+            choice = float(choice)
+    try:
+        confidence = float(raw.get("confidence", 1.0))
+    except (TypeError, ValueError):
+        confidence = 0.0
+    return {"choice": choice, "confidence": max(0.0, min(1.0, confidence))}
+
+
+def decision_answers(data) -> dict:
+    """Ответ Decisions API → {имя вопроса: {"choice", "confidence"}}. Терпит словарь и список ответов."""
+    answers = (data or {}).get("answers") if isinstance(data, dict) else None
+    if isinstance(answers, list):
+        answers = {str(row.get("question") or row.get("name") or ""): row for row in answers if isinstance(row, dict)}
+    if not isinstance(answers, dict):
+        return {}
+    parsed = {name: _decision_value(raw) for name, raw in answers.items() if name}
+    return {name: value for name, value in parsed.items() if value}
+
+
+def decide(input_text, questions, budget_seconds=8) -> dict | None:
+    """Gemini Decisions API: один запрос — много вопросов «да / нет / не ясно», выбор и оценка по одному входу.
+    questions — {имя: {"type": "noul" | "choice" | "score", "instructions": …}}. Ответ — decision_answers; ключа или
+    модели нет, сбой, пауза после 400/404 — None: сценарий берёт свои правила."""
+    if not (config.GEMINI_API_KEY and config.GEMINI_DECISION_MODEL and questions and input_text):
+        return None
+    if time.time() < _DECISIONS_OFF_UNTIL["ts"]:
+        return None
+    payload = {"model": config.GEMINI_DECISION_MODEL, "input": str(input_text), "questions": questions}
+    started = time.time()
+    try:
+        response = requests.post(_DECISIONS_URL, headers={"x-goog-api-key": config.GEMINI_API_KEY}, json=payload,
+                                 timeout=max(1.0, float(budget_seconds)))
+    except requests.exceptions.RequestException as error:
+        api_usage.record_request("gemini_decisions", ok=False, error=type(error).__name__)
+        _log.info("gemini decisions unavailable: %r", error)
+        return None
+    latency = int((time.time() - started) * 1000)
+    if response.status_code in (400, 404):
+        _DECISIONS_OFF_UNTIL["ts"] = time.time() + _DECISIONS_OFF_SECONDS
+    if not response.ok:
+        api_usage.record_request("gemini_decisions", ok=False, status_code=response.status_code,
+                                 error=f"http_{response.status_code}", latency_ms=latency)
+        _log.info("gemini decisions http %s", response.status_code)
+        return None
+    try:
+        answers = decision_answers(response.json())
+    except ValueError:
+        answers = {}
+    api_usage.record_request("gemini_decisions", ok=bool(answers), status_code=response.status_code,
+                             error="" if answers else "unparsed", latency_ms=latency)
+    return answers or None
