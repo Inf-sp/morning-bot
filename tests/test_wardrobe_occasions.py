@@ -181,3 +181,38 @@ def test_wear_with_lists_matching_items_from_the_closet(monkeypatch):
 def test_item_card_has_want_to_wear_button(monkeypatch):
     import routing
     assert routing.resolve_callback_handler("w_wear_abc")["handled"]
+
+
+def test_canvas_sneakers_are_not_for_dutch_rain_and_snow():
+    import wardrobe_rules as rules
+    vans = {"name": "Чёрные Vans Old Skool", "zone": "Обувь", "subcategory": "Кеды"}
+    leather = {"name": "Белые кожаные кеды", "zone": "Обувь", "subcategory": "Кеды"}
+    assert not rules.rain_shoe_ok(vans) and rules.rain_shoe_ok(leather)
+    assert rules.weather_status(vans) == "не для дождя и снега"
+    assert rules.weather_status({"name": "Зелёная куртка", "zone": "Верхняя одежда", "rain_ok": True}) == \
+        "подходит для дождя"
+    cold = {"tmax": 2, "tmin": -1, "feels_min": -1, "feels_max": 2}
+    assert not rules.allowed(vans, cold) and rules.allowed(leather, cold)  # слякоть и гололёд — без кед
+
+
+def test_often_recommended_item_yields_to_forgotten_one():
+    from datetime import date, timedelta
+    today = date.today()
+    history = [{"date": (today - timedelta(days=day)).isoformat(), "item_ids": ["k"]} for day in range(4, 12)]
+    assert wardrobe_outfit.recommendation_counts(history, (today - timedelta(days=30)).isoformat()) == {"k": 8}
+    base = [{**TEE, "zone": "Верх"}, {**JEANS, "zone": "Низ"}]
+    sneakers, loafers = {**SNEAKERS, "zone": "Обувь"}, {**LOAFERS, "zone": "Обувь"}
+    worn = wardrobe_outfit.score_outfit([*base, sneakers], MILD, history, "")
+    fresh = wardrobe_outfit.score_outfit([*base, loafers], MILD, history, "")
+    assert fresh > worn  # кроссовки советовали 8 раз за месяц — лоферы, которых не было, выше
+
+
+def test_item_card_shows_weather_status_and_how_often_recommended(monkeypatch):
+    from datetime import date
+    from ui import wardrobe as wardrobe_ui
+    monkeypatch.setattr(wardrobe.store, "get_wardrobe_history", lambda _cid: [
+        {"date": "2026-12-01", "item_ids": ["k"]}, {"date": "2026-11-20", "item_ids": ["k"]}])
+    rating = wardrobe.item_rating("42", {"id": "k", "name": "Чёрные Vans", "zone": "Обувь"}, date(2026, 12, 3))
+    assert rating == {"weather": "не для дождя и снега", "shown": 2, "last_days": 2}
+    text = wardrobe_ui.item_card({"name": "Чёрные Vans", "zone": "Обувь"}, **rating).text
+    assert "Погода: не для дождя и снега" in text and "В образах: 2 раза за месяц · последний — 2 дня назад" in text

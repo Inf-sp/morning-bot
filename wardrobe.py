@@ -974,13 +974,31 @@ def toggle_oversize(cid, item_id) -> bool:
     return ok
 
 
+def item_rating(cid, item, today=None) -> dict:
+    """Для карточки вещи: для какой погоды (wardrobe_rules.weather_status), сколько раз её советовали в образе дня за
+    ROTATION_DAYS и сколько дней назад последний раз (по истории образов и last_used)."""
+    from datetime import date as _date, timedelta as _timedelta
+    import wardrobe_outfit
+    today = today or _date.fromisoformat(_day_key())
+    since = (today - _timedelta(days=wardrobe_outfit.ROTATION_DAYS)).isoformat()
+    history = store.get_wardrobe_history(cid)
+    shown = wardrobe_outfit.recommendation_counts(history, since).get(item.get("id"), 0)
+    dates = [str(entry.get("date") or "") for entry in history if item.get("id") in (entry.get("item_ids") or ())]
+    last = max([*dates, str(item.get("last_used") or "")], default="")
+    try:
+        last_days = (today - _date.fromisoformat(last[:10])).days if last else None
+    except ValueError:
+        last_days = None
+    return {"weather": wardrobe_rules.weather_status(item), "shown": shown, "last_days": last_days}
+
+
 async def send_item_card(bot, cid, item_id, q=None):
     _cancel_wardrobe_input(cid)
     zone, _subcat, item = _find_item(cid, item_id)
     if not item:
         await bot.send_message(chat_id=cid, text="Этой вещи уже нет в шкафу.", reply_markup=closet_kb())
         return
-    msg = wardrobe_ui.item_card(item)
+    msg = wardrobe_ui.item_card(item, **item_rating(cid, {**item, "zone": zone}))
     zone_slug = ZONE_SLUG.get(zone, "oth")
     rows = [
         [(delete_label("Удалить"), f"w_delete_{item_id}")],

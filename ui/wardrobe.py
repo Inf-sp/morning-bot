@@ -272,7 +272,9 @@ def wear_with_screen(item_name, names) -> MessageSpec:
     return b.build_stripped()
 
 
-def item_card(item):
+def item_card(item, weather="", shown=None, last_days=None):
+    """Карточка вещи: категория, цвет, тепло, свойства; «Погода:» — для какой погоды (wardrobe_rules.weather_status);
+    «В образах:» — сколько раз советовали за месяц и когда последний раз (ротация шкафа)."""
     item = item or {}
     b = MessageBuilder()
     b.section(_clean_text(item.get("name")) or "Вещь")
@@ -289,6 +291,13 @@ def item_card(item):
         b.labeled_line("Посадка", item["fit"])
     if item.get("style"):
         b.labeled_line("Стиль", str(item["style"]).replace("/", " · "))
+    if weather:
+        b.labeled_line("Погода", weather)
+    if shown is not None:
+        times = f"{shown} {ru_plural(shown, 'раз', 'раза', 'раз')} за месяц" if shown else "ни разу за месяц"
+        when = ("" if last_days is None else " · последний — сегодня" if last_days == 0
+                else f" · последний — {last_days} {ru_plural(last_days, 'день', 'дня', 'дней')} назад")
+        b.labeled_line("В образах", times + when)
     return b.build_stripped()
 
 

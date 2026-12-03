@@ -84,6 +84,8 @@ def allowed(item, ctx):
             return False
     if zone == "Низ" and ctx.get("has_rain") and _has(item, _LIGHT_BOTTOM) and low is not None and low < 18:
         return False
+    if zone == "Обувь" and not rain_shoe_ok(item) and low is not None and low < WET_COLD_FEELS:
+        return False  # кеды и замша в холод — снег, слякоть, гололёд: не советуем, даже если другой обуви нет
     return True
 
 
@@ -95,8 +97,38 @@ def is_light(item):
     return any(marker in main_color(item).casefold() for marker in _LIGHT_COLORS)
 
 
+_CANVAS_SHOES = ("vans", "converse", "кед", "слипон", "slip-on")  # обычно тканевые — промокают
+_WATERPROOF = ("кож", "leather", "gore", "мембран", "непромок", "waterproof", "резин")
+WET_COLD_FEELS = 3  # °C «ощущается»: холоднее — снег, слякоть и гололёд возможны; тканевую обувь не советуем вовсе
+
+
 def rain_shoe_ok(item):
-    return not _has(item, _RAIN_BAD_SHOES)
+    """Обувь для дождя и слякоти: не замша, не текстиль и не сетка; кеды, Vans, Converse — только кожаные или
+    непромокаемые."""
+    if _has(item, _RAIN_BAD_SHOES):
+        return False
+    return not (_has(item, _CANVAS_SHOES) and not _has(item, _WATERPROOF))
+
+
+def weather_status(item) -> str:
+    """Для какой погоды вещь — по правилам подбора, для нидерландского климата (дождь, ветер, мягкая зима): «круглый
+    год», «не для дождя и снега», «только летом», «для холода»… Показывается в карточке вещи."""
+    zone = item.get("zone")
+    if (zone == "Обувь" and _has(item, _OPEN_SHOES)) or (zone == "Низ" and _has(item, _SHORTS)) or (
+            zone == "Верх" and _has(item, _SLEEVELESS)):
+        return "только летом"
+    if zone == "Обувь" and not rain_shoe_ok(item):
+        return "не для дождя и снега"
+    if zone == "Верхняя одежда":
+        if item.get("rain_ok"):
+            return "подходит для дождя"
+        if light_outerwear(item):
+            return "не от дождя и холода"
+    if item.get("warmth") == "тёплые":
+        return "для холода"
+    if item.get("warmth") == "лёгкие" and zone in ("Низ", "Обувь"):
+        return "не в холод"
+    return "круглый год"
 
 
 def colder_than(ctx, limit) -> bool:
