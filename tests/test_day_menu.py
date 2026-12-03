@@ -815,3 +815,29 @@ def test_menu_dish_template_recipe_is_kept_for_two_hours(monkeypatch):
     monkeypatch.setattr(recipe_generation.time, "time", lambda: later)
     recipe_generation.get_cooking_home_idea(cid, cuisine="french", dish=dish)
     assert len(asked) == 2  # через 2 часа — снова ИИ
+
+
+def test_mine_button_replaces_screen_with_explanation_and_kinds(monkeypatch):
+    import asyncio
+    import menu
+    import fridge_model
+
+    class Message:
+        def __init__(self):
+            self.edits = []
+
+        async def edit_text(self, text, **kwargs):
+            self.edits.append((text, kwargs))
+
+    class Bot:
+        async def send_message(self, **_kwargs):
+            raise AssertionError("«Из моих продуктов» меняет экран на месте")
+
+    monkeypatch.setattr(fridge_model, "_fridge_available", lambda _items: True)
+    message = Message()
+    asyncio.run(menu.send_mine_intro(Bot(), "42", q=type("Q", (), {"message": message})()))
+    text, kwargs = message.edits[0]
+    assert text.startswith("🥕 Из моих продуктов\n\n") and "Выбери, что хочешь приготовить." in text
+    rows = kwargs["reply_markup"].inline_keyboard
+    assert rows[0][0].callback_data.startswith("food_mine_k_")
+    assert rows[-1][0].callback_data == "food_card"

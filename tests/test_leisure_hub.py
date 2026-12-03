@@ -1104,13 +1104,23 @@ def test_hub_collects_a_missing_section_instead_of_showing_it_empty(monkeypatch)
 
     async def show(_bot, _cid, msg, _q=None):
         shown.append(msg.text)
+        return True  # хаб открыт правкой на месте
 
     monkeypatch.setattr(leisure_hub, "_warm_today_sections", warm)
     monkeypatch.setattr(leisure_hub, "_show", show)
     leisure_hub._TODAY_WARM_TRIED.clear()
-    asyncio.run(leisure_hub.send_hub(None, "42"))
-    assert warmed == [["series", "music"]]  # недостающие виды собраны при открытии
-    assert "Премьеры:\n• Дюна (фильм)\n• Сёгун (фильм)\n• SWIM (фильм)" in shown[0]
+    leisure_hub._HUB_WARM_TASKS.clear()
+    message = type("M", (), {"chat_id": "42", "message_id": 5})()
+    q = type("Q", (), {"message": message})()
+
+    async def run():
+        await leisure_hub.send_hub(None, "42", q=q)
+        assert len(shown) == 1 and "Сёгун" not in shown[0]  # экран сразу — сбор премьер не ждём
+        await leisure_hub._HUB_WARM_TASKS["42"]
+
+    asyncio.run(run())
+    assert warmed == [["series", "music"]]  # недостающие виды собраны фоном
+    assert "Премьеры:\n• Дюна (фильм)\n• Сёгун (фильм)\n• SWIM (фильм)" in shown[1]  # тот же экран дописан
 
 
 def test_hub_premieres_have_no_country_but_tomorrow_plan_keeps_it():
@@ -1390,9 +1400,15 @@ def test_hub_does_not_wait_again_right_after_a_failed_collect(monkeypatch):
     monkeypatch.setattr(leisure_hub, "_warm_today_sections", warm)
     monkeypatch.setattr(leisure_hub, "_show", show)
     leisure_hub._TODAY_WARM_TRIED.clear()
-    asyncio.run(leisure_hub.send_hub(None, "43"))
-    asyncio.run(leisure_hub.send_hub(None, "43"))
-    assert len(calls) == 1  # второе открытие — сразу, без нового ожидания 12 с
+    leisure_hub._HUB_WARM_TASKS.clear()
+
+    async def run():
+        await leisure_hub.send_hub(None, "43")
+        await leisure_hub._HUB_WARM_TASKS["43"]
+        await leisure_hub.send_hub(None, "43")
+
+    asyncio.run(run())
+    assert len(calls) == 1  # второе открытие — без нового сбора: пауза после неудачи
 
 
 def test_album_note_is_the_same_everywhere(monkeypatch):
@@ -1407,3 +1423,22 @@ def test_album_note_is_the_same_everywhere(monkeypatch):
     monkeypatch.setattr(leisure_hub, "_premiere_titles", lambda: {})
     feed = leisure_hub.premieres_feed("42", day=date(2026, 11, 30))
     assert feed[0][1]["note"] == "Первый за 22 года альбом Питера Гэбриела."  # не прежнее описание премьер
+
+
+def test_hub_always_replaces_the_menu_even_when_the_screen_fails(monkeypatch):
+    import vacation
+    shown = []
+    monkeypatch.setattr(vacation, "active", lambda _cid: False)
+
+    def broken(_cid):
+        raise RuntimeError("cache broken")
+
+    async def show(_bot, _cid, msg, _q=None):
+        shown.append(msg)
+        return True
+
+    monkeypatch.setattr(leisure_hub, "today_data", broken)
+    monkeypatch.setattr(leisure_hub, "_show", show)
+    asyncio.run(leisure_hub.send_hub(None, "44"))
+    assert shown and shown[0].text.startswith("🍿 Досуг")  # главное меню не остаётся
+    assert shown[0].reply_markup is not None

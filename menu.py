@@ -153,6 +153,18 @@ async def _with_food_status(bot, cid, status, q, build):
             await status.stop(delete=True)
 
 
+async def send_mine_intro(bot, cid, q=None):
+    """«Из моих продуктов» (food_mine): экран меняется целиком — объяснение и выбор вида блюда; моих продуктов
+    нет — сразу экран «Настроить продукты». Старый экран с чужими кнопками не остаётся."""
+    from fridge_model import _fridge_available
+    import config
+    if not _fridge_available(store.get_list(config.FRIDGE_KEY, str(cid))):
+        msg = menu_ui.fridge_empty_for_mine()
+    else:
+        msg = menu_ui.mine_intro_screen()
+    await _deliver(bot, cid, msg, q=q)
+
+
 async def send_mine_recipe(bot, cid, status=None, refresh=False, cuisine=None, meal=None):
     """«Из моих продуктов»: рецепт из отмеченных моих продуктов. meal — выбор: завтрак, обед, ужин, выпечка,
     закуска, суп (без выбора — по времени суток). cuisine — кухня из «Другого рецепта»; без неё — любая."""
