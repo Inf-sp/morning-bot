@@ -194,15 +194,6 @@ def no_holidays(city, period) -> MessageSpec:
 
 _USUAL_COUNTRIES = {"US", "USA", "GB", "UK"}
 _PREMIERE_GENRES = 2  # жанров в строке премьеры: больше — шум
-_READ_TITLE_MAX = 60  # заголовок статьи дня — в одну строку на телефоне
-
-
-def _clip_title(text) -> str:
-    """Заголовок до _READ_TITLE_MAX по слову с «…»; короткий — как есть."""
-    text = " ".join(str(text or "").split())
-    if len(text) <= _READ_TITLE_MAX:
-        return text
-    return text[:_READ_TITLE_MAX].rsplit(" ", 1)[0].rstrip(",;:—-–«\"' ") + "…"
 
 
 _PREMIERE_LABEL = {"movie": ("🎬", "Премьера в кино"), "series": ("📺", "Премьера сериала"),
@@ -294,7 +285,6 @@ def day_summary(
     vacation=None,
     premiere=None,
     event=None,
-    read=None,
     city_fact="",
 ):
     """Сводка дня: заголовок, затем по одной строке на блок с пустой строкой между ними."""
@@ -322,7 +312,7 @@ def day_summary(
         bool(rail_works), bool(weather_line), bool(air), len(holidays or []), bool(vacation.get("country_lines")),
         bool(word_line or movie_rebus),
         bool(str((vacation.get("try_dish") or {}).get("name") or "").strip()),
-        bool(str(vacation.get("country_fact") or "").strip()), bool(premiere), bool(event), bool(read),
+        bool(str(vacation.get("country_fact") or "").strip()), bool(premiere), bool(event),
         bool(city_fact),
     ))
 
@@ -418,18 +408,6 @@ def day_summary(
     if premiere:
         _premiere_line(b, premiere)
 
-    # Статья дня из «Статей»: «📰 Статья дня: Заголовок до 60 символов… · Quanta · 8 мин».
-    if read and str(read.get("title") or "").strip() and str(read.get("link") or "").startswith("http"):
-        minutes = int(read.get("minutes") or 0)
-        b.text_line("📰 ")
-        b.label("Статья дня")
-        b.text_line(" ")
-        b.link(_clip_title(read["title"]), str(read["link"]))
-        meta = [str(read.get("source") or "").strip(), f"{minutes} мин" if minutes else ""]  # язык — в «Статьях»
-        if any(meta):
-            b.text_line(" · " + " · ".join(value for value in meta if value))
-        b.newline()
-        b.spacer()
 
     # Город в цифрах (CBS): «📊 Город в цифрах: В Alkmaar живёт 110 000 человек — данные CBS за 2025 год.»
     if str(city_fact or "").strip():

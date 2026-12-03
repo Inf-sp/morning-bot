@@ -496,6 +496,17 @@ async def job_week_holidays(context: ContextTypes.DEFAULT_TYPE):
             logging.exception("job_week_holidays failed for cid=%s", cid)
 
 
+async def job_reads(context: ContextTypes.DEFAULT_TYPE):
+    """Утро: «📰 Статьи дня» — до трёх статей набора дня без повторов; нечего показать — ничего."""
+    for cid in access.get_allowed_cids():
+        if not settings.notif_on(cid, "reads") or not _slot_due(context, cid, "reads"):
+            continue
+        try:
+            await settings.send_scheduled_notification(context.bot, cid, "reads")
+        except Exception:
+            logging.exception("job_reads failed for cid=%s", cid)
+
+
 async def job_trip_day(context: ContextTypes.DEFAULT_TYPE):
     """Утром в отпуске — план дня: сводка «Мой день в отпуске» в выбранный час (по умолчанию 08:00) по местному
     времени поездки, а не Амстердама; раз в день (отметка — по местной дате). Дома не приходит."""
@@ -736,6 +747,7 @@ def _build_application():
         ("weather_warn", job_weather_warn, tuple(range(7))),
         ("weekend_events", job_weekend_events, tuple(range(7))),  # анонсы — ежедневно, обзор — в пт
         ("daily_words", job_daily_words, tuple(range(7))),
+        ("reads", job_reads, tuple(range(7))),
         ("evening_weather", job_evening_weather, tuple(range(7))),
         ("week_holidays", job_week_holidays, (0,)),
     )
