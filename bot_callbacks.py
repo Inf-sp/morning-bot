@@ -68,7 +68,7 @@ def _status_stages(data):
                         "📝 Пишу рецепт...")
     if data.startswith(("as_food", "as_fridge_cook", "food_", "as_recipe")):
         return progress("⏳ Ищу рецепт...", "🥕 Сверяю продукты...", "🍳 Готовлю рецепт...", "📝 Пишу шаги...")
-    if data in ("m_wardrobe", "w_look") or data.startswith(("w_lookst_", "w_with_", "w_occ_go_", "w_occ_more_")):
+    if data in ("m_wardrobe", "w_look") or data.startswith(("w_lookst_", "w_with_")):
         return progress("👕 Открываю шкаф...", "🌦️ Смотрю на погоду...", "🎨 Подбираю цвета...", "🧩 Собираю образ...")
     if data.startswith("w_pack"):
         return progress("🌦️ Смотрю погоду в поездке...", "👕 Перебираю шкаф...", "🧳 Складываю чемодан...",
@@ -473,24 +473,13 @@ ROUTES = (
     # «Создать образ» → повод: «Новый образ» — новым сообщением, образ дня остаётся в чате (без _picked).
     R("w_lookst_occ_*", lambda c: c.status(
         lambda status: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data, status=status))),
-    # «Новый образ», как рецепт «Из моих продуктов»: «Другой образ» и повод из списка — новая карточка вместо прежней;
-    # «Назад» — поводы на месте кнопок, их «Назад» — снова кнопки образа.
-    R("w_occ_more_*", _replaced(lambda c: c.status(
-        lambda status: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data, status=status)))),
-    R("w_occ_go_*", _replaced(lambda c: c.status(
-        lambda status: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data, status=status)))),
-    R("w_occ_p_*", lambda c: wardrobe.studio_page(c.bot, c.cid, c.data, q=c.q)),
+    R("w_occ_p_*", lambda c: wardrobe.studio_page(c.bot, c.cid, c.data, q=c.q)),  # «Другой образ» того же повода
     R("w_fit_add", lambda c: _wardrobe_management().fit_decision(c.bot, c.cid, True, q=c.q)),  # фото → в шкаф
     R("w_fit_skip", lambda c: _wardrobe_management().fit_decision(c.bot, c.cid, False, q=c.q)),  # фото → не нужно
-    R("w_wear_*", lambda c: wardrobe.send_wear_with(c.bot, c.cid, c.data[len("w_wear_"):], q=c.q)),  # «Хочу надеть»  # листание «Других образов»
-    R("w_occ_list_*", _swap_kb(lambda c: wardrobe.occasion_kb("w_occ_go_", f"w_occ_card_{c.data[11:]}"))),
-    R("w_occ_card_*", _swap_kb(lambda c: wardrobe.occasion_look_kb(c.data[11:]))),
+    R("w_wear_*", lambda c: wardrobe.send_wear_with(c.bot, c.cid, c.data[len("w_wear_"):], q=c.q)),  # «Хочу надеть»
     R("w_lookst_*", _picked(lambda c: c.status(
         lambda status: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data, status=status)))),
     # Кнопка вещи под образом: меняется только она, в том же сообщении.
-    # Старые «Теплее / Прохладнее» из истории чата (кнопки убраны) — образ дня.
-    R("w_warm", lambda c: wardrobe.send_looks(c.bot, c.cid, q=c.q)),
-    R("w_cool", lambda c: wardrobe.send_looks(c.bot, c.cid, q=c.q)),
     R("w_sw_*", lambda c: wardrobe.swap_item(c.bot, c.cid, int(c.data[5:]) if c.data[5:].isdigit() else -1, q=c.q)),
     R("w_*", lambda c: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data), sub="wardrobe"),
     R("colr:*", _open_collection_route),
@@ -697,6 +686,8 @@ LEGACY_ALIASES = (
       "leisure_prefs_books*", "as_loveadd_books", "ls_loveadd_books", "lv_books", "lvls_books", "hid_books", "yt:book:*",
       "a_read*"), "m_leisure"),
     ("m_food_gen", "m_food"),  # прежняя кнопка «🍳 Что приготовить»
+    # Гардероб: прежние «Теплее / Прохладнее» и кнопки «Других образов» (поводы, «Ещё сочетания») — главный экран.
+    (("w_warm", "w_cool", "w_occ_more_*", "w_occ_go_*", "w_occ_list_*", "w_occ_card_*"), "m_wardrobe"),
 )
 
 

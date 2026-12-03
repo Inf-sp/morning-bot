@@ -305,12 +305,11 @@ def occasion_title(key) -> dict:
     return wardrobe_occasions.title(key)
 
 
-def occasion_kb(prefix="w_lookst_occ_", back="w_card"):
-    """Поводы «Других образов» в один столбец. Под образом дня (w_lookst_occ_<повод>) «Назад» — снова кнопки образа
-    (w_card); под «Новым образом» (w_occ_go_<повод>, карточка заменяется) — снова его кнопки (w_occ_card_<повод>)."""
+def occasion_kb():
+    """Поводы «Пересобрать» в один столбец (w_lookst_occ_<повод>); «Назад» — снова кнопки образа (w_card)."""
     return InlineKeyboardMarkup([
-        *([InlineKeyboardButton(label, callback_data=f"{prefix}{key}")] for key, label, _emoji, _styles in OCCASIONS),
-        nav_row(back),
+        *([InlineKeyboardButton(label, callback_data=f"w_lookst_occ_{key}")] for key, label, _emoji, _styles in OCCASIONS),
+        nav_row("w_card"),
     ])
 
 
@@ -635,16 +634,16 @@ def _studio_page(cid, occasion, entry, index):
     return msg, occasion_look_kb(occasion, index, len(looks))
 
 
-async def send_occasion(bot, cid, occasion, status=None, q=None, more=False, from_day_look=True):
-    """«Другие образы» → повод: экран-стилист «💼 Другие образы · Работа» — один образ на экран, остальные листанием;
+async def send_occasion(bot, cid, occasion, status=None, q=None):
+    """«Пересобрать» → повод: экран «💼 Гардероб · Работа» — один образ, «✨ Другой образ» — следующий того же повода;
     набор дня собирается один раз (_build_studio), повторный вход — из профиля. Образ дня не меняется: он остаётся
-    своим экраном, его кнопки возвращаются на место (from_day_look). more — старая «Ещё сочетания»: набор заново."""
+    своим экраном, его кнопки возвращаются на место."""
     occasion = wardrobe_occasions.key(occasion) or "daily"
     if not store.wardrobe_to_text(store.load_wardrobe(cid)).strip():
         empty_text, empty_kb = _empty_wardrobe_screen()
         await bot.send_message(chat_id=cid, text=empty_text, parse_mode="HTML", reply_markup=empty_kb)
         return
-    entry = None if more else _studio_saved(cid, occasion)
+    entry = _studio_saved(cid, occasion)
     entry = entry or await _build_studio(cid, occasion)
     msg, kb = _studio_page(cid, occasion, entry, 0) if entry else (None, None)
     if msg is None:
@@ -662,7 +661,7 @@ async def send_occasion(bot, cid, occasion, status=None, q=None, more=False, fro
     else:
         await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=kb,
                                disable_web_page_preview=True)
-    if from_day_look and q is not None and getattr(q, "message", None) is not None:
+    if q is not None and getattr(q, "message", None) is not None:
         try:  # под образом дня — снова его кнопки, а не поводы
             await q.message.edit_reply_markup(reply_markup=build_wardrobe_keyboard(cid))
         except Exception:
