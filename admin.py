@@ -563,6 +563,7 @@ async def do_user_delete(bot, cid, target_cid, q=None):
         await send_user_delete_list(bot, cid, q)
         return
     access.revoke_user(target_cid)
+    store.purge_user(target_cid)  # вместе с доступом — все данные: шкаф, словарь, настройки, история
     await send_user_delete_list(bot, cid, q)
 
 

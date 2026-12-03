@@ -64,3 +64,21 @@ def test_legacy_flat_wardrobe_is_migrated_without_crashing():
     items = [item for zone in migrated["zones"].values() for bucket in zone.values() for item in bucket]
     assert sorted(item["name"] for item in items) == ["белая", "синие"]
     assert all(item["id"] and item["zone"] and item["subcategory"] for item in items)
+
+
+def test_admin_delete_user_revokes_access_and_purges_data(monkeypatch):
+    import asyncio
+    import access
+    import admin
+    calls = []
+    monkeypatch.setattr(access, "is_owner", lambda cid: cid == "1")
+    monkeypatch.setattr(access, "revoke_user", lambda cid: calls.append(("revoke", cid)))
+    monkeypatch.setattr(admin.store, "purge_user", lambda cid: calls.append(("purge", cid)))
+
+    async def listing(*_a, **_k):
+        calls.append(("list",))
+
+    monkeypatch.setattr(admin, "send_user_delete_list", listing)
+    asyncio.run(admin.do_user_delete(None, "1", "7"))
+    asyncio.run(admin.do_user_delete(None, "1", "1"))  # владельца не удаляем
+    assert calls == [("revoke", "7"), ("purge", "7"), ("list",), ("list",)]

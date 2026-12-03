@@ -470,7 +470,8 @@ stack trace и тело ошибки на главном экране не по�
 - `adm_users`
 - `adm_user_del`
 - `adm_user_delconfirm_*`
-- `adm_user_delok_*`
+- `adm_user_delok_*` — удаление после подтверждения: доступ закрывается (`access.revoke_user`) и все данные
+  пользователя стираются (`store.purge_user`: шкаф, словарь, настройки, профиль, история); новый инвайт — с чистого листа
 - `adm_invite`
 - `adm_invite_create`
 - `adm_welcome_edit`
