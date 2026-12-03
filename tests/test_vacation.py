@@ -272,21 +272,6 @@ def test_holidays_of_the_trip_are_listed_with_russian_names(monkeypatch):
     assert "Государственных праздников в эти дни нет." in vacation_ui.started("Кейптаун", "до 1 ноября", "", []).text
 
 
-def test_trip_weather_summary_counts_only_vacation_days(monkeypatch):
-    import weather
-    saved, _places = _env(monkeypatch, CAPE)
-    saved["vacation"] = {"home": HOME, "cc": "ZA", "until": "2026-10-14"}
-    monkeypatch.setattr(weather, "fetch_weather", lambda *_a: {"daily": {
-        "time": ["2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15"],
-        "temperature_2m_max": [17.2, 21, 24.4, 30], "precipitation_probability_max": [70, 10, 0, 90],
-        "windspeed_10m_max": [5, 9.4, 3, 20]}})
-
-    summary = vacation.trip_weather_summary("42")
-    # Только дни отпуска (до 14-го): 15-е с +30° и ливнем не считается.
-    assert summary.endswith("днём от +17° до +24°, 1 дождливый день, ветер до 9 м/с")  # без «из N дней»
-    assert summary.startswith("Кейптаун (ZA), до 14 октября")
-
-
 def test_concerts_in_trip_country_only_for_trip_dates(monkeypatch):
     import leisure_concerts
     saved, _places = _env(monkeypatch, CAPE)
@@ -795,16 +780,6 @@ def test_trip_day_plan_comes_in_the_morning_only_on_vacation(monkeypatch):
     # Сводка «Мой день в отпуске» с кнопками рассылки: «Настроить уведомления | Главная».
     assert [b.callback_data for row in sent[0].inline_keyboard for b in row][-1] == "m_menu"
     assert len(sent[0].inline_keyboard[0]) == 2
-
-
-def test_trip_kitchen_intro_is_one_short_sentence_without_the_cuisine_name():
-    from ui import menu as menu_ui
-    long_intro = ("Южноафриканская кухня — это яркое смешение кулинарных традиций, где европейские, азиатские и "
-                  "африканские мотивы гармонично сочетаются. Её любят за разнообразие вкусов.")
-    assert menu_ui._short_intro(long_intro) == ("Яркое смешение кулинарных традиций, где европейские, азиатские и "
-                                                "африканские мотивы гармонично сочетаются.")
-    assert menu_ui._short_intro("Кухня Южной Африки — это мясо на огне и карри. Второе.") == "Мясо на огне и карри."
-    assert menu_ui._short_intro("Мясо на открытом огне и пряные карри.") == "Мясо на открытом огне и пряные карри."
 
 
 def test_trip_leisure_footer_names_your_artists_from_the_country_or_a_culture_fact(monkeypatch):

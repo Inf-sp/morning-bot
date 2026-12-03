@@ -395,17 +395,6 @@ def test_favorite_movie_genre_switches_posters_in_the_same_card():
     assert _labels(edited[0]["reply_markup"])[:2] == [["❌ Удалить"], ["◀️", "2/2", "▶️"]]
 
 
-def test_favorite_movies_use_main_genres_with_animation():
-    assert leisure_movies._FAVORITE_MOVIE_GENRES == (
-        "Комедия", "Ужасы", "Фантастика", "Триллер", "Романтика", "Драма", "Анимация",
-    )
-    # Аниме и мультфильмы — в «Анимацию», даже если она не первый жанр.
-    assert leisure_movies._favorite_movie_genre({"genres": "анимация, семейный"}) == "Анимация"
-    assert leisure_movies._favorite_movie_genre({"genres": "комедия, анимация"}) == "Анимация"
-    assert leisure_movies._favorite_movie_genre({"genres": "фантастика", "genre_ids": [10765, 16]}) == "Анимация"
-    assert leisure_movies._favorite_movie_genre({"genres": "криминал, боевик"}) == "Триллер"
-
-
 def test_favorite_movie_delete_removes_only_selected_record(monkeypatch):
     token = "delete"
     leisure_movies._favorite_movie_views[token] = {

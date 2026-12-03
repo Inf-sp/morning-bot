@@ -14,7 +14,6 @@ REAL_LOCAL_TZ = vacation.local_tz
 REAL_COUNTRY_BRIEF = vacation.country_brief
 REAL_TRIP_ACTIVITIES = vacation.trip_activities
 REAL_ACTIVITY_OF_DAY = vacation.activity_of_day
-REAL_USEFUL_OF_DAY = vacation.useful_of_day
 
 
 def _setup(monkeypatch, ai_data, history=()):
@@ -154,26 +153,6 @@ def test_country_card_in_my_day_only_on_first_day(monkeypatch):
     assert not vacation.country_card_first_time("42", date(2026, 10, 23))
 
 
-def test_trip_brief_lines_for_my_day_useful():
-    from ui import leisure as leisure_ui
-    from ui import vacation as vacation_ui
-
-    facts = {"country": {"capital": "Pretoria", "area": 1221037, "currency": "ZAR", "symbol": "R",
-                         "calling": "+27"},
-             "population": {"value": 64_700_000, "year": 2025}, "rate": 18.58, "hours": 1}
-    guide = {"tips": {"plugs": "тип M, 230 В", "emergency": "112"}}
-    brief = {"capital_ru": "Претория", "currency_ru": "ранд", "emergency": "112", "police": "10111",
-             "ambulance": "10177"}
-    about, useful = vacation_ui.trip_brief(facts, guide, brief)
-    footer = vacation_ui.holiday_line({"name": "День свободы", "date": "27 апреля",
-                                       "about": "В этот день в 1994 году прошли первые всеобщие выборы."})
-    assert about == ["Столица - Претория", "Население 64,7 млн (2025)", "Площадь 1 221 037 км²",
-                     "Валюта - ранд (ZAR) · 1 € ≈ 18,58 R", "Время на 1 час больше, чем в Амстердаме",
-                     "Телефонный код +27"]
-    assert useful == ["Экстренный номер: 112", "Полиция: 10111", "Скорая помощь: 10177", "Розетки: тип M · 230 В"]
-    assert footer.startswith("День свободы · 27 апреля")
-
-
 def test_trip_leisure_screen_is_one_activity_and_tip():
     from ui import leisure as leisure_ui
 
@@ -191,24 +170,6 @@ def test_trip_leisure_screen_is_one_activity_and_tip():
                         "Walter+Sisulu+National+Botanical+Garden%2C+%D0%99%D0%BE%D1%85%D0%B0%D0%BD%D0%BD%D0%B5%D1%81"
                         "%D0%B1%D1%83%D1%80%D0%B3%2C+%D0%AE%D0%90%D0%A0")
     assert "Коротко о стране" not in msg.text
-
-
-def test_activity_and_useful_rotate_by_trip_day(monkeypatch):
-    from datetime import date
-    monkeypatch.setattr(vacation, "activity_of_day", REAL_ACTIVITY_OF_DAY)
-    monkeypatch.setattr(vacation, "useful_of_day", REAL_USEFUL_OF_DAY)
-    monkeypatch.setattr(vacation, "trip_start", lambda _cid: date(2026, 10, 19))
-    monkeypatch.setattr(vacation, "current_leg", lambda _cid, _today=None: {"city": "Кейптаун"})
-    monkeypatch.setattr(vacation, "trip_activities", lambda _cid, fetch=True: {"items": [
-        {"name": f"Место {i}", "about": "…", "city": "Кейптаун"} for i in range(4)]})
-    assert vacation.activity_of_day("42", date(2026, 10, 19))["name"] == "Место 0"
-    assert vacation.activity_of_day("42", date(2026, 10, 20))["name"] == "Место 1"
-    from ui import vacation as vacation_ui
-    monkeypatch.setattr(vacation_ui, "trip_brief", lambda *_a: (["Столица - Претория"], ["Полиция: 10111"]))
-    monkeypatch.setattr(vacation, "country_facts", lambda _cid: {})
-    monkeypatch.setattr(vacation, "guide", lambda _cid: {})
-    assert [vacation.useful_of_day("42", date(2026, 10, 19 + i)) for i in range(3)] == [
-        "Полиция: 10111", "Столица - Претория", "Полиция: 10111"]
 
 
 def test_my_data_screen_opens_own_data_and_library_on_trip(monkeypatch):
@@ -334,24 +295,6 @@ def test_languages_fact_is_last_in_language_facts_rotation(monkeypatch):
     assert days == ["Факт 1", "Факт 2", "ЮАР: 3 официальных языка — африкаанс, английский, зулу", "Факт 1"]
 
 
-def test_country_brief_keeps_only_digit_numbers_and_holidays(monkeypatch):
-    monkeypatch.setattr(vacation, "country_brief", REAL_COUNTRY_BRIEF)
-    saved = {"cc": "ZA", "since": "2026-10-20"}
-    monkeypatch.setattr(vacation, "state", lambda _cid: saved)
-    monkeypatch.setattr(vacation, "country_name_en", lambda _cid: "South Africa")
-    monkeypatch.setattr(vacation, "_save", lambda _cid, value: saved.update(value))
-    monkeypatch.setattr(vacation.util, "on_event_loop", lambda: False)
-    monkeypatch.setattr(vacation.util, "build_off_loop", lambda *_a: None)
-    monkeypatch.setattr(vacation.ai, "llm_json", lambda *_a, **_k: {
-        "capital_ru": "Претория", "currency_ru": "ранд", "emergency": "112", "police": "10111",
-        "ambulance": "скорая", "holidays": [{"name": "День свободы", "date": "27 апреля", "about": "Выборы 1994."},
-                                            {"name": "День наследия", "date": "24 сентября", "about": ""}]})
-    brief = vacation.country_brief("42")
-    assert brief["police"] == "10111" and brief["ambulance"] == ""  # не цифры — пусто
-    from datetime import date
-    assert vacation.holiday_of_day("42", date(2026, 10, 21))["name"] == "День наследия"  # по кругу дней
-
-
 def test_my_day_trip_lines_are_short():
     from ui import myday as myday_ui
 
@@ -440,7 +383,6 @@ def test_my_day_on_trip_has_no_premiere(monkeypatch):
     monkeypatch.setattr(myday.store, "learning_is_enabled", lambda _cid: False)
     monkeypatch.setattr(myday, "_daily_literary_quote", lambda _cid: {})
     import wardrobe
-    monkeypatch.setattr(wardrobe, "get_cached_outfit_summary", lambda _cid: {"items": [], "emoji": ""})
     text, _entities = myday._build_day_text("42")
     assert calls == [] and "Новый альбом" not in text
 
@@ -452,7 +394,6 @@ def test_trip_festivals_reach_my_day_and_eve_but_not_concerts(monkeypatch):
     monkeypatch.setattr(local_events, "trip_afisha", lambda _cid, fetch=True: [
         {"name": "Johannesburg Pride 2026", "about": "прайд-парад", "start": "2026-10-31", "end": "2026-10-31"},
         {"name": "Tyla Live", "about": "концерт", "start": "2026-10-31", "end": "2026-10-31"}])
-    assert local_events.starting_on("42", date(2026, 10, 31)) == ["Johannesburg Pride 2026 — прайд-парад"]
     assert local_events.today_lines("42", date(2026, 10, 31)) == ["Сегодня: Johannesburg Pride 2026 — прайд-парад"]
 
 
@@ -613,23 +554,6 @@ def test_parallel_trip_builds_do_not_erase_each_other(monkeypatch):
     assert {"activities", "leisure", "brief"} <= set(stored["value"])  # ни одна сборка не затёрла другую
 
 
-def test_week_icon_ignores_night_rain_with_local_hourly():
-    import weather
-    day = "2026-11-03"
-    hours = [f"{day}T{h:02d}:00" for h in range(24)]
-    hourly = {"time": hours, "temperature_2m": [24 if 8 <= h < 20 else 18 for h in range(24)],
-              "precipitation_probability": [80 if h >= 21 or h < 5 else 5 for h in range(24)],
-              "precipitation": [3.0 if h >= 21 or h < 5 else 0.0 for h in range(24)],
-              "windspeed_10m": [4] * 24, "cloudcover": [30] * 24}
-    data = {"daily": {"time": [day], "weathercode": [95], "temperature_2m_min": [16], "temperature_2m_max": [29],
-                      "precipitation_probability_max": [80], "precipitation_sum": [12], "windspeed_10m_max": [6]},
-            "hourly": hourly}
-    found = weather.day_conditions(data, 0)
-    assert not found["rain_real"]  # ночная гроза — не дождь дня
-    assert weather._week_icon(found["code"], found["tmax"], found["rain"], found["wind"], found["rain_mm"],
-                              found["clouds"]) not in ("🌧️", "🌩️")
-
-
 def test_home_menu_drops_notes_that_repeat_the_name_and_fixes_typos(monkeypatch):
     # Путь ИИ (описания блюд): дома блюдо дня берётся из выверенной базы — здесь она пустая.
     monkeypatch.setattr(day_menu, "_dish_of_day_base", lambda: {})
@@ -748,3 +672,59 @@ def test_my_day_sees_fog_from_knmi_warning_and_low_visibility(monkeypatch):
         {"level": 2, "kind": 4, "level_ru": "жёлтый", "onset": today - timedelta(hours=1), "expires": None}])
     line = weather_line()
     assert line.startswith("☁️") and "туман сейчас" in line and "жёлтый код KNMI" in line
+
+
+def test_trip_brief_lines_for_my_day_useful():
+    from ui import vacation as vacation_ui
+
+    facts = {"country": {"capital": "Pretoria", "area": 1221037, "currency": "ZAR", "symbol": "R",
+                         "calling": "+27"},
+             "population": {"value": 64_700_000, "year": 2025}, "rate": 18.58, "hours": 1}
+    guide = {"tips": {"plugs": "тип M, 230 В", "emergency": "112"}}
+    brief = {"capital_ru": "Претория", "currency_ru": "ранд", "emergency": "112", "police": "10111",
+             "ambulance": "10177"}
+    about, useful = vacation_ui.trip_brief(facts, guide, brief)
+    assert about == ["Столица - Претория", "Население 64,7 млн (2025)", "Площадь 1 221 037 км²",
+                     "Валюта - ранд (ZAR) · 1 € ≈ 18,58 R", "Время на 1 час больше, чем в Амстердаме",
+                     "Телефонный код +27"]
+    assert useful == ["Экстренный номер: 112", "Полиция: 10111", "Скорая помощь: 10177", "Розетки: тип M · 230 В"]
+
+
+def test_activity_rotates_by_trip_day(monkeypatch):
+    from datetime import date
+    monkeypatch.setattr(vacation, "activity_of_day", REAL_ACTIVITY_OF_DAY)
+    monkeypatch.setattr(vacation, "trip_start", lambda _cid: date(2026, 10, 19))
+    monkeypatch.setattr(vacation, "current_leg", lambda _cid, _today=None: {"city": "Кейптаун"})
+    monkeypatch.setattr(vacation, "trip_activities", lambda _cid, fetch=True: {"items": [
+        {"name": f"Место {i}", "about": "…", "city": "Кейптаун"} for i in range(4)]})
+    assert vacation.activity_of_day("42", date(2026, 10, 19))["name"] == "Место 0"
+    assert vacation.activity_of_day("42", date(2026, 10, 20))["name"] == "Место 1"
+
+
+def test_country_brief_keeps_only_digit_numbers(monkeypatch):
+    monkeypatch.setattr(vacation, "country_brief", REAL_COUNTRY_BRIEF)
+    saved = {"cc": "ZA", "since": "2026-10-20"}
+    monkeypatch.setattr(vacation, "state", lambda _cid: saved)
+    monkeypatch.setattr(vacation, "country_name_en", lambda _cid: "South Africa")
+    monkeypatch.setattr(vacation, "_save", lambda _cid, value: saved.update(value))
+    monkeypatch.setattr(vacation.util, "on_event_loop", lambda: False)
+    monkeypatch.setattr(vacation.util, "build_off_loop", lambda *_a: None)
+    monkeypatch.setattr(vacation.ai, "llm_json", lambda *_a, **_k: {
+        "capital_ru": "Претория", "currency_ru": "ранд", "emergency": "112", "police": "10111",
+        "ambulance": "скорая", "holidays": []})
+    brief = vacation.country_brief("42")
+    assert brief["police"] == "10111" and brief["ambulance"] == ""  # не цифры — пусто
+
+
+def test_night_storm_is_not_the_day_rain():
+    import weather
+    day = "2026-11-03"
+    hours = [f"{day}T{h:02d}:00" for h in range(24)]
+    hourly = {"time": hours, "temperature_2m": [24 if 8 <= h < 20 else 18 for h in range(24)],
+              "precipitation_probability": [80 if h >= 21 or h < 5 else 5 for h in range(24)],
+              "precipitation": [3.0 if h >= 21 or h < 5 else 0.0 for h in range(24)],
+              "windspeed_10m": [4] * 24, "cloudcover": [30] * 24}
+    data = {"daily": {"time": [day], "weathercode": [95], "temperature_2m_min": [16], "temperature_2m_max": [29],
+                      "precipitation_probability_max": [80], "precipitation_sum": [12], "windspeed_10m_max": [6]},
+            "hourly": hourly}
+    assert not weather.day_conditions(data, 0)["rain_real"]  # ночная гроза — не дождь дня

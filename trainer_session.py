@@ -63,11 +63,6 @@ def take_poll_context(poll_id) -> tuple[str, str] | None:
     return str(owner), ""
 
 
-def take_poll_chat(poll_id) -> str | None:
-    context = take_poll_context(poll_id)
-    return context[0] if context else None
-
-
 def finish(cid) -> TrainerSession | None:
     cid = str(cid)
     state = store.train_state.pop(cid, None)

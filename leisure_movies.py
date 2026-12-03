@@ -34,11 +34,6 @@ _FAVORITE_MOVIE_GENRES = (
 _ANIMATION_GENRE_ID = 16  # TMDb: «Анимация» у фильмов и у сериалов
 
 
-def _favorite_movie_genre(metadata):
-    """Главная папка фильма — первая из его папок (_favorite_movie_genres)."""
-    return _favorite_movie_genres(metadata)[0]
-
-
 def _favorite_movie_genres(metadata):
     """Все папки «Моей фильмотеки» для фильма — по его жанрам TMDb, без повторов: «фантастика, ужасы, драма» →
     Фантастика, Ужасы, Драма. Анимация — всегда своя папка; жанра нет — «Драма»."""

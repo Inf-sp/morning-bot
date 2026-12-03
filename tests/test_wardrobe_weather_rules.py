@@ -9,10 +9,16 @@ import store
 import wardrobe_rules as rules
 import wardrobe_stylist
 from ui.wardrobe import render_wardrobe_message
-from wardrobe_outfit import pick_best_outfit, top_outfits
+from wardrobe_outfit import top_outfits
 from wardrobe_weather import wear_window
 
 NOW = datetime(2026, 10, 9, 9, 30)
+
+
+def pick_best_outfit(w, weather_ctx, history, prefs, previous_item_ids=None, selected_styles=None):
+    """Лучший комплект или None — помощник тестов (top_outfits(..., limit=1))."""
+    best = top_outfits(w, weather_ctx, history, prefs, previous_item_ids, selected_styles, limit=1)
+    return best[0] if best else None
 
 
 def _hourly(temp, feels, *, rain_from=None, gust=4, day="2026-10-09"):

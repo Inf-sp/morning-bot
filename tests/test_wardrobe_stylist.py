@@ -19,9 +19,15 @@ from wardrobe_outfit import (
     build_how_to_wear,
     build_style_tip,
     outfit_display_order,
-    pick_best_outfit,
+    top_outfits,
 )
 import settings
+
+
+def pick_best_outfit(w, weather_ctx, history, prefs, previous_item_ids=None, selected_styles=None):
+    """Лучший комплект или None — помощник тестов (top_outfits(..., limit=1))."""
+    best = top_outfits(w, weather_ctx, history, prefs, previous_item_ids, selected_styles, limit=1)
+    return best[0] if best else None
 
 
 def _entities(message, entity_type):
@@ -183,28 +189,6 @@ def test_outfit_header_uses_emoji_of_selected_style():
     assert outfit_group({"primary_style": "Минимализм", "style_group": "Классический"}) == "Классический"
     assert outfit_group({"primary_style": "Классический"}) == "Классический"
     assert outfit_group({"primary_style": "Городской"}) == outfit_group({}) == "Повседневный"
-
-
-def test_outfit_summary_uses_every_visible_item_in_the_same_order(monkeypatch):
-    look = {
-        "primary_style": "Минимализм",
-        "items": [
-            {"name": "Белая футболка", "zone": "Верх"},
-            {"name": "Чёрные брюки", "zone": "Низ"},
-            {"name": "Белые кеды", "zone": "Обувь"},
-            {"name": "Серые часы", "zone": "Аксессуары"},
-            {"name": "Белые носки", "zone": "Аксессуары"},
-        ],
-        "sock_recommendation": "Белые носки",
-    }
-
-    monkeypatch.setattr(wardrobe, "_get_cached_look", lambda _cid: {"look_data": look})
-    summary = wardrobe.get_cached_outfit_summary("42")
-
-    assert summary["emoji"] == outfit_emoji(outfit_group(look)) == "🧢"
-    assert summary["items"] == outfit_item_names(look) == [
-        "Белая футболка", "Чёрные брюки", "Белые кеды", "Серые часы",
-    ]
 
 
 def test_other_outfit_changes_the_base_not_one_random_item():

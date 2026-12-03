@@ -831,48 +831,9 @@ def until_label(cid) -> str:
     return f"до {day.day} {_MONTHS[day.month - 1]}"
 
 
-def trip_key(cid) -> str:
-    """«cc|город|до» поездки или "" дома — меняется вместе с поездкой (ключи кэшей)."""
-    current = state(cid)
-    if not current:
-        return ""
-    place = store.get_settings(cid)
-    return f"{current.get('cc') or ''}|{place.get('city') or ''}|{current.get('until') or ''}"
-
-
-def trip_weather(cid) -> dict:
-    """Погода поездки по прогнозу (до 9 дней): {head, tmin, tmax, rainy, days, wind}; без прогноза — {head}."""
-    if not active(cid):
-        return {}
-    import weather
-    place = store.get_settings(cid)
-    head = f"{place.get('city') or ''} ({(state(cid) or {}).get('cc') or place.get('cc') or ''})"
-    head = ", ".join(part for part in (head, until_label(cid)) if part)
-    try:
-        daily = weather.fetch_weather(place["lat"], place["lon"], 9)["daily"]
-    except Exception:
-        _log.debug("vacation: trip weather unavailable cid=%s", cid, exc_info=True)
-        return {"head": head}
-    until = (state(cid) or {}).get("until") or "9999-12-31"
-    days = [index for index, day in enumerate(daily.get("time") or []) if day <= until]
-    highs = [daily["temperature_2m_max"][i] for i in days if daily["temperature_2m_max"][i] is not None]
-    if not highs:
-        return {"head": head}
-    return {"head": head, "tmin": round(min(highs)), "tmax": round(max(highs)), "days": len(days),
-            "rainy": sum(1 for i in days if (daily["precipitation_probability_max"][i] or 0) >= 50),
-            "wind": round(max(daily["windspeed_10m_max"][i] or 0 for i in days))}
-
-
 def trip_weather_line(found) -> str:
     """«днём от +17° до +24°, 2 дождливых дня, ветер до 9 м/с» или "" (`ui/vacation.weather_line`)."""
     return vacation_ui.weather_line(found)
-
-
-def trip_weather_summary(cid) -> str:
-    """«Кейптаун (ZA), до 20 октября; днём от +17° до +24°, 2 дождливых дня, ветер до 9 м/с» или ""."""
-    found = trip_weather(cid)
-    line = trip_weather_line(found)
-    return f"{found.get('head', '')}; {line}" if line else found.get("head", "")
 
 
 # ---------- факты о стране ----------
@@ -1126,19 +1087,6 @@ def country_brief(cid, fetch=True) -> dict:
     return value
 
 
-def holiday_of_day(cid, today=None) -> dict:
-    """Крупный праздник страны для низа Досуга — свой на каждый день поездки, по кругу; нет — {}."""
-    holidays = country_brief(cid, fetch=False).get("holidays") or []
-    if not holidays:
-        return {}
-    today = today or datetime.now(config.TZ).date()
-    try:
-        index = (today - date.fromisoformat((state(cid) or {}).get("since") or "")).days
-    except ValueError:
-        index = today.toordinal()
-    return holidays[max(0, index) % len(holidays)]
-
-
 _ACTIVITIES_VERSION = 3  # 3 — свой совет у каждого места (tip); 2 — name_en для карты, описание без повтора названия
 _ACTIVITIES_MAX = 30  # поездка длиннее — по кругу
 
@@ -1232,15 +1180,6 @@ def activity_of_day(cid, today=None) -> dict:
     here = [item for item in items if city and item.get("city", "").casefold() == city]
     pool = here if len(here) >= 3 else items
     return pool[_trip_day_index(cid, today) % len(pool)]
-
-
-def useful_of_day(cid, today=None) -> str:
-    """«Полезно» для «Моего дня» в отпуске: один пункт справки о стране на день, по кругу — столица, население,
-    валюта, время, код, экстренный номер, полиция, скорая, розетки. Нет — ""."""
-    from ui import vacation as vacation_ui
-    about, useful = vacation_ui.trip_brief(country_facts(cid), guide(cid), country_brief(cid, fetch=False))
-    lines = [*useful, *about]
-    return lines[_trip_day_index(cid, today) % len(lines)] if lines else ""
 
 
 def country_card_first_time(cid, today=None) -> bool:

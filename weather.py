@@ -243,27 +243,6 @@ def with_local_hours(data, lat, lon, cid):
     return {**data, "hourly": hours} if hours else data
 
 
-def _week_icon(code, temp, rain, wind_ms=0, rain_mm=None, clouds=None):
-    """Одна иконка преобладающей погоды дня без составных эмодзи (старый расчёт по суточному коду — для данных без
-    часов; неделя берёт day_summary)."""
-    wet = _rain_real(rain, rain_mm)
-    if wet and code in (95, 96, 99):
-        return "🌩️"
-    if _snow_icon(code, temp, wet):
-        return "❄️"
-    if wet:
-        return "🌧️"
-    if code in (45, 48):
-        return FOG_ICON
-    if clouds is not None:
-        return {"sunny": "☀️", "partly": "🌤️"}.get(_sky(clouds, code), "☁️")
-    if code == 0:
-        return "☀️"
-    if code in (1, 2):
-        return "🌤️"
-    return "☁️"
-
-
 # ---------- периоды по часам ----------
 def _periods(data, day_str, key, threshold):
     try:

@@ -359,12 +359,6 @@ def test_day_card_has_trip_head_day_weather_tiers_and_one_item_per_line():
     assert text == ("🇿🇦 Образы в отпуске · ЮАР · 17 дней\n\n"
                     "Кейптаун:\n• Бежевая футболка с оранжевым принтом\n• Бежевые строгие брюки\n• Белые кеды"
                     "\n\nТвой чемодан · 12 вещей · 17 образов")
-    conditions = {kind: wardrobe_ui._day_condition({"tmax": 15, "wind": 9, "kind": kind})
-                  for kind in ("forecast", "early", "typical")}
-    assert conditions == {"forecast": "Прохладно, ветрено", "early": "", "typical": ""}  # дальше прогноза — без пометки
-    # Обычный день — тоже строка со значком погоды, чтобы было видно: дождя нет.
-    assert wardrobe_ui._day_condition({"tmax": 21, "wind": 3, "kind": "forecast", "icon": "⛅"}) == "⛅ Тепло и сухо"
-    assert wardrobe_ui._day_condition({"tmax": 30, "kind": "forecast"}) == "Жарко"
 
 
 def test_early_and_typical_days_are_dressed_by_temperature_without_rain():
@@ -447,8 +441,6 @@ def test_trip_wardrobe_opens_todays_planned_look_and_another_variant_replaces_it
 
     assert bot.sent[-1]["text"].startswith("🇿🇦 Образы в отпуске · Кейптаун · 3 дня\n\nКейптаун:\n• ")
     today = profile["suitcase_saved"]["plan"]["looks"][1]["items"]
-    summary = wardrobe.get_cached_outfit_summary("42")["items"]
-    assert summary == [name[:1].lower() + name[1:] for name in today]  # «Мой день» — тот же образ
 
     asyncio.run(wardrobe_suitcase.handle(bot, "42", "w_pack_alt_today"))
     changed = profile["suitcase_saved"]["plan"]["looks"][1]["items"]
@@ -584,7 +576,6 @@ def test_today_look_follows_my_day_weather(monkeypatch):
 
     look = REAL_SYNC_TODAY("42", looks, saved)[0]
     assert (look["rain"], look["icon"], look["items"]) == (False, "🌤️", ["Футболка"])  # без дождя — без ветровки
-    assert wardrobe_ui._day_condition(look) == "🌤️ Тепло и сухо"
 
 
 def test_trip_reason_explains_outfit_like_home(monkeypatch):
