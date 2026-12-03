@@ -130,5 +130,48 @@ def test_added_items_offer_a_look_with_each_new_item(monkeypatch):
 
     one, many = ([button.callback_data for row in message["reply_markup"].inline_keyboard for button in row]
                  for message in sent)
-    assert one[:2] == ["w_delete_it_1", "w_with_it_1"]  # «Собрать образ» — сразу под «Удалить»
-    assert many[:4] == ["w_delete_it_1", "w_delete_it_2", "w_with_it_1", "w_with_it_2"]
+    assert one[:2] == ["w_delete_it_1", "w_wear_it_1"]  # «Хочу надеть» — сразу под «Удалить»
+    assert many[:4] == ["w_delete_it_1", "w_delete_it_2", "w_wear_it_1", "w_wear_it_2"]
+
+
+def test_photo_of_a_new_item_shows_fit_check_and_adds_only_on_request(monkeypatch):
+    import asyncio
+    import wardrobe_management
+    sent, saved = [], []
+
+    class Bot:
+        async def send_message(self, **kwargs):
+            sent.append(kwargs)
+
+    closet = {"zones": {"Верх": {"Футболки": [{"id": "t", "name": "Белая футболка", "color": "белый",
+                                               "temp_range": [5, 30]}]},
+                        "Низ": {"Джинсы": [{"id": "j", "name": "Синие джинсы", "color": "синий",
+                                            "temp_range": [5, 30]}]},
+                        "Обувь": {"Кеды": [{"id": "k", "name": "Белые кеды", "color": "белый",
+                                            "temp_range": [5, 30]}]}}}
+
+    async def vision(*_a, **_k):
+        return {"items": [{"zone": "Кофты", "subcategory": "Худи", "name": "Оливковое худи с капюшоном",
+                           "color": "оливковый", "warmth": "обычные"}]}
+
+    monkeypatch.setattr(wardrobe_management.ai, "allm_image_json", vision)
+    monkeypatch.setattr(wardrobe_management.store, "load_wardrobe", lambda _cid: closet)
+    monkeypatch.setattr(wardrobe_management.store, "add_wardrobe_items",
+                        lambda _cid, items: saved.extend(items) or [{**items[0], "id": "new"}])
+    asyncio.run(wardrobe_management.add_item_photo(Bot(), "42", b"jpg"))
+    text = sent[0]["text"]
+    assert text.startswith("🛍️ Примерка · Оливковое худи с капюшоном\n\nВердикт: подходит")
+    assert "Отлично сочетается с:\n• Белая футболка" in text and "Синие джинсы" in text and not saved  # пока не в шкафу
+    buttons = [b.callback_data for row in sent[0]["reply_markup"].inline_keyboard for b in row]
+    assert buttons[:2] == ["w_fit_add", "w_fit_skip"]
+    asyncio.run(wardrobe_management.fit_decision(Bot(), "42", True))
+    assert saved and saved[0]["name"] == "Оливковое худи с капюшоном"  # в шкаф — только по кнопке
+
+
+def test_fit_check_warns_about_a_similar_item_and_empty_matches():
+    import wardrobe
+    closet = {"zones": {"Низ": {"Джинсы": [{"id": "j", "name": "Синие джинсы", "color": "синий"}]}}}
+    check = wardrobe.fit_check(closet, {"zone": "Низ", "subcategory": "Джинсы", "name": "Синие прямые джинсы",
+                                        "color": "синий"})
+    assert check["similar"] == "Синие джинсы"
+    assert check["verdict"].startswith("пока не сочетается")  # ни верха, ни обуви к ним в шкафу нет

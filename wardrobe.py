@@ -1024,6 +1024,42 @@ def wear_with(w, item_id, weather_ctx, history=(), prefs="", styles=()) -> list:
     return sorted(picked, key=outfit_display_order)
 
 
+def similar_item(w, item):
+    """Похожая вещь уже в шкафу: та же подкатегория и тот же основной цвет (по основе слова) — иначе None."""
+    def color_stem(value):
+        word = (re.findall(r"[а-яё]+", str((value.get("color") or value.get("name") or "")).casefold()) or [""])[0]
+        return word[:4]
+    stem = color_stem(item)
+    for zone, subcategory, other in _flat_wardrobe_items(w):
+        if (zone == item.get("zone") and subcategory == item.get("subcategory") and stem
+                and color_stem(other) == stem):
+            return other
+    return None
+
+
+def fit_check(w, item) -> dict:
+    """Подходит ли новая вещь к шкафу (без AI): с чем сочетается (wear_with для вещи, как будто она уже в шкафу, в
+    обычный день), есть ли похожая; {"verdict", "matches", "similar"}."""
+    probe = {**item, "id": "__fit__"}
+    trial = {**w, "zones": {zone: {sub: list(items) for sub, items in (subs or {}).items()}
+                            for zone, subs in (w.get("zones") or {}).items()}}
+    trial["zones"].setdefault(item.get("zone") or "Другое", {}).setdefault(item.get("subcategory") or "Другое",
+                                                                             []).append(probe)
+    matches = wear_with(trial, "__fit__", _MILD_DAY)
+    similar = similar_item(w, item)
+    count = len(matches)
+    things = f"{count} {wardrobe_ui.ru_plural(count, 'вещью', 'вещами', 'вещами')} из шкафа"
+    if not matches:
+        verdict = "пока не сочетается — к ней в шкафу нечего надеть"
+    elif similar:
+        verdict = f"сочетается с {things}, но похожая уже есть — можно не брать"
+    elif count >= 4:
+        verdict = f"подходит — сочетается с {things}"
+    else:
+        verdict = f"подходит, но вариантов мало — сочетается с {things}"
+    return {"verdict": verdict, "matches": matches, "similar": public_item_name(similar) if similar else ""}
+
+
 async def send_wear_with(bot, cid, item_id, q=None):
     """«Хочу надеть» (w_wear_<id>) в карточке вещи: что из шкафа отлично сочетается с ней — списком, на месте карточки;
     «Назад» — снова карточка вещи. Без AI: правила сочетаний кода."""

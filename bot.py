@@ -247,7 +247,8 @@ async def photo_handler(update, context):
         return
     tracking.touch(cid)
     pending = store.pending_input.get(cid)
-    if pending not in ("wardrobe_add", "wardrobe_add_set"):
+    # Фото вещи — «Примерка» в Гардеробе: после «Добавить вещь» и просто так (другого ввода бот не ждёт).
+    if pending not in (None, "wardrobe_add", "wardrobe_add_set"):
         return
     store.pending_input.pop(cid, None)
     photo = update.message.photo[-1]
