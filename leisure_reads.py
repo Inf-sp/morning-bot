@@ -366,7 +366,7 @@ def _decided(pools, limit) -> list:
         return float(value) if isinstance(value, (int, float)) else 0.5
 
     result = []
-    for theme, items in pools:
+    for theme, _items in pools:
         kept = []
         for number, (row_theme, index, item) in enumerate(rows):
             skip = answers.get(f"i{number}_skip") or {}
