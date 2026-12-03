@@ -232,6 +232,22 @@ def category_screen(zone, items, total=None):
     return b.build_stripped()
 
 
+def wear_with_screen(item_name, names) -> MessageSpec:
+    """«Хочу надеть» из карточки вещи: «👕 Хочу надеть · Оливковое худи с капюшоном», ниже «**Отлично сочетается с:**»
+    и вещи шкафа пунктами «•»; подобрать нечего — честная строка."""
+    b = MessageBuilder()
+    b.title(f"👕 Хочу надеть · {_upper_first(_clean_text(item_name)) or 'Вещь'}")
+    names = [_upper_first(_clean_text(name)) for name in names or () if _clean_text(name)]
+    if not names:
+        b.line("К этой вещи в шкафу пока нечего подобрать — добавь вещи других категорий.")
+        return b.build_stripped()
+    b.bold("Отлично сочетается с:")
+    b.newline()
+    for name in names:
+        b.bullet(name)
+    return b.build_stripped()
+
+
 def item_card(item):
     item = item or {}
     b = MessageBuilder()
