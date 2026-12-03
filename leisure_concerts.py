@@ -1518,25 +1518,75 @@ def month_concerts_title(cid) -> str:
     return f"🎫 Ближайшие концерты · {country}" if country else "🎫 Ближайшие концерты"
 
 
-async def send_weekend_events(bot, cid):
-    """Пятница 10:00 — «Концерты недели»; без концертов рассылка не приходит. «Какие концерты» в настройках рассылки:
-    только мои артисты — без «Популярного рядом»."""
+CONCERT_ALERTS_KEY = "concert_alerts"  # профиль: {"seen": [артист|дата], "sent": [артист|дата|soon]} — анонсы
+_ALERT_SOON_DAYS = 7  # «Через неделю · Muse»; завтрашний концерт — в «Плане на завтра»
+_ALERT_HORIZON_DAYS = 365
+_ALERT_KEEP = 300
+
+
+def _alert_key(item) -> str:
+    return f"{_concert_identity_text(item.get('artist'))}|{str(item.get('date') or '')[:10]}"
+
+
+def concert_alerts(cid, today=None) -> list:
+    """Анонсы и напоминания по кэшу концертов твоих артистов (без сети): [(вид, концерт)], вид — "new" (концерт
+    появился после прошлой проверки) или "soon" (до концерта _ALERT_SOON_DAYS дней). Первая проверка только
+    запоминает известные концерты — старые анонсами не приходят. Отметки сохраняются сразу: повтора не будет."""
+    from datetime import datetime, timedelta
+    today = today or datetime.now(config.TZ).date()
+    cc = (store.get_settings(cid).get("cc") or config.DEFAULT_CITY.get("cc", "") or "NL").upper()
+    items = concert_items_between(_concerts_cache_get(cid, cc) or [], today,
+                                  today + timedelta(days=_ALERT_HORIZON_DAYS), 50)
+    state = (store.get_profile(cid) or {}).get(CONCERT_ALERTS_KEY)
+    first_run = not isinstance(state, dict)
+    state = state if isinstance(state, dict) else {}
+    seen, sent = set(state.get("seen") or ()), set(state.get("sent") or ())
+    alerts = []
+    soon = (today + timedelta(days=_ALERT_SOON_DAYS)).isoformat()
+    for item in items:
+        key = _alert_key(item)
+        if key not in seen and not first_run:
+            alerts.append(("new", item))
+            sent.add(f"{key}|new")
+        elif item["date"] == soon and f"{key}|soon" not in sent:
+            alerts.append(("soon", item))
+            sent.add(f"{key}|soon")
+    current = [_alert_key(item) for item in items]
+    entry = {"seen": list(dict.fromkeys([*state.get("seen", ()), *current]))[-_ALERT_KEEP:],
+             "sent": sorted(sent)[-_ALERT_KEEP:]}
+    store.mutate_profile(cid, lambda profile: ({**profile, CONCERT_ALERTS_KEY: entry}, None))
+    return alerts
+
+
+def _concerts_kb():
+    return InlineKeyboardMarkup([[InlineKeyboardButton("🎫 Все концерты", callback_data="a_concerts_find")], notif_row()])
+
+
+async def send_weekend_events(bot, cid, today=None):
+    """Рассылка концертов (время — в настройках): каждый день — анонс нового концерта твоего артиста и напоминание за
+    неделю; в пятницу — обзор «Концерты недели», только если у твоих артистов есть концерт: он главным абзацем, ниже
+    «Ещё твои артисты» и «Популярное рядом» (в настройках «только мои артисты» — без популярного)."""
+    from datetime import datetime
     import notif_options
-    msg = await _build_weekly_events_msg(cid, popular=notif_options.get(cid, "weekend_events", "scope") != "mine")
-    if msg is None:
+    today = today or datetime.now(config.TZ).date()
+    alerts = concert_alerts(cid, today)
+    if alerts:
+        notes = await artist_notes([item["artist"] for _kind, item in alerts])
+        for kind, item in alerts:
+            about = (notes.get(_concert_identity_text(item["artist"])) or {}).get("about", "")
+            msg = leisure_ui.concert_alert_card({**item, "about": about}, kind)
+            await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=_concerts_kb(),
+                                   disable_web_page_preview=True)
+    if today.weekday() != 4:
         return
-    # Как «Главные новости»: действие, ниже «Настроить | Главная» одной строкой.
-    kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("🎫 Все концерты", callback_data="a_concerts_find")],
-        notif_row(),
-    ])
-    await bot.send_message(
-        chat_id=cid,
-        text=msg.text,
-        entities=msg.entities,
-        reply_markup=kb,
-        disable_web_page_preview=True,
-    )
+    found = await _build_weekly_events_msg(
+        cid, popular=notif_options.get(cid, "weekend_events", "scope") != "mine", as_items=True)
+    if not found or not found[0]:
+        return  # без концерта твоего артиста обзора нет: одни чужие концерты — не повод писать
+    mine, popular = found
+    msg = leisure_ui.weekly_concerts_card(mine, popular)
+    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=_concerts_kb(),
+                           disable_web_page_preview=True)
 
 
 async def concert_pick_country(bot, cid, q=None):

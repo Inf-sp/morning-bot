@@ -667,56 +667,83 @@ def _event_date_label(value) -> str:
     return _format_date_label(day, include_year=day.year != local_today().year) if day else ""
 
 
-def _weekly_concert_rows(b: MessageBuilder, title, items):
-    """«• Stevie Wonder — 28 октября, Ziggo Dome. Икона соула, пропускать нельзя.»
+def _concert_about(item) -> str:
+    about = str(item.get("about") or "").strip().strip("«»\"“”„'")  # фраза AI в кавычках — без них
+    about = re.sub(r"[«»\"“”„]\.$", ".", about).strip()
+    return _finish_sentence(about) if about else ""
 
-    Один артист — одна строка; имя — ссылка на билеты, фраза об артисте — если есть.
-    """
+
+def _concert_link(b: MessageBuilder, item, bold=False):
+    name = item.get("artist") or item.get("title")
+    if item.get("url"):
+        b.bold_link(name, item["url"]) if bold else b.link(name, item["url"])
+    else:
+        b.bold(name) if bold else b.text_line(name)
+
+
+def _lead_concert(b: MessageBuilder, item):
+    """Главный концерт абзацем: «**Muse** — 28 ноября, Ziggo Dome, Amsterdam. Фраза об артисте.»"""
+    b.spacer()
+    _concert_link(b, item, bold=True)
+    place = ", ".join(dict.fromkeys(part for part in (item.get("venue"), item.get("city")) if part))
+    line = " — " + ", ".join(part for part in (_concert_date_label(item.get("date")), place) if part) + "."
+    about = _concert_about(item)
+    b.text_line(line + (f" {about}" if about else ""))
+    b.newline()
+
+
+def _weekly_concert_rows(b: MessageBuilder, title, items):
+    """«**Ещё твои артисты:**», ниже «• Stevie Wonder — 28 октября, Ziggo Dome. Икона соула.» — имя — ссылка."""
     if not items:
         return
     b.spacer()
-    b.bold(title)
-    b.newline()
+    b.labeled_line(title)
     for item in items:
-        name = item.get("artist") or item.get("title")
         place = item.get("venue") or item.get("city") or ""
         b.text_line("• ")
-        if item.get("url"):
-            b.link(name, item["url"])
-        else:
-            b.text_line(name)
+        _concert_link(b, item)
         line = " — " + ", ".join(part for part in (_concert_date_label(item.get("date")), place) if part) + "."
-        about = str(item.get("about") or "").strip().strip("«»\"“”„'")  # фраза AI в кавычках — без них
-        about = re.sub(r"[«»\"“”„]\.$", ".", about).strip()
-        b.text_line(line + (f" {_finish_sentence(about)}" if about else ""))
+        about = _concert_about(item)
+        b.text_line(line + (f" {about}" if about else ""))
         b.newline()
 
 
 def _popular_concerts_line(b: MessageBuilder, items):
-    """«Популярное рядом:» одной строкой через запятую: «Kehlani (6 декабря), Coldplay (12 января)»; имя — ссылка
-    на билеты."""
+    """«**Популярное рядом:**», ниже пунктами «• Kehlani — 6 декабря»; имя — ссылка на билеты."""
     if not items:
         return
     b.spacer()
-    b.bold("Популярное рядом:")
-    b.text_line(" ")  # список — сразу после двоеточия, одной строкой
-    for index, item in enumerate(items):
-        if index:
-            b.text_line(", ")
-        name = item.get("artist") or item.get("title")
-        b.link(name, item["url"]) if item.get("url") else b.text_line(name)
+    b.labeled_line("Популярное рядом")
+    for item in items:
+        b.text_line("• ")
+        _concert_link(b, item)
         date = _concert_date_label(item.get("date"))
-        if date:
-            b.text_line(f" ({date})")
-    b.newline()
+        b.text_line(f" — {date}" if date else "")
+        b.newline()
 
 
-def weekly_concerts_card(mine, popular, title="🎫 Концерты недели") -> MessageSpec:
-    """Рассылка «Концерты недели» и экран «Концерты» Досуга: любимые артисты, затем популярное рядом."""
+def weekly_concerts_card(mine, popular, title="🎫 Концерты недели", lead=True) -> MessageSpec:
+    """Рассылка «Концерты недели» и экран «Концерты» Досуга. lead — ближайший концерт твоего артиста абзацем сразу
+    под заголовком, остальные твои — «Ещё твои артисты:», ниже «Популярное рядом:» — всё пунктами."""
     b = MessageBuilder()
     b.title(title)
-    _weekly_concert_rows(b, "Твои артисты:", mine)
+    mine = list(mine or [])
+    if lead and mine:
+        _lead_concert(b, mine[0])
+        _weekly_concert_rows(b, "Ещё твои артисты", mine[1:])
+    else:
+        _weekly_concert_rows(b, "Твои артисты", mine)
     _popular_concerts_line(b, popular)
+    return b.build_stripped()
+
+
+def concert_alert_card(item, kind) -> MessageSpec:
+    """Анонс или напоминание о концерте твоего артиста: «🎫 Новый концерт · Muse» / «🎫 Через неделю · Muse», ниже
+    главный абзац."""
+    name = item.get("artist") or item.get("title")
+    b = MessageBuilder()
+    b.title(f"🎫 {'Новый концерт' if kind == 'new' else 'Через неделю'} · {name}")
+    _lead_concert(b, item)
     return b.build_stripped()
 
 

@@ -413,7 +413,7 @@ async def job_refresh_concerts_cache(context: ContextTypes.DEFAULT_TYPE):
             logging.exception("job_refresh_concerts_cache failed for cid=%s", cid)
 
 async def job_weekend_events(context: ContextTypes.DEFAULT_TYPE):
-    """Пятничная подборка «Концерты недели»."""
+    """«Концерты недели»: каждый день — анонсы и напоминания концертов твоих артистов, в пятницу — обзор."""
     for cid in access.get_allowed_cids():
         if not settings.notif_on(cid, "weekend_events") or not _slot_due(context, cid, "weekend_events"):
             continue
@@ -728,13 +728,13 @@ def _build_application():
     )
     # Концерты прогреваются до самого раннего времени «Концертов недели» (09:00).
     jq.run_daily(
-        job_refresh_concerts_cache, time=_t("08:30"), days=(4,),
+        job_refresh_concerts_cache, time=_t("08:30"), days=tuple(range(7)),  # анонсы — каждый день
         **_job_options("concerts_cache_weekly"),
     )
     # Каждая рассылка — во все свои варианты времени; job.data — слот «HH:MM».
     notification_jobs = (
         ("weather_warn", job_weather_warn, tuple(range(7))),
-        ("weekend_events", job_weekend_events, (4,)),
+        ("weekend_events", job_weekend_events, tuple(range(7))),  # анонсы — ежедневно, обзор — в пт
         ("daily_words", job_daily_words, tuple(range(7))),
         ("evening_weather", job_evening_weather, tuple(range(7))),
         ("week_holidays", job_week_holidays, (0,)),

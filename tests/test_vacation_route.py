@@ -169,7 +169,7 @@ def test_old_saved_suitcase_shows_rainy_days_and_a_code_tip_without_rebuild(monk
     assert text.startswith("🧳 Чемодан · ЮАР · 19 октября – 4 ноября · 17 дней\n\n"
                            "Днём от +16° до +34°, 3 дождливых дня, ветер до 8 м/с. Днём до +34° — лёгкие вещи")
     assert "из 13" not in text and "возьмите" not in text and "непромокаем" not in text  # 3 дня дождя — не повод
-    assert "Обувь (2 пары): белые кеды, бежевые кеды" in text
+    assert "Обувь (2 пары):\n• белые кеды\n• бежевые кеды" in text
 
 
 def test_suitcase_route_typed_at_home_is_built_with_every_city(monkeypatch):

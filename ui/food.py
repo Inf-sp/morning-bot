@@ -187,14 +187,15 @@ def food_card(data, cuisine_emoji_fallback=None, show_cuisine_emoji=True):
         b.bold(name)
     if ingredients:
         b.spacer()
-        b.labeled_line("Ингредиенты", ingredients)
+        # «мука, яйца (2 шт., крупные), молоко» → пункты; запятая внутри скобок — не граница
+        b.labeled_list("Ингредиенты", re.split(r"\s*[,;]\s*(?![^()]*\))", ingredients))
     missing = data.get("missing_ingredients") or []
     if isinstance(missing, str):
         missing = [missing]
     missing = [" ".join(str(item).split()) for item in missing if str(item).strip()]
     if missing:
         b.spacer()
-        b.labeled_line("Не хватает", ", ".join(missing), lowercase=False)  # не список — сразу после двоеточия
+        b.labeled_list("Не хватает", missing)  # один — сразу после двоеточия, несколько — пунктами
     if steps:
         b.spacer()
         b.bold("Приготовление:")
@@ -232,30 +233,23 @@ def fridge_updated(added_by_cat, added, duplicates, rejected, cat_order, cat_emo
     b.section("Мои продукты обновлены")
     if added:
         b.spacer()
-        b.bold("Отметил любимыми:")
-        for cat in cat_order:
+        b.line("Отметил любимыми.")
+        for cat in cat_order:  # категория — подписью, продукты — пунктами («🥦 **Овощи:**», ниже «• брокколи»)
             names = sorted(set(added_by_cat.get(cat, [])))
             if names:
                 emoji = cat_emoji.get(cat, "")
                 label = cat_labels.get(cat, cat.capitalize())
-                b.newline()
-                if emoji:
-                    b.text_line(f"{emoji} ")
-                b.bold(f"{label}:")
-                b.text_line(f" {', '.join(names)}")
+                b.spacer()
+                b.labeled_list(f"{emoji} {label}".strip(), names)
     else:
         b.spacer()
         b.text_line("Новых любимых не отметил.")
     if duplicates:
         b.spacer()
-        b.bold("Уже любимые:")
-        b.text_line(" " + ", ".join(sorted(set(duplicates))[:20]))  # не список — сразу после двоеточия
+        b.labeled_list("Уже любимые", sorted(set(duplicates))[:20])
     if rejected:
         b.spacer()
-        b.bold("Не добавил:")
-        for name, reason in rejected[:12]:
-            b.newline()
-            b.text_line(f"• {name} — {reason}")
+        b.labeled_list("Не добавил", [f"{name} — {reason}" for name, reason in rejected[:12]])
     return b.build_stripped()
 
 

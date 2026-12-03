@@ -116,7 +116,7 @@ def ask_days(city, flag="", facts=()):
     b.section(f"✈️ {city} {flag}".strip())
     b.spacer()
     for label, value in facts:
-        b.labeled_line(label, value, lowercase=False)
+        b.labeled_list(label, value if isinstance(value, list) else [value])
     if facts:
         b.spacer()
     b.italic("До какого дня отпуск? В этот день я сам верну домашний город. "
@@ -200,7 +200,7 @@ def _hours(diff) -> str:
 
 
 def country_lines(facts, guide=None) -> list:
-    """[(подпись, значение)] для блока «Страна»; пустые факты пропускаются."""
+    """[(подпись, значение)] для блока «Страна»; пустые факты пропускаются. «Языки» — список (пунктами)."""
     country = facts.get("country") or {}
     guide = guide or {}
     lines = []
@@ -214,7 +214,7 @@ def country_lines(facts, guide=None) -> list:
         lines.append(("Площадь", f"{_number(country['area'])} км²"))
     languages = [guide.get("languages_ru", {}).get(name, name) for name in country.get("languages") or []]
     if languages:  # все языки страны: у ЮАР их 11 — «и ещё 9» ничего не говорит
-        lines.append(("Языки", ", ".join(languages)))
+        lines.append(("Языки", languages))  # список — пунктами под подписью
     if country.get("currency"):
         currency = country["currency"] + (f" ({country['symbol']})" if country.get("symbol") else "")
         rate = facts.get("rate")

@@ -146,7 +146,8 @@ def test_cooking_home_shows_three_preparation_steps():
         "steps": ["Отвари пасту", "Нарежь овощи", "Смешай", "Добавь зелень"],
     })
 
-    assert message.text.count("• ") == 3
+    assert message.text.split("Приготовление:", 1)[1].count("• ") == 3
+    assert "Ингредиенты:\n• паста\n• овощи" in message.text  # список — пунктами
     assert "Добавь зелень" not in message.text
 
 

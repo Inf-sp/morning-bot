@@ -186,7 +186,7 @@ def notif_due(cid, kind, slot) -> bool:
     return not slot or notif_time(cid, kind) == slot
 
 
-_NOTIF_DAYS = {"weekend_events": (4,), "week_holidays": (0,)}  # пятница, понедельник; остальные — ежедневно
+_NOTIF_DAYS = {"week_holidays": (0,)}  # понедельник; остальные — ежедневно (концерты: анонсы — каждый день, обзор — в пт)
 
 
 def next_notification(cid, now=None) -> str:
@@ -230,7 +230,7 @@ def user_notif_label(cid, kind) -> str:
     elif kind == "holidays":
         time_label = f"накануне {time_label}"
     elif kind == "weekend_events":
-        time_label = f"пт {time_label}"
+        time_label = f"анонсы, обзор в пт · {time_label}"
     elif kind == "week_holidays":
         time_label = f"пн {time_label}"
     return f"{title} · {time_label}"
@@ -302,7 +302,7 @@ def _notif_label(kind: str, label: str) -> str:
     if kind == "weather_warn":
         return f"{label} (ежедневно в 08:00 и накануне в {WARN_TOMORROW_TIME}, если есть повод)"
     if kind == "weekend_events":
-        return f"{label} (по пятницам в 10:00)"
+        return f"{label} (анонсы и напоминания твоих артистов, обзор — по пятницам)"
     if kind == "week_holidays":
         return f"{label} (по понедельникам в 10:00)"
     times = {
@@ -684,7 +684,7 @@ class NotificationOption:
 
 _ADMIN_NOTIFICATION_META = {
     "weather_warn":    ("08:00 и накануне 19:00, если есть повод", "Погодное предупреждение"),
-    "weekend_events":  ("пт 10:00", "Концерты недели"),
+    "weekend_events":  ("10:00, обзор в пт", "Концерты недели"),
     "daily_words":     ("11:00", "Обучение языку"),
     "evening_weather": (EVENING_WEATHER_TIME, "План на завтра"),
     "ns_disruptions":  ("06:00–23:00, при сбое", "Поезда NS · сбои"),

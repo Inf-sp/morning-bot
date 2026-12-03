@@ -479,11 +479,10 @@ def suitcase_screen(data, saved=False, trip=False, offer=""):
     if basic and groups:
         b.spacer()
         b.line("В шкафу пока нет вещей — вот базовый набор под эту погоду:")
-    for zone, names in groups:  # категория — абзацем: «Обувь (2 пары): белые кеды, …»
-        listed = ", ".join(_lower_first(_clean_text(name)) for name in names)
+    for zone, names in groups:  # категория — подписью, вещи — пунктами: «Обувь (2 пары):», ниже «• белые кеды»
         label = public_zone_name(zone) if basic else f"{public_zone_name(zone)} ({_suitcase_count(zone, names)})"
         b.spacer()
-        b.labeled_line(label, listed, lowercase=False)
+        b.labeled_list(label, [_lower_first(_clean_text(name)) for name in names])
     if not groups:
         b.spacer()
         b.line("Под эту поездку из шкафа ничего не подошло — добавь вещи в «Настроить шкаф».")
