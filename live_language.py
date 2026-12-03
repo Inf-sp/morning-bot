@@ -131,10 +131,6 @@ def _as_card(topic) -> dict:
 
 # ---------- карточка темы: суть и «Как использовать» ----------
 _CARD_VERSION = 7  # 7 — одно главное значение, объяснение в 3–5 предложений с мини-примерами и «не путай»; 6 — живое объяснение без «Разбор:», два разных примера (фраза → перевод); 5 — 5 — «Тема (часть речи) → значения», один «Разбор» с советом «не путать», пример; 4 — факты списком
-_POINTS_MAX = 3
-_USAGE_MAX = 3
-_WHEN_WORDS_MAX = 5  # «кого-то или что-то» — ситуация в пункте читается с одного взгляда
-_EXCEPTION_RE = re.compile(r"(?<![а-яё])(?:без|кроме|исключени)", re.I)
 _ABSOLUTE_RE = re.compile(r"(?<![а-яё])(всегда|никогда\s+не)(?![а-яё])", re.I)
 
 
@@ -158,12 +154,6 @@ def _soften(text) -> str:
         word = "обычно" if match.group(1).casefold() == "всегда" else "обычно не"
         return word.capitalize() if match.group(1)[:1].isupper() else word
     return _ABSOLUTE_RE.sub(replace, text)
-
-
-def _short_when(when) -> str:
-    """«Когда ждут событие или результат» → «Ждут событие или результат»; длиннее пяти слов — пусто."""
-    when = re.sub(r"^когда\s+", "", when.rstrip(" .:—-"), flags=re.I).strip()
-    return when if 0 < len(when.split()) <= _WHEN_WORDS_MAX else ""
 
 
 _EXPLAIN_MAX = 560

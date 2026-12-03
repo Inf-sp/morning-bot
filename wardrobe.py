@@ -203,18 +203,6 @@ def _build_look_message(look_data):
     return msg.text, msg.entities
 
 
-def _cached_outfit_items(w, look_data):
-    names = {
-        _clean_text(item.get("name") if isinstance(item, dict) else item).casefold()
-        for item in (look_data.get("items") or [])
-    }
-    return [
-        item for _zone, _subcategory, item in _flat_wardrobe_items(w)
-        if _clean_text(public_item_name(item)).casefold() in names
-        or _clean_text(item.get("name")).casefold() in names
-    ]
-
-
 def _clean_text(value):
     return re.sub(r"\s+", " ", str(value or "")).strip()
 
@@ -341,7 +329,6 @@ _OCCASION_POOL = 12  # комплектов-кандидатов для «Дру
 _STUDIO_KEY = "wardrobe_studio"  # профиль: {повод: {date, looks: [{ids, name, notes, about}], details}} — набор дня
 
 
-_wardrobe_home_kb = build_wardrobe_keyboard
 
 
 def style_picker_kb():
@@ -1059,11 +1046,6 @@ def similar_items(w, item) -> list:
     return [other for zone, subcategory, other in _flat_wardrobe_items(w)
             if zone == item.get("zone") and subcategory == item.get("subcategory") and stem
             and color_stem(other) == stem]
-
-
-def similar_item(w, item):
-    """Первая похожая вещь в шкафу или None."""
-    return next(iter(similar_items(w, item)), None)
 
 
 _CONFLICT_ZONES = (("Обувь", "Не подходит ни к одной твоей паре обуви"), ("Низ", "Не подходит ни к одним твоим брюкам"),

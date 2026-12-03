@@ -187,11 +187,3 @@ async def try_add_fridge_from_chat(bot, cid, text) -> bool:
     return True
 
 
-async def send_fridge_recipe(bot, cid):
-    raw = store.get_list(config.FRIDGE_KEY, str(cid))
-    available = _fridge_available(raw)
-    if not available:
-        msg = food_ui.fridge_empty_for_recipe()
-        await bot.send_message(chat_id=cid, text=msg.text)
-        return
-    await send_leftovers(bot, cid, ", ".join(available))

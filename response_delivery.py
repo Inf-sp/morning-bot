@@ -29,10 +29,6 @@ def answer_keyboard(cont_label="Подробнее", cont_callback="chat_retry",
     return keyboard(rows)
 
 
-def back_keyboard():
-    return keyboard([[("⬅️ Назад", "m_close"), ("#️⃣ Главная", "m_menu")]])
-
-
 async def send_response(bot, cid, text, kb=None, surface="card"):
     text = (text or "").strip() or "Пусто, попробуй ещё раз."
     text, warnings = verify.grade_text(text, surface)

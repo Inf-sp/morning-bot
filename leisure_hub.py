@@ -166,10 +166,6 @@ _PREMIERE_TYPES = {"movie": "фильм", "series": "сериал", "music": "а
 _PREMIERE_NOTE_MAX = 300
 
 
-async def _no_text():
-    return ""
-
-
 _NOTES_PAUSE = 6 * 3600  # ИИ не дал описания премьеры — следующая попытка не раньше (хаб и листание не жгут ИИ)
 _NOTES_TRIED = {}  # ключ премьеры → время последней попытки
 

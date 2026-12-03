@@ -635,47 +635,6 @@ async def send_week_holidays(bot, cid):
                            reply_markup=InlineKeyboardMarkup([notif_row()]))
 
 
-async def _send_holidays_eve(bot, cid):
-    """Накануне: государственный праздник страны и местные события города, которые начинаются завтра;
-    нечего сказать — ничего не отправляем. Дома и в отпуске (страна и город — из Настроек)."""
-    import asyncio
-    from datetime import datetime, timedelta
-    import local_events
-    import public_holidays
-    from ui import myday as myday_ui
-    place = store.get_settings(cid)
-    today = datetime.now(config.TZ).date()
-    lines = [line.removeprefix("Завтра: ") for line in await asyncio.to_thread(
-        public_holidays.holiday_lines, place.get("cc"), today) if line.startswith("Завтра: ")]
-    tomorrow = today + timedelta(days=1)
-    lines += await asyncio.to_thread(local_events.starting_on, cid, tomorrow)
-    if lines:
-        msg = myday_ui.holidays_eve(place.get("city", ""), lines)
-        await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities,
-                               reply_markup=InlineKeyboardMarkup([notif_row()]))
-    await _send_concerts_eve(bot, cid, tomorrow)
-
-
-async def _send_concerts_eve(bot, cid, tomorrow):
-    """Накануне концерта артиста из твоего списка — отдельное «🎫 Завтра концерт»; из кэша концертов, без сети.
-    Концертов завтра нет — ничего не отправляем."""
-    import asyncio
-    import leisure_concerts
-    from ui import leisure as leisure_ui
-    concerts = await asyncio.to_thread(leisure_concerts.favorite_concerts_on, cid, tomorrow)
-    if not concerts:
-        return
-    try:  # фраза об артисте — из кэша заметок «Концертов недели» (90 дней), иначе один дешёвый запрос
-        notes = await leisure_concerts.artist_notes([item["artist"] for item in concerts])
-    except Exception:
-        notes = {}
-    concerts = [{**item, "about": (notes.get(leisure_concerts._concert_identity_text(item["artist"])) or {})
-                 .get("about", "")} for item in concerts]
-    msg = leisure_ui.concerts_eve(concerts, tomorrow)
-    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities,
-                           reply_markup=InlineKeyboardMarkup([notif_row()]), disable_web_page_preview=True)
-
-
 async def send_scheduled_notification(bot, cid, kind):
     """Send a scheduled notification and record only real sends/failures."""
     tracked_bot = _NotificationTrackingBot(bot, kind)
