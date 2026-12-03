@@ -294,15 +294,15 @@ def build_wardrobe_keyboard(cid=None):
     # «Новый образ» — весь образ заново (стандартного цвета). Кнопок отдельных вещей нет; старые w_sw_<n> из
     # истории чата по-прежнему меняют одну вещь.
     # «Пропустить» — красная, первой строкой: образ не подошёл — сразу новый (тот же w_look, что «Новый образ»).
-    # «Создать образ» (стандартного цвета) — выбор повода (в магазин, на работу…), кнопки — на месте. «Пропустить»
+    # «Другие образы» (стандартного цвета, w_create) — выбор повода, кнопки — на месте. «Пропустить»
     # нет; старая w_look из истории чата по-прежнему даёт новый образ.
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("Создать образ", callback_data="w_create")],
+        [InlineKeyboardButton("Другие образы", callback_data="w_create")],
         *_kb([[("🎚️ Настроить шкаф", "w_closet"), ("#️⃣ Главная", "m_menu")]]).inline_keyboard,
     ])
 
 
-# «Создать образ»: поводы — wardrobe_occasions (Каждый день, Работа, Прогулка, Встреча, Особый случай);
+# «Другие образы»: поводы — wardrobe_occasions (Каждый день, Работа, Прогулка, Встреча, Особый случай);
 # повод меняет подбор вещей и стили, предпочтения не меняются (w_lookst_occ_<повод>).
 OCCASIONS = tuple((key, wardrobe_occasions.PROFILES[key]["label"], wardrobe_occasions.PROFILES[key]["emoji"],
                    wardrobe_occasions.PROFILES[key]["styles"] or ()) for key in wardrobe_occasions.ORDER)
@@ -319,7 +319,7 @@ def occasion_title(key) -> dict:
 
 
 def occasion_kb(prefix="w_lookst_occ_", back="w_card"):
-    """Поводы «Создать образ» в один столбец. Под образом дня (w_lookst_occ_<повод>) «Назад» — снова кнопки образа
+    """Поводы «Других образов» в один столбец. Под образом дня (w_lookst_occ_<повод>) «Назад» — снова кнопки образа
     (w_card); под «Новым образом» (w_occ_go_<повод>, карточка заменяется) — снова его кнопки (w_occ_card_<повод>)."""
     return InlineKeyboardMarkup([
         *([InlineKeyboardButton(label, callback_data=f"{prefix}{key}")] for key, label, _emoji, _styles in OCCASIONS),
@@ -328,17 +328,17 @@ def occasion_kb(prefix="w_lookst_occ_", back="w_card"):
 
 
 def occasion_look_kb(occasion):
-    """Под «Новым образом», как под рецептом «Из моих продуктов»: «✨ Другой образ» — сразу новые варианты того же
+    """Под «Другими образами», как под рецептом «Из моих продуктов»: «✨ Ещё сочетания» — сразу новые образы того же
     повода на месте прежних (w_occ_more_<повод>); «Назад» — выбор повода на месте кнопок (w_occ_list_<повод>)."""
     occasion = wardrobe_occasions.key(occasion) or "daily"
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("✨ Другой образ", callback_data=f"w_occ_more_{occasion}")],
+        [InlineKeyboardButton("✨ Ещё сочетания", callback_data=f"w_occ_more_{occasion}")],
         nav_row(f"w_occ_list_{occasion}"),
     ])
 
 
 _OCCASION_POOL = 12  # комплектов-кандидатов для «Нового образа»
-_OCCASION_SHOWN = {}  # (чат, повод) → (день, [наборы id показанных вариантов]) — «Другой образ» не повторяет их
+_OCCASION_SHOWN = {}  # (чат, повод) → (день, [наборы id показанных вариантов]) — «Ещё сочетания» не повторяют их
 
 
 _wardrobe_home_kb = build_wardrobe_keyboard
@@ -589,8 +589,8 @@ async def swap_item(bot, cid, index, q=None):
 
 
 async def send_occasion(bot, cid, occasion, status=None, q=None, more=False, from_day_look=True):
-    """«Создать образ» → повод: отдельный экран «🧢 Новый образ · Каждый день» — два варианта под повод, аксессуары и
-    одна вещь, которую стоит докупить; кнопки — как у рецепта «Из моих продуктов» (occasion_look_kb). Образ дня не
+    """«Другие образы» → повод: экран-стилист «🧢 Другие образы · Каждый день» — два образа разного настроения
+    (Fresh / Urban / Minimal / Smart casual, светлее · акцент), «Детали образа» и «Идея для гардероба»; кнопки — как у рецепта «Из моих продуктов» (occasion_look_kb). Образ дня не
     меняется: он остаётся своим экраном, его кнопки возвращаются на место (from_day_look). «Каждый день» — варианты не
     повторяют образ дня; more — «Другой образ»: без уже показанных сегодня вариантов (прошли все — по кругу)."""
     occasion = wardrobe_occasions.key(occasion) or "daily"
@@ -636,16 +636,20 @@ async def send_occasion(bot, cid, occasion, status=None, q=None, more=False, fro
         wardrobe_stylist.choose_for_occasion, outfits[:wardrobe_outfit.TOP_OUTFITS], weather_ctx, selected_styles,
         style_block, trends, occasion, closet, wardrobe_stylist.INTERACTIVE_BUDGET_S + 2)
     first = outfits[pick["index"] if pick else 0]
-    chosen = [outfit for outfit in (first, wardrobe_outfit.most_different(first, outfits)) if outfit]
-    variants = [wardrobe_ui.outfit_item_names({"items": [{"name": public_item_name(item), "zone": item.get("zone")}
-                                                         for item in sorted(outfit, key=outfit_display_order)]})
-                for outfit in chosen]  # порядок и вид — как в образе дня
+    # Второй — другое настроение (Fresh / Urban / Minimal / Smart casual) и самый отличный по вещам.
+    chosen = [outfit for outfit in (first, wardrobe_occasions.studio_second(first, outfits)) if outfit]
+    names, notes_under = wardrobe_occasions.studio_moods(chosen), wardrobe_occasions.studio_notes(chosen)
+    looks = [{"name": name, "notes": notes_line,
+              "groups": wardrobe_ui.studio_groups([{"name": public_item_name(item), "zone": item.get("zone")}
+                                                   for item in sorted(outfit, key=outfit_display_order)])}
+             for outfit, name, notes_line in zip(chosen, names, notes_under)]
     _OCCASION_SHOWN[(str(cid), occasion)] = (today, [*shown, *(frozenset(item.get("id") for item in outfit)
                                                                 for outfit in chosen)])
     notes = wardrobe_occasions.checked_notes(pick, w, occasion, weather_ctx.get("real") or weather_ctx,
                                              [item for outfit in chosen for item in outfit])
-    msg = wardrobe_ui.occasion_look_screen(occasion_title(occasion), variants, **notes)
-    store.last_source[str(cid)] = "Гардероб · Новый образ"
+    msg = wardrobe_ui.outfit_studio_screen(occasion_title(occasion), looks, details=notes.get("accessories", ""),
+                                           idea=notes.get("buy", ""))
+    store.last_source[str(cid)] = "Гардероб · Другие образы"
     store.last_answer[str(cid)] = msg.text
     if status is not None:
         await status.replace(msg.text, entities=msg.entities, reply_markup=kb, disable_web_page_preview=True)

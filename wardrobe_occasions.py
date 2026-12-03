@@ -189,7 +189,10 @@ def _buy_fits(buy, occasion, shown_items) -> bool:
     """«Вещь — зачем» по делу: зачем упоминает только вещи показанных вариантов (shown_items; не переданы — не
     проверяем), «строгий / деловой» — только на Работе и в Особом случае, сама вещь — не из неуместных для повода."""
     head, *rest = re.split(r"\s+[—–-]\s+", buy.casefold(), maxsplit=1)
-    why = rest[0] if rest else ""
+    if not rest:  # фраза без тире: «Небольшой рюкзак освободит руки…» — вещь в первых словах, дальше — зачем
+        words = head.split()
+        head, rest = " ".join(words[:3]), [" ".join(words[3:])]
+    why = rest[0]
     if shown_items is not None:
         names = " ".join(str(item.get("name") or "") for item in shown_items).casefold()
         if any(stem in why and stem not in names for stem in _GARMENTS):
@@ -210,3 +213,91 @@ def checked_notes(ai_notes, w, occasion, ctx=None, shown_items=None) -> dict:
     buy = _russian(ai_notes.get("buy"), _BUY_MAX)
     buy = buy if buy and not _owned(buy, _closet(w)) and _buy_fits(buy, key(occasion), shown_items) else ""
     return {"accessories": accessories or rules_notes["accessories"], "buy": buy or rules_notes["buy"]}
+
+
+# ---------- «Другие образы»: настроение образа (Fresh casual, Urban casual, Minimal, Smart casual) ----------
+_LIGHT_WORDS = ("бел", "беж", "молоч", "кремов", "светл", "мят", "голуб", "пастел", "песоч", "розов", "лаванд", "экрю")
+_DARK_WORDS = ("чёрн", "черн", "тёмн", "темн", "графит", "антрацит", "бордов")
+_NEUTRAL_WORDS = ("бел", "беж", "сер", "чёрн", "черн", "графит", "молоч", "кремов", "экрю", "антрацит", "тёмно-син",
+                  "темно-син", "деним", "джинс")
+_SMART_WORDS = ("рубаш", "поло", "чинос", "лофер", "пиджак", "блейзер", "водолаз", "кардиган")
+_CASUAL_WORDS = ("худи", "толстовк", "спортив", "карго")
+MOODS = ("Fresh casual", "Urban casual", "Minimal", "Smart casual")
+
+
+def _colors(item) -> str:
+    return " ".join([*(str(color) for color in item.get("colors") or ()), str(item.get("name") or "")]).casefold()
+
+
+def tone(outfit) -> int:
+    """Светлее (+) или темнее (−): светлых вещей минус тёмных."""
+    return sum(any(word in _colors(item) for word in _LIGHT_WORDS)
+               - any(word in _colors(item) for word in _DARK_WORDS) for item in outfit)
+
+
+def _masculine(word) -> str:
+    """«Мятная / оливковое / синие» → «мятный / оливковый / синий» — для «мятный акцент»."""
+    word = word.casefold()
+    for ending, replacement in (("ая", "ый"), ("ое", "ый"), ("ые", "ый"), ("яя", "ий"), ("ее", "ий"), ("ие", "ий")):
+        if word.endswith(ending):
+            stem = word[:-len(ending)]
+            return stem + ("ий" if replacement == "ый" and stem[-1:] in "кгхжшчщ" else replacement)
+    return word
+
+
+def accent(outfit) -> str:
+    """Цветной акцент образа — «мятный», «оливковый»; одни нейтральные цвета — ""."""
+    for item in outfit:
+        colors = [str(color) for color in item.get("colors") or () if str(color).strip()]
+        word = colors[0] if colors else (re.findall(r"[а-яё-]+", str(item.get("name") or "").casefold()) or [""])[0]
+        if word and not any(neutral in word.casefold() for neutral in _NEUTRAL_WORDS) and len(word) > 3:
+            return _masculine(word)
+    return ""
+
+
+def mood(outfit) -> str:
+    """Настроение образа: собранный (рубашка, чиносы, лоферы, без худи) — Smart casual; без цветного акцента и ровный
+    по тону — Minimal; светлее или со светлым акцентом (мятный, голубой) — Fresh casual; иначе — Urban casual."""
+    facts = " ".join(_facts(item) for item in outfit)
+    if any(word in facts for word in _SMART_WORDS) and not any(word in facts for word in _CASUAL_WORDS):
+        return "Smart casual"
+    color = accent(outfit)
+    if not color and abs(tone(outfit)) <= 1:
+        return "Minimal"
+    light_accent = any(word in color for word in _LIGHT_WORDS)
+    return "Fresh casual" if tone(outfit) > 0 or light_accent else "Urban casual"
+
+
+def studio_moods(looks) -> list[str]:
+    """Названия образов: у двух — разные. Совпали Fresh / Urban — светлый «Fresh casual», тёмный «Urban casual»;
+    совпали Smart casual или Minimal — первый остаётся, второй называется по тону (светлее — Fresh, темнее — Urban)."""
+    names = [mood(look) for look in looks]
+    if len(looks) == 2 and names[0] == names[1]:
+        if names[0] in ("Fresh casual", "Urban casual"):
+            lighter = 0 if tone(looks[0]) >= tone(looks[1]) else 1
+            names = ["Fresh casual" if index == lighter else "Urban casual" for index in range(2)]
+        else:
+            names[1] = "Fresh casual" if tone(looks[1]) >= tone(looks[0]) else "Urban casual"
+    return names
+
+
+def studio_second(first, outfits):
+    """Второй образ «Других образов»: другое настроение, чем у первого, и из таких — самый отличный по вещам; другого
+    настроения нет — просто самый отличный. Других комплектов нет — None."""
+    from wardrobe_outfit import most_different
+    others = [outfit for outfit in outfits if mood(outfit) != mood(first)]
+    return most_different(first, [first, *others]) if others else most_different(first, outfits)
+
+
+def studio_notes(looks) -> list[list[str]]:
+    """Подписи под названием образа: «светлее» / «темнее» относительно другого образа и «мятный акцент»."""
+    tones = [tone(look) for look in looks]
+    notes = []
+    for index, look in enumerate(looks):
+        parts = []
+        if len(looks) == 2 and tones[0] != tones[1]:
+            parts.append("светлее" if tones[index] == max(tones) else "темнее")
+        if accent(look):
+            parts.append(f"{accent(look)} акцент")
+        notes.append(parts)
+    return notes

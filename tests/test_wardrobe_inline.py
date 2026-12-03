@@ -268,7 +268,7 @@ def test_cached_home_edits_once_without_loading_message(monkeypatch):
 
 def test_wardrobe_home_actions_use_one_column():
     assert _labels(wardrobe.build_wardrobe_keyboard()) == [
-        ["Создать образ"],  # повод: в магазин, на работу…; «Пропустить» нет
+        ["Другие образы"],  # повод: в магазин, на работу…; «Пропустить» нет
         ["🎚️ Настроить шкаф", "#️⃣ Главная"],
     ]
     assert "📝 Выбрать предпочтения" not in sum(_labels(wardrobe.build_wardrobe_keyboard()), [])
@@ -629,7 +629,7 @@ def test_old_item_buttons_still_swap_one_item(monkeypatch):
     import vacation
     monkeypatch.setattr(vacation, "active", lambda _cid: False)
     kb = wardrobe.build_wardrobe_keyboard("42")
-    assert _labels(kb)[0] == ["Создать образ"]  # кнопок вещей под образом нет; старые w_sw_<n> работают
+    assert _labels(kb)[0] == ["Другие образы"]  # кнопок вещей под образом нет; старые w_sw_<n> работают
     assert wardrobe_ui.item_button_label("Nike Air Max", "Обувь") == "Обувь"
 
     tee, shirt, polo = ({"id": n, "zone": "Верх", "name": n} for n in ("tee", "shirt", "polo"))
@@ -738,12 +738,13 @@ def test_new_look_back_shows_occasions_in_place_and_returns_to_its_buttons():
 def test_create_look_is_standard_color():
     import telegram_runtime
     rows = telegram_runtime._enhance_markup(wardrobe.build_wardrobe_keyboard())["inline_keyboard"]
-    assert (rows[0][0]["text"], rows[0][0].get("style")) == ("Создать образ", None)
+    assert (rows[0][0]["text"], rows[0][0].get("style")) == ("Другие образы", None)
 
 
 def wardrobe_ui_screen(title, variants):
     from ui import wardrobe as wardrobe_ui
-    return wardrobe_ui.occasion_look_screen(title, variants)
+    looks = [{"name": "Minimal", "groups": [("Верх", names)]} for names in variants]
+    return wardrobe_ui.outfit_studio_screen(title, looks)
 
 
 def test_created_look_title_shows_the_occasion():
@@ -751,7 +752,7 @@ def test_created_look_title_shows_the_occasion():
     assert wardrobe.occasion_title("work")["occasion_emoji"] == "💼" and wardrobe.occasion_title("x") == {}
     assert wardrobe.occasion_title("date")["occasion"] == "Встреча"  # старый повод из истории чата
     text = wardrobe_ui_screen(wardrobe.occasion_title("walk"), [["Белая футболка"]]).text
-    assert text.startswith("🌳 Новый образ · Прогулка\n\n• Белая футболка")  # один вариант — без «Вариант 1:»
+    assert text.startswith("🌳 Другие образы · Прогулка\n\n01 · Minimal\nВерх: белая футболка")
     # Образ дня — свой заголовок стиля, повода в нём нет.
     day = wardrobe._build_look_message({"items": [], "primary_style": "Повседневный"})[0]
-    assert "Новый образ" not in day and "Прогулка" not in day
+    assert "Другие образы" not in day and "Прогулка" not in day

@@ -494,16 +494,18 @@ def test_created_look_is_its_own_screen_and_keeps_the_day_look(monkeypatch):
     asyncio.run(wardrobe.send_occasion(bot, 1, "work"))
     assert asked == ["work"] and "day" not in saved and "cleared" not in saved  # образ дня не тронут
     text = bot.sent[0]["text"]
-    assert text.startswith("💼 Новый образ · Работа\n\nВариант 1:\n") and "Вариант 2:" in text
-    first = text.split("Вариант 2:")[0]
-    assert "Голубая рубашка" in first and "Чёрные брюки" in first and "Коричневые лоферы" in first
-    second = text.split("Вариант 2:")[1].split("\n\n")[0]
-    assert "Чёрные брюки" not in second or "Коричневые лоферы" not in second  # второй — не только другой верх
-    assert text.endswith("Аксессуары: кожаный ремень.\n\nДокупить: тёмно-синий блейзер — соберёт рубашку и брюки.")
+    assert text.startswith("💼 Другие образы · Работа\n\n01 · ") and "\n\n02 · " in text
+    first = text.split("\n\n02 · ")[0]
+    assert "голубая рубашка" in first and "чёрные брюки" in first and "коричневые лоферы" in first
+    assert first.startswith("💼 Другие образы · Работа\n\n01 · Smart casual")  # рубашка, брюки, лоферы — собранный
+    second = text.split("\n\n02 · ")[1].split("\n\n")[0]
+    assert "чёрные брюки" not in second or "коричневые лоферы" not in second  # второй — не только другой верх
+    assert text.endswith("Детали образа: кожаный ремень.\n\n"
+                         "Идея для гардероба: тёмно-синий блейзер — соберёт рубашку и брюки.")
     assert "Alkmaar" not in text and "Почему" not in text
     labels = [[button.text for button in row] for row in bot.sent[0]["reply_markup"].inline_keyboard]
-    assert labels == [["✨ Другой образ"], ["⬅️ Назад", "#️⃣ Главная"]]  # как у рецепта «Из моих продуктов»
+    assert labels == [["✨ Ещё сочетания"], ["⬅️ Назад", "#️⃣ Главная"]]  # как у рецепта «Из моих продуктов»
     assert bot.sent[0]["reply_markup"].inline_keyboard[1][0].callback_data == "w_occ_list_work"
     asyncio.run(wardrobe.send_occasion(bot, 1, "work", more=True, from_day_look=False))
     again = bot.sent[1]["text"]
-    assert again.split("Вариант 2:")[0] != text.split("Вариант 2:")[0]  # «Другой образ» — не те же варианты
+    assert again.split("\n\n02 · ")[0] != text.split("\n\n02 · ")[0]  # «Другой образ» — не те же варианты
