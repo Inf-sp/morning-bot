@@ -164,3 +164,20 @@ def test_buy_must_fit_the_occasion_and_shown_items():
     assert blazer["buy"] == rules["buy"]  # пиджак/блейзер на прогулку — неуместен
     good = occasions.checked_notes({"buy": "Лёгкий овершот — второй слой поверх футболки"}, w, "walk", None, shown)
     assert good["buy"] == "Лёгкий овершот — второй слой поверх футболки."
+
+
+def test_wear_with_lists_matching_items_from_the_closet(monkeypatch):
+    from ui import wardrobe as wardrobe_ui
+    w = _closet(TEE, SHIRT, HOODIE, JEANS, TROUSERS, SNEAKERS, LOAFERS)
+    matches = wardrobe.wear_with(w, "h", MILD)
+    ids = [item["id"] for item in matches]
+    assert "h" not in ids and "s" not in ids  # худи поверх рубашки — никогда
+    assert {"t"} <= set(ids) and {"j", "p"} & set(ids) and {"k", "l"} & set(ids)  # верх, низ и обувь к худи
+    msg = wardrobe_ui.wear_with_screen("Серая худи с капюшоном", [item["name"] for item in matches])
+    assert msg.text.startswith("👕 Хочу надеть · Серая худи с капюшоном\n\nОтлично сочетается с:\n• Белая футболка")
+    assert "нечего" in wardrobe_ui.wear_with_screen("Шарф", []).text
+
+
+def test_item_card_has_want_to_wear_button(monkeypatch):
+    import routing
+    assert routing.resolve_callback_handler("w_wear_abc")["handled"]

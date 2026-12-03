@@ -984,7 +984,7 @@ async def send_item_card(bot, cid, item_id, q=None):
     zone_slug = ZONE_SLUG.get(zone, "oth")
     rows = [
         [(delete_label("Удалить"), f"w_delete_{item_id}")],
-        [("Подобрать", f"w_with_{item_id}")],  # образ дня с этой вещью
+        [("Хочу надеть", f"w_wear_{item_id}")],  # что из шкафа подходит к этой вещи
     ]
     if _oversize_toggle_fits(zone, item):  # футболка, лонгслив, поло: «Оверсайз» — носить отдельно, без рубашки
         import wardrobe_outfit
@@ -994,6 +994,49 @@ async def send_item_card(bot, cid, item_id, q=None):
     edit = [InlineKeyboardButton("✏️ Изменить", callback_data=f"w_edit_{item_id}", api_kwargs={"style": "primary"})]
     kb = InlineKeyboardMarkup([*kb.inline_keyboard[:-1], edit, kb.inline_keyboard[-1]])
     await rich_delivery.show(bot, cid, msg, reply_markup=kb, query=q)
+
+
+_WEAR_WITH_LIMIT = {"Верх": 2, "Кофты": 1, "Низ": 2, "Обувь": 2, "Верхняя одежда": 1}  # вещей зоны в «Хочу надеть»
+_MILD_DAY = {"tmax": 15, "tmin": 10, "feels_min": 10, "feels_max": 15}  # под погоду не собралось — обычный день
+
+
+def wear_with(w, item_id, weather_ctx, history=(), prefs="", styles=()) -> list:
+    """Вещи шкафа, которые лучше всего сочетаются с этой: из комплектов с ней (top_outfits с anchor_id — те же правила
+    сочетаний, слоёв и «худи не поверх рубашки») — чем выше комплект, тем больше вес; по зонам в порядке образа, до
+    _WEAR_WITH_LIMIT в зоне. Под погоду не собралось — под обычный день."""
+    combos = (top_outfits(w, weather_ctx, list(history), prefs, selected_styles=list(styles), limit=12, anchor_id=item_id)
+              or top_outfits(w, _MILD_DAY, list(history), prefs, selected_styles=list(styles), limit=12,
+                             anchor_id=item_id))
+    zones = {item.get("id"): zone for zone, _sub, item in _flat_wardrobe_items(w)}
+    weight, found = {}, {}
+    for rank, combo in enumerate(combos):
+        for item in combo:
+            if item.get("id") != item_id:
+                weight[item.get("id")] = weight.get(item.get("id"), 0) + len(combos) - rank
+                found[item.get("id")] = {**item, "zone": item.get("zone") or zones.get(item.get("id"), "")}
+    picked, per_zone = [], {}
+    for item_key in sorted(found, key=lambda key: -weight[key]):
+        item = found[item_key]
+        zone = str(item.get("zone") or "")
+        if per_zone.get(zone, 0) < _WEAR_WITH_LIMIT.get(zone, 1):
+            per_zone[zone] = per_zone.get(zone, 0) + 1
+            picked.append(item)
+    return sorted(picked, key=outfit_display_order)
+
+
+async def send_wear_with(bot, cid, item_id, q=None):
+    """«Хочу надеть» (w_wear_<id>) в карточке вещи: что из шкафа отлично сочетается с ней — списком, на месте карточки;
+    «Назад» — снова карточка вещи. Без AI: правила сочетаний кода."""
+    zone, _subcat, item = _find_item(cid, item_id)
+    if not item:
+        await bot.send_message(chat_id=cid, text="Этой вещи уже нет в шкафу.", reply_markup=closet_kb())
+        return
+    weather_ctx, _flags = await asyncio.to_thread(_wear_weather, store.get_settings(cid), cid)
+    matches = wear_with(store.load_wardrobe(cid), item_id, weather_ctx, store.get_wardrobe_history(cid),
+                        _settings.wardrobe_prefs_context(cid), _settings.wardrobe_styles(cid))
+    msg = wardrobe_ui.wear_with_screen(public_item_name(item), [public_item_name(match) for match in matches])
+    await rich_delivery.show(bot, cid, msg, reply_markup=_kb([[("⬅️ Назад", f"w_item_{item_id}"),
+                                                                 ("#️⃣ Главная", "m_menu")]]), query=q)
 
 
 from wardrobe_management import (  # noqa: E402 — wardrobe_management uses names defined above
