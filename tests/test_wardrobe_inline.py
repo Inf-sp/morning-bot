@@ -753,3 +753,27 @@ def test_created_look_title_shows_the_occasion():
     # Образ дня — свой заголовок стиля, повода в нём нет.
     day = wardrobe._build_look_message({"items": [], "primary_style": "Повседневный"})[0]
     assert "Прогулка" not in day
+
+
+def test_rebuild_replaces_screen_with_explanation_and_occasions():
+    import asyncio
+
+    class Message:
+        def __init__(self):
+            self.edits = []
+
+        async def edit_text(self, text, **kwargs):
+            self.edits.append((text, kwargs))
+
+    class Bot:
+        async def send_message(self, **_kwargs):
+            raise AssertionError("«Пересобрать» меняет экран на месте")
+
+    message = Message()
+    asyncio.run(wardrobe.send_occasion_intro(Bot(), "42", q=type("Q", (), {"message": message})()))
+    text, kwargs = message.edits[0]
+    assert text.startswith("🔁 Пересобрать образ\n\n")
+    assert "Выбери повод" in text
+    rows = kwargs["reply_markup"].inline_keyboard
+    assert rows[0][0].callback_data == "w_lookst_occ_daily"
+    assert rows[-1][0].callback_data == "w_card"

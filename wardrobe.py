@@ -265,7 +265,7 @@ def build_wardrobe_keyboard(cid=None):
     # «Новый образ» — весь образ заново (стандартного цвета). Кнопок отдельных вещей нет; старые w_sw_<n> из
     # истории чата по-прежнему меняют одну вещь.
     # «Пропустить» — красная, первой строкой: образ не подошёл — сразу новый (тот же w_look, что «Новый образ»).
-    # «Пересобрать» (стандартного цвета, w_create; раньше «Другие образы») — выбор повода, кнопки — на месте. «Пропустить»
+    # «Пересобрать» (стандартного цвета, w_create; раньше «Другие образы») — экран-объяснение с поводами. «Пропустить»
     # нет; старая w_look из истории чата по-прежнему даёт новый образ.
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("Пересобрать", callback_data="w_create")],
@@ -290,7 +290,7 @@ def occasion_title(key) -> dict:
 
 
 def occasion_kb():
-    """Поводы «Пересобрать» в один столбец (w_lookst_occ_<повод>); «Назад» — снова кнопки образа (w_card)."""
+    """Поводы «Пересобрать» в один столбец (w_lookst_occ_<повод>); «Назад» — снова образ дня (w_card)."""
     return InlineKeyboardMarkup([
         *([InlineKeyboardButton(label, callback_data=f"w_lookst_occ_{key}")] for key, label, _emoji, _styles in OCCASIONS),
         nav_row("w_card"),
@@ -618,10 +618,25 @@ def _studio_page(cid, occasion, entry, index):
     return msg, occasion_look_kb(occasion, index, len(looks))
 
 
+async def send_occasion_intro(bot, cid, q=None):
+    """«Пересобрать» (w_create): экран целиком меняется на объяснение и поводы (occasion_kb); «Назад» (w_card) —
+    снова образ дня на этом месте. Править не вышло — тот же экран новым сообщением."""
+    msg = wardrobe_ui.occasion_intro_screen()
+    kb = occasion_kb()
+    message = getattr(q, "message", None)
+    if message is not None:
+        try:
+            await message.edit_text(msg.text, entities=msg.entities, reply_markup=kb)
+            return
+        except Exception:
+            _log.debug("wardrobe: occasion intro not edited", exc_info=True)
+    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=kb)
+
+
 async def send_occasion(bot, cid, occasion, status=None, q=None):
     """«Пересобрать» → повод: экран «💼 Гардероб · Работа» — один образ, «✨ Другой образ» — следующий того же повода;
     набор дня собирается один раз (_build_studio), повторный вход — из профиля. Образ дня не меняется: он остаётся
-    своим экраном, его кнопки возвращаются на место."""
+    своим экраном. Экран-объяснение «Пересобрать» заменяется образом повода на месте."""
     occasion = wardrobe_occasions.key(occasion) or "daily"
     if not store.wardrobe_to_text(store.load_wardrobe(cid)).strip():
         empty_text, empty_kb = _empty_wardrobe_screen()
@@ -645,11 +660,6 @@ async def send_occasion(bot, cid, occasion, status=None, q=None):
     else:
         await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=kb,
                                disable_web_page_preview=True)
-    if q is not None and getattr(q, "message", None) is not None:
-        try:  # под образом дня — снова его кнопки, а не поводы
-            await q.message.edit_reply_markup(reply_markup=build_wardrobe_keyboard(cid))
-        except Exception:
-            _log.debug("wardrobe: day look keyboard not restored", exc_info=True)
 
 
 async def studio_page(bot, cid, data, q=None):
