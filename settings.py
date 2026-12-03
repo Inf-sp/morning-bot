@@ -18,6 +18,7 @@ NOTIF_TYPES = [
     ("weather_warn",     "Погодное предупреждение"),
     ("weekend_events",  "Концерты недели"),
     ("daily_words",     "Обучение языку"),
+    ("reads",           "Статьи дня"),  # утром: до трёх статей набора дня, без повторов
     ("evening_weather", "План на завтра"),  # погода и всё, что завтра: KNMI, праздники, события, премьеры
     ("ns_disruptions",  "Поезда NS"),
     ("flight_deals",    "Дешёвые билеты"),
@@ -114,6 +115,7 @@ EVENING_QUIZ_TIME = "19:30"  # «Вечернее повторение»: вик
 NOTIF_TIMES = {
     "weather_warn":    ("08:00", ("07:00", "08:00", "09:00")),
     "daily_words":     ("11:00", ("08:00", "11:00", "14:00", "18:00")),
+    "reads":           ("09:00", ("08:00", "09:00", "10:00")),
     "evening_weather": (EVENING_WEATHER_TIME, ("18:00", "20:00", "21:00")),
     "weekend_events":  ("10:00", ("09:00", "10:00", "18:00")),
     "week_holidays":   ("10:00", ("09:00", "10:00", "18:00")),  # по понедельникам
@@ -121,7 +123,7 @@ NOTIF_TIMES = {
     "trip_day":        ("08:00", ("08:00", "09:00", "10:00")),  # «Мой день в отпуске» утром, по местному времени
 }
 _NOTIF_TITLES = {
-    "weather_warn": "Погодное предупреждение", "daily_words": "Обучение языку",
+    "weather_warn": "Погодное предупреждение", "daily_words": "Обучение языку", "reads": "Статьи дня",
     "evening_weather": "План на завтра",
     "weekend_events": "Концерты недели", "ns_disruptions": "Поезда NS",
     "flight_deals": "Дешёвые билеты", "holidays": "Праздники и концерты",
@@ -133,7 +135,7 @@ _NOTIF_TITLES = {
 MYDAY_BLOCKS = [
     ("weather", "Погода"), ("air", "Воздух и пыльца"), ("golden", "Золотой час"),
     ("word", "Фраза дня"), ("rail", "Работы на ЖД"), ("holidays", "Праздники"),
-    ("leisure", "Событие дня"), ("premiere", "Премьера дня"), ("read", "Статья дня"), ("city", "Город в цифрах"),
+    ("leisure", "Событие дня"), ("premiere", "Премьера дня"), ("city", "Город в цифрах"),
     ("fact", "Факт о стране"), ("quote", "Цитата"),
 ]
 
@@ -251,7 +253,7 @@ def notif_on(cid, kind):
     # До появления переключателя погодные предупреждения приходили всем.
     # Сохраняем это поведение для старых профилей, пока пользователь сам их
     # не отключит.
-    if kind in ("weather_warn", "ns_disruptions", "holidays", "trip_day", "week_holidays"):  # план дня в отпуске — тоже
+    if kind in ("weather_warn", "ns_disruptions", "holidays", "trip_day", "week_holidays", "reads"):  # план дня в отпуске — тоже
         # Сбои NS включены по умолчанию: без города в Нидерландах они всё равно молчат.
         return True
     for legacy_kind in _LEGACY_NOTIF_KINDS.get(kind, ()):
@@ -310,6 +312,7 @@ def _notif_label(kind: str, label: str) -> str:
         return f"{label} (по понедельникам в 10:00)"
     times = {
         "daily_words": "11:00",
+        "reads": "09:00",
         "evening_weather": EVENING_WEATHER_TIME,
     }
     if kind in times:
@@ -621,6 +624,9 @@ async def _send_scheduled_notification(bot, cid, kind):
         return  # праздники, события и концерты накануне — теперь в «Плане на завтра»
     elif kind == "week_holidays":
         await send_week_holidays(bot, cid)
+    elif kind == "reads":
+        import leisure_hub  # «📰 Статьи дня»: до трёх статей набора дня, которых ещё не было; нечего — ничего
+        await leisure_hub.send_reads_digest(bot, cid)
     elif kind == "trip_day" and notification_available(cid, kind):
         import myday  # утром в отпуске — сводка «Мой день в отпуске»: погода, образ, что попробовать, фраза дня
         await myday.send_plany(bot, cid, reply_markup=InlineKeyboardMarkup([notif_row()]))
@@ -689,6 +695,7 @@ _ADMIN_NOTIFICATION_META = {
     "weather_warn":    ("08:00 и накануне 19:00, если есть повод", "Погодное предупреждение"),
     "weekend_events":  ("10:00, обзор в пт", "Концерты недели"),
     "daily_words":     ("11:00", "Обучение языку"),
+    "reads":           ("09:00", "Статьи дня"),
     "evening_weather": (EVENING_WEATHER_TIME, "План на завтра"),
     "ns_disruptions":  ("06:00–23:00, при сбое", "Поезда NS · сбои"),
     "flight_deals":    ("07:00–23:00, при публикации", "Дешёвые билеты · из Амстердама"),

@@ -73,7 +73,7 @@ def test_notification_screen_toggles_and_picks_time(monkeypatch):
 def test_next_notification_line(monkeypatch):
     from datetime import datetime
     saved = {"notif_evening_weather": True, "notif_daily_words": False,
-             "notif_weekend_events": True}
+             "notif_weekend_events": True, "notif_reads": False}
     _settings(monkeypatch, saved)
     thursday_evening = datetime(2026, 10, 8, 20, 0, tzinfo=settings.config.TZ)
     thursday_noon = datetime(2026, 10, 8, 12, 0, tzinfo=settings.config.TZ)
@@ -94,7 +94,9 @@ def test_settings_summary_line(monkeypatch):
              "cuisines": ["italian", "georgian"]}
     _settings(monkeypatch, saved)
 
-    # + «Праздники и мероприятия» по умолчанию; праздники накануне — теперь в «Плане на завтра»
+    # + «Праздники и мероприятия» и «Статьи дня» по умолчанию; праздники накануне — теперь в «Плане на завтра»
+    assert settings.settings_summary("42").startswith("включено 4 · следующая: ")
+    saved["notif_reads"] = False
     assert settings.settings_summary("42").startswith("включено 3 · следующая: ")
     saved["notif_week_holidays"] = False
     assert settings.settings_summary("42").startswith("включено 2 · следующая: ")

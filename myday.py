@@ -353,7 +353,7 @@ def _movie_rebus_of_day(day):
     return leisure_movies.daily_movie_rebus(day)
 
 
-_DAY_CACHE_VERSION = 24  # 24 — короче: два жанра, заголовок статьи до 60, «облачно, до +2°», работы «до 30 ноября»; 23 — без образа и блюда; кино, статья, город в цифрах, цитата последней; 22 — блюдо по времени суток, событие недели и статья дня из других разделов
+_DAY_CACHE_VERSION = 25  # 25 — без статьи дня (она — утренней рассылкой); 24 — короче: два жанра, заголовок статьи до 60, «облачно, до +2°», работы «до 30 ноября»; 23 — без образа и блюда; кино, статья, город в цифрах, цитата последней; 22 — блюдо по времени суток, событие недели и статья дня из других разделов
 _day_cache = {}  # cid -> {"date":..., "version":..., "text":..., "entities":..., "ts": float}
 
 def reset_day_cache(cid):
@@ -510,16 +510,6 @@ def _city_fact(settings_data, day) -> str:
     except Exception:
         _log.warning("myday: cbs fact unavailable", exc_info=True)
         return ""
-
-
-def _read_of_day(cid):
-    """Статья дня — первая из «Статей» (кэш набора дня); нет — None."""
-    try:
-        import leisure_reads
-        return next(iter(leisure_reads.top(cid)), None)
-    except Exception:
-        _log.warning("myday: read unavailable", exc_info=True)
-        return None
 
 
 def _premiere_of_day(cid):
@@ -729,7 +719,6 @@ def _build_day_text(cid, *, refresh_current=False):
     premiere = _premiere_of_day(cid) if on("premiere") and not trip else None
     # Из соседних разделов — по строке: ближайшее событие недели и статья (Досуг); образа и блюда в сводке нет.
     event = _event_of_day(cid, now.date()) if on("leisure") else None
-    read = _read_of_day(cid) if on("read") and not trip else None
     city_fact = _city_fact(s, now.date()) if on("city") and not trip else ""
     air = _air_line(s, now.date()) if on("air") else None
     msg = myday_ui.day_summary(
@@ -755,7 +744,6 @@ def _build_day_text(cid, *, refresh_current=False):
         vacation=trip,
         premiere=premiere,
         event=event,
-        read=read,
         city_fact=city_fact,
     )
     text = msg.text

@@ -543,3 +543,21 @@ def advance(cid, today=None) -> dict | None:
 
     store.mutate_profile(cid, change)
     return current(cid, today)
+
+
+DIGEST_SENT_KEY = "reads_digest_sent"  # профиль: ссылки статей, уже пришедших утренней рассылкой (последние 300)
+_DIGEST_MAX = 3
+_DIGEST_KEEP = 300
+
+
+def digest(cid, today=None, limit=_DIGEST_MAX) -> list:
+    """Утренняя рассылка «Статьи дня»: самые интересные готовые статьи набора дня, которых ещё не было в рассылке;
+    отобранные сразу отмечаются отправленными — повтора не будет. Нечего показать — []."""
+    sent = set((store.get_profile(cid) or {}).get(DIGEST_SENT_KEY) or ())
+    picked = [item for item in ranked(cid, today) if item.get("link") not in sent][:limit]
+    if picked:
+        links = [item["link"] for item in picked]
+        store.mutate_profile(cid, lambda profile: ({**profile, DIGEST_SENT_KEY: [
+            *[link for link in profile.get(DIGEST_SENT_KEY) or [] if link not in links], *links][-_DIGEST_KEEP:]},
+            None))
+    return picked
