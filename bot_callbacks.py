@@ -172,6 +172,11 @@ async def _run_with_waiting(q, data, task, status_used):
                     _log.debug("waiting indicator: handler markup reapply skipped data=%s", data, exc_info=True)
 
 
+def _wardrobe_management():
+    import wardrobe_management
+    return wardrobe_management
+
+
 class R(NamedTuple):
     """Правило маршрута. ``keys`` — строка или кортеж; ``*`` в конце ключа — префикс.
 
@@ -480,6 +485,8 @@ ROUTES = (
     R("w_occ_go_*", _replaced(lambda c: c.status(
         lambda status: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data, status=status)))),
     R("w_occ_p_*", lambda c: wardrobe.studio_page(c.bot, c.cid, c.data, q=c.q)),
+    R("w_fit_add", lambda c: _wardrobe_management().fit_decision(c.bot, c.cid, True, q=c.q)),  # фото → в шкаф
+    R("w_fit_skip", lambda c: _wardrobe_management().fit_decision(c.bot, c.cid, False, q=c.q)),  # фото → не нужно
     R("w_wear_*", lambda c: wardrobe.send_wear_with(c.bot, c.cid, c.data[len("w_wear_"):], q=c.q)),  # «Хочу надеть»  # листание «Других образов»
     R("w_occ_list_*", _swap_kb(lambda c: wardrobe.occasion_kb("w_occ_go_", f"w_occ_card_{c.data[11:]}"))),
     R("w_occ_card_*", _swap_kb(lambda c: wardrobe.occasion_look_kb(c.data[11:]))),

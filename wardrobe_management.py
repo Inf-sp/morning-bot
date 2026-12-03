@@ -93,11 +93,11 @@ async def _show_added_items(bot, cid, items):
     msg = wardrobe_ui.add_success(items[0]) if len(items) == 1 else wardrobe_ui.add_batch_success(items)
     if len(items) == 1:
         rows = [[(delete_label("Удалить"), f"w_delete_{items[0]['id']}")],
-                [("Подобрать", f"w_with_{items[0]['id']}")]]  # образ дня с новой вещью, как из карточки вещи
+                [("Хочу надеть", f"w_wear_{items[0]['id']}")]]  # с чем носить новую вещь, как из карточки вещи
     else:
         rows = [[(delete_label(f"Удалить: {public_item_name(item)[:28]}"), f"w_delete_{item['id']}")]
                 for item in items]
-        rows += [[(f"Подобрать: {public_item_name(item)[:24]}", f"w_with_{item['id']}")]  # с каждой новой вещью
+        rows += [[(f"Хочу надеть: {public_item_name(item)[:22]}", f"w_wear_{item['id']}")]  # с каждой новой вещью
                  for item in items]
     rows.append([("🎚️ Настроить шкаф", "w_closet")])  # синяя: категории «Моего шкафа»
     rows.append([("⬅️ Назад", "w_closet"), ("#️⃣ Главная", "m_menu")])
@@ -153,11 +153,46 @@ JSON: {{"items":[{{"zone":"","subcategory":"","name":"","brand":"","color":"","c
         store.pending_input[str(cid)] = "wardrobe_add"
         await bot.send_message(chat_id=cid, text="Не удалось уверенно распознать вещь. Опиши её одним сообщением.", reply_markup=_wardrobe._back_kb())
         return
-    if not any(is_clothing(item) for item in items):
+    clothes = [item for item in items if is_clothing(item)]
+    if not clothes:
         await bot.send_message(chat_id=cid, text=_ONLY_CLOTHING, reply_markup=_wardrobe._back_kb())
         return
-    saved = store.add_wardrobe_items(cid, items)
-    await _show_added_items(bot, cid, saved)
+    await send_fit_check(bot, cid, clothes)
+
+
+_PENDING_FIT = {}  # чат → вещи с фото, ждут «Добавить в шкаф» / «Не добавлять» (в памяти: фото — разовый вопрос)
+
+
+async def send_fit_check(bot, cid, items):
+    """Фото вещи → «🛍️ Примерка»: вердикт, с чем из шкафа сочетается, есть ли похожая (wardrobe.fit_check, без AI);
+    в шкаф вещь не попадает, пока не нажата «✅ Добавить в шкаф» (w_fit_add); «Не добавлять» (w_fit_skip) — забыть."""
+    check = _wardrobe.fit_check(store.load_wardrobe(cid), items[0])
+    _PENDING_FIT[str(cid)] = list(items)
+    msg = wardrobe_ui.fit_check_screen(public_item_name(items[0]), check["verdict"],
+                                       [public_item_name(match) for match in check["matches"]],
+                                       check["similar"], len(items) - 1)
+    kb = _wardrobe._kb([[("✅ Добавить в шкаф", "w_fit_add")], [("Не добавлять", "w_fit_skip")],
+                        [("⬅️ Назад", "m_wardrobe"), ("#️⃣ Главная", "m_menu")]])
+    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=kb)
+
+
+async def fit_decision(bot, cid, add, q=None):
+    """«✅ Добавить в шкаф» — вещи с фото в шкаф и карточка добавленного; «Не добавлять» — забыть и на Гардероб. Фото
+    уже забыто (перезапуск) — эфемерная подсказка прислать ещё раз."""
+    import ack
+    items = _PENDING_FIT.pop(str(cid), None)
+    if not items:
+        await ack.notice(bot, cid, "Фото устарело — пришли его ещё раз.")
+        return
+    if q is not None:
+        try:  # вопрос закрыт — кнопки под «Примеркой» больше не нужны
+            await q.message.edit_reply_markup(reply_markup=None)
+        except Exception:
+            _log.debug("wardrobe: fit check buttons not removed", exc_info=True)
+    if add:
+        await _show_added_items(bot, cid, store.add_wardrobe_items(cid, items))
+    else:
+        await _wardrobe.send_home(bot, cid)
 
 
 def _find_item(cid, item_id):

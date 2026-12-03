@@ -232,6 +232,30 @@ def category_screen(zone, items, total=None):
     return b.build_stripped()
 
 
+def fit_check_screen(item_name, verdict, names, similar="", extra=0) -> MessageSpec:
+    """Фото вещи (из магазина или интернета) → «🛍️ Примерка · Серая худи с капюшоном», «**Вердикт:** подходит —
+    сочетается с 6 вещами из шкафа.», «**Отлично сочетается с:**» и вещи пунктами «•», «**Похожая уже есть:** …»;
+    на фото несколько вещей — внизу курсивом, сколько ещё распознано."""
+    b = MessageBuilder()
+    b.title(f"🛍️ Примерка · {_upper_first(_clean_text(item_name)) or 'Вещь'}")
+    b.labeled_line("Вердикт", verdict)
+    names = [_upper_first(_clean_text(name)) for name in names or () if _clean_text(name)]
+    if names:
+        b.spacer()
+        b.bold("Отлично сочетается с:")
+        b.newline()
+        for name in names:
+            b.bullet(name)
+    if _clean_text(similar):
+        b.spacer()
+        b.labeled_line("Похожая уже есть", _clean_text(similar))
+    if extra:
+        b.spacer()
+        b.italic(f"На фото ещё {extra} {ru_plural(extra, 'вещь', 'вещи', 'вещей')} — «Добавить в шкаф» сохранит все.")
+        b.newline()
+    return b.build_stripped()
+
+
 def wear_with_screen(item_name, names) -> MessageSpec:
     """«Хочу надеть» из карточки вещи: «👕 Хочу надеть · Оливковое худи с капюшоном», ниже «**Отлично сочетается с:**»
     и вещи шкафа пунктами «•»; подобрать нечего — честная строка."""
