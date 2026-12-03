@@ -187,6 +187,9 @@ def notif_due(cid, kind, slot) -> bool:
 
 
 _NOTIF_DAYS = {"week_holidays": (0,)}  # понедельник; остальные — ежедневно (концерты: анонсы — каждый день, обзор — в пт)
+# «Следующая» обещает только регулярное: анонсы концертов приходят по поводу, как погодное предупреждение, — в счёт
+# идёт пятничный обзор.
+_NEXT_DAYS = {**_NOTIF_DAYS, "weekend_events": (4,)}
 
 
 def next_notification(cid, now=None) -> str:
@@ -204,7 +207,7 @@ def next_notification(cid, now=None) -> str:
         hour, minute = map(int, notif_time(cid, kind).split(":"))
         for offset in range(8):
             moment = (now + timedelta(days=offset)).replace(hour=hour, minute=minute, second=0, microsecond=0)
-            if moment > now and moment.weekday() in _NOTIF_DAYS.get(kind, range(7)):
+            if moment > now and moment.weekday() in _NEXT_DAYS.get(kind, range(7)):
                 if best is None or moment < best[0]:
                     best = (moment, kind)
                 break

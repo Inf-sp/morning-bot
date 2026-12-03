@@ -80,7 +80,11 @@ def test_next_notification_line(monkeypatch):
 
     assert settings.next_notification("42", thursday_noon) == "Следующая: План на завтра сегодня в 20:00"
     assert settings.next_notification("42", thursday_evening) == "Следующая: Концерты недели завтра в 10:00"
-    saved.update(notif_evening_weather=False, notif_weekend_events=False)
+    saved.update(notif_evening_weather=False)
+    wednesday_morning = datetime(2026, 10, 7, 8, 0, tzinfo=settings.config.TZ)
+    # Анонсы концертов — по поводу; «следующая» обещает только пятничный обзор, а не «сегодня в 10:00».
+    assert settings.next_notification("42", wednesday_morning) == "Следующая: Концерты недели в пятницу в 10:00"
+    saved.update(notif_weekend_events=False)
     assert settings.next_notification("42", thursday_noon) == ""
 
 
