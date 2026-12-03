@@ -873,6 +873,7 @@ def test_mine_kind_opens_cuisine_choice_before_recipe(monkeypatch):
     text, kwargs = message.edits[0]
     assert text.startswith("🥕 Из моих продуктов · Суп\n\nКакой страны кухню хочешь?")
     rows = kwargs["reply_markup"].inline_keyboard
-    assert rows[0][0].callback_data == "food_mine_c_soup_italian"
+    assert (rows[0][0].text, rows[0][0].callback_data) == ("Любая кухня", "food_mine_c_soup_any")
+    assert rows[1][0].callback_data == "food_mine_c_soup_italian"
     assert rows[-1][0].callback_data == "food_mine"  # «Назад» — снова выбор вида блюда
     assert routing.resolve_callback_handler("food_mine_c_soup_thai")["handled"]
