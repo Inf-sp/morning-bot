@@ -14,6 +14,7 @@ from typing import Callable
 import config
 import meteoalarm
 import store
+import util
 import weather
 
 _log = logging.getLogger(__name__)
@@ -335,6 +336,16 @@ WARN_GROUPS = {"thunderstorm": "storm", "ice": "ice", "snow": "ice", "cold": "ic
                "heavy_rain": "rain", "heat": "heat", "high_uv": "heat", "fog": "fog", "high_humidity": "fog"}
 
 
+def _air_events(place):
+    """Воздух и пыльца для утреннего предупреждения (air_quality); сбой — []."""
+    try:
+        import air_quality
+        return air_quality.warning_events(place, util.local_today())
+    except Exception:
+        _log.warning("weather warn: air quality failed", exc_info=True)
+        return []
+
+
 def build_warning(data, cid, tomorrow=False):
     """Собирает MessageSpec погодного предупреждения или None (тихий день). tomorrow — накануне: прогноз на завтра
     и только важные явления (TOMORROW_KEYS)."""
@@ -352,7 +363,8 @@ def build_warning(data, cid, tomorrow=False):
     official = _official(place, tomorrow)
     if any(item.get("kind") == weather.FOG_WARNING_KIND for item in official):
         fired = [h for h in fired if h.key != "fog"]  # предупреждение KNMI о тумане — уже первой строкой
-    if not fired and not official:
+    air = [] if tomorrow else _air_events(place)  # очень плохой воздух — всем, высокая пыльца — при аллергии
+    if not fired and not official and not air:
         return None
     top = fired[:MAX_EVENTS]
     # Официальное предупреждение KNMI — первым пунктом и значком; затем свой расчёт по прогнозу, без эмодзи.
@@ -362,5 +374,8 @@ def build_warning(data, cid, tomorrow=False):
         mark, _sep, text = h.event(ctx).partition(" ")
         icon = icon or mark
         events.append(text.replace("Сегодня ожидается", "Ожидается") if tomorrow else text)
+    for mark, text in air[:max(0, MAX_EVENTS + 1 - len(events))]:
+        icon = icon or mark
+        events.append(text)
     when = _local_when(_when_for(ctx, [h.key for h in top]), cid) if top else ""
     return weather_ui.weather_warning(events, when, icon, city=str(place.get("city") or ""), tomorrow=tomorrow)

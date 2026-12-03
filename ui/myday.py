@@ -282,6 +282,7 @@ def day_summary(
     country="",
     weather_icon="🌡️",
     weather_line="",
+    air=None,
     word_line="",
     word_lang="nl",
     word_title="Фраза дня",
@@ -318,7 +319,7 @@ def day_summary(
     # Порядок: погода, что меняет планы (работы на ЖД), праздники, фраза, затем событие, кино,
     # статья, город в цифрах и последней — цитата. Цитата — только если сводка не длиннее _MAX_BLOCKS строк: в насыщенный день она лишняя.
     blocks = sum((
-        bool(rail_works), bool(weather_line), len(holidays or []), bool(vacation.get("country_lines")),
+        bool(rail_works), bool(weather_line), bool(air), len(holidays or []), bool(vacation.get("country_lines")),
         bool(word_line or movie_rebus),
         bool(str((vacation.get("try_dish") or {}).get("name") or "").strip()),
         bool(str(vacation.get("country_fact") or "").strip()), bool(premiere), bool(event), bool(read),
@@ -327,6 +328,9 @@ def day_summary(
 
     if weather_line:
         _compact_line(b, weather_icon, "Погода", weather_line)
+    if air:  # «😷 Воздух: плохой (индекс 65)» / «🌿 Пыльца: берёза — высокая» — только когда есть что сказать
+        emoji, label, line = air
+        _compact_line(b, emoji, label, line)
 
     # Плановые работы NS на станциях города — только в дни работ.
     works_list = [works for works in rail_works or [] if _works_text(works)]
