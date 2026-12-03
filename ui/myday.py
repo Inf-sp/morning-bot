@@ -358,8 +358,8 @@ def day_summary(
     if vacation.get("country_lines"):
         b.bold("🌍 Страна:")
         b.newline()
-        for label, value in vacation["country_lines"]:
-            b.labeled_line(label, value, lowercase=False)
+        for label, value in vacation["country_lines"]:  # «Языки» — списком: два и больше — пунктами
+            b.labeled_list(label, value if isinstance(value, list) else [value])
         b.spacer()
 
     if word_line:

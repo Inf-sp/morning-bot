@@ -525,14 +525,14 @@ def food_menu(idea=None, *, meal="", from_fridge=False, cuisine=""):
     ingredients = [item for item in ingredients if item]
     if ingredients:
         b.spacer()
-        b.labeled_line("Ингредиенты", ", ".join(ingredients))
+        b.labeled_list("Ингредиенты", ingredients)
     missing = idea.get("missing_ingredients") or idea.get("missing") or []
     if isinstance(missing, str):
         missing = [missing]
     missing = [str(item).strip() for item in missing if str(item).strip()] if from_fridge else []
     if missing:
         b.spacer()
-        b.labeled_line("Не хватает", ", ".join(missing), lowercase=False)  # не список — сразу после двоеточия
+        b.labeled_list("Не хватает", missing)  # один — сразу после двоеточия, несколько — пунктами
 
     steps = []
     for raw_step in (idea.get("steps") or [])[:3]:

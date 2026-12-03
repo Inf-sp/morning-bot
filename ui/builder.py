@@ -198,6 +198,18 @@ class MessageBuilder:
             self._header_end = self._label_end
         return self
 
+    def labeled_list(self, title: str, items, *, lowercase: bool = False):
+        """Подпись и список: один элемент — в той же строке («**Не хватает:** зелень»), два и больше — с новой строки
+        пунктами «• » («**Популярное рядом:**», ниже «• Kehlani», «• WWE»). Пустой список — ничего."""
+        items = [str(item).strip() for item in items or () if str(item or "").strip()]
+        if len(items) == 1:
+            return self.labeled_line(title, items[0], lowercase=lowercase)
+        if items:
+            self.labeled_line(title)
+            for item in items:
+                self.bullet(item)
+        return self
+
     def _gap_after_label(self):
         """Предыдущая строка — тоже «**Подпись:** значение»: одна пустая строка между ними, так читается легче. Под
         подписью-заголовком без значения строки идут одним блоком до пустой строки.

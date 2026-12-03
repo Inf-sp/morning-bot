@@ -226,9 +226,9 @@ def test_weekly_events_add_large_confirmed_music_events(monkeypatch):
     monkeypatch.setattr(leisure_concerts, "_popular_events_cache_get", lambda *_args: [festival])
     msg = asyncio.run(leisure_concerts._build_weekly_events_msg("42"))
 
-    assert msg.text.startswith("🎫 Концерты недели\n\nТвои артисты:\n• Romy — ")
-    assert "• Romy — " in msg.text and ", Paradiso." in msg.text
-    assert "Популярное рядом: Lowlands 2026 (" in msg.text
+    assert msg.text.startswith("🎫 Концерты недели\n\nRomy — ")  # главный концерт — абзацем
+    assert ", Paradiso, Amsterdam." in msg.text
+    assert "Популярное рядом:\n• Lowlands 2026 — " in msg.text
 
 
 def test_weekly_concerts_are_skipped_when_there_are_none(monkeypatch):
@@ -271,8 +271,8 @@ def test_weekly_events_keep_six_unique_concerts_for_the_next_two_months(monkeypa
     msg = asyncio.run(leisure_concerts._build_weekly_events_msg("42"))
 
     assert msg.text.count("The Black Keys") == 1  # варианты одного пакета билетов схлопнуты
-    assert msg.text.count("• ") == 1  # популярное — одной строкой через запятую
-    assert msg.text.split("Популярное рядом: ", 1)[1].count("), ") == leisure_concerts._WEEKLY_POPULAR_LIMIT - 1
+    # популярное — пунктами с новой строки
+    assert msg.text.split("Популярное рядом:\n", 1)[1].count("• ") == leisure_concerts._WEEKLY_POPULAR_LIMIT
     # Без оценки известности — по площадке, затем по дате: три ближайших популярных артиста.
     assert "Artist 3" in msg.text and "Artist 4" not in msg.text
 
@@ -282,12 +282,12 @@ def test_weekly_concerts_notification_buttons(monkeypatch):
 
     sent = []
 
-    monkeypatch.setattr(
-        leisure_concerts, "_build_weekly_events_msg",
-        lambda _cid, **_k: _async(MessageSpec(text="🎫 Концерты недели")),
-    )
+    from datetime import date
+    mine = [{"artist": "Muse", "date": "2026-12-20", "url": "", "venue": "Ziggo Dome", "city": "Amsterdam"}]
+    monkeypatch.setattr(leisure_concerts, "concert_alerts", lambda *_a: [])
+    monkeypatch.setattr(leisure_concerts, "_build_weekly_events_msg", lambda _cid, **_k: _async((mine, [])))
 
-    asyncio.run(leisure_concerts.send_weekend_events(RecordingBot(sent), "42"))
+    asyncio.run(leisure_concerts.send_weekend_events(RecordingBot(sent), "42", date(2026, 12, 4)))  # пятница
 
     keyboard = sent[0]["reply_markup"].inline_keyboard
     assert [[(button.text, button.callback_data) for button in row] for row in keyboard] == [
@@ -332,7 +332,7 @@ def _tm_event(name, days, venue="Ziggo Dome", attractions=(), segment="Music", g
     }
 
 
-def test_popular_is_one_comma_line_of_world_famous_artists(monkeypatch):
+def test_popular_lists_world_famous_artists_as_bullets(monkeypatch):
     popular = [
         _tm_event("Niall Horan: Dinner Party Live On Tour", 4),
         _tm_event("Niall Horan | Venue Premium Packages", 4, "Ziggo Dome Club", genre="Community/Civic"),
@@ -357,12 +357,12 @@ def test_popular_is_one_comma_line_of_world_famous_artists(monkeypatch):
     monkeypatch.setattr(leisure_concerts, "artist_notes", notes)
 
     text = asyncio.run(leisure_concerts._build_weekly_events_msg("42", 30, "🎫 Концерты на месяц")).text
-    popular_block = text.split("Популярное рядом: ", 1)[1]
+    popular_block = text.split("Популярное рядом:\n", 1)[1]
 
     assert text.count("Niall Horan") == 1 and "Premium" not in text and "Dinner Party" not in text
-    # Только звёзды мировой величины (Local Band — нет), по дате, одной строкой через запятую;
+    # Только звёзды мировой величины (Local Band — нет), по дате, пунктами;
     # Placebo уже в «Твоих артистах».
-    assert [part.split(" (")[0] for part in popular_block.strip().split(", ")] == [
+    assert [part[2:].split(" — ")[0] for part in popular_block.strip().split("\n")] == [
         "The Strokes", "Niall Horan", "Stevie Wonder"]
     assert "Local Band" not in text
 
@@ -509,8 +509,8 @@ def test_month_concerts_show_world_stars_up_to_half_a_year_ahead(monkeypatch):
     monkeypatch.setattr(leisure_concerts, "artist_notes", notes)
 
     text = asyncio.run(leisure_concerts.build_month_concerts_msg("42")).text
-    line = text.split("Популярное рядом: ", 1)[1]
-    assert line.startswith("Kehlani (") and "Thirty Seconds To Mars (" in line
+    line = text.split("Популярное рядом:\n", 1)[1]
+    assert line.startswith("• Kehlani — ") and "• Thirty Seconds To Mars — " in line
 
 
 def test_new_artist_is_web_searched_with_next_year_even_when_ticketmaster_pauses(monkeypatch):
@@ -582,3 +582,53 @@ def test_web_week_concerts_without_search_results_do_not_call_ai(monkeypatch):
     monkeypatch.setattr(research, "web_search", lambda *_a, **_k: [])
     monkeypatch.setattr(ai, "llm_json", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("ИИ без данных")))
     assert lc.web_week_concerts("NL", date(2026, 12, 1)) == []
+
+
+def test_labeled_list_one_item_inline_many_as_bullets():
+    from ui.builder import MessageBuilder
+    one = MessageBuilder().title("Рецепт").labeled_list("Не хватает", ["зелень"]).build_stripped().text
+    many = MessageBuilder().title("Рецепт").labeled_list("Не хватает", ["зелень", "лук"]).build_stripped().text
+    assert one == "Рецепт\n\nНе хватает: зелень" and many == "Рецепт\n\nНе хватает:\n• зелень\n• лук"
+
+
+def _profile_memory(monkeypatch):
+    profile = {}
+    monkeypatch.setattr(leisure_concerts.store, "get_profile", lambda _cid: dict(profile))
+
+    def mutate(_cid, fn):
+        new, _result = fn(dict(profile))
+        profile.clear()
+        profile.update(new)
+
+    monkeypatch.setattr(leisure_concerts.store, "mutate_profile", mutate)
+    return profile
+
+
+def test_concert_alerts_announce_new_and_remind_a_week_before(monkeypatch):
+    from datetime import date
+    _profile_memory(monkeypatch)
+    monkeypatch.setattr(leisure_concerts.store, "get_settings", lambda _cid: {"cc": "NL"})
+    events = [_tm_event("Muse", 20, attractions=("Muse",))]
+    monkeypatch.setattr(leisure_concerts, "_concerts_cache_get", lambda *_a: events)
+    from datetime import timedelta
+    concert_day = date.fromisoformat(events[0]["dates"]["start"]["localDate"])
+    today = concert_day - timedelta(days=20)
+    assert leisure_concerts.concert_alerts("42", today) == []  # первая проверка — только запомнить
+    events.append(_tm_event("Placebo", 30, attractions=("Placebo",)))
+    alerts = leisure_concerts.concert_alerts("42", today)
+    assert [(kind, item["artist"]) for kind, item in alerts] == [("new", "Placebo")]
+    assert leisure_concerts.concert_alerts("42", today) == []  # повтора нет
+    week_before = concert_day - timedelta(days=leisure_concerts._ALERT_SOON_DAYS)
+    assert [(kind, item["artist"]) for kind, item in leisure_concerts.concert_alerts("42", week_before)] == [
+        ("soon", "Muse")]
+    assert leisure_concerts.concert_alerts("42", week_before) == []
+
+
+def test_friday_digest_needs_a_concert_of_my_artist(monkeypatch):
+    from datetime import date
+    sent = []
+    monkeypatch.setattr(leisure_concerts, "concert_alerts", lambda *_a: [])
+    popular = [{"artist": "WWE", "date": "2027-01-17", "url": ""}]
+    monkeypatch.setattr(leisure_concerts, "_build_weekly_events_msg", lambda _cid, **_k: _async(([], popular)))
+    asyncio.run(leisure_concerts.send_weekend_events(RecordingBot(sent), "42", date(2026, 12, 4)))
+    assert sent == []  # одни чужие концерты — рассылки нет

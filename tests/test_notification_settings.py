@@ -20,7 +20,7 @@ def test_notification_time_defaults_and_only_known_slots(monkeypatch):
 
     assert settings.notif_time("42", "daily_words") == "08:00"
     assert settings.notif_time("42", "evening_weather") == "20:00"  # неизвестное значение — по умолчанию
-    assert settings.user_notif_label("42", "weekend_events") == "Концерты недели · пт 10:00"
+    assert settings.user_notif_label("42", "weekend_events") == "Концерты недели · анонсы, обзор в пт · 10:00"
     assert settings.user_notif_label("42", "ns_disruptions") == "Поезда NS · при сбое"
 
 
