@@ -265,6 +265,55 @@ def _completed_layered_combos(combo, candidates, selected_styles=None):
     return [combo + [base_top] for base_top in _top_candidates(fitting, selected_styles=selected_styles)]
 
 
+# Закрытый тёплый слой: его не снимают, футболку под ним не видно — под ним базовая чёрная или белая без рисунка.
+_COVERING_LAYER_MARKERS = ("худи", "свитш", "толстов", "свитер", "джемпер", "пуловер", *_FLEECE_MARKERS)
+_BASIC_TEE_MARKERS = ("футболк", "лонгслив", "майк")
+_BLACK_WHITE = ("чёрн", "черн", "бел")
+
+
+def _covers_base(item) -> bool:
+    return outfit_role(item) == "layer" and any(marker in _kind_facts(item) for marker in _COVERING_LAYER_MARKERS)
+
+
+def basic_tee_rank(item) -> int:
+    """Футболка под худи: 0 — чёрная или белая без рисунка, 1 — другая однотонная нейтральная, 2 — не базовая."""
+    facts = _item_facts(item)
+    if (outfit_role(item) != "base_top" or not any(marker in facts for marker in _BASIC_TEE_MARKERS)
+            or any(marker in facts for marker in rules._PATTERNS)):
+        return 2
+    colors = [str(color).casefold() for color in (item.get("colors") or []) if color] or [rules.main_color(item).casefold()]
+    if all(any(marker in color for marker in _BLACK_WHITE) for color in colors):
+        return 0
+    return 1 if all(rules.color_family(color) == "neutral" for color in colors) else 2
+
+
+def _with_basic_tee_under_knit(combos, candidates, keep_id=None):
+    """Под худи, свитшот, свитер или флис — базовая футболка: чёрная или белая, иначе однотонная нейтральная.
+    Принт под закрытым слоем не виден и спорит с ним. Нет базовой в шкафу или футболку выбрали сами (keep_id,
+    «Хочу надеть») — как было."""
+    tees = sorted((item for pool in candidates.values() for item in pool if basic_tee_rank(item) < 2),
+                  key=basic_tee_rank)
+    if not tees:
+        return combos
+    best = basic_tee_rank(tees[0])
+    basics = [tee for tee in tees if basic_tee_rank(tee) == best][:2]  # чёрная и белая — пусть выберет скоринг
+    result, seen = [], set()
+    for combo in combos:
+        bases = [item for item in combo if outfit_role(item) == "base_top"]
+        if (any(_covers_base(item) for item in combo) and bases and basic_tee_rank(bases[0]) > best
+                and not (keep_id and bases[0].get("id") == keep_id)):
+            rest = [item for item in combo if outfit_role(item) != "base_top"]
+            variants = [rest + [tee] for tee in basics]
+        else:
+            variants = [combo]
+        for variant in variants:
+            key = tuple(sorted(str(item.get("id") or id(item)) for item in variant))
+            if key not in seen:
+                seen.add(key)
+                result.append(variant)
+    return result
+
+
 def _is_layerable_shirt(item):
     """Можно ли носить рубашку расстёгнутой как лёгкий второй слой."""
     facts = _item_facts(item)
@@ -379,7 +428,10 @@ def select_outfit_candidates(w, weather_ctx, occasion=""):
     for zone in ZONE_ORDER:
         if zone not in CLOTHING_ZONES:
             continue  # аксессуары не подбираются из шкафа — советом по погоде в строке-причине
-        items = [it for _s, items in (w.get("zones", {}).get(zone, {}) or {}).items() for it in items]
+        # Зона — из шкафа, а не из поля вещи: у старых и перенесённых вещей поля нет, и правила погоды («шорты
+        # только летом») их пропускали — шорты в дождь при +2°.
+        items = [it if it.get("zone") == zone else {**it, "zone": zone}
+                 for _s, items in (w.get("zones", {}).get(zone, {}) or {}).items() for it in items]
         # Ротация: в пул перебора (топ-3 зоны) сначала идут давно не надетые вещи, иначе
         # четвёртая и дальше вещь шкафа не попадала в образ никогда. Погодные сортировки
         # ниже стабильны и сохраняют этот порядок внутри своих групп.
@@ -691,6 +743,7 @@ def top_outfits(w, weather_ctx, wardrobe_history, prefs_text, previous_item_ids=
             for combo in _combos(width)
             for complete in _completed_layered_combos(combo, candidates, selected_styles)
         ]
+        built = _with_basic_tee_under_knit(built, candidates, anchor_id)
         built = _with_light_shirt_layers(built, candidates, weather_ctx, selected_styles,
                                          loved=likes_shirt_layer(prefs_text))
         if anchor:
