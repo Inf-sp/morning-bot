@@ -615,7 +615,9 @@ def mine_cuisine_screen(meal, cuisines):
     b = MessageBuilder()
     b.title(f"🥕 Из моих продуктов · {label}")
     b.line("Какой страны кухню хочешь? Соберу рецепт из твоих продуктов.")
-    return b.build_stripped(reply_markup=food_cuisine_kb(cuisines, prefix=f"food_mine_c_{meal}_", back="food_mine"))
+    # «Любая кухня» первой (food_mine_c_<вид>_any): в приоритете блюда своей кулинарной книги под продукты.
+    return b.build_stripped(reply_markup=food_cuisine_kb([("any", "Любая кухня"), *cuisines],
+                                                         prefix=f"food_mine_c_{meal}_", back="food_mine"))
 
 
 def fridge_empty_for_mine():
