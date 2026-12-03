@@ -153,6 +153,75 @@ async def _with_food_status(bot, cid, status, q, build):
             await status.stop(delete=True)
 
 
+PIN_KEY = "food_pinned_recipe"  # один закреплённый рецепт «Из моих продуктов»: {"meal", "cuisine", "idea"}
+
+
+def pinned_recipe(cid) -> dict | None:
+    pin = store.get_profile(cid).get(PIN_KEY)
+    return pin if isinstance(pin, dict) and isinstance(pin.get("idea"), dict) and pin["idea"].get("name") else None
+
+
+def _is_pinned(cid, meal, idea) -> bool:
+    pin = pinned_recipe(cid)
+    return bool(pin and pin.get("meal") == meal
+                and str(pin["idea"].get("name")) == str((idea or {}).get("name") or ""))
+
+
+def _set_pin(cid, value=None):
+    """Пишет или снимает только закрепление, остальной профиль не трогает."""
+    def change(profile):
+        profile = {key: item for key, item in profile.items() if key != PIN_KEY}
+        if value:
+            profile[PIN_KEY] = value
+        return profile, None
+    store.mutate_profile(cid, change)
+
+
+async def toggle_pin(bot, cid, data, q=None):
+    """«Закрепить» (food_pin_<вид>_<кухня>): закрепляет рецепт этого вида на экране «Из моих продуктов»; повторное
+    нажатие — снимает. Меняются только кнопки. Рецепта под сообщением нет в кэше — ничего не делаем."""
+    import recipe_generation
+    meal, _sep, cuisine = data.removeprefix("food_pin_").partition("_")
+    cuisine = "" if cuisine in ("", "any") else cuisine
+    message = getattr(q, "message", None)
+    idea = await asyncio.to_thread(recipe_generation.get_cached_cooking_home_idea, cid, fridge=True, meal=meal)
+    name = str((idea or {}).get("name") or "")
+    pin = pinned_recipe(cid)
+    if pin and pin.get("meal") == meal and (not name or str(pin["idea"].get("name")) in str(
+            getattr(message, "text", "") or "")):
+        _set_pin(cid)
+        pinned = False
+    elif name and (message is None or name in str(getattr(message, "text", "") or "")):
+        _set_pin(cid, {"meal": meal, "cuisine": cuisine, "idea": idea})
+        pinned = True
+    else:
+        return
+    if message is not None:
+        try:
+            await message.edit_reply_markup(reply_markup=menu_ui.mine_recipe_kb(meal, cuisine, pinned=pinned))
+        except Exception:
+            _log.debug("toggle_pin: keyboard not changed", exc_info=True)
+
+
+def mine_card_kb(cid, meal="", cuisine="", message=None):
+    """Кнопки рецепта после «Назад» из выбора кухни: «Закрепить» горит, если под сообщением закреплённый рецепт."""
+    pin = pinned_recipe(cid)
+    pinned = bool(pin and pin.get("meal") == meal
+                  and str(pin["idea"]["name"]) in str(getattr(message, "text", "") or ""))
+    return menu_ui.mine_recipe_kb(meal, "" if cuisine == "any" else cuisine, pinned=pinned)
+
+
+async def send_pinned(bot, cid, q=None):
+    """«📌 Название» на экране «Из моих продуктов»: закреплённый рецепт на месте экрана; закрепления нет — экран."""
+    pin = pinned_recipe(cid)
+    if not pin:
+        await send_mine_intro(bot, cid, q=q)
+        return
+    msg = menu_ui.food_menu(pin["idea"], meal=pin.get("meal") or "", from_fridge=True,
+                            cuisine=pin.get("cuisine") or "", pinned=True)
+    await _deliver(bot, cid, msg, q=q)
+
+
 async def send_mine_intro(bot, cid, q=None):
     """«Из моих продуктов» (food_mine): экран меняется целиком — объяснение и выбор вида блюда; моих продуктов
     нет — сразу экран «Настроить продукты». Старый экран с чужими кнопками не остаётся."""
@@ -161,7 +230,8 @@ async def send_mine_intro(bot, cid, q=None):
     if not _fridge_available(store.get_list(config.FRIDGE_KEY, str(cid))):
         msg = menu_ui.fridge_empty_for_mine()
     else:
-        msg = menu_ui.mine_intro_screen()
+        pin = pinned_recipe(cid)
+        msg = menu_ui.mine_intro_screen(pinned_name=str(pin["idea"]["name"]) if pin else "")
     await _deliver(bot, cid, msg, q=q)
 
 
@@ -179,6 +249,9 @@ async def send_mine_recipe(bot, cid, status=None, refresh=False, cuisine=None, m
         await _deliver(bot, cid, msg, status)
         return
 
+    if refresh:  # «Другой рецепт» снимает закрепление
+        _set_pin(cid)
+
     async def build(status):
         kind = meal if meal in recipe_generation._HOME_MEAL_LABELS else recipe_generation._home_meal_for_hour(
             datetime.now(config.TZ).hour)
@@ -188,7 +261,8 @@ async def send_mine_recipe(bot, cid, status=None, refresh=False, cuisine=None, m
         picked = cuisine if known else None
         chosen = {"meal": kind} if meal == kind else {}  # без выбора — приём пищи по времени суток внутри
         idea = await asyncio.to_thread(recipe_generation.get_cooking_home_idea, cid, None, refresh, picked, **chosen)
-        msg = menu_ui.food_menu(idea, meal=kind, from_fridge=True, cuisine=picked or "")
+        msg = menu_ui.food_menu(idea, meal=kind, from_fridge=True, cuisine=picked or "",
+                                pinned=_is_pinned(cid, kind, idea))
         await status.replace(msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
 
     await _with_food_status(bot, cid, status, None, build)
