@@ -99,16 +99,6 @@ def test_full_forecast_after_midnight_starts_with_the_coming_morning():
     ]
 
 
-def test_daily_rain_code_without_real_rain_gives_no_rain_icon():
-    # OWM ставит суточный код «дождь», даже если капнет только ночью.
-    assert weather.weather_icon(61, 19, 0, 5, 0) == "☁️"
-    assert weather.weather_icon(95, 19, 20, 5, 0) == "☁️"
-    assert weather.weather_icon(61, 19, 0, 5, 0, clouds=10) == "☀️"
-    assert weather.weather_icon(61, 19, 0, 5, 0, clouds=50) == "🌤️"
-    assert weather.weather_icon(61, 19, 80, 5, 2) == "🌧️"
-    assert weather._week_icon(95, 19, 20, 5, 0) == "☁️"
-
-
 def test_period_icon_follows_period_rain_and_clouds():
     assert weather._period_weather_icon("Днём", 61, 20, 0, 6, 0) == "☁️"
     assert weather._period_weather_icon("Ночью", 0, 15, 0, 2, 0) == "☁️"  # ясная ночь — без луны
@@ -435,7 +425,6 @@ def test_week_day_ignores_night_rain_when_daytime_hours_are_dry():
     day = weather.day_conditions(data, 0)
 
     assert (day["tmax"], day["wind"], day["rain_real"], day["sky"]) == (15, 4, False, "partly")
-    assert weather._week_icon(day["code"], day["tmax"], day["rain"], day["wind"], day["rain_mm"], day["clouds"]) == "🌤️"
 
 
 def test_week_day_without_full_hourly_window_uses_daily_aggregate():
@@ -451,13 +440,6 @@ def test_week_day_without_full_hourly_window_uses_daily_aggregate():
     day = weather.day_conditions(data, 0)
 
     assert (day["tmax"], day["wind"], day["rain_real"]) == (14, 7, True)
-
-
-def test_week_overview_needs_real_precipitation_for_snow():
-    days = [{"code": 71, "rain_real": False, "wind": 3, "sky": "cloudy"} for _ in range(7)]
-
-    assert weather_weekly.week_overview(days) == "В основном облачно…"
-    assert "снег" not in weather_weekly.qualitative_outlook(days)
 
 
 def test_today_outlook_sky_follows_current_period_not_day_average():
@@ -592,15 +574,6 @@ def test_snowflake_only_for_snow_or_a_frosty_part_of_day():
                                  "icon": "🌧️"}) == "❄️ Утром"  # снежный код дня
     assert weather.period_title({**base, "tmax": 6, "tmin": 3, "rain": 80, "rain_mm": 2,
                                  "icon": "🌧️"}) == "🌧️ Утром"  # дождь в плюс
-
-
-def test_week_icon_has_no_snowflake_in_plus_without_snow():
-    # Снежный код дня (снег ночью), а днём +6° и дождь — дождь, не снежинка.
-    assert weather._week_icon(73, 6, 80, 4, 3.0, 90) == "🌧️"
-    assert weather._week_icon(73, 2, 80, 4, 3.0, 90) == "❄️"  # снег около нуля
-    assert weather._week_icon(3, 4, 0, 4, 0, 90) == "☁️"  # плюс, сухо — облачно
-    assert weather._week_icon(3, -1, 0, 4, 0, 90) == "❄️"  # мороз весь день
-    assert weather.weather_icon(73, 6, 80, 4, 3.0, 90) == "🌧️"  # «Мой день» — то же правило
 
 
 def _week_days(rows):

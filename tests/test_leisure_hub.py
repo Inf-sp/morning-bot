@@ -600,22 +600,6 @@ def test_today_screen_has_fact_premieres_and_library(monkeypatch):
     assert [e.type for e in msg.entities][-1] == "italic"
 
 
-def test_hub_card_rotates_through_sections_on_every_open(monkeypatch):
-    import leisure_hub
-    profile = {}
-    monkeypatch.setattr(leisure_hub.store, "get_profile", lambda _cid: profile)
-    monkeypatch.setattr(leisure_hub.store, "mutate_profile",
-                        lambda _cid, change: profile.update(change(dict(profile))[0]))
-    options = {"concert": [{"name": "c1"}, {"name": "c2"}], "event": [{"name": "e1"}],
-               "premiere": [{"name": "p1"}, {"name": "p2"}, {"name": "p3"}], "read": [{"name": "r1"}]}
-    shown = [leisure_hub.next_today_pick("42", options)["name"] for _ in range(7)]
-    # Вид по кругу: концерт → премьера → статья; события города — в «Моём дне», в Досуге их нет.
-    assert shown == ["c1", "p1", "r1", "c2", "p2", "r1", "c1"]
-    assert leisure_hub._ROTATION == ("concert", "premiere", "read")
-    del options["read"]  # нет статьи — вид пропускается
-    assert leisure_hub.next_today_pick("42", options, advance=False)["name"] in {"c1", "c2", "e1", "p1", "p2", "p3"}
-
-
 def test_without_film_series_is_main_and_premieres_button_is_first(monkeypatch):
     data = _today_picks(monkeypatch)
 
@@ -956,14 +940,6 @@ def test_hub_lists_up_to_three_premieres_new_every_day():
     assert text.endswith("Премьеры:\n• SUIATSU (Stray Kids · Поп · 25 ноября)")  # без описания
     assert lineup["fact"] and lineup["fact"] in text  # факт дня — под заголовком
     assert "Выбор дня" not in text and "Статьи дня" not in text
-
-def test_reads_of_the_day_come_from_different_themes(monkeypatch):
-    import leisure_reads
-    items = [{"title": "a", "link": "1", "theme": "science"}, {"title": "b", "link": "2", "theme": "science"},
-             {"title": "c", "link": "3", "theme": "design"}, {"title": "d", "link": "4", "theme": "photo"}]
-    monkeypatch.setattr(leisure_reads, "top", lambda *_a, **_k: items)
-    assert [item["link"] for item in leisure_reads.top_mixed("42")] == ["1", "3", "4"]
-
 
 def test_movie_premieres_and_music_releases_are_separate_screens(monkeypatch):
     feed = [("movie", {"title": "Wicked", "date": "2026-11-25"}), ("music", {"title": "SUIATSU", "artist": "Stray Kids"}),

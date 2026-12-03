@@ -380,7 +380,6 @@ def _cooking_text(value) -> str:
     return " ".join(value.split()).strip(" -•")
 
 
-_MEAL_TITLES = {"breakfast": "на завтрак", "lunch": "на обед", "dinner": "на ужин"}
 
 
 _MEAL_NAMES = (("breakfast", "Завтрак"), ("lunch", "Обед"), ("dinner", "Ужин"))
@@ -391,14 +390,6 @@ MINE_KINDS = (("breakfast", "Завтрак"), ("dinner", "Горячее"), ("s
 
 
 # «Южноафриканская кухня — это …» / «Кухня Южной Африки — это …»: название уже в заголовке — не повторяем.
-_INTRO_NAME_RE = re.compile(r"^[^.!?—]{0,60}?кухн[яиеу]\b[^—.!?]{0,40}?\s*[—–-]\s*(?:это\s+)?", re.IGNORECASE)
-
-
-def _short_intro(text) -> str:
-    """Описание кухни в одно короткое предложение без повтора её названия."""
-    first = re.split(r"(?<=[.!?…])\s+", " ".join(str(text or "").split()))[0]
-    first = _INTRO_NAME_RE.sub("", first, count=1).strip()
-    return _with_period(first[:1].upper() + first[1:]) if first else ""
 
 
 def trip_food_stats(stats) -> str:

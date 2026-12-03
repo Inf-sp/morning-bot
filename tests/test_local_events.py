@@ -39,8 +39,6 @@ def test_my_day_and_eve_lines_from_cache(monkeypatch):
 
     assert local_events.today_lines("42", date(2026, 7, 28)) == ["Сегодня: Pride Amsterdam — прайд-фестиваль"]
     assert local_events.today_lines("42", date(2026, 8, 3)) == []
-    assert local_events.starting_on("42", date(2026, 7, 25)) == ["Pride Amsterdam — прайд-фестиваль"]
-    assert local_events.starting_on("42", date(2026, 7, 26)) == []
 
 
 def test_weekly_search_also_asks_for_city_holidays(monkeypatch):

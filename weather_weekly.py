@@ -44,41 +44,6 @@ def qualitative_outlook(days, period="На следующей неделе"):
     return f"{period} {weather}."
 
 
-def week_overview(days):
-    """Короткий текст недели: «Часто дождь, временами ветрено» — без значка и температур."""
-    wet = sum(day["rain_real"] for day in days)
-    clear = sum(_sky(day) == "sunny" and not day["rain_real"] for day in days)
-    cloudy = sum(_sky(day) == "cloudy" and not day["rain_real"] for day in days)
-    snow = sum(_snowy(day) for day in days)
-    max_wind = max(day["wind"] for day in days)
-    avg_wind = sum(day["wind"] for day in days) / len(days)
-
-    if snow:
-        description = "Временами снег"
-    elif wet >= 4:
-        description = "Часто дождь"
-    elif wet >= 2:
-        description = "Переменная облачность, временами дождь"
-    elif clear >= 5:
-        description = "В основном ясно"
-    elif clear >= 3:
-        description = "В основном малооблачно"
-    elif cloudy >= 4:
-        description = "В основном облачно"
-    else:
-        description = "Переменная облачность"
-
-    if max_wind >= 11:
-        description += ", сильный ветер"
-    elif max_wind >= 8:
-        description += ", временами ветрено"
-    elif avg_wind >= 5:
-        description += ", умеренный ветер"
-    return description + "…"
-
-
-
-
 # ---------- «Неделя»: короткая история недели без AI ----------
 _TO = {"понедельник": "к понедельнику", "вторник": "ко вторнику", "среда": "к среде", "четверг": "к четвергу",
        "пятница": "к пятнице", "суббота": "к субботе", "воскресенье": "к воскресенью"}

@@ -277,11 +277,6 @@ def _teaser(text) -> str:
     return out or text[:_ABOUT_MAX].rsplit(" ", 1)[0].rstrip(",;:—- ") + "…"
 
 
-def _about_ru(items) -> dict:
-    """{ссылка: краткое содержание по-русски} (см. _texts_ru)."""
-    return {link: texts["about"] for link, texts in _texts_ru(items).items() if texts.get("about")}
-
-
 _RU_BATCH = 5  # статей в одном AI-запросе: 15 разом не влезали в ответ (JSON обрывался) — набор оставался пустым
 
 
@@ -478,23 +473,6 @@ def top(cid, today=None, limit=_TOP) -> list:
     items = [item for item in items if ready(item) and item.get("link") not in done]  # без картинки или перевода — нет
     ranked = sorted(enumerate(items), key=lambda pair: (-max(_score(pair[1], theme) for theme in _THEMES), pair[0]))
     return [dict(item) for _, item in ranked[:limit]]
-
-
-def item_theme(item) -> str:
-    """Тема статьи: из набора дня, у старого набора — тема с наибольшим совпадением интересов."""
-    return item.get("theme") or max(_THEMES, key=lambda theme: _score(item, theme))
-
-
-def top_mixed(cid, today=None, count=3) -> list:
-    """«Статьи дня» хаба: самые интересные, по одной из разных тем; тем меньше — добираются следующие по интересу."""
-    ranked = top(cid, today, limit=_PER_DAY)
-    first, seen = [], set()
-    for item in ranked:
-        if item_theme(item) not in seen:
-            seen.add(item_theme(item))
-            first.append(item)
-    rest = [item for item in ranked if item not in first]
-    return [*first, *rest][:count]
 
 
 def mark_read(cid, link) -> None:

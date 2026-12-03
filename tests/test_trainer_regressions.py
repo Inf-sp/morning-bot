@@ -252,7 +252,6 @@ def test_remove_from_training_deletes_dictionary_entry_and_future_queue_items(mo
 
     trainer_session.start(cid, "nl", [])
 
-    assert trainer_session.take_poll_chat("old-poll") is None
     trainer_session.finish(cid)
 
 

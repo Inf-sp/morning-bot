@@ -639,8 +639,6 @@ def _music_pick(artist):
 # концерт → мероприятие города (фестиваль, выставка, праздник) → премьера или новинка → статья дня. Старые фильмы
 # и сериалы-рекомендации здесь не показываются — они кнопками «Фильм» и «Сериал». Нет данных вида — он пропускается;
 # внутри вида карточки тоже идут по кругу.
-_ROTATION = ("concert", "premiere", "read")  # события города — в «Моём дне» и «Плане на завтра»
-_ROTATION_KEY = "hub_rotation"  # профиль: номер следующего показа
 _ROTATION_DEPTH = 3  # из каждого вида — до трёх ближайших карточек по кругу
 
 
@@ -735,19 +733,6 @@ def today_lineup(data, options, today=None) -> dict:
     """«🍿 Досуг»: факт дня и до трёх премьер недели. Нет премьер — их блока нет."""
     return {"fact": leisure_fact(today) if today else "",
             "sections": {kind: picks for kind, picks in (options.get("sections") or {}).items() if picks}}
-
-
-def next_today_pick(cid, options, advance=True):
-    """Следующая карточка по кругу: вид — по _ROTATION, внутри вида — следующая из ближайших (номер показа — в
-    профиле); advance=False — без сдвига."""
-    kinds = [kind for kind in _ROTATION if options.get(kind)]
-    if not kinds:
-        return None
-    number = int((store.get_profile(cid) or {}).get(_ROTATION_KEY) or 0)
-    if advance:
-        store.mutate_profile(cid, lambda profile: ({**profile, _ROTATION_KEY: number + 1}, None))
-    picks = options[kinds[number % len(kinds)]]
-    return picks[(number // len(kinds)) % len(picks)]
 
 
 def today_data(cid, day=None) -> dict:

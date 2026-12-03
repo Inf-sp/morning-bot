@@ -54,7 +54,7 @@ CASES = {
 @pytest.mark.parametrize("name", list(CASES))
 def test_outfit_fits_weather(name):
     weather, outer, sweater = CASES[name]
-    best = wardrobe_outfit.pick_best_outfit(W, weather, {}, "", selected_styles=None)
+    best = (wardrobe_outfit.top_outfits(W, weather, {}, "", selected_styles=None, limit=1) or [None])[0]
     assert best, "в любую погоду образ собирается"
     zones = {item["zone"]: item for item in best}
     assert (zones.get("Верхняя одежда") or {}).get("name") == outer

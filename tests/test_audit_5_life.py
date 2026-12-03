@@ -72,7 +72,6 @@ def test_myday_summary_survives_wardrobe_failure(monkeypatch):
         raise RuntimeError("wardrobe down")
 
     monkeypatch.setattr(myday, "_load_day_cache", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(wardrobe, "get_cached_outfit_summary", lambda _cid: {"items": []})
     monkeypatch.setattr(wardrobe, "send_looks", broken_looks)
     monkeypatch.setattr(myday, "_build_day_text", lambda *_args, **_kwargs: ("Сводка", []))
     monkeypatch.setattr(myday, "_save_day_cache", lambda _cid, _today, text, entities, _ts: {

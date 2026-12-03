@@ -16,7 +16,6 @@ import tracking
 import api_usage
 import provider_runtime
 
-_WIKI_UA = {"User-Agent": "morning-bot/1.0"}
 
 _ENGLISH_SEARCH_SCENARIOS = {
     "concert_specific", "game_releases", "local_events",
@@ -58,8 +57,6 @@ def english_search_query(query: str, scenario: str = "") -> str:
     return re.sub(r"\s+", " ", "".join(parts)).strip()
 
 # ================= WIKIDATA =================
-_WDF_CACHE = {}   # name -> (ts, dict[str,str])
-_WDF_TTL = 86400
 
 
 # ================= TAVILY =================

@@ -292,7 +292,3 @@ def trip_brief(facts, guide=None, brief=None):
     return about, useful
 
 
-def holiday_line(holiday) -> str:
-    """«День свободы · 27 апреля · В этот день в 1994 году…» — праздник дня внизу Досуга в отпуске; нет — ""."""
-    holiday = holiday or {}
-    return " · ".join(part for part in (holiday.get("name"), holiday.get("date"), holiday.get("about")) if part)

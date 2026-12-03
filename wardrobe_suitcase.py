@@ -606,15 +606,6 @@ def _today_index(looks) -> int:
     return next((index for index, look in enumerate(looks) if look.get("date") == today), 0)
 
 
-def today_look(cid) -> list:
-    """Вещи образа на сегодня из плана отпуска — для «Моего дня»; без сети. Нет плана или сегодня не день поездки —
-    []."""
-    if not trip_suitcase(cid):
-        return []
-    today = _today().isoformat()
-    return next((list(look.get("items") or []) for look in plan(cid, fetch=False) if look.get("date") == today), [])
-
-
 def another_look(cid, index) -> list:
     """«Ещё вариант» для дня плана: следующий из лучших комплектов дня по кругу, не повторяя показанный; план
     сохраняется с новым образом. Возвращает план."""

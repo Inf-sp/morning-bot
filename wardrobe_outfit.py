@@ -639,15 +639,6 @@ def fresh_outfits(outfits, wardrobe_history, today=None):
     return fresh or list(outfits)
 
 
-def pick_best_outfit(w, weather_ctx, wardrobe_history, prefs_text, previous_item_ids=None,
-                     selected_styles=None):
-    """Лучший полный набор вещей (list[item]) или None, если нет кандидатов
-    для базовой части образа (верх/низ/обувь)."""
-    best = top_outfits(w, weather_ctx, wardrobe_history, prefs_text, previous_item_ids,
-                       selected_styles, limit=1)
-    return best[0] if best else None
-
-
 def top_outfits(w, weather_ctx, wardrobe_history, prefs_text, previous_item_ids=None,
                 selected_styles=None, limit=TOP_OUTFITS, anchor_id=None, occasion=""):
     """До limit лучших разных полных комплектов, лучший первым.

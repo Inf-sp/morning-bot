@@ -440,7 +440,3 @@ def today_lines(cid, day) -> list:
             if event["start"] <= iso <= event["end"]]
 
 
-def starting_on(cid, day, fetch=True) -> list:
-    """Подписи событий, которые начинаются в этот день (для рассылки накануне)."""
-    iso = day.isoformat()
-    return [_label(event) for event in _occasions(cid, fetch) if event["start"] == iso]

@@ -630,7 +630,6 @@ def test_old_item_buttons_still_swap_one_item(monkeypatch):
     monkeypatch.setattr(vacation, "active", lambda _cid: False)
     kb = wardrobe.build_wardrobe_keyboard("42")
     assert _labels(kb)[0] == ["Пересобрать"]  # кнопок вещей под образом нет; старые w_sw_<n> работают
-    assert wardrobe_ui.item_button_label("Nike Air Max", "Обувь") == "Обувь"
 
     tee, shirt, polo = ({"id": n, "zone": "Верх", "name": n} for n in ("tee", "shirt", "polo"))
     pants = {"id": "pants", "zone": "Низ", "name": "pants"}

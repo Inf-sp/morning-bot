@@ -126,7 +126,6 @@ def test_myday_skips_disabled_blocks_without_preparing_them(monkeypatch):
     monkeypatch.setattr(myday, "_rail_works", lambda _cid: [])
     monkeypatch.setattr(myday, "_holidays", lambda _s, _cid=None: [])
     import wardrobe
-    monkeypatch.setattr(wardrobe, "get_cached_outfit_summary", lambda _cid: {"items": [], "emoji": ""})
 
     text, _entities = myday._build_day_text("42")
 

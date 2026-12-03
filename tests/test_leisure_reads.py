@@ -130,7 +130,7 @@ def test_long_or_list_shaped_teaser_is_kept_not_dropped(monkeypatch):
     items = [{"title": "On’s new editorial platform", "link": "https://n.example/on", "summary": "Ondesign goes…"}]
     monkeypatch.setattr(leisure_reads.ai, "llm_json", lambda *_a, **_k: [{"id": "0", "about": long_teaser}])
 
-    about = leisure_reads._about_ru(items)["https://n.example/on"]
+    about = leisure_reads._texts_ru(items)["https://n.example/on"]["about"]
 
     assert len(long_teaser) > leisure_reads._ABOUT_MAX and len(about) <= leisure_reads._ABOUT_MAX
     assert about.endswith("«Прочитать».") and "Четвёртое" not in about  # до трёх предложений, не обрыв
@@ -192,7 +192,7 @@ def test_reads_card_shows_publication_date_and_summary_from_article_text(monkeyp
     assert "клетки" in leisure_reads.excerpt_of("<p>Cells repair broken DNA.</p><p>клетки</p>")
     prompts = []
     monkeypatch.setattr(leisure_reads.ai, "llm_json", lambda prompt, *_a, **_k: prompts.append(prompt) or {})
-    leisure_reads._about_ru([{"title": "T", "link": "https://x", "summary": "", "text": "Cells repair broken DNA."}])
+    leisure_reads._texts_ru([{"title": "T", "link": "https://x", "summary": "", "text": "Cells repair broken DNA."}])
     assert "Cells repair broken DNA." in prompts[0]
 
 

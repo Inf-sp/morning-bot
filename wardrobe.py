@@ -229,22 +229,6 @@ def _with_trip_flag(cid, look_data):
     return {**look_data, "trip_flag": flag} if flag else look_data
 
 
-def get_cached_outfit_summary(cid):
-    """Эмодзи стиля и точный видимый список текущего образа для «Моего дня»; в отпуске с чемоданом — образ на
-    сегодня из плана поездки (тот же, что в Гардеробе)."""
-    import wardrobe_suitcase
-    planned = wardrobe_suitcase.today_look(cid)
-    if planned:
-        return {"emoji": "", "items": [wardrobe_ui._lower_first(_clean_text(name)) for name in planned]}
-    cached = _get_cached_look(cid)
-    if not cached:
-        return {"emoji": "", "items": []}
-    look_data = cached.get("look_data") or {}
-    return {
-        "emoji": wardrobe_ui.outfit_emoji(wardrobe_ui.outfit_group(look_data)),
-        "items": wardrobe_ui.outfit_item_names(look_data),
-    }
-
 def _item_name(it):
     return it.get("name") if isinstance(it, dict) else it
 

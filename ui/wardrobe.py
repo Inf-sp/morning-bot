@@ -154,15 +154,6 @@ def _outfit_slots(items):
     return grouped
 
 
-_ZONE_BUTTON = {"Верх": "Верх", "Кофты": "Кофта", "Низ": "Низ", "Обувь": "Обувь", "Верхняя одежда": "Куртка"}
-
-
-def item_button_label(name, zone="") -> str:
-    """Кнопка замены вещи под образом — что это за вещь одним словом: «Чёрные Timberland кроссовки» → «Кроссовки»
-    (в русском названии вещь — последнее слово по-русски); не нашлось — по зоне («Обувь»)."""
-    words = re.findall(r"[А-Яа-яЁё-]{3,}", str(name or ""))
-    word = words[-1] if words else _ZONE_BUTTON.get(str(zone or ""), "Вещь")
-    return word[:1].upper() + word[1:].lower()
 
 
 def outfit_item_names(look_data):
@@ -548,19 +539,6 @@ def suitcase_add_zone_screen(data, zone):
 
 
 _HOT_LOOK, _COOL_LOOK, _WINDY_LOOK = 24, 17, 8  # как у подбора образа дня поездки (wardrobe_suitcase._day_context)
-
-
-def _day_condition(look) -> str:
-    """Погода дня со значком: «🌧️ Дождь», «☀️ Жарко», «⛅ Тепло и сухо»; только по прогнозу на неделю (дальше —
-    "", дождя и ветра там ещё не знаем)."""
-    tmax, wind = look.get("tmax"), look.get("wind") or 0
-    if tmax is None or look.get("kind") not in (None, "", "forecast"):
-        return ""
-    parts = ["жарко" if tmax >= _HOT_LOOK else "прохладно" if tmax < _COOL_LOOK else "",
-             "дождь" if look.get("rain") else "", "ветрено" if wind >= _WINDY_LOOK else ""]
-    text = ", ".join(part for part in parts if part) or ("тепло и сухо" if tmax >= _COOL_LOOK else "сухо")
-    icon = str(look.get("icon") or "").strip()
-    return f"{icon} {_upper_first(text)}".strip()
 
 
 def suitcase_day_card(data, look, index, total, today=""):

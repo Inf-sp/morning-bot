@@ -93,7 +93,6 @@ def test_movie_is_shown_in_every_folder_of_its_genres_and_deleted_from_all(monke
     import asyncio
     genres = leisure_movies._favorite_movie_genres({"genres": "фантастика, ужасы, драма"})
     assert genres == ["Фантастика", "Ужасы", "Драма"]
-    assert leisure_movies._favorite_movie_genre({"genres": "фантастика, ужасы, драма"}) == "Фантастика"
     record = {"id": "abc12345xx", "value": "Тихое место", "title": "Тихое место", "genre": genres[0],
               "genres": genres, "tm": {}}
     token, view = leisure_movies._new_favorite_movie_view("42", [record])
