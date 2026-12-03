@@ -541,6 +541,21 @@ def choose_outfit_style(items, selected_styles):
     return max(selected, key=lambda style: outfit_style_score(items, style))
 
 
+ROTATION_DAYS = 30  # окно «как часто советовали»
+ROTATION_PENALTY = 0.6  # за каждый показ в окне
+ROTATION_CAP = 10
+
+
+def recommendation_counts(wardrobe_history, since="") -> dict:
+    """{id вещи: сколько раз она была в образе дня} с даты since (история образов профиля)."""
+    counts = {}
+    for entry in wardrobe_history or ():
+        if str(entry.get("date") or "") >= since:
+            for item_id in entry.get("item_ids") or ():
+                counts[item_id] = counts.get(item_id, 0) + 1
+    return counts
+
+
 def score_outfit(items, weather_ctx, wardrobe_history, prefs_text, selected_styles=None, occasion=""):
     """Скоринг одной комбинации вещей (одна вещь на зону, максимум 5 вещей).
     Возвращает float — выше лучше. occasion — повод «Создать образ»: уместные для него вещи выше."""
@@ -617,6 +632,13 @@ def score_outfit(items, weather_ctx, wardrobe_history, prefs_text, selected_styl
             continue
         if item_ids & set(entry.get("item_ids") or []):
             score -= 3
+    # Ротация на месяц: вещь, которую часто советовали, уступает подходящим, которые давно не предлагались, — шкаф
+    # не сводится к одним кроссовкам. Только среди вещей, прошедших погоду: в дождь Timberland всё равно выиграет.
+    cutoff_30d = (datetime.now(config.TZ) - timedelta(days=ROTATION_DAYS)).date().isoformat()
+    shown = recommendation_counts(wardrobe_history, cutoff_30d)
+    for it in items:
+        times = shown.get(it.get("id"), 0)
+        score += 1.0 if not times else -ROTATION_PENALTY * min(times, ROTATION_CAP)
     cutoff_7d = (datetime.now(config.TZ) - timedelta(days=7)).date().isoformat()
     for entry in wardrobe_history:
         if entry.get("date", "") < cutoff_7d:
