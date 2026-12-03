@@ -293,10 +293,10 @@ def build_wardrobe_keyboard(cid=None):
     # «Новый образ» — весь образ заново (стандартного цвета). Кнопок отдельных вещей нет; старые w_sw_<n> из
     # истории чата по-прежнему меняют одну вещь.
     # «Пропустить» — красная, первой строкой: образ не подошёл — сразу новый (тот же w_look, что «Новый образ»).
-    # «Другие образы» (стандартного цвета, w_create) — выбор повода, кнопки — на месте. «Пропустить»
+    # «Пересобрать» (стандартного цвета, w_create; раньше «Другие образы») — выбор повода, кнопки — на месте. «Пропустить»
     # нет; старая w_look из истории чата по-прежнему даёт новый образ.
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("Другие образы", callback_data="w_create")],
+        [InlineKeyboardButton("Пересобрать", callback_data="w_create")],
         *_kb([[("🎚️ Настроить шкаф", "w_closet"), ("#️⃣ Главная", "m_menu")]]).inline_keyboard,
     ])
 
@@ -327,14 +327,13 @@ def occasion_kb(prefix="w_lookst_occ_", back="w_card"):
 
 
 def occasion_look_kb(occasion, index=0, total=1):
-    """Под «Другими образами»: листание ◀️ ▶️ по образам набора (w_occ_p_<повод>_<n>, по кругу; счётчик убирает
-    telegram_runtime), ниже «Назад» — главный экран Гардероба (m_wardrobe) | «Главная»."""
+    """Под пересобранным образом: «✨ Другой образ» — следующий образ того же повода (повод заново не выбирается;
+    w_occ_p_<повод>_<n>, по кругу по набору дня, без листания), ниже «Назад» — главный экран Гардероба (m_wardrobe)
+    | «Главная»."""
     occasion = wardrobe_occasions.key(occasion) or "daily"
     rows = []
     if total > 1:
-        rows.append([InlineKeyboardButton("◀️", callback_data=f"w_occ_p_{occasion}_{(index - 1) % total}"),
-                     InlineKeyboardButton(f"{index + 1}/{total}", callback_data="noop"),
-                     InlineKeyboardButton("▶️", callback_data=f"w_occ_p_{occasion}_{(index + 1) % total}")])
+        rows.append([InlineKeyboardButton("✨ Другой образ", callback_data=f"w_occ_p_{occasion}_{(index + 1) % total}")])
     return InlineKeyboardMarkup([*rows, nav_row("m_wardrobe")])
 
 
@@ -669,7 +668,7 @@ async def send_occasion(bot, cid, occasion, status=None, q=None, more=False, fro
         else:
             await bot.send_message(chat_id=cid, text=text, parse_mode="HTML", reply_markup=kb)
         return
-    store.last_source[str(cid)] = "Гардероб · Другие образы"
+    store.last_source[str(cid)] = "Гардероб · Пересобрать"
     store.last_answer[str(cid)] = msg.text
     if status is not None:
         await status.replace(msg.text, entities=msg.entities, reply_markup=kb, disable_web_page_preview=True)
