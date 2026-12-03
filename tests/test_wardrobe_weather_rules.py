@@ -509,13 +509,14 @@ def test_created_look_is_its_own_screen_and_keeps_the_day_look(monkeypatch):
     asyncio.run(wardrobe.send_occasion(bot, 1, "work"))
     assert asked == ["work"] and "day" not in saved and "cleared" not in saved  # образ дня не тронут
     text = bot.sent[0]["text"]
-    assert text.startswith("💼 Другие образы · Работа\n\nSmart casual")  # рубашка, брюки, лоферы — собранный
+    assert text.startswith("💼 Гардероб · Работа\n\nSmart casual")  # рубашка, брюки, лоферы — собранный
     assert "Голубая рубашка" in text and "Коричневые лоферы" in text and "01 ·" not in text
     assert "Собранный образ без строгости, а тёмно-синий блейзер сделает его офисным." in text
     assert text.endswith("Детали образа: кожаный ремень.") and "Идея для гардероба" not in text
     rows = bot.sent[0]["reply_markup"].inline_keyboard
     assert rows[-1][0].callback_data == "m_wardrobe"  # «Назад» — главный экран Гардероба
-    assert rows[0][-1].callback_data == "w_occ_p_work_1"  # листание к следующему образу
+    assert [[b.text for b in row] for row in rows] == [["✨ Другой образ"], ["⬅️ Назад", "#️⃣ Главная"]]  # без листания
+    assert rows[0][0].callback_data == "w_occ_p_work_1"  # следующий образ того же повода, повод заново не выбирается
     asyncio.run(wardrobe.studio_page(bot, 1, "w_occ_p_work_1", q=Query(bot)))
     assert asked == ["work"]  # листание — из набора дня, без AI
     second = bot.sent[1]["text"]
