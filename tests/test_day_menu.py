@@ -837,7 +837,7 @@ def test_mine_button_replaces_screen_with_explanation_and_kinds(monkeypatch):
     message = Message()
     asyncio.run(menu.send_mine_intro(Bot(), "42", q=type("Q", (), {"message": message})()))
     text, kwargs = message.edits[0]
-    assert text.startswith("🥕 Из моих продуктов\n\n") and "Выбери, что хочешь приготовить." in text
+    assert text.startswith("🥕 Из моих продуктов\n\n") and "Выбери, что хочешь приготовить, затем кухню." in text
     rows = kwargs["reply_markup"].inline_keyboard
     assert rows[0][0].callback_data.startswith("food_mine_k_")
     assert rows[-1][0].callback_data == "food_card"
@@ -851,3 +851,28 @@ def test_ingredients_are_one_comma_line_and_to_taste_is_kept():
     assert "Ингредиенты: курица 200 г, лайм 1 шт.\n" in text and "• курица" not in text
     assert recipe_generation._home_natural_ingredient("соль по вкусу") == "соль по вкусу"
     assert recipe_generation._home_natural_ingredient("соль и перец по вкусу") == "соль и перец по вкусу"
+
+
+
+def test_mine_kind_opens_cuisine_choice_before_recipe(monkeypatch):
+    import asyncio
+    import menu
+    import fridge_model
+    import routing
+
+    class Message:
+        def __init__(self):
+            self.edits = []
+
+        async def edit_text(self, text, **kwargs):
+            self.edits.append((text, kwargs))
+
+    monkeypatch.setattr(fridge_model, "_fridge_available", lambda _items: True)
+    message = Message()
+    asyncio.run(menu.send_mine_cuisines(None, "42", "soup", q=type("Q", (), {"message": message})()))
+    text, kwargs = message.edits[0]
+    assert text.startswith("🥕 Из моих продуктов · Суп\n\nКакой страны кухню хочешь?")
+    rows = kwargs["reply_markup"].inline_keyboard
+    assert rows[0][0].callback_data == "food_mine_c_soup_italian"
+    assert rows[-1][0].callback_data == "food_mine"  # «Назад» — снова выбор вида блюда
+    assert routing.resolve_callback_handler("food_mine_c_soup_thai")["handled"]

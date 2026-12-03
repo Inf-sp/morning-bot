@@ -590,7 +590,7 @@ def mine_recipe_kb(meal="", cuisine=""):
 
 def mine_kinds_kb():
     """«Из моих продуктов»: что приготовить — Завтрак, Обед, Ужин, Выпечка, Закуска, Суп в один столбец
-    (food_mine_k_<вид>); «Назад» — снова экран Кухни (food_card)."""
+    (food_mine_k_<вид> → выбор кухни); «Назад» — снова экран Кухни (food_card)."""
     return InlineKeyboardMarkup([
         *([InlineKeyboardButton(label, callback_data=f"food_mine_k_{key}")] for key, label in MINE_KINDS),
         nav_row("food_card"),
@@ -603,9 +603,19 @@ def mine_intro_screen():
     b.title("🥕 Из моих продуктов")
     b.line("Рецепт из того, что ты отметил в «Моих продуктах», плюс базовое: соль, масло, лук, чеснок.")
     b.spacer()
-    b.italic("Выбери, что хочешь приготовить.")
+    b.italic("Выбери, что хочешь приготовить, затем кухню.")
     b.newline()
     return b.build_stripped(reply_markup=mine_kinds_kb())
+
+
+def mine_cuisine_screen(meal, cuisines):
+    """«Из моих продуктов» → вид блюда: экран меняется на выбор кухни (food_mine_c_<вид>_<кухня>), рецепт собирается
+    только после неё; «Назад» — снова выбор вида блюда (food_mine)."""
+    label = dict(MINE_KINDS).get(meal, "Рецепт")
+    b = MessageBuilder()
+    b.title(f"🥕 Из моих продуктов · {label}")
+    b.line("Какой страны кухню хочешь? Соберу рецепт из твоих продуктов.")
+    return b.build_stripped(reply_markup=food_cuisine_kb(cuisines, prefix=f"food_mine_c_{meal}_", back="food_mine"))
 
 
 def fridge_empty_for_mine():

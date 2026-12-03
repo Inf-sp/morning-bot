@@ -165,6 +165,19 @@ async def send_mine_intro(bot, cid, q=None):
     await _deliver(bot, cid, msg, q=q)
 
 
+async def send_mine_cuisines(bot, cid, meal, q=None):
+    """«Из моих продуктов» → вид блюда (food_mine_k_<вид>): экран меняется на выбор кухни; рецепт — после неё.
+    Моих продуктов нет — экран «Настроить продукты»."""
+    from fridge_model import _fridge_available
+    import config
+    import settings
+    if not _fridge_available(store.get_list(config.FRIDGE_KEY, str(cid))):
+        msg = menu_ui.fridge_empty_for_mine()
+    else:
+        msg = menu_ui.mine_cuisine_screen(meal, settings.CUISINE_OPTIONS)
+    await _deliver(bot, cid, msg, q=q)
+
+
 async def send_mine_recipe(bot, cid, status=None, refresh=False, cuisine=None, meal=None):
     """«Из моих продуктов»: рецепт из отмеченных моих продуктов. meal — выбор: завтрак, обед, ужин, выпечка,
     закуска, суп (без выбора — по времени суток). cuisine — кухня из «Другого рецепта»; без неё — любая."""

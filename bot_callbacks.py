@@ -573,9 +573,11 @@ ROUTES = (
     R("vac_train", lambda c: vacation.send_quiz(c.bot, c.cid)),
     # «Из моих продуктов»: кнопки меняются на выбор — завтрак, обед, ужин, выпечка, закуска, суп.
     R("food_mine", lambda c: menu.send_mine_intro(c.bot, c.cid, q=c.q)),  # объяснение и выбор вида блюда
-    # Вид блюда: рецепт заменяет экран-объяснение на месте.
-    R("food_mine_k_*", lambda c: c.status(lambda status: menu.send_mine_recipe(
-        c.bot, c.cid, status=status, meal=c.data.removeprefix("food_mine_k_")), preserve_message=False)),
+    # Вид блюда → экран выбора кухни на месте; кухня → рецепт на месте экрана (food_mine_c_<вид>_<кухня>).
+    R("food_mine_k_*", lambda c: menu.send_mine_cuisines(c.bot, c.cid, c.data.removeprefix("food_mine_k_"), q=c.q)),
+    R("food_mine_c_*", lambda c: c.status(lambda status: menu.send_mine_recipe(
+        c.bot, c.cid, status=status, meal=c.data.removeprefix("food_mine_c_").split("_", 1)[0],
+        cuisine=c.data.removeprefix("food_mine_c_").split("_", 1)[-1]), preserve_message=False)),
     # food_mine_pick_<вид>[_<кухня>] — список кухонь; «Назад» — прежние кнопки рецепта (food_mine_card_<вид>_<кухня>).
     R("food_mine_pick_*", _swap_kb(lambda c: menu_ui.food_cuisine_kb(
         settings.CUISINE_OPTIONS, prefix=f"food_mine_m_{c.data.removeprefix('food_mine_pick_').split('_', 1)[0]}_",
