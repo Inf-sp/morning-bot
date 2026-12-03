@@ -268,19 +268,6 @@ def mood(outfit) -> str:
     return "Fresh casual" if tone(outfit) > 0 or light_accent else "Urban casual"
 
 
-def studio_moods(looks) -> list[str]:
-    """Названия образов: у двух — разные. Совпали Fresh / Urban — светлый «Fresh casual», тёмный «Urban casual»;
-    совпали Smart casual или Minimal — первый остаётся, второй называется по тону (светлее — Fresh, темнее — Urban)."""
-    names = [mood(look) for look in looks]
-    if len(looks) == 2 and names[0] == names[1]:
-        if names[0] in ("Fresh casual", "Urban casual"):
-            lighter = 0 if tone(looks[0]) >= tone(looks[1]) else 1
-            names = ["Fresh casual" if index == lighter else "Urban casual" for index in range(2)]
-        else:
-            names[1] = "Fresh casual" if tone(looks[1]) >= tone(looks[0]) else "Urban casual"
-    return names
-
-
 def studio_second(first, outfits):
     """Второй образ «Других образов»: другое настроение, чем у первого, и из таких — самый отличный по вещам; другого
     настроения нет — просто самый отличный. Других комплектов нет — None."""
@@ -289,15 +276,70 @@ def studio_second(first, outfits):
     return most_different(first, [first, *others]) if others else most_different(first, outfits)
 
 
-def studio_notes(looks) -> list[list[str]]:
-    """Подписи под названием образа: «светлее» / «темнее» относительно другого образа и «мятный акцент»."""
-    tones = [tone(look) for look in looks]
-    notes = []
-    for index, look in enumerate(looks):
-        parts = []
-        if len(looks) == 2 and tones[0] != tones[1]:
-            parts.append("светлее" if tones[index] == max(tones) else "темнее")
-        if accent(look):
-            parts.append(f"{accent(look)} акцент")
-        notes.append(parts)
-    return notes
+# ---------- «Другие образы»: один образ на экран — подпись гаммы, описание стиля с идеей ----------
+_MOOD_PHRASES = {
+    "Fresh casual": "Светлая база и свежий акцент — легко и свежо",
+    "Urban casual": "Тёмная база и один цветной акцент — спокойно и по-городскому",
+    "Minimal": "Простые сочетания без лишних деталей — чисто и собранно",
+    "Smart casual": "Собранный образ без строгости — аккуратно и уместно",
+}
+_STUDIO_MAX = 6  # образов в наборе на повод
+_ABOUT_MAX = 200
+
+
+def studio_sequence(first, outfits, limit=_STUDIO_MAX) -> list:
+    """Набор «Других образов»: первый, затем каждый следующий — другого настроения, чем уже выбранные, и самый
+    отличный по вещам от предыдущего (studio_second); до limit."""
+    chosen, left = [first], [outfit for outfit in outfits if outfit is not first]
+    while left and len(chosen) < limit:
+        used = {mood(outfit) for outfit in chosen}
+        fresh = [outfit for outfit in left if mood(outfit) not in used] or left
+        nxt = studio_second(chosen[-1], [chosen[-1], *fresh]) or fresh[0]
+        chosen.append(nxt)
+        left = [outfit for outfit in left if outfit is not nxt]
+    return chosen
+
+
+def studio_names(looks) -> list[str]:
+    """Названия образов набора: настроение (mood); уже было в наборе — по гамме: светлый «Fresh casual», тёмный
+    «Urban casual», если такого ещё нет; иначе — как есть."""
+    names = []
+    for look in looks:
+        name = mood(look)
+        if name in names:
+            by_tone = "Fresh casual" if tone(look) >= 0 else "Urban casual"
+            other = "Urban casual" if by_tone == "Fresh casual" else "Fresh casual"
+            name = next((option for option in (by_tone, other) if option not in names), name)
+        names.append(name)
+    return names
+
+
+def gamut_notes(look) -> list[str]:
+    """Подпись образа в скобках: «тёмная гамма · оливковый акцент» (без сравнения с другим образом)."""
+    value = tone(look)
+    parts = ["светлая гамма"] if value > 0 else ["тёмная гамма"] if value < 0 else []
+    if accent(look):
+        parts.append(f"{accent(look)} акцент")
+    return parts
+
+
+def rule_look_about(name, w, occasion) -> str:
+    """Описание без AI: фраза настроения и идея из основы повода («к нему подойдут кожаные лоферы»)."""
+    phrase = _MOOD_PHRASES.get(name, _MOOD_PHRASES["Minimal"])
+    idea = (rule_notes(w, occasion) or {}).get("buy", "")
+    item = re.split(r"\s+[—–-]\s+", idea, maxsplit=1)[0].rstrip(".").strip()
+    return f"{phrase}; к нему подойдёт {item[:1].lower() + item[1:]}." if item else f"{phrase}."
+
+
+def checked_look_about(about, name, w, occasion) -> str:
+    """Описание образа от AI — по-русски, до _ABOUT_MAX, без штампов, «строгий / деловой» только на Работе и в Особом
+    случае, предложенная вещь не из неуместных для повода и не уже в шкафу; иначе — правило (rule_look_about)."""
+    text = _russian(about, _ABOUT_MAX)
+    low = text.casefold()
+    occasion = key(occasion) or "daily"
+    cliches = ("атмосферн", "мечтательн", "драйв", "с душой", "в духе")
+    if (not text or any(word in low for word in cliches)
+            or (occasion not in ("work", "special") and any(word in low for word in _FORMAL_WORDS))
+            or any(marker in low for marker in PROFILES[occasion]["avoid"])):
+        return rule_look_about(name, w, occasion)
+    return text

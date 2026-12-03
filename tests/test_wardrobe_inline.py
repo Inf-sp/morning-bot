@@ -743,8 +743,8 @@ def test_create_look_is_standard_color():
 
 def wardrobe_ui_screen(title, variants):
     from ui import wardrobe as wardrobe_ui
-    looks = [{"name": "Minimal", "groups": [("Верх", names)]} for names in variants]
-    return wardrobe_ui.outfit_studio_screen(title, looks)
+    return wardrobe_ui.outfit_studio_screen(title, {"name": "Minimal", "items": [
+        {"name": name, "zone": "Верх"} for name in variants[0]]})
 
 
 def test_created_look_title_shows_the_occasion():
@@ -752,7 +752,7 @@ def test_created_look_title_shows_the_occasion():
     assert wardrobe.occasion_title("work")["occasion_emoji"] == "💼" and wardrobe.occasion_title("x") == {}
     assert wardrobe.occasion_title("date")["occasion"] == "Встреча"  # старый повод из истории чата
     text = wardrobe_ui_screen(wardrobe.occasion_title("walk"), [["Белая футболка"]]).text
-    assert text.startswith("🌳 Другие образы · Прогулка\n\n01 · Minimal\nВерх: белая футболка")
+    assert text == "🌳 Другие образы · Прогулка\n\nMinimal\n\nОдежда:\n• Белая футболка"  # без номера
     # Образ дня — свой заголовок стиля, повода в нём нет.
     day = wardrobe._build_look_message({"items": [], "primary_style": "Повседневный"})[0]
     assert "Другие образы" not in day and "Прогулка" not in day
