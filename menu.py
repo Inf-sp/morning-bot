@@ -102,12 +102,12 @@ def _day_menu_message(menu, cid=None):
     trip = cid is not None and vacation.active(cid)
     return menu_ui.day_menu(
         menu, cuisine_label=menu.get("cuisine_label") or day_menu.cuisine_label(menu.get("cuisine")),
-        # Дома — факт про блюдо дня (проверенный факт кухни с этим блюдом или из словаря фактов), без него —
-        # описание кухни, а не факт про другое блюдо; кухня страны отпуска — из гида поездки.
-        intro=(_dish_of_day_fact(menu) if cid is not None and not vacation.active(cid) else "")
-        or day_menu.CUISINE_INTRO.get(menu.get("cuisine"), "")
+        # Дома — только факт про блюдо дня (data/dish_facts.json, факт кухни с этим блюдом или факт ИИ); нет —
+        # строки нет: общее описание кухни — не факт. В отпуске — описание кухни; кухня страны — из гида поездки.
+        intro=_dish_of_day_fact(menu) if cid is not None and not vacation.active(cid) else (
+        day_menu.CUISINE_INTRO.get(menu.get("cuisine"), "")
         or (vacation.local_cuisine_intro(cid) if cid is not None
-            and str(menu.get("cuisine") or "").startswith(day_menu.LOCAL_PREFIX) else ""),
+            and str(menu.get("cuisine") or "").startswith(day_menu.LOCAL_PREFIX) else "")),
         flag=day_menu.cuisine_flag(menu.get("cuisine")),
         show_mine=cid is None or not vacation.active(cid), stats=stats, trip=trip,
         # В отпуске — одно блюдо, которое стоит попробовать, внизу курсивом — статистика поездки.

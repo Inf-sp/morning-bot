@@ -124,12 +124,42 @@ def _fact_mentions(fact, dish_name_text) -> bool:
                for word in key_words)
 
 
+_BASE_DISH_FACTS = None
+
+
+def _base_dish_facts() -> dict:
+    """Проверенные факты о блюдах выверенной базы дня (data/dish_facts.json): {кухня: {ключ блюда: факт}}."""
+    global _BASE_DISH_FACTS
+    if _BASE_DISH_FACTS is None:
+        import json
+        import os
+        try:
+            with open(os.path.join(os.path.dirname(__file__), "data", "dish_facts.json"), encoding="utf-8") as file:
+                raw = json.load(file)
+        except (OSError, ValueError):
+            raw = {}
+        _BASE_DISH_FACTS = {cuisine: {_dish_key(name): fact for name, fact in items.items()}
+                            for cuisine, items in raw.items() if not cuisine.startswith("_") and isinstance(items, dict)}
+    return _BASE_DISH_FACTS
+
+
+def _verified_dish_fact(cuisine, name) -> str:
+    key = _dish_key(dish_name(name))
+    facts = _base_dish_facts()
+    return (facts.get(str(cuisine)) or {}).get(key) or next(
+        (items[key] for items in facts.values() if key in items), "")
+
+
 def dish_fact(cuisine, dish) -> str:
-    """Факт под заголовком Кухни — про блюдо дня: проверенный факт кухни, где это блюдо названо, иначе сохранённый
-    факт о блюде (dish_facts.json); нет — "" (тогда экран показывает описание кухни, не факт про другое блюдо)."""
+    """Факт под заголовком Кухни — про блюдо дня: проверенный факт о блюде (data/dish_facts.json), иначе факт кухни,
+    где это блюдо названо, иначе сохранённый факт ИИ (DISH_FACT_KEY); нет — "" (строки нет: ни описания кухни,
+    ни факта про другое блюдо)."""
     name = str((dish or {}).get("name") or "")
     if not name:
         return ""
+    verified = _verified_dish_fact(cuisine, name)
+    if verified:
+        return verified
     for fact in cuisine_facts(cuisine):
         if _fact_mentions(fact, name):
             return fact
@@ -164,13 +194,14 @@ def extend_dish_facts(cuisines=(), dishes=()) -> int:
     missing = {}
     for name, note in dishes:
         key = _dish_key(dish_name(name))
-        if key and not ready(key) and not any(_fact_mentions(fact, name) for cuisine in _base_facts()
-                                              for fact in cuisine_facts(cuisine)):
+        if key and not ready(key) and not _verified_dish_fact("", name) and not any(
+                _fact_mentions(fact, name) for cuisine in _base_facts() for fact in cuisine_facts(cuisine)):
             missing.setdefault(key, (dish_name(name), note))
     for cuisine in cuisines:
         for dish in _dish_of_day_base().get(cuisine, ()):
             key = _dish_key(dish_name(dish["name"]))
-            if not ready(key) and not any(_fact_mentions(fact, dish["name"]) for fact in cuisine_facts(cuisine)):
+            if not ready(key) and not _verified_dish_fact(cuisine, dish["name"]) and not any(
+                    _fact_mentions(fact, dish["name"]) for fact in cuisine_facts(cuisine)):
                 missing.setdefault(key, (dish_name(dish["name"]), ""))
     batch = list(missing.values())[:_HOW_BATCH]
     if not batch:
