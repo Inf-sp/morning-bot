@@ -148,7 +148,7 @@ def _grammar_points(explanation) -> list:
     ben jij.»."""
     sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+(?=[А-ЯЁA-Z])", str(explanation or "").strip())
                  if part.strip()]
-    return [_with_period(sentence) for sentence in sentences[:_EXPLAIN_SENTENCES]]
+    return [_with_period(sentence) for sentence in sentences]
 
 
 def _grammar_explanation(phrase) -> str:
@@ -158,7 +158,7 @@ def _grammar_explanation(phrase) -> str:
     for head in (phrase.get("meaning"), phrase.get("topic")):
         head = str(head or "").strip()
         if head and text.casefold().startswith(head.casefold()):
-            rest = text[len(head):].lstrip(" —–-:,")
+            rest = text[len(head):].lstrip(" —–-:,….")  # «Het zou kunnen dat… — это …» → «Это …»
             if rest:
                 text = rest[:1].upper() + rest[1:]
             break
@@ -166,7 +166,7 @@ def _grammar_explanation(phrase) -> str:
 
 
 _EXPLAIN_MAX = 560
-_EXPLAIN_SENTENCES = 5  # объяснение: что показывает, как строится, мини-примеры, что спрягается, с чем не путать
+_EXPLAIN_SENTENCES = 3  # объяснение до трёх предложений: что показывает, как строится с мини-примером, с чем не путать
 
 
 def _grammar_lesson(phrase) -> dict:
@@ -180,7 +180,8 @@ def _grammar_lesson(phrase) -> dict:
     pairs = []
     if phrase.get("topic") and card.get("explain"):
         import live_language  # уже сохранённые карточки — тоже без «Секрет:» и «Совет:»
-        explain = _quotes(live_language.strip_labels(card["explain"]))
+        sentences = _grammar_points(_grammar_explanation(
+            {"topic": phrase.get("topic"), "explain": _quotes(live_language.strip_labels(card["explain"]))}))
         pairs = [(item.get("text"), item.get("translation")) for item in card.get("examples") or []]
         example, translation = card.get("example"), card.get("translation")
     else:
@@ -189,15 +190,18 @@ def _grammar_lesson(phrase) -> dict:
         sentences = _grammar_points(str(explanation or "").split("\n\n")[0])
         if term and not meaning and sentences and len(sentences[0].split()) <= 3 and ":" not in sentences[0]:
             meaning, sentences = _without_period(sentences[0]), sentences[1:]  # «Zodra» + «Как только.» — значение
-        explain = ""
-        for sentence in sentences[:_EXPLAIN_SENTENCES]:  # разбор — до пяти предложений, не длиннее _EXPLAIN_MAX
-            candidate = f"{explain} {_with_period(sentence)}".strip()
-            if len(candidate) > _EXPLAIN_MAX:
-                break
-            explain = candidate
         example, translation = phrase.get("more"), phrase.get("more_translation")
         # Без карточки ИИ значения темы — разные смыслы («продолжать, оставаться»): показываем главное, первое.
         meaning = (_meaning_parts(meaning) or [""])[0]
+    # Разбор длиннее трёх предложений: «Не путай…» из хвоста остаётся последним — он важнее середины.
+    warning = next((item for item in sentences[_EXPLAIN_SENTENCES:] if item.startswith("Не путай")), None)
+    sentences = sentences[:_EXPLAIN_SENTENCES - 1] + [warning] if warning else sentences[:_EXPLAIN_SENTENCES]
+    explain = ""
+    for sentence in sentences:  # разбор — до трёх предложений, не длиннее _EXPLAIN_MAX
+        candidate = f"{explain} {_with_period(sentence)}".strip()
+        if len(candidate) > _EXPLAIN_MAX:
+            break
+        explain = candidate
     meaning = _without_period(meaning)
     parts = _meaning_parts(meaning)
     # Значения через « · »: первое — с заглавной, остальные — со строчной («Кроме того · к тому же»), аббревиатуры как есть.
@@ -282,10 +286,7 @@ def learning_menu(home: dict):
     # Грамматика дня (фраза дня — в «Моём дне»): суть одной строкой, где тема — жирным, «…:» и под ней 2–3 факта,
     # что важно знать; «Пример:» — перевод → фраза уровня B1.
     lesson = _grammar_lesson(home.get("live_language") or {})
-    if lesson["explain"]:  # объяснение — обычным текстом, без подписи «Разбор:», с точкой в конце
-        b.spacer()
-        b.line(_with_period(lesson["explain"]))
-    if lesson["term"]:  # под разбором: «**Bovendien** (наречие) → Кроме того · к тому же»
+    if lesson["term"]:  # сразу под заголовком: «**Bovendien** (наречие) → Кроме того · к тому же»
         b.spacer()
         b.bold(lesson["term"][:1].upper() + lesson["term"][1:])
         if lesson["pos"] and len(lesson["term"].split()) == 1:  # «(нар.)», «(союз)»; у конструкции — без него
@@ -294,6 +295,9 @@ def learning_menu(home: dict):
         if lesson["meaning"]:
             b.text_line(f" → {lesson['meaning']}")
         b.newline()
+    if lesson["explain"]:  # объяснение — обычным текстом, без подписи «Разбор:», с точкой в конце
+        b.spacer()
+        b.line(_with_period(lesson["explain"]))
     if len(lesson["examples"]) > 1:
         b.spacer()
         b.bold("Примеры:")
