@@ -71,6 +71,22 @@ async def _deliver(bot, cid, msg, status=None, q=None, **extra):
         chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup, **extra)
 
 
+def _dish_of_day_fact(menu) -> str:
+    """Факт под заголовком Кухни про блюдо дня (то же, что на экране: ужин, иначе обед, иначе завтрак). Факта ещё
+    нет (меню собрано раньше) — пусто, а факт дописывается фоном к следующему открытию."""
+    import day_menu
+    import util
+    dishes = (menu or {}).get("dishes") or {}
+    dish = next((dishes[meal] for meal in menu_ui.DISH_OF_DAY_ORDER if (dishes.get(meal) or {}).get("name")), None)
+    if not dish:
+        return ""
+    fact = day_menu.dish_fact(menu.get("cuisine"), dish)
+    if not fact:
+        util.build_off_loop(("dish_fact", str(dish["name"])), day_menu.extend_dish_facts, (),
+                            [(dish["name"], dish.get("note") or "")])
+    return fact
+
+
 def _day_menu_message(menu, cid=None):
     import config
     import day_menu
@@ -86,9 +102,9 @@ def _day_menu_message(menu, cid=None):
     trip = cid is not None and vacation.active(cid)
     return menu_ui.day_menu(
         menu, cuisine_label=menu.get("cuisine_label") or day_menu.cuisine_label(menu.get("cuisine")),
-        # Описание кухни: дома — из списка кухонь; кухня страны отпуска — из гида поездки.
-        # Дома — факт дня о кухне (по кругу без повторов), без фактов — описание кухни; в отпуске — из гида поездки.
-        intro=(day_menu.cuisine_fact(cid, menu.get("cuisine")) if cid is not None and not vacation.active(cid) else "")
+        # Дома — факт про блюдо дня (проверенный факт кухни с этим блюдом или из словаря фактов), без него —
+        # описание кухни, а не факт про другое блюдо; кухня страны отпуска — из гида поездки.
+        intro=(_dish_of_day_fact(menu) if cid is not None and not vacation.active(cid) else "")
         or day_menu.CUISINE_INTRO.get(menu.get("cuisine"), "")
         or (vacation.local_cuisine_intro(cid) if cid is not None
             and str(menu.get("cuisine") or "").startswith(day_menu.LOCAL_PREFIX) else ""),
