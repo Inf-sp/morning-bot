@@ -484,10 +484,7 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
         return _trip_menu(trip_dish, cuisine_label=cuisine_label, intro=intro, flag=flag, fact=fact,
                           trip_stats=trip_stats, eating_out=eating_out, extra=trip_extra)
     b = MessageBuilder()
-    from .constants import CUISINE_COUNTRY
-    cuisine = str((menu or {}).get("cuisine") or "")
-    country = CUISINE_COUNTRY.get(cuisine) or f"{cuisine_label} кухня"
-    b.section(f"{flag} Кухня · {country}")  # «🇯🇵 Кухня · Япония»
+    b.section(f"{flag} Кухня · {cuisine_label}")  # «🇷🇺 Кухня · Русская» — название кухни, не страна
     dishes = (menu or {}).get("dishes") or {}
     dish = next((dishes[meal] for meal in DISH_OF_DAY_ORDER if (dishes.get(meal) or {}).get("name")), None)
     if intro and not dish:  # блюда нет — факт сразу под заголовком
