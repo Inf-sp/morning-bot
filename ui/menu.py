@@ -5,7 +5,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from .builder import MessageBuilder, MessageSpec
 from .constants import CUISINE_FLAG, LANGUAGE_EMOJI, ui_label
-from .food import CUISINE_RU, recipe_sentence, recipe_tip
+from .food import CUISINE_RU, ingredient_items, recipe_sentence, recipe_tip
 from .navigation import nav_row
 from .text import ru_plural
 
@@ -467,7 +467,8 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
         b.spacer()
         b.line(intro)
     # Одно блюдо дня — самое сытное из меню: ужин, иначе обед, иначе завтрак (выбранные приёмы пищи).
-    # «**Манты по-турецки (Mantı):**», ниже шаги приготовления пунктами «•»; время и калории не пишутся.
+    # «**Манты по-турецки (Mantı)**», «**Ингредиенты:** … , соль и перец по вкусу», «**Приготовление:**» и шаги
+    # пунктами «•»; без ингредиентов — «**Название:**» и сразу шаги. Время и калории не пишутся.
     dishes = (menu or {}).get("dishes") or {}
     dish = next((dishes[meal] for meal in DISH_OF_DAY_ORDER if (dishes.get(meal) or {}).get("name")), None)
     if dish:
@@ -476,8 +477,19 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
         if dish.get("original"):  # «Курица терияки (Tori no teriyaki)» — по-русски, в скобках оригинал
             name = f"{name} ({dish['original']})"
         how = _short_cooking(dish.get("how"))
-        b.bold(f"{name}:" if how else name)
-        b.newline()
+        ingredients = ingredient_items(_cooking_text(item) for item in (dish.get("ingredients") or []))
+        if ingredients:
+            b.bold(name)
+            b.newline()
+            b.spacer()
+            b.labeled_line("Ингредиенты", ", ".join(ingredients), lowercase=False)  # одной строкой через запятую
+            if how:
+                b.spacer()
+                b.bold("Приготовление:")
+                b.newline()
+        else:
+            b.bold(f"{name}:" if how else name)
+            b.newline()
         for step in re.split(r"(?<=[.!?…])\s+", how) if how else ():  # шаг — пунктом «•», как список
             b.bullet(step)
     if stats:
@@ -521,8 +533,7 @@ def food_menu(idea=None, *, meal="", from_fridge=False, cuisine=""):
         b.bold(name)
         b.newline()
 
-    ingredients = [_cooking_text(item) for item in (idea.get("ingredients") or [])]
-    ingredients = [item for item in ingredients if item]
+    ingredients = ingredient_items(_cooking_text(item) for item in (idea.get("ingredients") or []))
     if ingredients:
         b.spacer()
         b.labeled_line("Ингредиенты", ", ".join(ingredients), lowercase=False)  # одной строкой через запятую

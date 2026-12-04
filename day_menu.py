@@ -124,6 +124,33 @@ def _fact_mentions(fact, dish_name_text) -> bool:
                for word in key_words)
 
 
+_BASE_INGREDIENTS = None
+
+
+def dish_ingredients(cuisine, dish) -> list:
+    """Главные продукты блюда дня: из ответа ИИ (dish["ingredients"]), иначе из выверенной базы
+    data/dish_ingredients.json; нет — []. Приправы сворачивает экран («соль и перец по вкусу»)."""
+    global _BASE_INGREDIENTS
+    own = [str(item).strip() for item in (dish or {}).get("ingredients") or () if str(item).strip()]
+    if own:
+        return own
+    if _BASE_INGREDIENTS is None:
+        import json
+        import os
+        try:
+            with open(os.path.join(os.path.dirname(__file__), "data", "dish_ingredients.json"),
+                      encoding="utf-8") as file:
+                raw = json.load(file)
+        except (OSError, ValueError):
+            raw = {}
+        _BASE_INGREDIENTS = {kind: {_dish_key(name): list(items) for name, items in rows.items()}
+                             for kind, rows in raw.items() if not kind.startswith("_") and isinstance(rows, dict)}
+    key = _dish_key(dish_name((dish or {}).get("name")))
+    found = (_BASE_INGREDIENTS.get(str(cuisine)) or {}).get(key) or next(
+        (rows[key] for rows in _BASE_INGREDIENTS.values() if key in rows), [])
+    return list(found)
+
+
 _BASE_DISH_FACTS = None
 
 
@@ -683,7 +710,7 @@ def _prompt(cuisine, available, avoided_names, meals=MEALS, restrictions_text=""
     limits = (f"Обязательные ограничения в еде: {restrictions_text}. Блюдо, которое их нарушает, — ошибка.\n"
               if restrictions_text else "")
     dish_shape = '{"name":"","original":"","emoji":"","note":""}' if trip else \
-        '{"name":"","original":"","note":"","how":"","minutes":0,"kcal":0}'
+        '{"name":"","original":"","note":"","ingredients":[""],"how":"","minutes":0,"kcal":0}'
     json_shape = ",".join(f'"{meal}":{dish_shape}' for meal in meals) \
         + (f',"top":"один из: {", ".join(meals)}","extra":{{"kind":"десерт / напиток / закуска","name":"",'
            f'"original":"","note":""}}' if trip else "")
@@ -725,8 +752,9 @@ def _prompt(cuisine, available, avoided_names, meals=MEALS, restrictions_text=""
            "(подготовка, готовка, подача), до 400 символов, повелительно и "
            "конкретно — что и как нарезать, на каком огне (слабый, средний, сильный) и сколько минут, чем закончить "
            "(«Нарежь баранину кубиками и обжарь на сильном огне 5 минут. Добавь тархун и ткемали, туши под крышкой "
-           "на слабом огне 1 час.»); главные продукты называй прямо в шагах; без «ты», без отдельного списка "
-           "ингредиентов и без советов.\n"
+           "на слабом огне 1 час.»); главные продукты называй прямо в шагах; без «ты» и без советов.\n"
+           "ingredients — главные продукты блюда по-русски, до 12, без количеств и без приправ (соль, перец и "
+           "специи не перечисляй): [\"говядина\", \"картофель\", \"лук\"].\n"
            "minutes — сколько минут готовить блюдо целиком (число); kcal — примерная калорийность одной порции "
            "(число, честная оценка).\n")
         + f"JSON без markdown: {{{json_shape}}}"
@@ -852,6 +880,10 @@ def build_day_menu(cid, now=None, cuisine=None, avoid=()) -> dict:
                 dish["original"] = original  # «Курица терияки (Tori no teriyaki)»
             how = short_how(raw.get("how"))
             dish.update(dish_numbers(raw))  # «15 мин · ~320 ккал»
+            ingredients = [_clean(item, 60) for item in (raw.get("ingredients") or [])
+                           if isinstance(raw.get("ingredients"), list)]
+            if [item for item in ingredients if item]:  # главные продукты; приправы экран сворачивает
+                dish["ingredients"] = [item for item in ingredients if item][:14]
             if how:
                 dish["how"] = how
             else:  # ИИ не дал приготовления — из словаря запасных блюд, если это блюдо там есть
