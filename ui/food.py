@@ -151,6 +151,29 @@ def compact_step_lines(steps) -> list[str]:
     return lines
 
 
+# Приправы в ингредиентах не расписываем: соль, перец и сухие специи — одним «соль и перец по вкусу» в конце.
+# Перец чили, болгарский, сладкий и зелёный перец — продукты, остаются.
+_SEASONING_RE = re.compile(
+    r"^(?:(?:морская\s+)?соль(?:\s+и\s+перец)?|перец(?:\s+(?:ч[её]рн|бел|душист|молот|горошк)\w*)*"
+    r"|(?:молот\w+\s+)?(?:ч[её]рн|бел|душист|красн|сычуаньск)\w*\s+перец(?!\s+чили)"
+    r"|специи|приправ\w*|лавров\w*\s+лист\w*|куркума|зира|кумин|паприка|кориандр|корица|гвоздика|кардамон"
+    r"|(?:гарам|чана|тандури)\s+масала|порошок\s+самбар|\w+-сунели|шафран|мускатн\w*\s+орех\w*|тимьян"
+    r"|травы\s+прованса|орегано|сушён\w*\s+(?:мят|трав)\w*|горчичн\w*\s+семен\w*)"
+    r"(?:\s+(?:по\s+вкусу|молот\w*|[\d¼½¾⅓⅔].*|щепотк\w*.*|на\s+кончике.*))?$",
+    re.IGNORECASE,
+)
+_TO_TASTE = "соль и перец по вкусу"
+
+
+def ingredient_items(items) -> list:
+    """Ингредиенты рецепта без расписанных приправ: «курица 200 г, соль 1 ч. л., перец, паприка» →
+    «курица 200 г, соль и перец по вкусу». Приправ нет — список как есть."""
+    items = [" ".join(str(item).split()).strip(" ,;") for item in items or ()]
+    items = [item for item in items if item]
+    kept = [item for item in items if not _SEASONING_RE.match(item)]
+    return [*kept, _TO_TASTE] if len(kept) != len(items) else kept
+
+
 def food_card(data, cuisine_emoji_fallback=None, show_cuisine_emoji=True):
     """Карточка рецепта. Живёт в store.last_recipe/last_answer только до рестарта;
     MessageBuilder сохраняет разметку без промежуточного HTML.
@@ -188,7 +211,7 @@ def food_card(data, cuisine_emoji_fallback=None, show_cuisine_emoji=True):
     if ingredients:
         b.spacer()
         # «мука, яйца (2 шт., крупные), молоко» — одной строкой через запятую сразу после двоеточия
-        items = [item for item in re.split(r"\s*[,;]\s*(?![^()]*\))", ingredients) if item.strip()]
+        items = ingredient_items(re.split(r"\s*[,;]\s*(?![^()]*\))", ingredients))
         b.labeled_line("Ингредиенты", ", ".join(items), lowercase=False)
     missing = data.get("missing_ingredients") or []
     if isinstance(missing, str):

@@ -895,3 +895,22 @@ def test_mine_kind_opens_cuisine_choice_before_recipe(monkeypatch):
     assert rows[1][0].callback_data == "food_mine_c_soup_italian"
     assert rows[-1][0].callback_data == "food_mine"  # «Назад» — снова выбор вида блюда
     assert routing.resolve_callback_handler("food_mine_c_soup_thai")["handled"]
+
+
+def test_seasonings_collapse_to_salt_and_pepper_to_taste():
+    from ui.food import ingredient_items
+    assert ingredient_items(["курица 200 г", "соль 1 ч. л.", "перец черный", "паприка", "перец чили 1 шт.",
+                             "болгарский перец", "хмели-сунели", "лавровый лист"]) == [
+        "курица 200 г", "перец чили 1 шт.", "болгарский перец", "соль и перец по вкусу"]
+    assert ingredient_items(["рикотта", "мёд"]) == ["рикотта", "мёд"]  # приправ нет — строки «по вкусу» нет
+
+
+def test_dish_of_the_day_shows_ingredients_then_steps():
+    import menu
+    for cuisine, dishes in day_menu._dish_of_day_base().items():
+        for dish in dishes:
+            assert day_menu.dish_ingredients(cuisine, dish), dish["name"]
+    text = menu._day_menu_message({"cuisine": "russian", "dishes": {"dinner": {
+        "name": "Жаркое в горшочках", "how": "Обжарь говядину. Запекай 1 час."}}}).text
+    assert ("Жаркое в горшочках\n\nИнгредиенты: говядина, картофель, лук, морковь, бульон, сметана, "
+            "соль и перец по вкусу\n\nПриготовление:\n• Обжарь говядину.\n• Запекай 1 час.") in text

@@ -100,6 +100,9 @@ def _day_menu_message(menu, cid=None):
         stats = {"tomorrow": day_menu.cuisine_label(day_menu.planned_cuisine(cid, tomorrow, menu.get("cuisine"))),
                  "favorites": len(user_settings.cuisines(cid) or [])}
     trip = cid is not None and vacation.active(cid)
+    if not trip:  # у блюда дня — ингредиенты: из ответа ИИ или выверенной базы (меню, собранное раньше, — тоже)
+        menu = {**menu, "dishes": {meal: {**dish, "ingredients": day_menu.dish_ingredients(menu.get("cuisine"), dish)}
+                                   for meal, dish in (menu.get("dishes") or {}).items()}}
     return menu_ui.day_menu(
         menu, cuisine_label=menu.get("cuisine_label") or day_menu.cuisine_label(menu.get("cuisine")),
         # Дома — только факт про блюдо дня (data/dish_facts.json, факт кухни с этим блюдом или факт ИИ); нет —
