@@ -36,9 +36,9 @@ def test_fridge_is_a_shared_list_without_add_action(monkeypatch):
     asyncio.run(fridge.send_fridge(bot, "pytest-add-layout"))
 
     rows = _labels(bot.message["reply_markup"])
-    assert rows[0] == ["Мясо и птица · 0"]  # единый список: категории сразу, своих продуктов не добавить
+    assert rows[0] == ["📝 Выбрать предпочтения"]  # первой строкой, над категориями
+    assert rows[1] == ["Мясо и птица · 0"]  # единый список: своих продуктов не добавить
     assert ["✅ Добавить продукт"] not in rows
-    assert rows[-2] == ["📝 Выбрать предпочтения"]
     assert rows[-1] == ["⬅️ Назад", "#️⃣ Главная"]
 
 def test_dictionary_batch_keeps_add_action_on_own_first_row():

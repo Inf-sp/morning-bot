@@ -118,8 +118,8 @@ def test_fridge_home_is_the_shared_list_without_add_or_edit(monkeypatch):
     assert message["text"] == ("🎚️ Мои продукты · 2\n\nОтмечай в категориях, что любишь и обычно покупаешь, — "
                                "рецепт «Из моих продуктов» соберу из них.")
     labels = _labels(message["reply_markup"])
-    assert labels[:2] == [["Мясо и птица · 1"], ["Рыба и морепродукты · 0"]]
-    assert len(labels) == len(GROUPS) + 2 and labels[-2:] == [["📝 Выбрать предпочтения"], ["⬅️ Назад", "#️⃣ Главная"]]
+    assert labels[:3] == [["📝 Выбрать предпочтения"], ["Мясо и птица · 1"], ["Рыба и морепродукты · 0"]]
+    assert len(labels) == len(GROUPS) + 2 and labels[-1] == ["⬅️ Назад", "#️⃣ Главная"]
 
 
 def test_category_has_five_groups_with_examples_and_toggles(monkeypatch):
