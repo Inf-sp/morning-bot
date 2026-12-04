@@ -502,10 +502,19 @@ def test_kitchen_fact_is_about_the_dish_of_the_day(monkeypatch):
     monkeypatch.setattr(day_menu.store, "_load", lambda key: saved if key == day_menu.config.DISH_FACT_KEY else {})
     blini = day_menu.dish_fact("russian", {"name": "Блины"})
     assert blini.startswith("Блины на Масленицу")  # проверенный факт кухни про это блюдо
-    assert day_menu.dish_fact("russian", {"name": "Жаркое в горшочках"}) == ""  # не факт про блины
-    saved["жаркое в горшочках"] = "Жаркое в горшочках раньше томили в русской печи."
-    assert day_menu.dish_fact("russian", {"name": "Жаркое в горшочках"}).startswith("Жаркое в горшочках раньше")
-    assert day_menu.dish_fact("japanese", {"name": "Курица терияки"}) == ""  # якитори не про терияки
+    roast = day_menu.dish_fact("russian", {"name": "Жаркое в горшочках"})
+    assert roast.startswith("Жаркое в горшочках — наследие русской печи")  # проверенный факт о блюде, не про блины
+    assert day_menu.dish_fact("japanese", {"name": "Курица терияки"}).startswith("«Терияки» значит")
+    assert day_menu.dish_fact("russian", {"name": "Курник"}) == ""  # нет нигде — строки нет
+    saved["курник"] = "Курник на Руси пекли на свадьбы."
+    assert day_menu.dish_fact("russian", {"name": "Курник"}) == "Курник на Руси пекли на свадьбы."  # факт ИИ
+
+
+def test_every_dish_of_the_day_has_a_verified_fact():
+    for cuisine, dishes in day_menu._dish_of_day_base().items():
+        for dish in dishes:
+            fact = day_menu._verified_dish_fact(cuisine, dish["name"])
+            assert fact and len(fact) <= 160 and fact.endswith("."), dish["name"]
 
 
 def test_extend_dish_facts_keeps_only_good_facts(monkeypatch):
@@ -514,12 +523,11 @@ def test_extend_dish_facts_keeps_only_good_facts(monkeypatch):
     monkeypatch.setattr(day_menu.store, "mutate_kv", lambda _key, change: stored.update(change({})[0]))
     monkeypatch.setattr(day_menu, "_mark_tried", lambda _key, keys: tried.extend(keys))
     monkeypatch.setattr(day_menu.ai, "llm_json", lambda *_a, **_k: {"dishes": [
-        {"name": "Жаркое в горшочках", "fact": "Жаркое в горшочках раньше томили в русской печи"},
-        {"name": "Щи из свежей капусты", "fact": "Shchi is a very old soup from Russia with cabbage and meat"}]})
-    added = day_menu.extend_dish_facts(dishes=[("Жаркое в горшочках", ""), ("Щи из свежей капусты", ""),
-                                               ("Блины", "")])
-    assert added == 1 and stored == {"жаркое в горшочках": "Жаркое в горшочках раньше томили в русской печи."}
-    assert tried == ["щи из свежей капусты"]  # латиница — отклонено, «Блины» не спрашивали: факт есть в базе
+        {"name": "Курник", "fact": "Курник на Руси пекли на свадьбы"},
+        {"name": "Кулебяка", "fact": "Kulebyaka is a very old Russian pie with fish and rice"}]})
+    added = day_menu.extend_dish_facts(dishes=[("Курник", ""), ("Кулебяка", ""), ("Блины", ""), ("Борщ", "")])
+    assert added == 1 and stored == {"курник": "Курник на Руси пекли на свадьбы."}
+    assert tried == ["кулебяка"]  # латиница — отклонено; «Блины» и «Борщ» не спрашивали: проверенный факт есть
 
 
 def test_old_skip_in_kitchen_goes_to_the_next_favourite_cuisine(monkeypatch):
