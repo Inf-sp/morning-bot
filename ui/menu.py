@@ -488,14 +488,15 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
     cuisine = str((menu or {}).get("cuisine") or "")
     country = CUISINE_COUNTRY.get(cuisine) or f"{cuisine_label} кухня"
     b.section(f"{flag} Кухня · {country}")  # «🇯🇵 Кухня · Япония»
-    if intro:  # факт о кухне — сразу под заголовком, обычным текстом
+    dishes = (menu or {}).get("dishes") or {}
+    dish = next((dishes[meal] for meal in DISH_OF_DAY_ORDER if (dishes.get(meal) or {}).get("name")), None)
+    if intro and not dish:  # блюда нет — факт сразу под заголовком
         b.spacer()
         b.line(intro)
     # Одно блюдо дня — самое сытное из меню: ужин, иначе обед, иначе завтрак (выбранные приёмы пищи).
     # «**Манты по-турецки (Mantı)**», «**Ингредиенты:** … , соль и перец по вкусу», «**Приготовление:**» и шаги
-    # пунктами «•»; без ингредиентов — «**Название:**» и сразу шаги. Время и калории не пишутся.
-    dishes = (menu or {}).get("dishes") or {}
-    dish = next((dishes[meal] for meal in DISH_OF_DAY_ORDER if (dishes.get(meal) or {}).get("name")), None)
+    # пунктами «•»; без ингредиентов — «**Название:**» и сразу шаги. Время и калории не пишутся. Факт — под
+    # названием, как разбор под темой в Обучении: без повтора названия и без двоеточия.
     if dish:
         b.spacer()
         name = re.sub(r"\s*\([^)]*\)", "", str(dish["name"])).strip() or dish["name"]  # без пояснения в скобках
@@ -503,9 +504,13 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
             name = f"{name} ({dish['original']})"
         how = _short_cooking(dish.get("how"))
         ingredients = ingredient_items(_cooking_text(item) for item in (dish.get("ingredients") or []))
+        fact = _fact_without_name(intro, name) if intro else ""
         if ingredients:
             b.bold(name)
             b.newline()
+            if fact:
+                b.spacer()
+                b.line(fact)
             b.spacer()
             b.labeled_line("Ингредиенты", ", ".join(ingredients), lowercase=False)  # одной строкой через запятую
             if how:
@@ -513,8 +518,13 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
                 b.bold("Приготовление:")
                 b.newline()
         else:
-            b.bold(f"{name}:" if how else name)
+            b.bold(f"{name}:" if how and not fact else name)
             b.newline()
+            if fact:
+                b.spacer()
+                b.line(fact)
+                if how:
+                    b.spacer()
         for step in re.split(r"(?<=[.!?…])\s+", how) if how else ():  # шаг — пунктом «•», как список
             b.bullet(step)
     if stats:
@@ -522,6 +532,19 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
         b.italic(tomorrow_line(stats.get("tomorrow"), stats.get("favorites")))
         b.newline()
     return b.build_stripped(reply_markup=food_card_kb(show_mine=show_mine))
+
+
+def _fact_without_name(fact, name) -> str:
+    """Факт под названием блюда — без его повтора и без двоеточия, парой коротких предложений: «Жаркое в горшочках —
+    наследие русской печи: мясо томилось…» → «Это наследие русской печи. Мясо томилось…». Название-подлежащее
+    («Блины пекли на Масленицу…») не трогаем — иначе сломается фраза."""
+    text = str(fact or "").strip()
+    head = re.sub(r"\s*\([^)]*\)", "", str(name or "")).strip()
+    found = re.match(re.escape(head) + r"\s*(?:—|–|-|:|,)\s*", text, re.I) if head else None
+    if found and text[found.end():]:
+        text = "Это " + text[found.end():][:1].lower() + text[found.end() + 1:]
+    text = re.sub(r":\s+(\w)", lambda m: ". " + m.group(1).upper(), text)  # «…печи: мясо…» → «…печи. Мясо…»
+    return text[:1].upper() + text[1:]
 
 
 def tomorrow_line(tomorrow, favorites=0) -> str:
