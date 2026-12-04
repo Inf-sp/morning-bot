@@ -77,10 +77,12 @@ async def send_fridge(bot, cid, q=None, back="m_food"):
     добавления и удаления нет — только отметка."""
     marked = set(favorite_ids(_load_products(cid)))
     msg = food_ui.fridge_home(len(marked))
-    rows = [[InlineKeyboardButton(
+    # «Выбрать предпочтения» — зелёная, первой строкой над категориями (явный style: runtime её не опускает вниз).
+    rows = [[InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="set_pref_cuisines",
+                                  api_kwargs={"style": "success"})]]
+    rows += [[InlineKeyboardButton(
         f"{_CAT_BTN_LABEL[cat]} · {sum(gid in marked for gid, *_rest in GROUPS[cat])}",
         callback_data=f"as_fridge_cat_{ci}_0")] for ci, cat in enumerate(_CAT_ORDER)]
-    rows.append([InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="set_pref_cuisines")])
     rows.append(nav_row(back))
     await _show(bot, cid, msg, rows, q)
 
