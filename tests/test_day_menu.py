@@ -497,19 +497,29 @@ def test_breakfast_is_light_and_quick(monkeypatch):
     assert "не дольше 10 минут" in day_menu._prompt("italian", [], [], ("breakfast", "lunch"))
 
 
-def test_cuisine_fact_rotates_daily_without_repeats(monkeypatch):
-    from datetime import datetime
-    profile = {}
-    monkeypatch.setattr(day_menu.store, "get_profile", lambda _cid: profile)
-    monkeypatch.setattr(day_menu.store, "mutate_profile", lambda _cid, change: profile.update(change(dict(profile))[0]))
+def test_kitchen_fact_is_about_the_dish_of_the_day(monkeypatch):
+    saved = {}
+    monkeypatch.setattr(day_menu.store, "_load", lambda key: saved if key == day_menu.config.DISH_FACT_KEY else {})
+    blini = day_menu.dish_fact("russian", {"name": "Блины"})
+    assert blini.startswith("Блины на Масленицу")  # проверенный факт кухни про это блюдо
+    assert day_menu.dish_fact("russian", {"name": "Жаркое в горшочках"}) == ""  # не факт про блины
+    saved["жаркое в горшочках"] = "Жаркое в горшочках раньше томили в русской печи."
+    assert day_menu.dish_fact("russian", {"name": "Жаркое в горшочках"}).startswith("Жаркое в горшочках раньше")
+    assert day_menu.dish_fact("japanese", {"name": "Курица терияки"}) == ""  # якитори не про терияки
+
+
+def test_extend_dish_facts_keeps_only_good_facts(monkeypatch):
+    stored, tried = {}, []
     monkeypatch.setattr(day_menu.store, "_load", lambda _key: {})
-    facts = day_menu.cuisine_facts("italian")
-    assert len(facts) >= 15 and any("капучино" in fact for fact in facts)
-    days = [datetime(2026, 11, day, 9, tzinfo=day_menu.config.TZ) for day in range(1, 4)]
-    shown = [day_menu.cuisine_fact("42", "italian", now) for now in days]
-    assert len(set(shown)) == 3  # новый день — новый факт
-    assert day_menu.cuisine_fact("42", "italian", days[-1]) == shown[-1]  # весь день — один
-    assert day_menu.cuisine_fact("42", "unknown") == ""
+    monkeypatch.setattr(day_menu.store, "mutate_kv", lambda _key, change: stored.update(change({})[0]))
+    monkeypatch.setattr(day_menu, "_mark_tried", lambda _key, keys: tried.extend(keys))
+    monkeypatch.setattr(day_menu.ai, "llm_json", lambda *_a, **_k: {"dishes": [
+        {"name": "Жаркое в горшочках", "fact": "Жаркое в горшочках раньше томили в русской печи"},
+        {"name": "Щи из свежей капусты", "fact": "Shchi is a very old soup from Russia with cabbage and meat"}]})
+    added = day_menu.extend_dish_facts(dishes=[("Жаркое в горшочках", ""), ("Щи из свежей капусты", ""),
+                                               ("Блины", "")])
+    assert added == 1 and stored == {"жаркое в горшочках": "Жаркое в горшочках раньше томили в русской печи."}
+    assert tried == ["щи из свежей капусты"]  # латиница — отклонено, «Блины» не спрашивали: факт есть в базе
 
 
 def test_old_skip_in_kitchen_goes_to_the_next_favourite_cuisine(monkeypatch):
