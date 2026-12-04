@@ -118,8 +118,8 @@ def test_day_menu_screen_shows_dishes_with_short_cooking_and_no_meal_buttons():
 
     assert msg.text == (
         "🇮🇹 Кухня · Италия\n\n"
+        "Lasagna\n\n"  # одно блюдо дня — ужин; факт под названием
         "Свежие продукты и простые сочетания.\n\n"
-        "Lasagna:\n"  # одно блюдо дня — ужин
         "• Сложи слоями листы пасты, рагу и бешамель.\n• Запекай 40 минут при 180 °C.\n\n"  # шаги — пунктами
         "Завтра — японская кухня · Кулинарное путешествие по 6 кухням мира"
     )
@@ -912,5 +912,18 @@ def test_dish_of_the_day_shows_ingredients_then_steps():
             assert day_menu.dish_ingredients(cuisine, dish), dish["name"]
     text = menu._day_menu_message({"cuisine": "russian", "dishes": {"dinner": {
         "name": "Жаркое в горшочках", "how": "Обжарь говядину. Запекай 1 час."}}}).text
-    assert ("Жаркое в горшочках\n\nИнгредиенты: говядина, картофель, лук, морковь, бульон, сметана, "
+    assert text.index("Жаркое в горшочках\n\n") < text.index("\n\nИнгредиенты:")
+    assert ("\n\nИнгредиенты: говядина, картофель, лук, морковь, бульон, сметана, "
             "соль и перец по вкусу\n\nПриготовление:\n• Обжарь говядину.\n• Запекай 1 час.") in text
+
+
+def test_dish_fact_goes_under_the_name_without_repeating_it_or_a_colon():
+    msg = menu_ui.day_menu({"cuisine": "russian", "dishes": {"dinner": {
+        "name": "Жаркое в горшочках", "how": "Обжарь говядину.", "ingredients": ["говядина", "картофель"]}}},
+        cuisine_label="Русская",
+        intro="Жаркое в горшочках — наследие русской печи: в глиняной посуде мясо часами томилось в её жару.")
+    assert msg.text.startswith(
+        "🇷🇺 Кухня · Россия\n\nЖаркое в горшочках\n\n"
+        "Это наследие русской печи. В глиняной посуде мясо часами томилось в её жару.\n\nИнгредиенты:")
+    assert msg.text.count("Жаркое в горшочках") == 1
+    assert menu_ui._fact_without_name("Блины пекли на Масленицу.", "Блины") == "Блины пекли на Масленицу."
