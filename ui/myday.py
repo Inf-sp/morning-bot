@@ -476,22 +476,22 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
     for works in plan.get("works_end") or []:  # «🚆 Поезда как обычно: Haarlem - Alkmaar — работы закончились»
         extra.append(("🚆", "Поезда как обычно", f"{_works_section(works.get('title'))} — работы закончились"))
     # Праздники, события и премьеры — в конце, с описанием: чего ждать завтра.
-    for holiday in plan.get("holidays") or []:  # «🎉 Праздник: Sinterklaasavond», ниже — коротко, что это
-        extra.append(("🎉", "Праздник", holiday["name"], str(holiday.get("about") or "").strip()))
-    for card in plan.get("events") or []:  # «🏙️ Городское событие: Ice rink · Waagplein · до 3 января», ниже — описание
+    def with_about(values, about, min_words=3):
+        """Праздник, событие и премьера — одной строкой, описание без переноса: «Фьорд · драма · 🇷🇴 RO · Румынская семья переезжает…» (описание без переноса)."""
+        about = str(about or "").strip()
+        if len(about.split()) < min_words:  # запасное «Сериал.» у премьеры без сути — в строке лишнее
+            return " · ".join(values)
+        return " · ".join([*values, finish_dot(about[:1].upper() + about[1:])])
+
+    for holiday in plan.get("holidays") or []:  # «🎉 Праздник: Sinterklaasavond · Вечер подарков…»
+        extra.append(("🎉", "Праздник", with_about([holiday["name"]], holiday.get("about"), 1)))
+    for card in plan.get("events") or []:  # «🏙️ Городское событие: Ice rink · Waagplein · до 3 января · Каток…»
         emoji, label, _meta = leisure_ui._event_meta(card)
         until = (f"до {date.fromisoformat(card['end']).day} {_MONTHS_GENITIVE[date.fromisoformat(card['end']).month]}"
                  if str(card.get("end") or "")[:10] > plan["day"].isoformat() else "")
         values = [card["name"], card.get("time") or "", card.get("place") or "", until,
                   "бесплатно" if card.get("free") else "", "твой артист" if card.get("mine") else ""]
-        extra.append((emoji, label, " · ".join(value for value in values if value), str(card.get("about") or "")))
-    def with_about(values, about):
-        """Премьера — одной строкой: «Фьорд · драма · 🇷🇴 RO · Румынская семья переезжает…» (описание без переноса)."""
-        about = str(about or "").strip()
-        if len(about.split()) < 3:  # запасное «Сериал.» без сути — в строке лишнее
-            return " · ".join(values)
-        return " · ".join([*values, finish_dot(about[:1].upper() + about[1:])])
-
+        extra.append((emoji, label, with_about([value for value in values if value], card.get("about"), 1)))
     for kind, item in plan.get("week_premieres") or []:  # «🎬 Премьера фильма: Название · драма · описание»
         pick = leisure_ui.today_week_premiere(kind, item)
         meta = [value for value in pick["meta"][1:] if value and not value[:1].isdigit()]  # без «фильм» и даты
