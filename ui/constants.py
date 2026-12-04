@@ -102,14 +102,6 @@ CUISINE_FLAG = {
     "american": "🇺🇸", "canadian": "🇨🇦", "british": "🇬🇧", "dutch": "🇳🇱", "european": "🇪🇺",
 }
 
-# «Кухня · Япония» — страна кухни в заголовке Кухни; нет в списке — «Японская кухня».
-CUISINE_COUNTRY = {
-    "italian": "Италия", "japanese": "Япония", "thai": "Таиланд", "mexican": "Мексика", "indian": "Индия",
-    "chinese": "Китай", "turkish": "Турция", "french": "Франция", "russian": "Россия", "georgian": "Грузия",
-    "korean": "Корея", "vietnamese": "Вьетнам", "greek": "Греция", "spanish": "Испания", "german": "Германия",
-    "american": "США", "british": "Великобритания", "dutch": "Нидерланды",
-}
-
 CUISINE_EMOJI = {
     "european": "🇪🇺",
     "international": "🌍",

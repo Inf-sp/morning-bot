@@ -117,7 +117,7 @@ def test_day_menu_screen_shows_dishes_with_short_cooking_and_no_meal_buttons():
         stats={"tomorrow": "Японская", "favorites": 6})
 
     assert msg.text == (
-        "🇮🇹 Кухня · Италия\n\n"
+        "🇮🇹 Кухня · Итальянская\n\n"
         "Lasagna\n\n"  # одно блюдо дня — ужин; факт под названием
         "Свежие продукты и простые сочетания.\n\n"
         "• Сложи слоями листы пасты, рагу и бешамель.\n• Запекай 40 минут при 180 °C.\n\n"  # шаги — пунктами
@@ -202,7 +202,7 @@ def test_menu_has_only_chosen_meals_and_matching_buttons(monkeypatch):
     msg = menu_ui.day_menu(menu_data, cuisine_label="Итальянская")
 
     assert list(menu_data["dishes"]) == ["dinner"]
-    assert "Завтрак" not in msg.text and msg.text.startswith("🇮🇹 Кухня · Италия")
+    assert "Завтрак" not in msg.text and msg.text.startswith("🇮🇹 Кухня · Итальянская")
     assert not any(b.callback_data.startswith("a_recipe_") for row in msg.reply_markup.inline_keyboard for b in row)
 
 
@@ -923,7 +923,7 @@ def test_dish_fact_goes_under_the_name_without_repeating_it_or_a_colon():
         cuisine_label="Русская",
         intro="Жаркое в горшочках — наследие русской печи: в глиняной посуде мясо часами томилось в её жару.")
     assert msg.text.startswith(
-        "🇷🇺 Кухня · Россия\n\nЖаркое в горшочках\n\n"
+        "🇷🇺 Кухня · Русская\n\nЖаркое в горшочках\n\n"
         "Это наследие русской печи. В глиняной посуде мясо часами томилось в её жару.\n\nИнгредиенты:")
     assert msg.text.count("Жаркое в горшочках") == 1
     assert menu_ui._fact_without_name("Блины пекли на Масленицу.", "Блины") == "Блины пекли на Масленицу."
