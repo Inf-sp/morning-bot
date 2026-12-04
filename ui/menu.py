@@ -197,9 +197,9 @@ def _grammar_lesson(phrase) -> dict:
             explain = candidate
         example, translation = phrase.get("more"), phrase.get("more_translation")
         # Без карточки ИИ значения темы — разные смыслы («продолжать, оставаться»): показываем главное, первое.
-        meaning = re.split(r"\s*[;,·]\s*", str(meaning or ""))[0]
+        meaning = (_meaning_parts(meaning) or [""])[0]
     meaning = _without_period(meaning)
-    parts = [part.strip() for part in re.split(r"\s*[;,·]\s*", meaning) if part.strip()] if meaning else []
+    parts = _meaning_parts(meaning)
     # Значения через « · »: первое — с заглавной, остальные — со строчной («Кроме того · к тому же»), аббревиатуры как есть.
     meaning = " · ".join([*parts[:1], *(part if part[:2].isalpha() and part[:2].isupper() else part[:1].lower() + part[1:] for part in parts[1:])])
     # Примеры — фраза → перевод с точкой: «Je moet blijven oefenen → Тебе нужно продолжать тренироваться.»; у
@@ -211,6 +211,27 @@ def _grammar_lesson(phrase) -> dict:
         examples = [_without_period(example)]
     return {"term": _without_period(term), "pos": pos, "meaning": meaning[:1].upper() + meaning[1:],
             "explain": explain[:1].upper() + explain[1:], "examples": examples}
+
+
+_CLAUSE_WORD = re.compile(r"(что|чтобы|если|когда|как|который|которая|которое|которые|где|куда|ли|хотя|потому|раз)\b",
+                          re.IGNORECASE)
+
+
+def _meaning_parts(meaning) -> list:
+    """«Кроме того, к тому же» → два синонима; «Может быть, что» — одна фраза: часть после запятой с союза («что»,
+    «если», «когда»…) — продолжение, а не синоним. «;» и «·» делят всегда."""
+    parts = []
+    for chunk in re.split(r"\s*[;·]\s*", str(meaning or "")):
+        joined = []
+        for piece in (piece.strip() for piece in chunk.split(",")):
+            if not piece:
+                continue
+            if joined and _CLAUSE_WORD.match(piece):
+                joined[-1] = f"{joined[-1]}, {piece}"
+            else:
+                joined.append(piece)
+        parts += joined
+    return parts
 
 
 def _quotes(text) -> str:
@@ -261,7 +282,10 @@ def learning_menu(home: dict):
     # Грамматика дня (фраза дня — в «Моём дне»): суть одной строкой, где тема — жирным, «…:» и под ней 2–3 факта,
     # что важно знать; «Пример:» — перевод → фраза уровня B1.
     lesson = _grammar_lesson(home.get("live_language") or {})
-    if lesson["term"]:  # «**Bovendien** (наречие) → Кроме того · к тому же»
+    if lesson["explain"]:  # объяснение — обычным текстом, без подписи «Разбор:», с точкой в конце
+        b.spacer()
+        b.line(_with_period(lesson["explain"]))
+    if lesson["term"]:  # под разбором: «**Bovendien** (наречие) → Кроме того · к тому же»
         b.spacer()
         b.bold(lesson["term"][:1].upper() + lesson["term"][1:])
         if lesson["pos"] and len(lesson["term"].split()) == 1:  # «(нар.)», «(союз)»; у конструкции — без него
@@ -270,9 +294,6 @@ def learning_menu(home: dict):
         if lesson["meaning"]:
             b.text_line(f" → {lesson['meaning']}")
         b.newline()
-    if lesson["explain"]:  # объяснение — обычным текстом, без подписи «Разбор:», с точкой в конце
-        b.spacer()
-        b.line(_with_period(lesson["explain"]))
     if len(lesson["examples"]) > 1:
         b.spacer()
         b.bold("Примеры:")

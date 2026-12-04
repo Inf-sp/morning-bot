@@ -597,8 +597,8 @@ def test_learning_home_keeps_trainer_and_detective_as_wide_actions():
     assert _labels(message.reply_markup) == [
         ["🎯 Запустить тренировку"], ["🕵️ Угадай слово"], ["🎚️ Настроить словарь", "#️⃣ Главная"]]
     assert message.text.split("\n\n")[1:] == [
-        "Zodra → Как только",
         "В придаточном предложении глагол стоит в конце: zodra ik thuis ben.",
+        "Zodra → Как только",
         "Пример: Ik bel je terug zodra ik klaar ben → Я перезвоню тебе, как только закончу.",
         "Твой нидерландский · 120 слов · 14 изученных тем"]
 
@@ -619,9 +619,9 @@ def test_grammar_card_is_term_with_part_of_speech_meanings_explanation_and_two_e
         "live_language": {"id": "trouwens", "topic": "Trouwens", "meaning": "кстати", "explain": "", "card": card}})
     assert message.text == (
         "🇳🇱 Обучение · Нидерландский\n\n"
-        "Trouwens (нар.) → Кстати · впрочем\n\n"
         "Используй trouwens, когда хочешь добавить вспомнившуюся информацию к уже начатой теме. Если поставить "
         "слово в начало предложения, после него обычно следует глагол.\n\n"
+        "Trouwens (нар.) → Кстати · впрочем\n\n"
         "Примеры:\n"
         "• Hij had trouwens het boek al gelezen → Он, кстати, уже прочитал книгу.\n"
         "• Trouwens, heb je hem al gebeld? → Кстати, ты ему уже звонил?\n\n"
@@ -630,6 +630,18 @@ def test_grammar_card_is_term_with_part_of_speech_meanings_explanation_and_two_e
     raw = message.text.encode("utf-16-le")
     bold = [raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le") for e in message.entities if e.type == "bold"]
     assert "Trouwens" in bold and "Примеры:" in bold
+
+
+def test_phrase_meaning_keeps_clause_after_comma_and_term_goes_under_explanation():
+    import live_language
+    card = live_language._clean_card({**_BOVENDIEN_CARD, "pos": "", "meaning": "может быть, что",
+                                      "explain": "Осторожное предположение, когда ты не уверен."})
+    text = menu_ui.learning_menu({"has_material": True, "lang_code": "nl", "live_language": {
+        "id": "zou", "topic": "Het zou kunnen dat", "card": card}}).text
+    parts = text.split("\n\n")
+    assert parts[1] == "Осторожное предположение, когда ты не уверен."
+    assert parts[2] == "Het zou kunnen dat → Может быть, что"
+    assert menu_ui._meaning_parts("кроме того, к тому же") == ["кроме того", "к тому же"]
 
 
 def test_grammar_card_is_built_once_and_rejects_bad_answers(monkeypatch):
