@@ -15,7 +15,6 @@ import util
 from util import _WEEKDAY_SHORT, _MONTHS
 import verify
 from ui import myday as myday_ui
-from ui import weather as weather_ui
 
 TZ = config.TZ
 
@@ -460,7 +459,8 @@ def _day_menu_kb(cid=None):
         if cid is not None and vacation.active(cid) else []
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🗓️ Полный прогноз на сегодня", callback_data="a_w_full")],
-        [InlineKeyboardButton(weather_ui.WEEK_FORECAST_BUTTON, callback_data="a_w_week")],
+        # «Погода на неделю» — внутри полного прогноза; здесь — план на завтра.
+        [InlineKeyboardButton("🗓️ План на завтра", callback_data="plan_tomorrow")],
         *trip,
         # Блоки сводки настраиваются в «Настройки → Предпочтения → ☀️ Мой день».
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],

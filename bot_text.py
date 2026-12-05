@@ -89,6 +89,9 @@ async def handle(update, context, remove_reply_keyboard):
                 return
         if kind == "wardrobe_add":
             await wardrobe.add_item(bot, cid, text); return
+        if kind == "city_check":  # «Проверить город»: название города
+            import city_check
+            await city_check.check(bot, cid, text); return
         if kind == "movie_check":  # «Проверить фильм»: название фильма или сериала
             import leisure_movies
             await leisure_movies.check_movie(bot, cid, text); return
