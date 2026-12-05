@@ -534,17 +534,24 @@ def _event_dates(event) -> str:
     return first if end == start else f"{first} – {end.day} {_MONTHS_GENITIVE[end.month]}"
 
 
+def _lower_first(text) -> str:
+    """После «—» пояснение со строчной: «Рождественская ярмарка» → «рождественская ярмарка»; «DJ-сет», «ЛГБТ» — как есть."""
+    text = str(text or "").strip()
+    return text if text[1:2].isupper() else text[:1].lower() + text[1:]
+
+
 def city_check(summary) -> MessageSpec:
-    """«🏙️ Amsterdam, NL 🇳🇱 · Вс, 6 декабря», погода и праздник строками «**Подпись:** значение», ниже блоки пунктами
+    """«Поездка в Амстердам, NL 🇳🇱 · Вс, 6 декабря», погода и праздник строками «**Подпись:** значение», ниже блоки пунктами
     «• Название — что это · даты»: «**Концерты:**» (кто выступает), «**Праздники и фестивали:**», «**Новые рестораны
     и кафе:**» (с датой открытия); ничего не нашлось — честная строка курсивом."""
     from util import _MONTHS
     day = summary["day"]
     weekdays = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
-    place = " ".join(part for part in (f"{summary.get('city') or ''}{', ' + summary['cc'] if summary.get('cc') else ''}",
+    city = summary.get("city_to") or summary.get("city") or ""
+    place = " ".join(part for part in (f"{city}{', ' + summary['cc'] if summary.get('cc') else ''}",
                                        summary.get("flag") or "") if part).strip(" ,")
-    b = MessageBuilder()
-    b.bold(f"🏙️ {place} · {weekdays[day.weekday()]}, {day.day} {_MONTHS[day.month - 1]}")
+    b = MessageBuilder()  # «Поездка в Амстердам, NL 🇳🇱 · Вс, 6 декабря» — жирным, без эмодзи в начале
+    b.bold(f"Поездка в {place} · {weekdays[day.weekday()]}, {day.day} {_MONTHS[day.month - 1]}")
     b.newline()
     weather_day = summary.get("weather") or {}
     if weather_day.get("line"):
@@ -560,7 +567,7 @@ def city_check(summary) -> MessageSpec:
 
     def items(events, opened=False):
         return [" · ".join(part for part in (
-            f"{event['name']} — {event['about']}" if event.get("about") else event["name"],
+            f"{event['name']} — {_lower_first(event['about'])}" if event.get("about") else event["name"],
             f"открылось {_event_dates(event)}" if opened else _event_dates(event)) if part) for event in events]
 
     found = False
