@@ -259,20 +259,26 @@ async def ask(bot, cid, q=None):
 
 
 async def check(bot, cid, text):
-    """Название из чата → сводка «Поездка в Амстердам, NL 🇳🇱 · Вс, 6 декабря». Пока собирается — зелёная плашка
-    ожидания с меняющимися фразами под сообщением «Напиши город…» (как в Кухне и Гардеробе), сводка — новым
-    сообщением. Город не нашёлся — просим уточнить и ждём снова."""
+    """Название из чата → сводка «🇳🇱 Амстердам · Вс, 6 декабря». Прежний вопрос «Напиши город…» сверху удаляется,
+    под сообщением владельца — тот же вопрос с зелёной плашкой ожидания и меняющимися фразами (как в Кухне и
+    Гардеробе); готовая сводка встаёт на его место. Город не нашёлся — просим уточнить и ждём снова."""
     import weather_location
     import util
     name = " ".join(str(text or "").split())[:80]
     stages = ((0, f"🔍 Смотрю, что завтра в {in_city(name)}..."), (4, "🎸 Ищу концерты..."),
               (9, "🎉 Проверяю праздники и фестивали..."), (14, "🖼️ Ищу выставки..."),
               (19, "🍽️ Ищу новые рестораны и кафе..."))
-    prompt = _prompts.pop(str(cid), None)
-    if prompt is None:  # после перезапуска бота сообщения с вопросом нет — плашка в новом сообщении
-        prompt = await bot.send_message(chat_id=cid, text=f"Поездка в {to_city(name)}")
-    waiting = util.StatusManager(bot, cid=cid, message=prompt, mode="inline", stages=stages)
-    await waiting._edit_loading_button(stages[0][1])
+    old = _prompts.pop(str(cid), None)
+    if old is not None:
+        try:
+            await old.delete()
+        except Exception:
+            _log.debug("city check: old prompt delete failed", exc_info=True)
+    prompt = myday_ui.city_check_prompt()
+    status = await bot.send_message(chat_id=cid, text=prompt.text, entities=prompt.entities,
+                                    reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(stages[0][1],
+                                                                                            callback_data="noop")]]))
+    waiting = util.StatusManager(bot, cid=cid, message=status, mode="inline", stages=stages)
     waiting._task = asyncio.create_task(waiting._run())
     try:
         found = await weather_location.geocode(name) if name else None
@@ -280,24 +286,19 @@ async def check(bot, cid, text):
         found = None
     if not found:
         await waiting._cancel()
-        await _drop_markup(prompt)
         store.pending_input[str(cid)] = PENDING
-        _prompts[str(cid)] = await bot.send_message(
-            chat_id=cid, text="Не нашёл такой город. Напиши название точнее: «Amsterdam» или «Утрехт».",
-            reply_markup=InlineKeyboardMarkup([nav_row("plan_tomorrow")]))
+        _prompts[str(cid)] = status
+        await status.edit_text("Не нашёл такой город. Напиши название точнее: «Amsterdam» или «Утрехт».",
+                               reply_markup=InlineKeyboardMarkup([nav_row("plan_tomorrow")]))
         return
     try:
         summary = await asyncio.to_thread(collect, found)
     finally:
         await waiting._cancel()
-        await _drop_markup(prompt)  # вопрос отвечен — без кнопок, сводка ниже
     msg = myday_ui.city_check(summary)
-    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=_kb(),
-                           disable_web_page_preview=True)
-
-
-async def _drop_markup(message):
     try:
-        await message.edit_reply_markup(reply_markup=None)
+        await status.edit_text(msg.text, entities=msg.entities, reply_markup=_kb(), disable_web_page_preview=True)
     except Exception:
-        _log.debug("city check: markup removal failed", exc_info=True)
+        _log.debug("city check: edit failed, sending new", exc_info=True)
+        await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=_kb(),
+                               disable_web_page_preview=True)
