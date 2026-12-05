@@ -950,10 +950,9 @@ _RESTRICTION_PROMPTS = {
 
 
 def food_meals(cid) -> list:
-    """Приёмы пищи меню дня; минимум один, по умолчанию все три."""
-    saved = get(cid, "food_meals", None)
-    meals = [key for key, _label in FOOD_MEALS if isinstance(saved, list) and key in saved]
-    return meals or [key for key, _label in FOOD_MEALS]
+    """Приёмы пищи меню дня — всегда все три: выбора «Завтрак | Обед | Ужин» в предпочтениях больше нет, прежний
+    сохранённый выбор (food_meals) не учитывается."""
+    return [key for key, _label in FOOD_MEALS]
 
 
 def food_restrictions(cid) -> list:
@@ -981,9 +980,6 @@ def _cuisines_kb(cid, back="as_fridge_home"):
         for key, label in CUISINE_OPTIONS
     ]
     rows = [[button] for button in buttons]
-    meals = set(food_meals(cid))
-    rows.append([InlineKeyboardButton(("✅ " if key in meals else "□ ") + label, callback_data=f"set_foodmeal_{key}")
-                 for key, label in FOOD_MEALS])
     restrictions = set(food_restrictions(cid))
     rows.extend([[InlineKeyboardButton(("✅ " if key in restrictions else "□ ") + label,
                                        callback_data=f"set_foodrestr_{key}")]
@@ -993,12 +989,7 @@ def _cuisines_kb(cid, back="as_fridge_home"):
 
 
 async def toggle_food_meal(bot, cid, key, q=None):
-    meals = food_meals(cid)
-    if key in dict(FOOD_MEALS):
-        updated = [meal for meal in meals if meal != key] if key in meals else [*meals, key]
-        if updated:  # минимум один приём пищи
-            set_(cid, "food_meals", updated)
-            _reset_day_menu(cid)
+    """Старые кнопки «Завтрак / Обед / Ужин» из истории чата: выбора больше нет — просто экран предпочтений."""
     await send_cuisines(bot, cid, q)
 
 

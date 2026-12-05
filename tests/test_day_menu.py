@@ -248,26 +248,26 @@ def test_restrictions_are_detected_in_typical_dishes():
                                       ["vegetarian", "no_pork"])
 
 
-def test_food_meal_toggle_keeps_one_meal_and_resets_menu(monkeypatch):
+def test_meal_buttons_are_gone_and_all_meals_count(monkeypatch):
     import settings
-    saved = {"food_meals": ["dinner"]}
+    saved = {"food_meals": ["dinner"]}  # прежний выбор не учитывается
     resets = []
     monkeypatch.setattr(settings, "get", lambda _cid, key, default=None: saved.get(key, default))
     monkeypatch.setattr(settings, "set_", lambda _cid, key, value: saved.__setitem__(key, value))
     monkeypatch.setattr(settings, "_reset_day_menu", resets.append)
+    monkeypatch.setattr(settings, "cuisines", lambda _cid: [])
 
     async def no_screen(*_a, **_k):
         return None
 
     monkeypatch.setattr(settings, "send_cuisines", no_screen)
-
-    asyncio.run(settings.handle_callback(None, "42", "set_foodmeal_dinner"))  # последний — не снимается
-    assert settings.food_meals("42") == ["dinner"] and resets == []
-    asyncio.run(settings.handle_callback(None, "42", "set_foodmeal_breakfast"))
+    assert settings.food_meals("42") == ["breakfast", "lunch", "dinner"]
+    callbacks = [b.callback_data for row in settings._cuisines_kb("42").inline_keyboard for b in row]
+    assert not any(data.startswith("set_foodmeal_") for data in callbacks)
+    asyncio.run(settings.handle_callback(None, "42", "set_foodmeal_dinner"))  # старая кнопка — без изменений
     asyncio.run(settings.handle_callback(None, "42", "set_foodrestr_no_lactose"))
-    assert settings.food_meals("42") == ["breakfast", "dinner"]
     assert settings.food_restrictions_prompt("42") == "без молока, сливок, сыра и других молочных продуктов"
-    assert resets == ["42", "42"]
+    assert resets == ["42"]
 
 
 def test_recipe_context_includes_restrictions(monkeypatch):
