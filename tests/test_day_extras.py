@@ -52,8 +52,8 @@ def test_golden_hour_matches_known_sun_times():
     assert sun.golden_hour_line(None, None, date(2026, 10, 8), TZ) == ""
 
 
-def test_quote_author_goes_below_the_quote():
+def test_quote_author_is_on_the_same_line():
     msg = myday_ui.day_summary("Пт", "Alkmaar", quote_text="Даже самый маленький человек может изменить ход будущего.",
                                quote_author="Джон Толкин")
 
-    assert msg.text.endswith("💭 «Даже самый маленький человек может изменить ход будущего.»\n— Джон Толкин")
+    assert msg.text.endswith("💭 «Даже самый маленький человек может изменить ход будущего.» — Джон Толкин")
