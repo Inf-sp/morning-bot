@@ -35,7 +35,7 @@ def test_day_summary_shows_holiday_line():
     msg = myday_ui.day_summary("Пн, 27 апр", "Alkmaar", weather_line="до +15°C",
                                holidays=["Сегодня: Koningsdag — День короля"])
 
-    assert "🎉 Сегодня: Koningsdag — День короля" in msg.text
+    assert "🎉 Koningsdag — День короля" in msg.text  # подпись «Сегодня:» лишняя — это сводка на сегодня
 
 
 def test_golden_hour_matches_known_sun_times():
@@ -52,8 +52,8 @@ def test_golden_hour_matches_known_sun_times():
     assert sun.golden_hour_line(None, None, date(2026, 10, 8), TZ) == ""
 
 
-def test_quote_author_follows_copyright_sign():
+def test_quote_author_goes_below_the_quote():
     msg = myday_ui.day_summary("Пт", "Alkmaar", quote_text="Даже самый маленький человек может изменить ход будущего.",
                                quote_author="Джон Толкин")
 
-    assert msg.text.endswith("💭 «Даже самый маленький человек может изменить ход будущего.» © Джон Толкин")
+    assert msg.text.endswith("💭 «Даже самый маленький человек может изменить ход будущего.»\n— Джон Толкин")

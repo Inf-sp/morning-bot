@@ -60,7 +60,7 @@ def test_toggle_allergy_adds_and_removes(monkeypatch):
 def test_day_summary_shows_air_right_after_weather():
     msg = myday_ui.day_summary("Пн, 20 апр", "Alkmaar", weather_line="до +15°C",
                                air=("🌿", "Пыльца", "берёза — высокая"))
-    weather_at, air_at = msg.text.find("Погода"), msg.text.find("Пыльца")
+    weather_at, air_at = msg.text.find("До +15°C"), msg.text.find("🌿 Пыльца · ")
     assert 0 <= weather_at < air_at and "берёза — высокая" in msg.text
 
 
