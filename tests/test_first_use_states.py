@@ -327,7 +327,7 @@ def test_cuisine_preferences_use_one_column():
     cuisine_rows = keyboard.inline_keyboard[:len(settings.CUISINE_OPTIONS)]
     assert all(len(row) == 1 for row in cuisine_rows)
     assert _labels(keyboard)[len(settings.CUISINE_OPTIONS):-1] == [
-        ["✅ Завтрак", "✅ Обед", "✅ Ужин"], ["□ Вегетарианское"], ["□ Без свинины"], ["□ Без лактозы"],
+        ["□ Вегетарианское"], ["□ Без свинины"], ["□ Без лактозы"],  # без «Завтрак | Обед | Ужин»
     ]
     assert _labels(keyboard)[:len(settings.CUISINE_OPTIONS)] == [
         ["□ 🍕 Итальянская"],
