@@ -89,7 +89,7 @@ def collect(found, now=None) -> dict:
     if saved and time.time() - float(saved.get("ts") or 0) < _TTL:
         return {**saved["data"], "day": day}
     country = str(found.get("country") or cc)
-    result = {"city": city, "cc": cc, "flag": util.flag_from_cc(cc), "day": day}
+    result = {"city": city, "city_to": to_city(city), "cc": cc, "flag": util.flag_from_cc(cc), "day": day}
 
     def safe(name, call, default):
         try:
@@ -135,6 +135,18 @@ def in_city(name) -> str:
     if low in "оеиуюэы":
         return name
     return name + "е"
+
+
+def to_city(name) -> str:
+    """«Поездка в Амстердам», «в Москву», «в Казань», «в Валенсию»: винительный падеж; латиница — как есть."""
+    name = str(name or "").strip()
+    if not name or _LATIN.search(name) or " " in name or "-" in name:
+        return name
+    if name[-1].lower() == "а":
+        return name[:-1] + "у"
+    if name[-1].lower() == "я":
+        return name[:-1] + "ю"
+    return name
 
 
 def _kb():
