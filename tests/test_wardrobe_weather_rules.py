@@ -520,9 +520,9 @@ def test_created_look_is_its_own_screen_and_keeps_the_day_look(monkeypatch):
     assert "Собранный образ без строгости, а тёмно-синий блейзер сделает его офисным." in text
     assert text.endswith("Детали образа: кожаный ремень.") and "Идея для гардероба" not in text
     rows = bot.sent[0]["reply_markup"].inline_keyboard
-    assert rows[-1][0].callback_data == "m_wardrobe"  # «Назад» — главный экран Гардероба
-    assert [[b.text for b in row] for row in rows] == [["✨ Другой образ"], ["⬅️ Назад", "#️⃣ Главная"]]  # без листания
-    assert rows[0][0].callback_data == "w_occ_p_work_1"  # следующий образ того же повода, повод заново не выбирается
+    # Только «Назад | Главная»: «Назад» — снова выбор повода, там и другой образ.
+    assert [[(b.text, b.callback_data) for b in row] for row in rows] == [[("⬅️ Назад", "w_create"),
+                                                                            ("#️⃣ Главная", "m_menu")]]
     asyncio.run(wardrobe.studio_page(bot, 1, "w_occ_p_work_1", q=Query(bot)))
     assert asked == ["work"]  # листание — из набора дня, без AI
     second = bot.sent[1]["text"]

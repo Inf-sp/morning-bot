@@ -183,7 +183,10 @@ def checked_notes(ai_notes, w, occasion, ctx=None) -> dict:
     rules_notes = rule_notes(w, occasion, ctx)
     if not rules_notes:
         return {}
-    accessories = _russian((ai_notes if isinstance(ai_notes, dict) else {}).get("accessories"), _ACCESSORIES_MAX)
+    accessories = (ai_notes if isinstance(ai_notes, dict) else {}).get("accessories")
+    if isinstance(accessories, (list, tuple)):  # AI вернул список: ["ремень", "часы"] → «ремень, часы»
+        accessories = ", ".join(str(item).strip() for item in accessories if str(item or "").strip())
+    accessories = _russian(accessories, _ACCESSORIES_MAX)
     return {"accessories": accessories or rules_notes["accessories"]}
 
 

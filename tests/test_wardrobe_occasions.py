@@ -205,3 +205,12 @@ def test_item_card_shows_weather_status_and_how_often_recommended(monkeypatch):
     assert rules.temperature_mode({"temp_range": [-20, 18]}) == "холод · прохладно · тепло"
     assert rules.temperature_mode({"temp_range": [15, 35]}) == "тепло"
     assert rules.temperature_mode({"warmth": "тёплые"}) == "холод"
+
+
+def test_details_from_a_list_are_plain_and_italic():
+    from telegram import MessageEntity
+    from ui import wardrobe as wardrobe_ui
+    for details in (["ремень", "часы"], "['ремень', 'часы']."):  # список AI и уже сохранённая строка списка
+        msg = wardrobe_ui.outfit_studio_screen({"occasion": "Работа", "occasion_emoji": "💼"}, {"items": []}, details)
+        assert msg.text.endswith("Детали образа: ремень, часы.")
+        assert msg.entities[-1].type == MessageEntity.ITALIC
