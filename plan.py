@@ -134,7 +134,9 @@ def weather_day(periods, summary=None) -> dict:
     snowy = any(weather.snowfall(period) for period in periods) or round(high) <= 0
     icon = ("❄️" if snowy else max(wet, key=lambda period: period["rain"])["icon"] if wet
             else weather.FOG_ICON if fog else summary["single_icon"] if summary else main["icon"])
-    return {"icon": icon, "line": " · ".join(parts), "take": take}
+    return {"icon": icon, "line": " · ".join(parts), "take": take,
+            "lead": lead, "low": low, "high": high, "wind": wind, "ice": (("гололёд " if wet else "наледь ")
+                                                                         + _labels(ice)) if ice else ""}
 
 
 def daylight(place, day) -> str:
