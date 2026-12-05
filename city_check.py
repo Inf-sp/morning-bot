@@ -1,13 +1,15 @@
-"""«Проверить поездку» под «Планом на завтра»: еду завтра в другой город — что там завтра. Погода, праздник страны,
-кто выступает на неделе, праздники и фестивали, новые рестораны и кафе за месяц. События и открытия — веб-поиск на английском и ИИ
-`local_events._extract`: только с датой, прямо написанной на найденной странице (цитата сверяется кодом). Сводка
+"""«Проверить поездку» под «Планом на завтра»: еду завтра в другой город — что там завтра. Погода и световой день,
+предупреждения KNMI и работы на ЖД (Нидерланды), время и курс (за границей), праздник страны, кто выступает на неделе,
+праздники и фестивали, выставки, новые рестораны и кафе за месяц. События, выставки и открытия — веб-поиск на английском
+и ИИ `local_events._extract`: только с датой, прямо написанной на найденной странице (цитата сверяется кодом). Сводка
 кэшируется на город и день.
 """
 import asyncio
 import logging
 import re
 import time
-from datetime import datetime, timedelta
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -33,11 +35,17 @@ _OPENING_WORDS = "new restaurants cafes bars opened opening"
 _OPENING_KINDS = ("новые рестораны, кафе, бары и пекарни, которые открылись. name — название места; start и end — "
                   "дата открытия. Закрытия, события и концерты не нужны.")
 _OPENING_ABOUT = "по-русски, до 10 слов: кухня или формат и чем интересно («неаполитанская пицца от шефа из Рима»)"
+_EXHIBITION_WORDS = "museum exhibitions now on"
+_EXHIBITION_DAYS = 120  # выставки идут месяцами: окно до конца, затем оставляем открытые завтра
+_EXHIBITION_KINDS = ("выставки в музеях и галереях. name — название выставки; start и end — даты работы выставки. "
+                     "Постоянные экспозиции, концерты и ярмарки не нужны.")
+_EXHIBITION_ABOUT = "по-русски, до 10 слов: о чём выставка и где («ранний Ван Гог, Rijksmuseum»)"
 _ABOUT_CHARS = 90
+_WORKS_MAX = 2
 
 
 def _cache_key(city, cc, day) -> str:
-    return f"citycheck|v2|{str(city).casefold()}|{cc}|{day.isoformat()}"
+    return f"citycheck|v3|{str(city).casefold()}|{cc}|{day.isoformat()}"
 
 
 def _weather(place, now) -> dict:
@@ -75,9 +83,74 @@ def _openings(city, country, day) -> list:
     return _found(city, country, start, _OPENING_DAYS, _OPENING_WORDS, _OPENING_KINDS, _OPENING_ABOUT)[:4]
 
 
+def _exhibitions(city, country, day) -> list:
+    """Выставки, открытые завтра: дата работы — с цитатой со страницы."""
+    found = _found(city, country, day, _EXHIBITION_DAYS, _EXHIBITION_WORDS, _EXHIBITION_KINDS, _EXHIBITION_ABOUT)
+    iso = day.isoformat()
+    return [event for event in found if event["start"] <= iso <= (event.get("end") or event["start"])][:3]
+
+
+def _hours_diff(found, cc):
+    """Разница с Амстердамом в часах; Нидерланды — 0. Справочник поездок (vacation), кэш на сутки."""
+    if cc == "NL":
+        return 0
+    import vacation
+    lat, lon = found["latitude"], found["longitude"]
+    return vacation._cached(config.COUNTRY_FACTS_KEY, f"hours:{lat},{lon}",
+                            lambda: vacation._hours_from_amsterdam(lat, lon), ttl=86400)
+
+
+def _light(found, day, diff) -> str:
+    """Световой день «08:37–16:29» по местному времени (sun.py, без сети); нет разницы часов — ""."""
+    import sun
+    if diff is None:
+        return ""
+    home = datetime.now(config.TZ).utcoffset()
+    tz = timezone(home + timedelta(hours=diff))
+    lat, lon = float(found["latitude"]), float(found["longitude"])
+    rise = sun.crossing(lat, lon, day, -0.833, tz, rising=True)
+    sunset = sun.crossing(lat, lon, day, -0.833, tz, rising=False)
+    return f"{rise:%H:%M}–{sunset:%H:%M}" if rise and sunset else ""
+
+
+def _warnings(found, day, now) -> list:
+    """Официальные предупреждения KNMI на завтра: «Код жёлтый KNMI — ветер, завтра с 10:00 до 18:00»."""
+    import meteoalarm
+    items = meteoalarm.warnings_for(float(found["latitude"]), float(found["longitude"]), "NL", now) or []
+
+    def covers(item):
+        start = item["onset"].date() if item["onset"] else now.date()
+        return start <= day <= (item["expires"].date() if item["expires"] else start)
+
+    return [meteoalarm.line(item, now) for item in items if covers(item)][:2]
+
+
+def _works(city, day) -> list:
+    """Плановые работы NS на станциях города завтра; без ключа NS — []."""
+    import ns_api
+    if not config.NS_API_KEY:
+        return []
+    works = {}
+    for code in ns_api.station_codes(city):
+        for item in ns_api.planned_works(code, day):
+            works.setdefault(item["id"], item)
+    return sorted(works.values(), key=lambda item: (item["end"], item["title"]))[:_WORKS_MAX]
+
+
+def _money(cc) -> dict:
+    """Валюта страны и курс к евро: {code, symbol, rate}; евро — {}."""
+    import vacation
+    country = vacation._cached(config.COUNTRY_FACTS_KEY, cc, lambda: vacation._country_record(cc)) or {}
+    code = country.get("currency") or ""
+    if not code or code == "EUR":
+        return {}
+    return {"code": code, "symbol": country.get("symbol") or code, "rate": vacation._eur_rate(code)}
+
+
 def collect(found, now=None) -> dict:
-    """Сводка по найденному городу (geocode): {city, cc, flag, day, weather, holidays, events, openings};
-    каждый источник по отдельности — сбой одного не мешает остальным."""
+    """Сводка по найденному городу (geocode): {city, cc, flag, day, weather, light, warnings, works, hours, money,
+    holidays, concerts, festive, exhibitions, openings}; каждый источник по отдельности — сбой одного не мешает
+    остальным. Веб-поиски идут параллельно."""
     import public_holidays
     import util
     now = now or datetime.now(config.TZ)
@@ -87,7 +160,9 @@ def collect(found, now=None) -> dict:
     key = _cache_key(city, cc, day)
     saved = (store._load(config.LOCAL_EVENTS_KEY) or {}).get(key) or {}
     if saved and time.time() - float(saved.get("ts") or 0) < _TTL:
-        return {**saved["data"], "day": day}
+        works = [{**item, "start": datetime.fromisoformat(item["start"]).date(),
+                  "end": datetime.fromisoformat(item["end"]).date()} for item in saved["data"].get("works") or []]
+        return {**saved["data"], "works": works, "day": day}
     country = str(found.get("country") or cc)
     result = {"city": city, "city_to": to_city(city), "cc": cc, "flag": util.flag_from_cc(cc), "day": day}
 
@@ -100,11 +175,23 @@ def collect(found, now=None) -> dict:
 
     result["weather"] = safe("weather", lambda: _weather({"lat": found["latitude"], "lon": found["longitude"]}, now),
                              {})
+    diff = safe("hours", lambda: _hours_diff(found, cc), None)
+    result["light"] = safe("light", lambda: _light(found, day, diff), "")
+    if cc == "NL":
+        result["warnings"] = safe("warnings", lambda: _warnings(found, day, now), [])
+        result["works"] = safe("works", lambda: _works(city, day), [])
+    else:
+        result["hours"] = diff
+        result["money"] = safe("money", lambda: _money(cc), {})
     result["holidays"] = safe("holidays", lambda: public_holidays.week_holidays(cc, day, day), [])
-    result["concerts"] = safe("concerts", lambda: _concerts(city, country, cc, day), [])
-    result["festive"] = safe("festive", lambda: _festive(city, country, day), [])
-    result["openings"] = safe("openings", lambda: _openings(city, country, day), [])
+    web = {"concerts": lambda: _concerts(city, country, cc, day), "festive": lambda: _festive(city, country, day),
+           "exhibitions": lambda: _exhibitions(city, country, day), "openings": lambda: _openings(city, country, day)}
+    with ThreadPoolExecutor(max_workers=len(web)) as pool:
+        futures = {name: pool.submit(safe, name, call, []) for name, call in web.items()}
+    result.update({name: future.result() for name, future in futures.items()})
     data = {key_: value for key_, value in result.items() if key_ != "day"}
+    data["works"] = [{**item, "start": item["start"].isoformat(), "end": item["end"].isoformat()}
+                     for item in result.get("works") or []]
 
     def mutate(stored):
         stored = stored if isinstance(stored, dict) else {}
@@ -154,26 +241,32 @@ def _kb():
                                  nav_row("plan_tomorrow")])
 
 
+_prompts = {}  # cid → сообщение «Напиши город…»: под ним — зелёная плашка ожидания
+
+
 async def ask(bot, cid, q=None):
     """«Проверить поездку»: ждём название города одним сообщением."""
     store.pending_input[str(cid)] = PENDING
     msg = myday_ui.city_check_prompt()
-    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities,
-                           reply_markup=InlineKeyboardMarkup([nav_row("plan_tomorrow")]))
+    _prompts[str(cid)] = await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities,
+                                                reply_markup=InlineKeyboardMarkup([nav_row("plan_tomorrow")]))
 
 
 async def check(bot, cid, text):
-    """Название из чата → сводка «Amsterdam, NL 🇳🇱 · завтра»; город не нашёлся — просим уточнить и ждём снова."""
+    """Название из чата → сводка «Поездка в Амстердам, NL 🇳🇱 · Вс, 6 декабря». Пока собирается — зелёная плашка
+    ожидания с меняющимися фразами под сообщением «Напиши город…» (как в Кухне и Гардеробе), сводка — новым
+    сообщением. Город не нашёлся — просим уточнить и ждём снова."""
     import weather_location
     import util
     name = " ".join(str(text or "").split())[:80]
-    # Ожидание — зелёной кнопкой с меняющимися фразами, как в Кухне и Гардеробе (noop + «...» — зелёная).
     stages = ((0, f"🔍 Смотрю, что завтра в {in_city(name)}..."), (4, "🎸 Ищу концерты..."),
-              (9, "🎉 Проверяю праздники и фестивали..."), (14, "🍽️ Ищу новые рестораны и кафе..."))
-    status = await bot.send_message(chat_id=cid, text=f"Поездка в {to_city(name)}",
-                                    reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(stages[0][1],
-                                                                                            callback_data="noop")]]))
-    waiting = util.StatusManager(bot, cid=cid, message=status, mode="inline", stages=stages)
+              (9, "🎉 Проверяю праздники и фестивали..."), (14, "🖼️ Ищу выставки..."),
+              (19, "🍽️ Ищу новые рестораны и кафе..."))
+    prompt = _prompts.pop(str(cid), None)
+    if prompt is None:  # после перезапуска бота сообщения с вопросом нет — плашка в новом сообщении
+        prompt = await bot.send_message(chat_id=cid, text=f"Поездка в {to_city(name)}")
+    waiting = util.StatusManager(bot, cid=cid, message=prompt, mode="inline", stages=stages)
+    await waiting._edit_loading_button(stages[0][1])
     waiting._task = asyncio.create_task(waiting._run())
     try:
         found = await weather_location.geocode(name) if name else None
@@ -181,18 +274,24 @@ async def check(bot, cid, text):
         found = None
     if not found:
         await waiting._cancel()
+        await _drop_markup(prompt)
         store.pending_input[str(cid)] = PENDING
-        await status.edit_text("Не нашёл такой город. Напиши название точнее: «Amsterdam» или «Утрехт».",
-                               reply_markup=InlineKeyboardMarkup([nav_row("plan_tomorrow")]))
+        _prompts[str(cid)] = await bot.send_message(
+            chat_id=cid, text="Не нашёл такой город. Напиши название точнее: «Amsterdam» или «Утрехт».",
+            reply_markup=InlineKeyboardMarkup([nav_row("plan_tomorrow")]))
         return
     try:
         summary = await asyncio.to_thread(collect, found)
     finally:
-        await waiting._cancel()  # плашка ожидания уходит вместе с заменой сообщения на сводку
+        await waiting._cancel()
+        await _drop_markup(prompt)  # вопрос отвечен — без кнопок, сводка ниже
     msg = myday_ui.city_check(summary)
+    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=_kb(),
+                           disable_web_page_preview=True)
+
+
+async def _drop_markup(message):
     try:
-        await status.edit_text(msg.text, entities=msg.entities, reply_markup=_kb(), disable_web_page_preview=True)
+        await message.edit_reply_markup(reply_markup=None)
     except Exception:
-        _log.debug("city check: edit failed, sending new", exc_info=True)
-        await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=_kb(),
-                               disable_web_page_preview=True)
+        _log.debug("city check: markup removal failed", exc_info=True)
