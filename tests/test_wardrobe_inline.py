@@ -715,8 +715,9 @@ def test_create_look_offers_occasions_and_each_picks_styles():
     import routing
     import wardrobe_router
     kb = wardrobe.occasion_kb()
-    labels = [row[0].text for row in kb.inline_keyboard[:-1]]
+    labels = [row[0].text for row in kb.inline_keyboard[:-2]]
     assert labels == ["Каждый день", "Работа", "Прогулка", "Встреча", "Особый случай"]
+    assert kb.inline_keyboard[-2][0].callback_data == "w_closet"  # «Настроить шкаф» над «Назад | Главная»
     assert kb.inline_keyboard[-1][0].callback_data == "w_card"  # «Назад» — к кнопкам образа
     assert wardrobe_router._settings_style("occ_work") == ["Классический", "Минимализм"]
     assert wardrobe_router._settings_style("occ_daily") is None  # «Каждый день» — стили из предпочтений

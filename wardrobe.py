@@ -294,18 +294,24 @@ def occasion_title(key) -> dict:
     return wardrobe_occasions.title(key)
 
 
+def _closet_row():
+    """«Настроить шкаф» — на каждом экране Гардероба над «Назад | Главная»."""
+    return [InlineKeyboardButton("🎚️ Настроить шкаф", callback_data="w_closet")]
+
+
 def occasion_kb():
-    """Поводы «Пересобрать» в один столбец (w_lookst_occ_<повод>); «Назад» — снова образ дня (w_card)."""
+    """Поводы «Пересобрать» в один столбец (w_lookst_occ_<повод>), «Настроить шкаф»; «Назад» — снова образ дня."""
     return InlineKeyboardMarkup([
         *([InlineKeyboardButton(label, callback_data=f"w_lookst_occ_{key}")] for key, label, _emoji, _styles in OCCASIONS),
+        _closet_row(),
         nav_row("w_card"),
     ])
 
 
 def occasion_look_kb(occasion, index=0, total=1):
-    """Под пересобранным образом — только «Назад | Главная»: «Назад» — снова выбор повода (w_create), там и другой
+    """Под пересобранным образом — «Настроить шкаф» и «Назад | Главная»: «Назад» — снова выбор повода (w_create), там и другой
     образ. Старые кнопки «Другой образ» (w_occ_p_<повод>_<n>) из истории чата работают."""
-    return InlineKeyboardMarkup([nav_row("w_create")])
+    return InlineKeyboardMarkup([_closet_row(), nav_row("w_create")])
 
 
 _OCCASION_POOL = 12  # комплектов-кандидатов для «Других образов»

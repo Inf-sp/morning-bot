@@ -622,7 +622,12 @@ def food_menu(idea=None, *, meal="", from_fridge=False, cuisine=""):
         b.newline()
 
     return b.build_stripped(reply_markup=mine_recipe_kb(meal, cuisine) if from_fridge else
-                            InlineKeyboardMarkup([nav_row("m_food")]))
+                            InlineKeyboardMarkup([_fridge_row(), nav_row("m_food")]))
+
+
+def _fridge_row():
+    """«Настроить продукты» — на каждом экране Кухни над «Назад | Главная»."""
+    return [InlineKeyboardButton("🎚️ Настроить продукты", callback_data="as_fridge_home")]
 
 
 def dish_recipe_unavailable(name, meal=""):
@@ -635,14 +640,15 @@ def dish_recipe_unavailable(name, meal=""):
            + " — сервис рецептов не ответил. Нажми ещё раз через минуту.")
     return b.build_stripped(reply_markup=InlineKeyboardMarkup([
         [InlineKeyboardButton(label, callback_data=f"a_recipe_{key}") for key, label in _MEAL_NAMES if key == meal],
+        _fridge_row(),
         nav_row("m_food"),
-    ] if meal in dict(_MEAL_NAMES) else [nav_row("m_food")]))
+    ] if meal in dict(_MEAL_NAMES) else [_fridge_row(), nav_row("m_food")]))
 
 
 def mine_recipe_kb(meal="", cuisine=""):
-    """Под рецептом «Из моих продуктов» — финальный экран: только «Назад | Главная». «Назад» — выбор кухни для того
+    """Под рецептом «Из моих продуктов» — финальный экран: «Настроить продукты» и «Назад | Главная». «Назад» — выбор кухни для того
     же вида (food_mine_k_<вид>): там и другой рецепт, и другая кухня; без вида — выбор вида блюда (food_mine)."""
-    return InlineKeyboardMarkup([nav_row(f"food_mine_k_{meal}" if meal else "food_mine")])
+    return InlineKeyboardMarkup([_fridge_row(), nav_row(f"food_mine_k_{meal}" if meal else "food_mine")])
 
 
 def mine_kinds_kb():
@@ -650,6 +656,7 @@ def mine_kinds_kb():
     (food_mine_k_<вид> → выбор кухни); «Назад» — снова экран Кухни (food_card)."""
     return InlineKeyboardMarkup([
         *([InlineKeyboardButton(label, callback_data=f"food_mine_k_{key}")] for key, label in MINE_KINDS),
+        _fridge_row(),
         nav_row("food_card"),
     ])
 
@@ -674,7 +681,8 @@ def mine_cuisine_screen(meal, cuisines):
     b.line("Какой страны кухню хочешь? Соберу рецепт из твоих продуктов.")
     # «Любая кухня» первой (food_mine_c_<вид>_any): в приоритете блюда своей кулинарной книги под продукты.
     return b.build_stripped(reply_markup=food_cuisine_kb([("any", "Любая кухня"), *cuisines],
-                                                         prefix=f"food_mine_c_{meal}_", back="food_mine"))
+                                                         prefix=f"food_mine_c_{meal}_", back="food_mine",
+                                                         fridge=True))
 
 
 def fridge_empty_for_mine():
@@ -702,11 +710,13 @@ def food_card_kb(show_mine=True):
     return InlineKeyboardMarkup(rows)
 
 
-def food_cuisine_kb(cuisines, prefix="food_go_day_", back="food_card"):
+def food_cuisine_kb(cuisines, prefix="food_go_day_", back="food_card", fridge=False):
     """Выбор кухни; cuisines — [(код, подпись)]. По умолчанию — старая «Другое меню на сегодня» из истории
     чата; «Другой рецепт» из моих продуктов — prefix food_mine_go_, back food_mine_card."""
     rows = [[InlineKeyboardButton(label, callback_data=f"{prefix}{key}")]
             for key, label in cuisines]
+    if fridge:  # «Из моих продуктов» → выбор кухни
+        rows.append(_fridge_row())
     rows.append(nav_row(back))
     return InlineKeyboardMarkup(rows)
 
