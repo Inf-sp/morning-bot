@@ -31,8 +31,8 @@ def test_summary_screen_is_compact_like_the_owner_sample():
                       "end": "2026-12-02"}],
     }).text
     assert text.startswith(
-        "🇳🇱 Амстердам · Вс, 6 декабря\n\n☁️ Облачно, +7…+8°\n💨 Ветер до 2 м/с\n"
-        "🌅 08:34 → 🌇 16:29 · 7 ч 55 мин светлого времени\n⚠️ Код жёлтый KNMI — ветер, завтра с 10:00 до 18:00\n"
+        "🇳🇱 Амстердам · Вс, 6 декабря\n\n☁️ Облачно, +7…+8° · ветер до 2 м/с\n"
+        "Светло 08:34–16:29 · 7 ч 55 мин\n⚠️ Код жёлтый KNMI — ветер, завтра с 10:00 до 18:00\n"
         "🚧 Amsterdam Centraal - Schiphol Airport")
     assert "\n🎉 Sinterklaasavond — вечер подарков и шуточных стихов\n\n🎤 Концерты\n" in text
     assert ("• 6 дек · 20:00 · Kehlani · поп\n• 7 дек · Fifi Bridgers · инди-рок\n• 11–13 дек · Rock Fest · рок"
@@ -52,7 +52,7 @@ def test_short_dates():
 def test_strong_wind_and_ice_in_weather_lines():
     lines = myday_ui._trip_weather({"icon": "🌧️", "line": "x", "lead": "дождь утром", "low": -1, "high": 2,
                                     "wind": 9, "ice": "гололёд утром"})
-    assert lines == ["🌧️ Дождь утром, -1…+2° · гололёд утром", "💨 Сильный ветер до 9 м/с"]
+    assert lines == ["🌧️ Дождь утром, -1…+2° · сильный ветер до 9 м/с · гололёд утром"]
 
 
 def test_nothing_found_is_said_honestly():
@@ -64,7 +64,7 @@ def test_nothing_found_is_said_honestly():
 def test_abroad_shows_time_and_currency():
     text = myday_ui.city_check({"city": "Kraków", "cc": "PL", "flag": "🇵🇱", "day": date(2026, 12, 6),
                                 "hours": 0, "money": {"code": "PLN", "symbol": "zł", "rate": 4.27}}).text
-    assert "🕐 Как в Амстердаме\n💶 1 € = 4,27 zł" in text
+    assert "Время как в Амстердаме\nКурс 1 € = 4,27 zł" in text
 
 
 def test_city_in_prepositional_case():

@@ -554,7 +554,8 @@ def _lower_first(text) -> str:
 
 
 def _trip_weather(weather_day) -> list:
-    """«☁️ Облачно, +7…+8°» (· наледь утром) и «💨 Ветер до 2 м/с»; без разбора по частям — строкой плана."""
+    """Всё о погоде одной строкой, значок — только погоды: «🌧️ Дождь утром, +3…+5° · ветер до 8 м/с · наледь утром»;
+    без разбора по частям — строкой плана."""
     import weather
     if not weather_day.get("line"):
         return []
@@ -563,19 +564,19 @@ def _trip_weather(weather_day) -> list:
         return [f"{icon} {cap_sentence(weather_day['line'])}"]
     low, high = weather.degrees(weather_day["low"]), weather.degrees(weather_day["high"])
     temps = high if low == high else f"{low[:-1]}…{high}"
-    sky = " · ".join(part for part in (f"{cap_sentence(weather_day['lead'])}, {temps}", weather_day.get("ice")) if part)
     wind = float(weather_day.get("wind") or 0)
-    return [f"{icon} {sky}",
-            f"💨 {'Сильный ветер' if wind >= weather.STRONG_WIND_MS else 'Ветер'} до {wind:.0f} м/с"]
+    wind_text = f"{'сильный ветер' if wind >= weather.STRONG_WIND_MS else 'ветер'} до {wind:.0f} м/с"
+    return [f"{icon} " + " · ".join(part for part in (f"{cap_sentence(weather_day['lead'])}, {temps}", wind_text,
+                                                      weather_day.get("ice")) if part)]
 
 
 def _daylight(light) -> str:
-    """«🌅 08:34 → 🌇 16:29 · 7 ч 55 мин светлого времени»."""
+    """«Светло 08:34–16:29 · 7 ч 55 мин» — без значков."""
     if not isinstance(light, dict) or not light.get("rise"):
         return ""
     hours, minutes = divmod(int(light.get("minutes") or 0), 60)
     length = " ".join(part for part in (f"{hours} ч" if hours else "", f"{minutes} мин" if minutes else "") if part)
-    return f"🌅 {light['rise']} → 🌇 {light['set']}" + (f" · {length} светлого времени" if length else "")
+    return f"Светло {light['rise']}–{light['set']}" + (f" · {length}" if length else "")
 
 
 def city_check(summary) -> MessageSpec:
@@ -596,10 +597,10 @@ def city_check(summary) -> MessageSpec:
     lines += [f"⚠️ {line}" for line in summary.get("warnings") or []]
     lines += [f"🚧 {_works_text(works, day)}" for works in summary.get("works") or []]
     hours = vacation_ui._hours_phrase(summary.get("hours")) if summary.get("hours") is not None else ""
-    lines.append(f"🕐 {cap_sentence(hours)}" if hours else "")
+    lines.append(f"Время {hours}" if hours else "")
     money = summary.get("money") or {}
     if money.get("rate"):
-        lines.append(f"💶 1 € = {money['rate']:.2f}".replace(".", ",") + f" {money['symbol']}")
+        lines.append(f"Курс 1 € = {money['rate']:.2f}".replace(".", ",") + f" {money['symbol']}")
     for holiday in summary.get("holidays") or []:
         name, about = str(holiday.get("name") or "").strip(), str(holiday.get("about") or "").strip().rstrip(".")
         if name:
