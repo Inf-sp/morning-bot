@@ -165,18 +165,30 @@ async def ask(bot, cid, q=None):
 async def check(bot, cid, text):
     """Название из чата → сводка «Amsterdam, NL 🇳🇱 · завтра»; город не нашёлся — просим уточнить и ждём снова."""
     import weather_location
+    import util
     name = " ".join(str(text or "").split())[:80]
-    status = await bot.send_message(chat_id=cid, text=f"🔍 Смотрю, что завтра в {in_city(name)}...")
+    # Ожидание — зелёной кнопкой с меняющимися фразами, как в Кухне и Гардеробе (noop + «...» — зелёная).
+    stages = ((0, f"🔍 Смотрю, что завтра в {in_city(name)}..."), (4, "🎸 Ищу концерты..."),
+              (9, "🎉 Проверяю праздники и фестивали..."), (14, "🍽️ Ищу новые рестораны и кафе..."))
+    status = await bot.send_message(chat_id=cid, text=f"Поездка в {to_city(name)}",
+                                    reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(stages[0][1],
+                                                                                            callback_data="noop")]]))
+    waiting = util.StatusManager(bot, cid=cid, message=status, mode="inline", stages=stages)
+    waiting._task = asyncio.create_task(waiting._run())
     try:
         found = await weather_location.geocode(name) if name else None
     except Exception:
         found = None
     if not found:
+        await waiting._cancel()
         store.pending_input[str(cid)] = PENDING
         await status.edit_text("Не нашёл такой город. Напиши название точнее: «Amsterdam» или «Утрехт».",
                                reply_markup=InlineKeyboardMarkup([nav_row("plan_tomorrow")]))
         return
-    summary = await asyncio.to_thread(collect, found)
+    try:
+        summary = await asyncio.to_thread(collect, found)
+    finally:
+        await waiting._cancel()  # плашка ожидания уходит вместе с заменой сообщения на сводку
     msg = myday_ui.city_check(summary)
     try:
         await status.edit_text(msg.text, entities=msg.entities, reply_markup=_kb(), disable_web_page_preview=True)
