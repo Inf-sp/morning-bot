@@ -696,11 +696,9 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
         dt = now
         cc = str(s.get("cc") or "").upper()
         flag = flag_from_cc(cc) or ""
-        # Шапка как у «Моего дня»: «**🌤 Полный прогноз**», ниже «🇳🇱 Alkmaar · Сб, 5 декабря».
-        place = " ".join(part for part in (flag, str(s.get("city") or "").strip()) if part)
-        header = "🌤 Полный прогноз"
-        place_line = " · ".join(part for part in (place, f"{_WEEKDAY_SHORT[dt.weekday()]}, {dt.day} {_MONTHS[dt.month-1]}")
-                                if part)
+        # Шапка одной строкой, как у «Моего дня»: «Полный прогноз · Сб, 5 декабря · Alkmaar, NL 🇳🇱».
+        place = f"{s['city']}{f', {cc}' if cc else ''}{f' {flag}' if flag else ''}"
+        header = f"Полный прогноз · {_WEEKDAY_SHORT[dt.weekday()]}, {dt.day} {_MONTHS[dt.month-1]} · {place}"
         raw_periods = forecast_periods(data, dt)
         # Туман — как в «Моём дне»: и текущая видимость, и предупреждение KNMI, а не только почасовая модель.
         try:
@@ -752,7 +750,7 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
             nav_row("m_myday"),
         ])
         msg = weather_ui.full_forecast(
-            header, None, periods, sunrise_line, sunset_line, advice, place_line=place_line, dry_line=dry_line,
+            header, None, periods, sunrise_line, sunset_line, advice, dry_line=dry_line,
         )
         await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=kb)
         return

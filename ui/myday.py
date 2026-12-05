@@ -21,11 +21,6 @@ def _tagged(label, value) -> str:
     return f"{label} · {value}" if label else cap_sentence(value)
 
 
-def _place(city, flag) -> str:
-    """«🇳🇱 Alkmaar» — флаг впереди, без кода страны."""
-    return " ".join(part for part in (str(flag or "").strip(), str(city or "").strip()) if part)
-
-
 def _holiday_block(b, line) -> None:
     """«Праздник: Sinterklaasavond · Вечер подарков…» → «🎉 Sinterklaasavond», ниже описание; «Сегодня: Pride — …» →
     «🎉 Pride — …»; «Завтра: Koningsdag — …» → «🎉 Завтра · Koningsdag — …» (тут подпись — смысл)."""
@@ -312,13 +307,14 @@ def day_summary(
     """Сводка дня: заголовок, затем по одной строке на блок с пустой строкой между ними."""
     b = MessageBuilder()
     vacation = vacation or {}
-    # В отпуске — какой это день поездки: «✈️ Мой 8 день в отпуске», с датой возвращения — «из 7».
+    # В отпуске — какой это день поездки: «Мой 8 день в отпуске», с датой возвращения — «из 7».
     trip_day, trip_days = int(vacation.get("day") or 0), int(vacation.get("days") or 0)
     title = ((f"Мой {trip_day} день в отпуске" + (f" из {trip_days}" if trip_days >= trip_day else ""))
              if trip_day > 0 else "Мой день в отпуске") if vacation else "Мой день"
-    # Шапка — две строки: «**☀️ Мой день**», ниже «🇳🇱 Alkmaar · Сб, 5 декабря» (флаг вместо кода страны).
-    b.bold(f"{'✈️' if vacation else '☀️'} {title}")
-    b.add("\n" + " · ".join(part for part in (_place(city, flag), header) if part))
+    # Шапка — одной строкой: «**Мой день · Сб, 5 декабря · Alkmaar, NL 🇳🇱**».
+    place = " ".join(part for part in (", ".join(p for p in (str(city or "").strip(), str(country or "").strip()) if p),
+                                       str(flag or "").strip()) if part)
+    b.bold(" · ".join(part for part in (title, header, place) if part))
     b.newline()
     b.spacer()
 
@@ -434,7 +430,7 @@ _TOMORROW_PREMIERE = {"movie": ("🎬", "Премьера фильма"), "serie
 
 
 def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
-    """«**☀️ Мой день · Завтра**», «🇳🇱 Alkmaar · Чт, 26 ноября», «Предварительный план»; ниже строки без подписей с
+    """«**План на завтра · Чт, 26 ноября · Alkmaar, NL 🇳🇱**» одной строкой; ниже строки без подписей с
     двоеточием — значок вместо подписи: «❄️ Облачно, от 0° до +2° · …», «🚲 Сухо 16:00–22:00»; подпись-смысл — через «·»
     («♻️ Вывоз мусора · бумага», «🎫 Через 3 дня · Muse»); пусто — курсивом «Завтра без событий»."""
     from ui import leisure as leisure_ui
@@ -442,13 +438,11 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
     day = plan["day"]
     weekdays = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
     b = MessageBuilder()
-    # Шапка — та же, что у «Моего дня», но с маркером «Завтра»: «**☀️ Мой день · Завтра**», «🇳🇱 Alkmaar · Вс, 6 декабря»,
-    # ниже курсивом «Предварительный план».
+    # Шапка — одной строкой, как у «Моего дня»: «**План на завтра · Вс, 6 декабря · Alkmaar, NL 🇳🇱**».
     date_label = f"{weekdays[day.weekday()]}, {day.day} {_MONTHS[day.month - 1]}"
-    b.bold("☀️ Мой день · Завтра")
-    b.add("\n" + " · ".join(part for part in (_place(plan.get("city"), plan.get("flag")), date_label) if part))
-    b.newline()
-    b.italic("Предварительный план")
+    place = " ".join(part for part in (", ".join(p for p in (plan.get("city") or "", plan.get("cc") or "") if p),
+                                       plan.get("flag") or "") if part)
+    b.bold(" · ".join(part for part in ("План на завтра", date_label, place) if part))
     b.newline()
     weather_day = plan.get("weather") or {}
     lines = []  # погода одной строкой и велосипед — первым блоком; «Светло» и «Возьми» не показываем

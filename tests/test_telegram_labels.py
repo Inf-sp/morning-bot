@@ -43,7 +43,7 @@ def test_wardrobe_card_uses_current_outfit_labels():
 def test_day_summary_header_shows_country_and_flag():
     message = day_summary("Вт, 4 августа", "Лилль", country="FR", flag="🇫🇷")
 
-    assert message.text.startswith("☀️ Мой день\n🇫🇷 Лилль · Вт, 4 августа")  # флаг вместо кода страны
+    assert message.text.startswith("Мой день · Вт, 4 августа · Лилль, FR 🇫🇷")  # шапка одной строкой
 
 
 def test_day_summary_puts_quote_after_movie_rebus():
