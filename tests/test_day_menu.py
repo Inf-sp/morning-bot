@@ -178,7 +178,7 @@ def test_old_meal_button_builds_recipe_of_that_menu_dish(monkeypatch):
     assert requested == [(13, "italian", "Pasta al pomodoro")]
     text, markup = shown[0]
     assert text.startswith("🇮🇹 Обед · Итальянская кухня\n\nPasta al pomodoro")
-    assert [b.callback_data for b in markup.inline_keyboard[0]] == ["m_food", "m_menu"]
+    assert [[b.callback_data for b in row] for row in markup.inline_keyboard] == [["as_fridge_home"], ["m_food", "m_menu"]]
 
 
 def test_recipe_cache_is_reused_only_for_the_same_menu_dish(monkeypatch):
@@ -330,7 +330,7 @@ def test_mine_recipe_uses_fridge_and_time_of_day(monkeypatch):
     assert calls == [(True, None)] and text.startswith("🇫🇷 Горячее · Французская кухня")
     assert "Не хватает: зелень" in text
     assert [[b.callback_data for b in row] for row in markup.inline_keyboard] == [
-        ["food_mine_k_dinner", "m_menu"]]  # финальный экран — только «Назад | Главная»
+        ["as_fridge_home"], ["food_mine_k_dinner", "m_menu"]]  # «Настроить продукты» и «Назад | Главная»
 
     # «Другой рецепт» → кухня → новый рецепт из тех же продуктов в этой кухне; чужой код — кухня меню дня.
     kb = menu_ui.food_cuisine_kb([("italian", "🍕 Итальянская")], prefix="food_mine_go_", back="food_mine_card")
@@ -456,7 +456,7 @@ def test_menu_dish_recipe_failure_is_an_honest_message(monkeypatch):
     asyncio.run(menu.send_food_menu(object(), "42", status=Status(), meal="breakfast"))
     text, markup = sent[0]
     assert "Рецепт «Менемен» сейчас не собрать" in text and "пошло не так" not in text
-    assert [[b.callback_data for b in row] for row in markup.inline_keyboard] == [["a_recipe_breakfast"], ["m_food", "m_menu"]]
+    assert [[b.callback_data for b in row] for row in markup.inline_keyboard] == [["a_recipe_breakfast"], ["as_fridge_home"], ["m_food", "m_menu"]]
 
 
 def test_mine_recipe_prefers_own_cookbook_and_works_without_ai(monkeypatch):
@@ -618,7 +618,8 @@ def test_dish_numbers_keep_only_plausible_minutes_and_kcal():
 
 def test_mine_offers_what_to_cook_and_passes_the_choice(monkeypatch):
     kb = menu_ui.mine_kinds_kb()
-    assert [row[0].text for row in kb.inline_keyboard[:-1]] == ["Завтрак", "Горячее", "Суп", "Салат или закуска", "Выпечка", "Десерт"]
+    assert [row[0].text for row in kb.inline_keyboard[:-2]] == ["Завтрак", "Горячее", "Суп", "Салат или закуска", "Выпечка", "Десерт"]
+    assert kb.inline_keyboard[-2][0].callback_data == "as_fridge_home"
     assert kb.inline_keyboard[-1][0].callback_data == "food_card"
     calls, shown = [], []
     monkeypatch.setattr(menu.store, "get_list", lambda *_a: [{"name": "яйца", "on": True}])
@@ -634,7 +635,7 @@ def test_mine_offers_what_to_cook_and_passes_the_choice(monkeypatch):
     asyncio.run(menu.send_mine_recipe(object(), "42", status=Status(), meal="baking"))
     text, markup = shown[0]
     assert calls == ["baking"] and text.startswith("🇷🇺 Выпечка · Русская кухня")
-    assert markup.inline_keyboard[0][0].callback_data == "food_mine_k_baking"  # «Назад» — выбор кухни для выпечки
+    assert markup.inline_keyboard[-1][0].callback_data == "food_mine_k_baking"  # «Назад» — выбор кухни для выпечки
     assert "выпечку" in recipe_generation._HOME_MEAL_LABELS["baking"]
 
 
@@ -751,9 +752,9 @@ def test_ai_dish_name_with_foreign_letters_is_rejected():
 
 def test_mine_recipe_buttons_say_what_they_do():
     rows = [[(b.text, b.callback_data) for b in row] for row in menu_ui.mine_recipe_kb("baking", "").inline_keyboard]
-    # Финальный экран — только «Назад | Главная»: другой рецепт и кухня — через «Назад» на выборе кухни.
-    assert [[data for _text, data in row] for row in rows] == [["food_mine_k_baking", "m_menu"]]
-    assert menu_ui.mine_recipe_kb().inline_keyboard[0][0].callback_data == "food_mine"
+    # Финальный экран — «Настроить продукты» и «Назад | Главная»: другой рецепт и кухня — через «Назад».
+    assert [[data for _text, data in row] for row in rows] == [["as_fridge_home"], ["food_mine_k_baking", "m_menu"]]
+    assert menu_ui.mine_recipe_kb().inline_keyboard[-1][0].callback_data == "food_mine"
     for row in (*menu_ui.mine_recipe_kb("soup", "georgian").inline_keyboard, *menu_ui.mine_recipe_kb().inline_keyboard):
         for button in row:
             assert routing.resolve_callback_handler(button.callback_data)["handled"], button.callback_data
@@ -763,7 +764,7 @@ def test_mine_recipe_buttons_say_what_they_do():
 
 
 def test_mine_kinds_are_dish_types_and_dessert_is_really_dessert():
-    labels = [row[0].text for row in menu_ui.mine_kinds_kb().inline_keyboard[:-1]]
+    labels = [row[0].text for row in menu_ui.mine_kinds_kb().inline_keyboard[:-2]]
     assert labels == ["Завтрак", "Горячее", "Суп", "Салат или закуска", "Выпечка", "Десерт"]
     fits = recipe_generation.fits_meal
     assert fits({"name": "Печёные яблоки с мёдом"}, "dessert") and fits({"name": "Панна-котта"}, "dessert")
