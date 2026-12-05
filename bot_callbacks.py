@@ -438,6 +438,11 @@ def _page(c):
     return int(c.data.split(":", 1)[1])
 
 
+def _tomorrow_kb():
+    """«План на завтра» из «Моего дня»: переключатель «Сегодня | ✅ Завтра» и «Главная»."""
+    return InlineKeyboardMarkup([myday.day_switch("tomorrow"), [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")]])
+
+
 ROUTES = (
     R("ob_*", lambda c: onboard.handle_callback(c.bot, c.cid, c.q, c.data), sub="onboard"),
     R("collection_pick:*", lambda c: personal_collections.handle_collection_callback(
@@ -559,11 +564,9 @@ ROUTES = (
     R("lz_rt", lambda c: leisure_hub.send_read_themes(c.bot, c.cid, q=c.q)),  # темы статей
     R("lz_rt_*", lambda c: leisure_hub.send_read_themes(c.bot, c.cid, c.data.removeprefix("lz_rt_"), q=c.q)),
     R("lz_country", lambda c: leisure_hub.send_trip_country(c.bot, c.cid, q=c.q)),  # «О стране» в Досуге отпуска
-    R("plan_tomorrow", lambda c: plan.send(c.bot, c.cid, reply_markup=InlineKeyboardMarkup([nav_row("m_myday")]),
-                                           q=c.q)),  # «План на завтра» из «Моего дня»
+    R("plan_tomorrow", lambda c: plan.send(c.bot, c.cid, reply_markup=_tomorrow_kb(), q=c.q)),  # «Завтра» в «Моём дне»
     # Старая кнопка «Проверить поездку» (убрана) из истории чата — открывает «План на завтра».
-    R("city_check", lambda c: plan.send(c.bot, c.cid, reply_markup=InlineKeyboardMarkup([nav_row("m_myday")]),
-                                        q=c.q)),
+    R("city_check", lambda c: plan.send(c.bot, c.cid, reply_markup=_tomorrow_kb(), q=c.q)),
     R("lz_ev", lambda c: leisure_events.send_events(c.bot, c.cid, q=c.q)),  # старая «События» из истории чата
     R("lz_ev_*", lambda c: leisure_events.send_events(c.bot, c.cid, c.data.removeprefix("lz_ev_"), q=c.q)),
     R("lz_reads", lambda c: leisure_hub.send_reads(c.bot, c.cid, q=c.q)),  # «Статьи» в хабе — первая карточка

@@ -742,8 +742,8 @@ def test_every_trip_screen_says_in_the_title_that_it_is_a_vacation():
     assert title(leisure_ui.trip_leisure_screen("Кейптаун", {}, flag="🇿🇦")) == "🇿🇦 Досуг в отпуске · Кейптаун"
     assert title(myday_ui.day_summary("Суббота, 17 октября", "Кейптаун", country="ZA", flag="🇿🇦",
                                       vacation={"country_lines": []})).startswith(
-        "Мой день в отпуске · Суббота, 17 октября · Кейптаун")
-    assert title(myday_ui.day_summary("Суббота, 17 октября", "Alkmaar")).startswith("Мой день · Суббота")
+        "Мой день в отпуске · Сегодня")
+    assert title(myday_ui.day_summary("Суббота, 17 октября", "Alkmaar")).startswith("Мой день · Сегодня")
     assert title(settings_ui.settings_trip("Кейптаун, ЮАР 🇿🇦")) == "🎚️ Настройки в отпуске"
     assert title(settings_ui.settings_home("Alkmaar")) == "🎚️ Настройки"
     # Кухня и Обучение уже были «… в отпуске».
