@@ -113,12 +113,16 @@ def _look_groups(b: MessageBuilder, items) -> None:
                 b.line(f"• {name}")
 
 
-def occasion_intro_screen() -> MessageSpec:
-    """«Пересобрать»: экран-объяснение перед выбором повода — что это и что делать дальше."""
+def occasion_intro_screen(forgotten=None) -> MessageSpec:
+    """«Пересобрать»: экран-объяснение перед выбором повода — что это и что делать дальше; есть давно не надетая
+    вещь под погоду — «Давно не было в образах: Фиолетовый флис — 7 недель.» (на образе дня этой строки нет)."""
     b = MessageBuilder()
     b.title("🔁 Пересобрать образ")
     b.line("Другой образ из твоего шкафа под конкретный повод: работа, прогулка, встреча или особый случай.")
     b.spacer()
+    if (forgotten or {}).get("name"):
+        b.line(f"Давно не было в образах: {forgotten['name']} — {_weeks(forgotten.get('days') or 7)}.")
+        b.spacer()
     b.italic("Выбери повод ниже — образ дня останется прежним.")
     b.newline()
     return b.build_stripped()
@@ -193,15 +197,32 @@ def _weeks(days) -> str:
     return f"{weeks} {'неделю' if weeks % 10 == 1 and weeks % 100 != 11 else 'недели' if 2 <= weeks % 10 <= 4 and not 12 <= weeks % 100 <= 14 else 'недель'}"
 
 
+_ZONE_FORMS = {  # «Твой шкаф · 12 рубашек и футболок» — категория дня
+    "Верх": ("рубашка или футболка", "рубашки и футболки", "рубашек и футболок"),
+    "Кофты": ("свитер или худи", "свитера и худи", "свитеров и худи"),
+    "Низ": ("пара брюк или джинсов", "пары брюк и джинсов", "пар брюк и джинсов"),
+    "Верхняя одежда": ("куртка или пальто", "куртки и пальто", "курток и пальто"),
+    "Обувь": ("пара обуви", "пары обуви", "пар обуви"),
+}
+
+
+def zone_stats_line(zone, count) -> str:
+    """«Твой шкаф · 12 рубашек и футболок»; неизвестная категория — «Твой шкаф · 12 вещей»."""
+    count = int(count or 0)
+    forms = _ZONE_FORMS.get(zone)
+    return f"Твой шкаф · {count} {ru_plural(count, *forms)}" if forms else wardrobe_stats_line(count)
+
+
 def closing_line(stats) -> str:
-    """«Для мороза нет шапки и перчаток — добавь, и образ будет теплее.» / «Давно не было в образах: Зелёная
-    куртка — 3 недели.» / «Твой шкаф · 36 вещей»; пустой шкаф — ""."""
+    """«Для мороза нет шапки и перчаток — добавь, и образ будет теплее.» / «Твой шкаф · 12 рубашек и футболок»
+    (каждый день другая категория) / «Твой шкаф · 36 вещей»; пустой шкаф — "". Давно не надетая вещь — не здесь,
+    а на экране «Пересобрать»."""
     if stats.get("gap"):
         warm = not stats["gap"].startswith("Для солнца")
         return f"{stats['gap']} — добавь, и образ будет {'теплее' if warm else 'полнее'}."
-    forgotten = stats.get("forgotten") or {}
-    if forgotten.get("name"):
-        return f"Давно не было в образах: {forgotten['name']} — {_weeks(forgotten['days'])}."
+    zone = stats.get("day_zone")
+    if zone and (stats.get("zones") or {}).get(zone):
+        return zone_stats_line(zone, stats["zones"][zone])
     return wardrobe_stats_line(stats.get("items")) if stats.get("items") else ""
 
 

@@ -189,12 +189,17 @@ def forgotten_item(w, weather_ctx, today=None) -> dict:
     return best
 
 
-def wardrobe_counts(w, weather_ctx=None) -> dict:
-    """Низ карточки образа: пробел в шкафу под погоду, иначе давно не надетая вещь, иначе «Твой шкаф · 36 вещей»."""
-    stats = {"items": wardrobe_stats(w)[0]}
+def wardrobe_counts(w, weather_ctx=None, today=None) -> dict:
+    """Низ карточки образа: пробел в шкафу под погоду, иначе «Твой шкаф · 12 рубашек и футболок» — каждый день
+    другая непустая категория (day_zone). forgotten — давно не надетая вещь для экрана «Пересобрать»."""
+    total, counts = wardrobe_stats(w)
+    zones = {zone: counts.get(zone, 0) for zone in CLOTHING_ZONES if counts.get(zone)}
+    today = today or datetime.now(config.TZ).date()
+    stats = {"items": total, "zones": zones,
+             "day_zone": list(zones)[today.toordinal() % len(zones)] if zones else ""}
     if weather_ctx:
         stats["gap"] = wardrobe_gap(w, weather_ctx)
-        stats["forgotten"] = {} if stats["gap"] else forgotten_item(w, weather_ctx)
+        stats["forgotten"] = forgotten_item(w, weather_ctx, today)
     return stats
 
 
@@ -621,7 +626,8 @@ def _studio_page(cid, occasion, entry, index):
 async def send_occasion_intro(bot, cid, q=None):
     """«Пересобрать» (w_create): экран целиком меняется на объяснение и поводы (occasion_kb); «Назад» (w_card) —
     снова образ дня на этом месте. Править не вышло — тот же экран новым сообщением."""
-    msg = wardrobe_ui.occasion_intro_screen()
+    forgotten = ((_get_cached_look(cid) or {}).get("look_data") or {}).get("stats", {}).get("forgotten")
+    msg = wardrobe_ui.occasion_intro_screen(forgotten)  # «Давно не было в образах» — здесь, не на образе дня
     kb = occasion_kb()
     message = getattr(q, "message", None)
     if message is not None:
@@ -702,8 +708,10 @@ async def send_looks(bot, cid, status=None, kb=None, previous_item_ids=None,
         store.last_look[str(cid)] = ", ".join(str(it) for it in cached_names)[:120]
         original_look_data = cached.get("look_data", {})
         look_data = dict(original_look_data)
-        if not look_data.get("stats"):  # образ, сохранённый до строки статистики
-            look_data = {**look_data, "stats": wardrobe_counts(store.load_wardrobe(cid))}
+        if "zones" not in (look_data.get("stats") or {}):  # образ, сохранённый до строки «категория дня»
+            old = look_data.get("stats") or {}
+            look_data = {**look_data, "stats": {**wardrobe_counts(store.load_wardrobe(cid)),
+                                                **{key: old[key] for key in ("gap", "forgotten") if key in old}}}
         if not look_data.get("weather_reason") and weather_now[1] is not None:
             # Образ собран раньше, чем строка о погоде стала обязательной: дописываем её сверху.
             reason = wardrobe_rules.weather_reason(weather_now[0].get("real") or weather_now[0],
