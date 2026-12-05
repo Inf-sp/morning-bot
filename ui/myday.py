@@ -336,7 +336,7 @@ def day_summary(
 
 
     # Праздники страны и события города — в день праздника и накануне.
-    for line in holidays or []:  # «🎉 Сегодня: Koningsdag — День короля» — подпись жирной, как у остальных строк
+    for line in holidays or []:  # «🎉 Праздник: Sinterklaasavond · Вечер подарков…» — подпись жирной, как у остальных строк
         label, sep, rest = str(line).partition(": ")
         b.text_line("🎉 ")
         if sep and len(label.split()) <= 2:

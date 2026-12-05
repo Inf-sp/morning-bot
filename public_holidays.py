@@ -130,18 +130,17 @@ def holidays_between(cc, start: date, end: date) -> list:
 
 
 def holiday_lines(cc, today: date):
-    """«Сегодня: Koningsdag — День короля» и/или «Завтра: …»; нет праздника или сбой — []."""
+    """«Праздник: Sinterklaasavond · Вечер подарков и шуточных стихов.» сегодня и/или «Завтра: Koningsdag — День
+    короля»: государственные праздники и традиционные дни NL (`week_holidays`); нет праздника или сбой — []."""
     cc = str(cc or "").upper()
     if len(cc) != 2:
         return []
     tomorrow = today + timedelta(days=1)
-    by_date = {}
-    for year in sorted({today.year, tomorrow.year}):
-        for holiday in _year_holidays(year, cc):
-            by_date.setdefault(holiday["date"], holiday)
     lines = []
-    for prefix, day in (("Сегодня", today), ("Завтра", tomorrow)):
-        holiday = by_date.get(day.isoformat())
-        if holiday:
-            lines.append(f"{prefix}: {_label(holiday)}")
+    for holiday in week_holidays(cc, today, tomorrow):
+        if holiday["date"] == today.isoformat():
+            about = str(holiday.get("about") or "").strip()
+            about = about[:1].upper() + about[1:] + ("" if about.endswith((".", "!", "?")) else ".") if about else ""
+            lines.append(f"Праздник: {holiday['name']}" + (f" · {about}" if about else ""))
+    lines += [f"Завтра: {holiday['name']}" for holiday in week_holidays(cc, tomorrow, tomorrow)]
     return lines
