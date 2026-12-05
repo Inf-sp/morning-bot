@@ -22,16 +22,14 @@ def _tagged(label, value) -> str:
 
 
 def _holiday_block(b, line) -> None:
-    """«Праздник: Sinterklaasavond · Вечер подарков…» → «🎉 Sinterklaasavond», ниже описание; «Сегодня: Pride — …» →
+    """«Праздник: Sinterklaasavond · Вечер подарков…» → «🎉 Sinterklaasavond · Вечер подарков…» одной строкой; «Сегодня: Pride — …» →
     «🎉 Pride — …»; «Завтра: Koningsdag — …» → «🎉 Завтра · Koningsdag — …» (тут подпись — смысл)."""
     label, sep, rest = str(line).partition(": ")
     if not sep or len(label.split()) > 2:
         label, rest = "", str(line)
     name, _sep, about = rest.partition(" · ")
     head = f"Завтра · {name}" if label == "Завтра" else name
-    b.line(f"🎉 {head.strip()}")
-    if about.strip():
-        b.line(about.strip())
+    b.line(" · ".join(part for part in (f"🎉 {head.strip()}", about.strip()) if part))  # без переноса
     b.spacer()
 
 
@@ -337,14 +335,12 @@ def day_summary(
     # Плановые работы NS на станциях города — только в дни работ.
     works_list = [works for works in rail_works or [] if _works_text(works)]
     if len(works_list) == 1:
-        # «🚧 Haarlem - Alkmaar», ниже «до 30 ноября · меньше поездов» (идут — без начала).
+        # «🚧 Haarlem – Alkmaar · до 30 ноября · меньше поездов» — одной строкой (идут — без начала).
         from util import local_today
         works = works_list[0]
         period = _works_period(works.get("start"), works.get("end"), local_today())
-        b.line(f"🚧 {_works_section(works.get('title'))}")
-        rest = " · ".join(part for part in (period, _works_level(works.get("level"))) if part)
-        if rest:
-            b.line(rest)
+        section = _works_section(works.get("title")).replace(" - ", " – ")
+        b.line("🚧 " + " · ".join(part for part in (section, period, _works_level(works.get("level"))) if part))
         b.spacer()
     elif works_list:
         _works_group(b, works_list)
@@ -418,9 +414,9 @@ def day_summary(
     if quote_text and blocks < _MAX_BLOCKS:
         b.text_line("💭 ")
         b.add(f"«{quote_text}»", MessageEntity.ITALIC)
+        if quote_author:  # автор — в той же строке: «… — Винсент ван Гог»
+            b.text_line(f" — {quote_author}")
         b.newline()
-        if quote_author:  # автор — второй строкой: «— Винсент ван Гог»
-            b.line(f"— {quote_author}")
 
     return b.build_stripped()
 
@@ -469,10 +465,10 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
         kind = {"сингл": "Новый сингл", "EP": "Новый EP"}.get(item.get("genre_label"), "Новый альбом")
         extra.append(("🎧", kind, f"{item.get('artist')} — «{item.get('title')}»"))
     for works in plan.get("works") or []:
-        # «🚧 Haarlem - Alkmaar», ниже «до 30 ноября · меньше поездов» — как в «Моём дне»
+        # «🚧 Haarlem – Alkmaar · до 30 ноября · меньше поездов» — одной строкой, как в «Моём дне»
         period = _works_period(works.get("start"), works.get("end"), plan["day"])
-        extra.append(("🚧", None, _works_section(works.get("title")),
-                      [" · ".join(part for part in (period, _works_level(works.get("level"))) if part)]))
+        extra.append(("🚧", None, " · ".join(part for part in (_works_section(works.get("title")).replace(" - ", " – "),
+                                                             period, _works_level(works.get("level"))) if part)))
     for works in plan.get("works_end") or []:  # «🚆 Поезда как обычно: Haarlem - Alkmaar — работы закончились»
         extra.append(("🚆", "Поезда как обычно", f"{_works_section(works.get('title'))} — работы закончились"))
     # Праздники, события и премьеры — в конце, с описанием: чего ждать завтра.
@@ -486,8 +482,8 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
     for holiday in plan.get("holidays") or []:  # «🎉 Праздник: Sinterklaasavond · Вечер подарков…»
         extra.append(("🎉", None, holiday["name"], [holiday.get("about") or ""]))
     for card in plan.get("events") or []:
-        # «🏙️ Городское событие: Ice skating rink · Waagplein · до 3 января», ниже описание; у концерта имя — в
-        # строке подписи, время и площадка — второй строкой, описание — третьей («Kehlani» → «20:01 · Ziggo Dome…»).
+        # «🏙️ Ice skating rink · Waagplein · до 3 января · Каток…», «🎫 Kehlani · 20:01 · Ziggo Dome… · описание» —
+        # всё одной строкой, без переносов.
         emoji, label, _meta = leisure_ui._event_meta(card)
         until = (f"до {date.fromisoformat(card['end']).day} {_MONTHS_GENITIVE[date.fromisoformat(card['end']).month]}"
                  if str(card.get("end") or "")[:10] > plan["day"].isoformat() else "")
@@ -509,14 +505,12 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
         values = [value for value in meta[:-1] if str(value or "").strip()]  # без даты — она завтра
         extra.append((emoji, "Премьера", with_about([card["name"], *values], card.get("about"))))
     if extra:
-        # Каждый пункт — через пустую строку; у события строки под ним: детали и описание («что это»).
+        # Каждый пункт — одной строкой через пустую строку: детали и описание — через «·», без переносов.
         for entry in extra:
             emoji, label, value, below = (*entry, ())[:4]
+            tail = [cap_sentence(str(line).strip().rstrip(".")) for line in below if str(line or "").strip()]
             b.spacer()
-            b.line(f"{emoji} {_tagged(label, value)}")
-            for line in below:
-                if str(line or "").strip():
-                    b.line(cap_sentence(str(line).strip().rstrip(".")))
+            b.line(f"{emoji} " + " · ".join([_tagged(label, value), *tail]))
     else:
         b.spacer()
         b.italic("Завтра без особых событий — день можно планировать свободно.")
