@@ -352,7 +352,7 @@ def _movie_rebus_of_day(day):
     return leisure_movies.daily_movie_rebus(day)
 
 
-_DAY_CACHE_VERSION = 25  # 25 — без статьи дня (она — утренней рассылкой); 24 — короче: два жанра, заголовок статьи до 60, «облачно, до +2°», работы «до 30 ноября»; 23 — без образа и блюда; кино, статья, город в цифрах, цитата последней; 22 — блюдо по времени суток, событие недели и статья дня из других разделов
+_DAY_CACHE_VERSION = 26  # 26 — шапка «Мой день · Сегодня», дата второй строкой; 25 — без статьи дня (она — утренней рассылкой); 24 — короче: два жанра, заголовок статьи до 60, «облачно, до +2°», работы «до 30 ноября»; 23 — без образа и блюда; кино, статья, город в цифрах, цитата последней; 22 — блюдо по времени суток, событие недели и статья дня из других разделов
 _day_cache = {}  # cid -> {"date":..., "version":..., "text":..., "entities":..., "ts": float}
 
 def reset_day_cache(cid):
@@ -453,14 +453,20 @@ def _cache_misses_ready_sections(cache, cid):
     """Сводка собрана раньше соседних карточек: образ и блюдо в «Моём дне» больше не показываются — пересборка не нужна."""
     return False
 
+def day_switch(selected):
+    """Переключатель «Сегодня | Завтра» в шапке кнопок «Моего дня» и «Плана на завтра»: выбранное — «✅ », в чате
+    зелёной кнопкой."""
+    return [InlineKeyboardButton(("✅ " if selected == key else "□ ") + label, callback_data=data)
+            for key, label, data in (("today", "Сегодня", "m_myday"), ("tomorrow", "Завтра", "plan_tomorrow"))]
+
+
 def _day_menu_kb(cid=None):
     import vacation
     trip = [[InlineKeyboardButton("🏠 Вернуться из отпуска", callback_data="set_vachome")]] \
         if cid is not None and vacation.active(cid) else []
     return InlineKeyboardMarkup([
+        day_switch("today"),  # «Сегодня | Завтра» — переключатель дат первой строкой, внизу кнопок нет
         [InlineKeyboardButton("🗓️ Полный прогноз на сегодня", callback_data="a_w_full")],
-        # «Погода на неделю» — внутри полного прогноза; здесь — план на завтра.
-        [InlineKeyboardButton("🗓️ План на завтра", callback_data="plan_tomorrow")],
         *trip,
         # Блоки сводки настраиваются в «Настройки → Предпочтения → ☀️ Мой день».
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],

@@ -302,7 +302,9 @@ def day_summary(
     trip_day, trip_days = int(vacation.get("day") or 0), int(vacation.get("days") or 0)
     title = ((f"Мой {trip_day} день в отпуске" + (f" из {trip_days}" if trip_days >= trip_day else ""))
              if trip_day > 0 else "Мой день в отпуске") if vacation else "Мой день"
-    b.bold(f"{title} · {header} · {place}".rstrip(" ·"))
+    # Шапка — как у «Плана на завтра»: «**Мой день · Сегодня**», ниже «Сб, 5 декабря · Alkmaar, NL 🇳🇱».
+    b.bold(f"{title} · Сегодня")
+    b.add("\n" + " · ".join(part for part in (header, place) if part))  # одним куском: без пустой строки под заголовком
     b.newline()
     b.spacer()
 
@@ -440,11 +442,14 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
     day = plan["day"]
     weekdays = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
     b = MessageBuilder()
-    # Заголовок — как у «Моего дня»: «План на завтра · Ср, 25 ноября · Alkmaar, NL 🇳🇱», жирным, без эмодзи.
+    # Шапка — та же, что у «Моего дня», но с маркером «Завтра»; дата — жирным (главный ориентир), ниже курсивом
+    # «Предварительный план»: «**Мой день · Завтра**», «**Вс, 6 декабря** · Alkmaar, NL 🇳🇱».
     place = " ".join(part for part in (f"{plan.get('city') or ''}{', ' + plan['cc'] if plan.get('cc') else ''}",
                                        plan.get("flag") or "") if part).strip(" ,")
-    b.bold(" · ".join(part for part in ("План на завтра", f"{weekdays[day.weekday()]}, {day.day} {_MONTHS[day.month - 1]}",
-                                        place) if part))
+    b.bold("Мой день · Завтра")
+    b.add(f"\n{weekdays[day.weekday()]}, {day.day} {_MONTHS[day.month - 1]}", MessageEntity.BOLD)  # без пустой строки
+    b.line(f" · {place}" if place else "")
+    b.italic("Предварительный план")
     b.newline()
     weather_day = plan.get("weather") or {}
     lines = []  # погода одной строкой и велосипед — первым блоком; «Светло» и «Возьми» не показываем
@@ -485,13 +490,20 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
 
     for holiday in plan.get("holidays") or []:  # «🎉 Праздник: Sinterklaasavond · Вечер подарков…»
         extra.append(("🎉", "Праздник", with_about([holiday["name"]], holiday.get("about"), 1)))
-    for card in plan.get("events") or []:  # «🏙️ Городское событие: Ice rink · Waagplein · до 3 января · Каток…»
+    for card in plan.get("events") or []:
+        # «🏙️ Городское событие: Ice skating rink · Waagplein · до 3 января», ниже описание; у концерта имя — в
+        # строке подписи, время и площадка — второй строкой, описание — третьей («Kehlani» → «20:01 · Ziggo Dome…»).
         emoji, label, _meta = leisure_ui._event_meta(card)
         until = (f"до {date.fromisoformat(card['end']).day} {_MONTHS_GENITIVE[date.fromisoformat(card['end']).month]}"
                  if str(card.get("end") or "")[:10] > plan["day"].isoformat() else "")
-        values = [card["name"], card.get("time") or "", card.get("place") or "", until,
-                  "бесплатно" if card.get("free") else "", "твой артист" if card.get("mine") else ""]
-        extra.append((emoji, label, with_about([value for value in values if value], card.get("about"), 1)))
+        details = [value for value in (card.get("time") or "", card.get("place") or "", until,
+                                       "бесплатно" if card.get("free") else "",
+                                       "твой артист" if card.get("mine") else "") if value]
+        about = str(card.get("about") or "").strip()
+        if card.get("kind") == "concert":
+            extra.append((emoji, label, card["name"], [" · ".join(details), about]))
+        else:
+            extra.append((emoji, label, " · ".join([card["name"], *details]), [about]))
     for kind, item in plan.get("week_premieres") or []:  # «🎬 Премьера фильма: Название · драма · описание»
         pick = leisure_ui.today_week_premiere(kind, item)
         meta = [value for value in pick["meta"][1:] if value and not value[:1].isdigit()]  # без «фильм» и даты
@@ -502,14 +514,15 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
         values = [value for value in meta[:-1] if str(value or "").strip()]  # без даты — она завтра
         extra.append((emoji, "Премьера", with_about([card["name"], *values], card.get("about"))))
     if extra:
-        # Каждый пункт — через пустую строку; описание события — сразу под ним: «что это и чем интересно».
+        # Каждый пункт — через пустую строку; у события строки под ним: детали и описание («что это»).
         for entry in extra:
-            emoji, label, value, about = (*entry, "")[:4]
+            emoji, label, value, below = (*entry, ())[:4]
             b.spacer()
             b.text_line(f"{emoji} ")
             b.labeled_line(label, value, lowercase=False)
-            if about:
-                b.line(finish_dot(about[:1].upper() + about[1:]))
+            for line in below:
+                if str(line or "").strip():
+                    b.line(cap_sentence(str(line).strip().rstrip(".")))
     else:
         b.spacer()
         b.italic("Завтра без особых событий — день можно планировать свободно.")

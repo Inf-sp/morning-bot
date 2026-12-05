@@ -18,7 +18,7 @@ def test_plan_has_weather_and_everything_for_tomorrow():
                        "meta": ["фантастика"]}],
         "works": []})
     assert msg.text == (
-        "План на завтра · Ср, 25 ноября · Alkmaar, NL 🇳🇱\n\n"
+        "Мой день · Завтра\nСр, 25 ноября · Alkmaar, NL 🇳🇱\nПредварительный план\n\n"  # шапка «Моего дня»
         "❄️ Погода: облачно, от -1° до +3° · ветер до 5 м/с · наледь утром\n\n"  # без «Светло» и «Возьми»
         "⚠️ Предупреждение: Код жёлтый KNMI — ветер, завтра с 10:00 до 18:00.\n\n"
         "🎉 Праздник: Sinterklaasavond · Вечер подарков.\n\n"  # праздник и события — в конце, описание в той же строке
@@ -122,7 +122,8 @@ def test_events_go_last_with_time_place_and_a_short_description():
                     "place": "Ziggo Dome, Amsterdam", "time": "20:00", "mine": True,
                     "about": "Стадионный рок с оркестром."}],
         "works": [{"title": "Haarlem – Alkmaar", "start": date(2026, 11, 25), "end": date(2026, 11, 30)}]}).text
-    assert text.endswith("🎫 Концерт: Muse · 20:00 · Ziggo Dome, Amsterdam · твой артист · Стадионный рок с оркестром.")
+    # Концерт: имя в строке подписи, время и площадка — второй строкой, описание — третьей.
+    assert text.endswith("🎫 Концерт: Muse\n20:00 · Ziggo Dome, Amsterdam · твой артист\nСтадионный рок с оркестром")
     assert text.index("🚧") < text.index("🎫")
 
 
