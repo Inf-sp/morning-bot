@@ -453,20 +453,14 @@ def _cache_misses_ready_sections(cache, cid):
     """Сводка собрана раньше соседних карточек: образ и блюдо в «Моём дне» больше не показываются — пересборка не нужна."""
     return False
 
-def day_switch(selected):
-    """Переключатель «Сегодня | Завтра» в шапке кнопок «Моего дня» и «Плана на завтра»: выбранное — «✅ », в чате
-    зелёной кнопкой."""
-    return [InlineKeyboardButton(("✅ " if selected == key else "□ ") + label, callback_data=data)
-            for key, label, data in (("today", "Сегодня", "m_myday"), ("tomorrow", "Завтра", "plan_tomorrow"))]
-
-
 def _day_menu_kb(cid=None):
     import vacation
     trip = [[InlineKeyboardButton("🏠 Вернуться из отпуска", callback_data="set_vachome")]] \
         if cid is not None and vacation.active(cid) else []
     return InlineKeyboardMarkup([
-        day_switch("today"),  # «Сегодня | Завтра» — переключатель дат первой строкой, внизу кнопок нет
         [InlineKeyboardButton("🗓️ Полный прогноз на сегодня", callback_data="a_w_full")],
+        # «Погода на неделю» — внутри полного прогноза; здесь — план на завтра.
+        [InlineKeyboardButton("🗓️ План на завтра", callback_data="plan_tomorrow")],
         *trip,
         # Блоки сводки настраиваются в «Настройки → Предпочтения → ☀️ Мой день».
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
