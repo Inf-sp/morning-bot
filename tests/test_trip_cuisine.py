@@ -66,7 +66,7 @@ def test_country_fact_of_day_in_my_day_summary():
     msg = myday_ui.day_summary("Ср, 22 окт", "Cape Town", vacation={
         "country_fact": "В ЮАР 11 официальных языков"})
 
-    assert "💡 Факт дня: В ЮАР 11 официальных языков." in msg.text
+    assert "💡 В ЮАР 11 официальных языков." in msg.text
 
 
 def test_country_facts_keep_mentions_of_other_countries(monkeypatch):
@@ -302,10 +302,10 @@ def test_my_day_trip_lines_are_short():
                  "и она входит в число новых семи чудес природы")
     msg = myday_ui.day_summary("Сб, 24 окт", "Cape Town", vacation={
         "try_dish": {"name": "Банни чоу", "note": "хлеб с карри"}, "country_fact": long_fact})
-    assert "🍽 Попробовать: Банни чоу — хлеб с карри.\n" in msg.text
+    assert "🍽 Попробовать · Банни чоу — хлеб с карри.\n" in msg.text
     assert myday_ui._short_note("Хлеб в виде лодочки, наполненный ароматным карри (обычно говядина или курица), "
                                 "популярно в Дурбане.") == "хлеб в виде лодочки"
-    assert "💡 Факт дня: Столовая гора в Кейптауне — одна из старейших гор мира, ей около 260 миллионов лет." in msg.text
+    assert "💡 Столовая гора в Кейптауне — одна из старейших гор мира, ей около 260 миллионов лет." in msg.text
 
 
 def test_sunset_and_golden_hour_use_trip_timezone(monkeypatch):
@@ -341,9 +341,9 @@ def test_my_day_title_says_which_trip_day():
     assert myday._trip_day({"since": "2026-10-19"}, date(2026, 10, 26)) == 8
     assert myday._trip_day({}, date(2026, 10, 26)) == 0
     msg = myday_ui.day_summary("Пн, 26 октября", "Кейптаун", country="ZA", flag="🇿🇦", vacation={"day": 8})
-    assert msg.text.startswith("Мой 8 день в отпуске · Сегодня\nПн, 26 октября · Кейптаун")
+    assert msg.text.startswith("✈️ Мой 8 день в отпуске\n🇿🇦 Кейптаун · Пн, 26 октября")
     msg = myday_ui.day_summary("Пн, 26 октября", "Кейптаун", country="ZA", flag="🇿🇦", vacation={"day": 8, "days": 16})
-    assert msg.text.startswith("Мой 8 день в отпуске из 16 · Сегодня\nПн, 26 октября")
+    assert msg.text.startswith("✈️ Мой 8 день в отпуске из 16\n🇿🇦 Кейптаун · Пн, 26 октября")
     assert myday._trip_days(date(2026, 10, 19), "2026-11-04") == 16 and myday._trip_days(date(2026, 10, 19), "") == 0
 
 
@@ -611,8 +611,8 @@ def test_my_day_weather_shows_fog_now_instead_of_clear(monkeypatch):
     monkeypatch.setattr(myday, "_holidays", lambda _s, _cid=None: [])
     monkeypatch.setattr(myday, "_premiere_of_day", lambda _cid: None)
     text, _entities = myday._build_day_text("42")
-    line = next(row for row in text.split("\n") if "Погода" in row)
-    assert line.startswith("☁️") and "туман сейчас" in line and "ясно" not in line
+    line = next(row for row in text.split("\n") if "°" in row)  # строка погоды — без подписи, первая с градусами
+    assert line.startswith("☁️") and "туман сейчас" in line.lower() and "ясно" not in line
 
 
 
@@ -660,18 +660,18 @@ def test_my_day_sees_fog_from_knmi_warning_and_low_visibility(monkeypatch):
 
     def weather_line():
         text, _entities = myday._build_day_text("42")
-        return next(row for row in text.split("\n") if "Погода" in row)
+        return next(row for row in text.split("\n") if "°" in row)
 
     # Модель видит «ясно», но видимость 300 м — туман.
     monkeypatch.setattr(myday.weather, "fetch_current_conditions", lambda *_a: {"weathercode": 0, "visibility": 300})
     monkeypatch.setattr(meteoalarm, "warnings_for", lambda *_a, **_k: [])
-    assert weather_line().startswith("☁️") and "туман сейчас" in weather_line()
+    assert weather_line().startswith("☁️") and "туман сейчас" in weather_line().lower()
     # Код и видимость — «ясно», но действует жёлтый код KNMI о тумане.
     monkeypatch.setattr(myday.weather, "fetch_current_conditions", lambda *_a: {"weathercode": 0, "visibility": 20000})
     monkeypatch.setattr(meteoalarm, "warnings_for", lambda *_a, **_k: [
         {"level": 2, "kind": 4, "level_ru": "жёлтый", "onset": today - timedelta(hours=1), "expires": None}])
     line = weather_line()
-    assert line.startswith("☁️") and "туман сейчас" in line and "жёлтый код KNMI" in line
+    assert line.startswith("☁️") and "туман сейчас" in line.lower() and "жёлтый код KNMI" in line
 
 
 def test_trip_brief_lines_for_my_day_useful():

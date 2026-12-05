@@ -8,9 +8,35 @@ from .leisure import trailer_link, youtube_music_link
 from util import cap_sentence
 
 
-def _compact_line(b, emoji, label, content):
-    b.text_line(f"{emoji} ")
-    b.labeled_line(label, content)
+def _emoji_line(b, emoji, text):
+    """Строка сводки без подписи: значок в начале говорит, о чём она («☁️ Облачно, до +6°»), ниже пустая строка."""
+    b.line(f"{emoji} {text}")
+    b.spacer()
+
+
+def _tagged(label, value) -> str:
+    """Строка плана без двоеточия: без подписи — само значение с заглавной («🚲 Сухо 07:00–13:00»); подпись, которая
+    несёт смысл, — через «·» («🎫 Через 3 дня · Muse», «♻️ Вывоз мусора · бумага»)."""
+    value = str(value or "").strip()
+    return f"{label} · {value}" if label else cap_sentence(value)
+
+
+def _place(city, flag) -> str:
+    """«🇳🇱 Alkmaar» — флаг впереди, без кода страны."""
+    return " ".join(part for part in (str(flag or "").strip(), str(city or "").strip()) if part)
+
+
+def _holiday_block(b, line) -> None:
+    """«Праздник: Sinterklaasavond · Вечер подарков…» → «🎉 Sinterklaasavond», ниже описание; «Сегодня: Pride — …» →
+    «🎉 Pride — …»; «Завтра: Koningsdag — …» → «🎉 Завтра · Koningsdag — …» (тут подпись — смысл)."""
+    label, sep, rest = str(line).partition(": ")
+    if not sep or len(label.split()) > 2:
+        label, rest = "", str(line)
+    name, _sep, about = rest.partition(" · ")
+    head = f"Завтра · {name}" if label == "Завтра" else name
+    b.line(f"🎉 {head.strip()}")
+    if about.strip():
+        b.line(about.strip())
     b.spacer()
 
 
@@ -45,15 +71,13 @@ def _works_level(level) -> str:
 
 
 def _works_group(b, works_list) -> None:
-    """Несколько работ — одним блоком: «🚧 **Работы на ЖД:**», пункты «• Amsterdam – Enkhuizen · до 30 ноября»,
+    """Несколько работ — одним блоком: «🚧 Работы на ЖД», пункты «• Amsterdam – Enkhuizen · до 30 ноября»,
     ниже общее «Меньше поездов на обоих направлениях.»; что с поездами разное — у каждого пункта своё."""
     from util import local_today
     today = local_today()
     levels = {_works_level(works.get("level")) for works in works_list}
     same = len(levels) == 1 and "" not in levels
-    b.text_line("🚧 ")
-    b.bold("Работы на ЖД:")
-    b.newline()
+    b.line("🚧 Работы на ЖД")
     for works in works_list:
         section = _works_section(works.get("title")).replace(" - ", " – ")
         period = _works_period(works.get("start"), works.get("end"), today)
@@ -201,7 +225,7 @@ _PREMIERE_LABEL = {"movie": ("🎬", "Премьера в кино"), "series": 
 
 
 def _premiere_line(b: MessageBuilder, item) -> None:
-    """«🎬 Премьера в кино: Уличный боец · боевик · триллер · USA»: название — ссылка на трейлер (у альбома —
+    """«🎬 Премьера в кино · Уличный боец · боевик · триллер · USA»: название — ссылка на трейлер (у альбома —
     на YouTube Music), дальше жанры и страна кратко; у сериала — ещё сезон."""
     kind = item.get("kind")
     emoji, label = _PREMIERE_LABEL.get(kind, _PREMIERE_LABEL["movie"])
@@ -221,9 +245,7 @@ def _premiere_line(b: MessageBuilder, item) -> None:
     name = " ".join(str(name or "").split())
     if not name:
         return
-    b.text_line(f"{emoji} ")
-    b.label(label)
-    b.text_line(" ")
+    b.text_line(f"{emoji} {label} · ")
     b.link(name, url) if url else b.text_line(name)
     joiner = " — " if kind == "music" else " · "  # «Alvvays — «Blue Rev» · Инди · CA»
     values = [" ".join(str(value).split()) for value in meta if str(value or "").strip()]
@@ -289,22 +311,14 @@ def day_summary(
 ):
     """Сводка дня: заголовок, затем по одной строке на блок с пустой строкой между ними."""
     b = MessageBuilder()
-    place = str(city or "").strip()
-    country = str(country or "").strip()
-    flag = str(flag or "").strip()
-    if country:
-        place += f", {country}"
-    if flag:
-        place += f" {flag}"
     vacation = vacation or {}
-    # В отпуске — какой это день поездки: «Мой 8 день в отпуске · Пн, 26 октября · Кейптаун, ZA 🇿🇦»; с датой
-    # возвращения — сколько всего: «Мой 3 день в отпуске из 7».
+    # В отпуске — какой это день поездки: «✈️ Мой 8 день в отпуске», с датой возвращения — «из 7».
     trip_day, trip_days = int(vacation.get("day") or 0), int(vacation.get("days") or 0)
     title = ((f"Мой {trip_day} день в отпуске" + (f" из {trip_days}" if trip_days >= trip_day else ""))
              if trip_day > 0 else "Мой день в отпуске") if vacation else "Мой день"
-    # Шапка — как у «Плана на завтра»: «**Мой день · Сегодня**», ниже «Сб, 5 декабря · Alkmaar, NL 🇳🇱».
-    b.bold(f"{title} · Сегодня")
-    b.add("\n" + " · ".join(part for part in (header, place) if part))  # одним куском: без пустой строки под заголовком
+    # Шапка — две строки: «**☀️ Мой день**», ниже «🇳🇱 Alkmaar · Сб, 5 декабря» (флаг вместо кода страны).
+    b.bold(f"{'✈️' if vacation else '☀️'} {title}")
+    b.add("\n" + " · ".join(part for part in (_place(city, flag), header) if part))
     b.newline()
     b.spacer()
 
@@ -318,19 +332,23 @@ def day_summary(
         bool(city_fact),
     ))
 
-    if weather_line:
-        _compact_line(b, weather_icon, "Погода", weather_line)
-    if air:  # «😷 Воздух: плохой (индекс 65)» / «🌿 Пыльца: берёза — высокая» — только когда есть что сказать
+    if weather_line:  # «☁️ Облачно, до +6° · ветер до 1 м/с» — значок вместо подписи «Погода»
+        _emoji_line(b, weather_icon, cap_sentence(weather_line))
+    if air:  # «😷 Воздух · плохой (индекс 65)» / «🌿 Пыльца · берёза — высокая» — только когда есть что сказать
         emoji, label, line = air
-        _compact_line(b, emoji, label, line)
+        _emoji_line(b, emoji, f"{label} · {line}")
 
     # Плановые работы NS на станциях города — только в дни работ.
     works_list = [works for works in rail_works or [] if _works_text(works)]
     if len(works_list) == 1:
-        # Одной строкой: «Haarlem - Alkmaar до 30 ноября · меньше поездов» (идут — без начала).
+        # «🚧 Haarlem - Alkmaar», ниже «до 30 ноября · меньше поездов» (идут — без начала).
         from util import local_today
-        b.text_line("🚧 ")
-        b.labeled_line("Работы на ЖД", _works_text(works_list[0], local_today()), lowercase=False)
+        works = works_list[0]
+        period = _works_period(works.get("start"), works.get("end"), local_today())
+        b.line(f"🚧 {_works_section(works.get('title'))}")
+        rest = " · ".join(part for part in (period, _works_level(works.get("level"))) if part)
+        if rest:
+            b.line(rest)
         b.spacer()
     elif works_list:
         _works_group(b, works_list)
@@ -338,14 +356,8 @@ def day_summary(
 
 
     # Праздники страны и события города — в день праздника и накануне.
-    for line in holidays or []:  # «🎉 Праздник: Sinterklaasavond · Вечер подарков…» — подпись жирной, как у остальных строк
-        label, sep, rest = str(line).partition(": ")
-        b.text_line("🎉 ")
-        if sep and len(label.split()) <= 2:
-            b.labeled_line(label, rest, lowercase=False)
-        else:
-            b.line(str(line))
-        b.spacer()
+    for line in holidays or []:
+        _holiday_block(b, line)
 
     if vacation.get("country_lines"):
         b.bold("🌍 Страна:")
@@ -356,10 +368,9 @@ def day_summary(
 
     if word_line:
         term, translation = _split_word_translation(word_line)
-        b.text_line("🧠 ")  # как у «Обучения» в главном меню
-        b.label(word_title or "Фраза дня")
+        b.text_line("🧠 ")  # как у «Обучения» в главном меню; без подписи «Фраза дня»
         if term:
-            b.text_line(f" {term}")
+            b.text_line(term)
         if translation:
             b.text_line(" → ")
             b.add(translation, MessageEntity.SPOILER)
@@ -368,36 +379,27 @@ def day_summary(
     elif movie_rebus:
         emoji = str(movie_rebus.get("emoji") or "🎬 ❓").strip()
         answer = str(movie_rebus.get("answer") or "Ответ").strip()
-        b.text_line("🎬 ")
-        b.bold("Ребус дня:")
-        b.text_line(f" {emoji} → ")
+        b.text_line(f"🎬 Ребус дня · {emoji} → ")
         b.add(answer, MessageEntity.SPOILER)
         b.newline()
         b.spacer()
 
     # В отпуске — блюдо, которое стоит попробовать сегодня (главное в меню Кухни).
     dish = vacation.get("try_dish") or {}
-    if str(dish.get("name") or "").strip():  # «🍽 Попробовать: Банни чоу — хлеб с карри.»: название и очень коротко
+    if str(dish.get("name") or "").strip():  # «🍽 Попробовать · Банни чоу — хлеб с карри.»: название и очень коротко
         note = _short_note(dish.get("note"))
-        b.text_line("🍽 ")
-        b.labeled_line("Попробовать", finish_dot(str(dish["name"]).strip() + (f" — {note}" if note else "")),
-                       lowercase=False)
-        b.spacer()
+        _emoji_line(b, "🍽", "Попробовать · " + finish_dot(str(dish["name"]).strip() + (f" — {note}" if note else "")))
 
     # В отпуске — интересный факт о стране, свой на каждый день поездки.
     country_fact = str(vacation.get("country_fact") or "").strip()
     if country_fact:
-        b.text_line("💡 ")
-        b.labeled_line("Факт дня", finish_dot(_short_fact(country_fact)), lowercase=False)
-        b.spacer()
+        _emoji_line(b, "💡", finish_dot(_short_fact(country_fact)))
 
-    # Ближайшее событие недели из «Событий» Досуга: «🎫 Концерт: Muse · 28 ноября 2026 · Ziggo Dome, Amsterdam».
+    # Ближайшее событие недели из «Событий» Досуга: «🎫 Muse · 28 ноября 2026 · Ziggo Dome, Amsterdam».
     if event and str(event.get("name") or "").strip():
         from ui import leisure as leisure_ui
-        emoji, label, meta = leisure_ui._event_meta(event)
-        b.text_line(f"{emoji} ")
-        b.label(label)
-        b.text_line(" ")
+        emoji, _label, meta = leisure_ui._event_meta(event)
+        b.text_line(f"{emoji} ")  # значок говорит, что это: 🎫 концерт, 🏙️ событие города; подписи нет
         name, url = " ".join(str(event["name"]).split()), str(event.get("url") or "")
         b.link(name, url) if url.startswith("http") else b.text_line(name)
         values = [" ".join(str(value).split()) for value in meta if str(value or "").strip()]
@@ -411,20 +413,18 @@ def day_summary(
         _premiere_line(b, premiere)
 
 
-    # Город в цифрах (CBS): «📊 Город в цифрах: В Alkmaar живёт 110 000 человек — данные CBS за 2025 год.»
+    # Город в цифрах (CBS): «📊 В Alkmaar живёт 110 000 человек — данные CBS за 2025 год.»
     if str(city_fact or "").strip():
-        b.text_line("📊 ")
-        b.labeled_line("Город в цифрах", finish_dot(str(city_fact).strip()), lowercase=False)
-        b.spacer()
+        _emoji_line(b, "📊", finish_dot(cap_sentence(str(city_fact))))
 
     quote_text = str(quote_text or "").strip().strip("«»\"")
     quote_author = str(quote_author or "").strip()
     if quote_text and blocks < _MAX_BLOCKS:
         b.text_line("💭 ")
         b.add(f"«{quote_text}»", MessageEntity.ITALIC)
-        if quote_author:
-            b.text_line(f" © {quote_author}")
         b.newline()
+        if quote_author:  # автор — второй строкой: «— Винсент ван Гог»
+            b.line(f"— {quote_author}")
 
     return b.build_stripped()
 
@@ -434,40 +434,38 @@ _TOMORROW_PREMIERE = {"movie": ("🎬", "Премьера фильма"), "serie
 
 
 def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
-    """«План на завтра · Чт, 26 ноября · Alkmaar, NL 🇳🇱», затем «❄️ **Погода:** облачно, от 0° до +2° · ветер до
-    6 м/с · наледь утром и вечером», «🚲 **Велосипед:** сухо 16:00–22:00» (строк «Светло» и «Возьми» нет), ниже по строке
-    «**Подпись:** значение» — KNMI, праздник, события, премьеры, работы на ЖД; пусто — курсивом «Завтра без событий»."""
+    """«**☀️ Мой день · Завтра**», «🇳🇱 Alkmaar · Чт, 26 ноября», «Предварительный план»; ниже строки без подписей с
+    двоеточием — значок вместо подписи: «❄️ Облачно, от 0° до +2° · …», «🚲 Сухо 16:00–22:00»; подпись-смысл — через «·»
+    («♻️ Вывоз мусора · бумага», «🎫 Через 3 дня · Muse»); пусто — курсивом «Завтра без событий»."""
     from ui import leisure as leisure_ui
     from util import _MONTHS
     day = plan["day"]
     weekdays = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
     b = MessageBuilder()
-    # Шапка — та же, что у «Моего дня», но с маркером «Завтра»; дата — жирным (главный ориентир), ниже курсивом
-    # «Предварительный план»: «**Мой день · Завтра**», «**Вс, 6 декабря** · Alkmaar, NL 🇳🇱».
-    place = " ".join(part for part in (f"{plan.get('city') or ''}{', ' + plan['cc'] if plan.get('cc') else ''}",
-                                       plan.get("flag") or "") if part).strip(" ,")
-    b.bold("Мой день · Завтра")
-    b.add(f"\n{weekdays[day.weekday()]}, {day.day} {_MONTHS[day.month - 1]}", MessageEntity.BOLD)  # без пустой строки
-    b.line(f" · {place}" if place else "")
+    # Шапка — та же, что у «Моего дня», но с маркером «Завтра»: «**☀️ Мой день · Завтра**», «🇳🇱 Alkmaar · Вс, 6 декабря»,
+    # ниже курсивом «Предварительный план».
+    date_label = f"{weekdays[day.weekday()]}, {day.day} {_MONTHS[day.month - 1]}"
+    b.bold("☀️ Мой день · Завтра")
+    b.add("\n" + " · ".join(part for part in (_place(plan.get("city"), plan.get("flag")), date_label) if part))
+    b.newline()
     b.italic("Предварительный план")
     b.newline()
     weather_day = plan.get("weather") or {}
     lines = []  # погода одной строкой и велосипед — первым блоком; «Светло» и «Возьми» не показываем
     if weather_day.get("line"):
-        lines.append((weather_day.get("icon") or "🌡️", "Погода", weather_day["line"]))
+        lines.append((weather_day.get("icon") or "🌡️", None, weather_day["line"]))
     if plan.get("bike"):  # «🚲 Велосипед: сухо 08:00–13:00, потом дождь»
-        lines.append(("🚲", "Велосипед", plan["bike"]))
-    for emoji, label, value in lines:  # каждый пункт — через пустую строку
+        lines.append(("🚲", None, plan["bike"]))
+    for emoji, label, value in lines:  # каждый пункт — через пустую строку, значок вместо подписи
         b.spacer()
-        b.text_line(f"{emoji} ")
-        b.labeled_line(label, value)
+        b.line(f"{emoji} {_tagged(label, value)}")
     extra = []
     if plan.get("waste"):  # «♻️ Вывоз мусора: бумага и органика (GFT)» — выставить с вечера
         kinds = plan["waste"]
         extra.append(("♻️", "Вывоз мусора", " и ".join(kinds) if len(kinds) <= 2
                       else ", ".join(kinds[:-1]) + " и " + kinds[-1]))
     for line in plan.get("official") or []:  # «Код жёлтый KNMI — ветер, завтра с 10:00 до 18:00»
-        extra.append(("⚠️", "Предупреждение", finish_dot(line)))
+        extra.append(("⚠️", None, finish_dot(line)))
     for item in plan.get("concerts_soon") or []:  # «🎫 Через 3 дня: Muse · Ziggo Dome, Amsterdam»
         days = (date.fromisoformat(item["date"]) - plan["day"]).days + 1
         place = ", ".join(part for part in (item.get("venue"), item.get("city")) if part)
@@ -477,7 +475,10 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
         kind = {"сингл": "Новый сингл", "EP": "Новый EP"}.get(item.get("genre_label"), "Новый альбом")
         extra.append(("🎧", kind, f"{item.get('artist')} — «{item.get('title')}»"))
     for works in plan.get("works") or []:
-        extra.append(("🚧", "Работы на ЖД", _works_text(works, plan["day"])))  # «… до 30 ноября · меньше поездов»
+        # «🚧 Haarlem - Alkmaar», ниже «до 30 ноября · меньше поездов» — как в «Моём дне»
+        period = _works_period(works.get("start"), works.get("end"), plan["day"])
+        extra.append(("🚧", None, _works_section(works.get("title")),
+                      [" · ".join(part for part in (period, _works_level(works.get("level"))) if part)]))
     for works in plan.get("works_end") or []:  # «🚆 Поезда как обычно: Haarlem - Alkmaar — работы закончились»
         extra.append(("🚆", "Поезда как обычно", f"{_works_section(works.get('title'))} — работы закончились"))
     # Праздники, события и премьеры — в конце, с описанием: чего ждать завтра.
@@ -489,7 +490,7 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
         return " · ".join([*values, finish_dot(about[:1].upper() + about[1:])])
 
     for holiday in plan.get("holidays") or []:  # «🎉 Праздник: Sinterklaasavond · Вечер подарков…»
-        extra.append(("🎉", "Праздник", with_about([holiday["name"]], holiday.get("about"), 1)))
+        extra.append(("🎉", None, holiday["name"], [holiday.get("about") or ""]))
     for card in plan.get("events") or []:
         # «🏙️ Городское событие: Ice skating rink · Waagplein · до 3 января», ниже описание; у концерта имя — в
         # строке подписи, время и площадка — второй строкой, описание — третьей («Kehlani» → «20:01 · Ziggo Dome…»).
@@ -501,9 +502,9 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
                                        "твой артист" if card.get("mine") else "") if value]
         about = str(card.get("about") or "").strip()
         if card.get("kind") == "concert":
-            extra.append((emoji, label, card["name"], [" · ".join(details), about]))
+            extra.append((emoji, None, card["name"], [" · ".join(details), about]))
         else:
-            extra.append((emoji, label, " · ".join([card["name"], *details]), [about]))
+            extra.append((emoji, None, " · ".join([card["name"], *details]), [about]))
     for kind, item in plan.get("week_premieres") or []:  # «🎬 Премьера фильма: Название · драма · описание»
         pick = leisure_ui.today_week_premiere(kind, item)
         meta = [value for value in pick["meta"][1:] if value and not value[:1].isdigit()]  # без «фильм» и даты
@@ -518,8 +519,7 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
         for entry in extra:
             emoji, label, value, below = (*entry, ())[:4]
             b.spacer()
-            b.text_line(f"{emoji} ")
-            b.labeled_line(label, value, lowercase=False)
+            b.line(f"{emoji} {_tagged(label, value)}")
             for line in below:
                 if str(line or "").strip():
                     b.line(cap_sentence(str(line).strip().rstrip(".")))

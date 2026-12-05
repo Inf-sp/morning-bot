@@ -18,12 +18,12 @@ def test_plan_has_weather_and_everything_for_tomorrow():
                        "meta": ["фантастика"]}],
         "works": []})
     assert msg.text == (
-        "Мой день · Завтра\nСр, 25 ноября · Alkmaar, NL 🇳🇱\nПредварительный план\n\n"  # шапка «Моего дня»
-        "❄️ Погода: облачно, от -1° до +3° · ветер до 5 м/с · наледь утром\n\n"  # без «Светло» и «Возьми»
-        "⚠️ Предупреждение: Код жёлтый KNMI — ветер, завтра с 10:00 до 18:00.\n\n"
-        "🎉 Праздник: Sinterklaasavond · Вечер подарков.\n\n"  # праздник и события — в конце, описание в той же строке
-        "🏙️ Городское событие: Ice rink on Waagplein · Waagplein · до 3 января · бесплатно\n\n"  # каждый пункт — с пустой строкой
-        "🎬 Премьера: Дюна · фантастика")
+        "☀️ Мой день · Завтра\n🇳🇱 Alkmaar · Ср, 25 ноября\nПредварительный план\n\n"  # шапка «Моего дня»
+        "❄️ Облачно, от -1° до +3° · ветер до 5 м/с · наледь утром\n\n"  # значок вместо «Погода:»
+        "⚠️ Код жёлтый KNMI — ветер, завтра с 10:00 до 18:00.\n\n"
+        "🎉 Sinterklaasavond\nВечер подарков\n\n"  # праздник — название, ниже описание
+        "🏙️ Ice rink on Waagplein · Waagplein · до 3 января · бесплатно\n\n"  # каждый пункт — с пустой строкой
+        "🎬 Премьера · Дюна · фантастика")
 
 
 def test_empty_tomorrow_is_honest():
@@ -108,11 +108,11 @@ def test_plan_shows_bike_waste_concert_soon_release_and_works_end():
         "concerts_soon": [{"artist": "Muse", "date": "2026-11-28", "venue": "Ziggo Dome", "city": "Amsterdam"}],
         "releases": [{"artist": "Muse", "title": "Unravelling", "genre_label": "сингл"}],
         "works_end": [{"title": "Haarlem – Alkmaar"}]}).text
-    assert "🚲 Велосипед: сухо 07:00–12:00, потом дождь\n" in text and "Возьми" not in text and "Светло" not in text
-    assert "♻️ Вывоз мусора: бумага и органика (GFT)" in text
-    assert "🎫 Через 3 дня: Muse · Ziggo Dome, Amsterdam" in text
-    assert "🎧 Новый сингл: Muse — «Unravelling»" in text
-    assert "🚆 Поезда как обычно: Haarlem - Alkmaar — работы закончились" in text
+    assert "🚲 Сухо 07:00–12:00, потом дождь\n" in text and "Возьми" not in text and "Светло" not in text
+    assert "♻️ Вывоз мусора · бумага и органика (GFT)" in text
+    assert "🎫 Через 3 дня · Muse · Ziggo Dome, Amsterdam" in text
+    assert "🎧 Новый сингл · Muse — «Unravelling»" in text
+    assert "🚆 Поезда как обычно · Haarlem - Alkmaar — работы закончились" in text
 
 
 def test_events_go_last_with_time_place_and_a_short_description():
@@ -122,8 +122,8 @@ def test_events_go_last_with_time_place_and_a_short_description():
                     "place": "Ziggo Dome, Amsterdam", "time": "20:00", "mine": True,
                     "about": "Стадионный рок с оркестром."}],
         "works": [{"title": "Haarlem – Alkmaar", "start": date(2026, 11, 25), "end": date(2026, 11, 30)}]}).text
-    # Концерт: имя в строке подписи, время и площадка — второй строкой, описание — третьей.
-    assert text.endswith("🎫 Концерт: Muse\n20:00 · Ziggo Dome, Amsterdam · твой артист\nСтадионный рок с оркестром")
+    # Концерт: имя первой строкой, время и площадка — второй, описание — третьей.
+    assert text.endswith("🎫 Muse\n20:00 · Ziggo Dome, Amsterdam · твой артист\nСтадионный рок с оркестром")
     assert text.index("🚧") < text.index("🎫")
 
 
@@ -137,11 +137,11 @@ def test_tomorrow_plan_lists_each_item_apart_and_tomorrows_premieres():
                            ("series", {"name": "Blade Runner 2099", "network": "Prime Video",
                                        "release_date": "2026-12-01"})],
         "works": [], "official": [], "holidays": [], "events": [], "premieres": []})
-    assert ("🌧️ Погода: дождь вечером, от +4° до +6° · ветер до 8 м/с\n\n"
-            "🚲 Велосипед: сухо 07:00–19:00, потом дождь\n\n") in msg.text  # пустая строка между пунктами
+    assert ("🌧️ Дождь вечером, от +4° до +6° · ветер до 8 м/с\n\n"
+            "🚲 Сухо 07:00–19:00, потом дождь\n\n") in msg.text  # пустая строка между пунктами
     # Описание премьеры — в той же строке, без переноса.
-    assert "🎬 Премьера фильма: Бумажный тигр (Paper Tiger) · криминал · Два брата втянуты в криминал.\n" in msg.text
-    assert msg.text.endswith("\n\n📺 Новый сериал: Blade Runner 2099 · Prime Video")  # без пустого «· Сериал.»
+    assert "🎬 Премьера фильма · Бумажный тигр (Paper Tiger) · криминал · Два брата втянуты в криминал.\n" in msg.text
+    assert msg.text.endswith("\n\n📺 Новый сериал · Blade Runner 2099 · Prime Video")  # без пустого «· Сериал.»
 
 
 def test_tomorrow_premieres_come_from_the_leisure_feed(monkeypatch):

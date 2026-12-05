@@ -43,7 +43,7 @@ def test_wardrobe_card_uses_current_outfit_labels():
 def test_day_summary_header_shows_country_and_flag():
     message = day_summary("Вт, 4 августа", "Лилль", country="FR", flag="🇫🇷")
 
-    assert message.text.startswith("Мой день · Сегодня\nВт, 4 августа · Лилль, FR 🇫🇷")
+    assert message.text.startswith("☀️ Мой день\n🇫🇷 Лилль · Вт, 4 августа")  # флаг вместо кода страны
 
 
 def test_day_summary_puts_quote_after_movie_rebus():
@@ -54,10 +54,10 @@ def test_day_summary_puts_quote_after_movie_rebus():
         quote_author="Эрнест Хемингуэй",
     )
 
-    assert "🎬 Ребус дня: 🦈 🌊 👨‍🔬 → Челюсти" in message.text
+    assert "🎬 Ребус дня · 🦈 🌊 👨‍🔬 → Челюсти" in message.text
     assert "🎫 Афиша" not in message.text
     assert message.text.endswith(
-        "💭 «Человека можно уничтожить, но нельзя победить.» © Эрнест Хемингуэй"
+        "💭 «Человека можно уничтожить, но нельзя победить.»\n— Эрнест Хемингуэй"
     )
     spoiler = next(entity for entity in message.entities if entity.type == MessageEntity.SPOILER)
     assert message.text.encode("utf-16-le")[spoiler.offset * 2:(spoiler.offset + spoiler.length) * 2].decode("utf-16-le") == "Челюсти"
@@ -74,7 +74,7 @@ def test_day_summary_has_no_restaurant_line():
 def test_day_summary_word_keeps_capital_letter_after_label():
     message = day_summary("Пн, 20 июля", "Алкмар", word_line="tijd → время")
 
-    assert "🧠 Фраза дня: Tijd → Время" in message.text
+    assert "🧠 Tijd → Время" in message.text
 
 
 def test_free_text_formatter_applies_same_rule_to_plain_and_markdown_labels():

@@ -49,7 +49,7 @@ def test_day_summary_keeps_only_compact_weather_block():
         weather_line="до +21°C · Дождь днём и вечером · Ветер до 10 м/с",
     )
 
-    assert "🌧️ Погода: до +21°C · Дождь днём и вечером · Ветер до 10 м/с" in message.text
+    assert "🌧️ До +21°C · Дождь днём и вечером · Ветер до 10 м/с" in message.text
     assert "влажност" not in message.text.lower()
     assert "100%" not in message.text
 
@@ -88,7 +88,7 @@ def test_day_summary_keeps_capitalized_dictionary_translation_after_arrow():
         word_lang="nl",
     )
 
-    assert "🧠 Фраза дня: Slim → Худой, умный." in message.text
+    assert "🧠 Slim → Худой, умный." in message.text
     assert "→ Худой" in message.text
 
 
@@ -172,7 +172,7 @@ def test_day_summary_drops_the_quote_on_a_busy_day():
     from ui import myday as myday_ui
     calm = myday_ui.day_summary("Пт", "Alkmaar", weather_line="до +15°C", word_line="Doe maar → Не торопись",
                                 quote_text="Цитата", quote_author="Автор")
-    assert calm.text.endswith("💭 «Цитата» © Автор")
+    assert calm.text.endswith("💭 «Цитата»\n— Автор")
     busy = myday_ui.day_summary(
         "Пт", "Alkmaar", weather_line="до +15°C", word_line="Doe maar → Не торопись",
         holidays=["Сегодня: Sint Maarten — день святого Мартина", "Сегодня: Lichtjesavond — вечер огней",
@@ -186,7 +186,7 @@ def test_day_summary_drops_the_quote_on_a_busy_day():
     assert "Образ" not in busy.text and "🍳" not in busy.text  # образа и блюда в «Моём дне» нет
     assert "📰" not in busy.text  # статьи — утренней рассылкой, не в сводке
     # Порядок: событие, кино, город в цифрах.
-    order = [busy.text.index(part) for part in ("🎫 Концерт: Muse", "📺 Премьера сериала", "📊 Город в цифрах")]
+    order = [busy.text.index(part) for part in ("🎫 Muse", "📺 Премьера сериала", "📊 В Alkmaar")]
     assert order == sorted(order)
 
 
@@ -203,4 +203,4 @@ def test_premiere_line_is_short():
         "Ср", "Alkmaar",
         premiere={"kind": "movie", "title": "Билли и мир магии",
                   "genres": "приключения, анимация, семейный, фэнтези, комедия", "country_label": "🇺🇸 USA"}).text
-    assert text.endswith("🎬 Премьера в кино: Билли и мир магии · приключения · анимация")  # два жанра, без USA
+    assert text.endswith("🎬 Премьера в кино · Билли и мир магии · приключения · анимация")  # два жанра, без USA

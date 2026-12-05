@@ -199,7 +199,7 @@ def test_country_block_and_summary_lines():
     text = myday_ui.day_summary("Пн, 12 окт", "Кейптаун", word_line="Dankie → Спасибо", vacation={
         "country_lines": [("Столица", "Pretoria")]}).text
     assert "В отпуске" not in text and "дома" not in text  # строку «✈️ В отпуске … · дома …» не пишем
-    assert "🌍 Страна:\nСтолица: Pretoria" in text and "🧠 Фраза дня: Dankie → Спасибо" in text  # в отпуске — фраза страны
+    assert "🌍 Страна:\nСтолица: Pretoria" in text and "🧠 Dankie → Спасибо" in text  # в отпуске — фраза страны
     assert "Разговорник" not in text
 
 
@@ -576,7 +576,7 @@ def test_trip_facts_are_one_per_day_and_built_once_per_topic_and_country(monkeyp
 def test_my_day_on_trip_shows_the_dish_to_try_today():
     text = myday_ui.day_summary("Пт, 16 окт", "Кейптаун", vacation={
         "try_dish": {"name": "Брай", "note": "Мясо на открытом огне"}}).text
-    assert "🍽 Попробовать: Брай — мясо на открытом огне." in text  # название и очень коротко, что это
+    assert "🍽 Попробовать · Брай — мясо на открытом огне." in text  # название и очень коротко, что это
     assert "Попробовать" not in myday_ui.day_summary("Пт", "Алкмар").text  # дома строки нет
 
 
@@ -742,8 +742,8 @@ def test_every_trip_screen_says_in_the_title_that_it_is_a_vacation():
     assert title(leisure_ui.trip_leisure_screen("Кейптаун", {}, flag="🇿🇦")) == "🇿🇦 Досуг в отпуске · Кейптаун"
     assert title(myday_ui.day_summary("Суббота, 17 октября", "Кейптаун", country="ZA", flag="🇿🇦",
                                       vacation={"country_lines": []})).startswith(
-        "Мой день в отпуске · Сегодня")
-    assert title(myday_ui.day_summary("Суббота, 17 октября", "Alkmaar")).startswith("Мой день · Сегодня")
+        "✈️ Мой день в отпуске")
+    assert title(myday_ui.day_summary("Суббота, 17 октября", "Alkmaar")).startswith("☀️ Мой день")
     assert title(settings_ui.settings_trip("Кейптаун, ЮАР 🇿🇦")) == "🎚️ Настройки в отпуске"
     assert title(settings_ui.settings_home("Alkmaar")) == "🎚️ Настройки"
     # Кухня и Обучение уже были «… в отпуске».
