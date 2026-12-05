@@ -202,19 +202,28 @@ def _grammar_lesson(phrase) -> dict:
         if len(candidate) > _EXPLAIN_MAX:
             break
         explain = candidate
-    meaning = _without_period(meaning)
+    meaning = _without_period(str(meaning or "").strip().strip("«»\"'"))  # «Должно быть» → Должно быть
     parts = _meaning_parts(meaning)
     # Значения через « · »: первое — с заглавной, остальные — со строчной («Кроме того · к тому же»), аббревиатуры как есть.
     meaning = " · ".join([*parts[:1], *(part if part[:2].isalpha() and part[:2].isupper() else part[:1].lower() + part[1:] for part in parts[1:])])
     # Примеры — фраза → перевод с точкой: «Je moet blijven oefenen → Тебе нужно продолжать тренироваться.»; у
     # карточки — два разных (середина и начало предложения, утверждение и вопрос), без неё — один.
     pairs = pairs or ([(example, translation)] if example and translation else [])
+    # Пример, который уже есть в разборе («… например, Dat moet hij zijn — это, должно быть, он»), не повторяем;
+    # повторяются все — остаётся первый, чтобы пример не пропал.
+    plain = _plain(explain)
+    pairs = [pair for pair in pairs if not (pair[0] and _plain(pair[0]) in plain)] or pairs[:1]
     examples = [f"{_without_period(text)} → {_with_period(meaning_ru)}" for text, meaning_ru in pairs[:2]
                 if text and meaning_ru]
     if not examples and example:
         examples = [_without_period(example)]
     return {"term": _without_period(term), "pos": pos, "meaning": meaning[:1].upper() + meaning[1:],
             "explain": explain[:1].upper() + explain[1:], "examples": examples}
+
+
+def _plain(text) -> str:
+    """Для сравнения фраз: без регистра, знаков препинания и кавычек — «Dat moet hij zijn.» ≈ «dat moet hij zijn»."""
+    return " ".join(re.sub(r"[^\w\s]", " ", str(text or "").casefold()).split())
 
 
 _CLAUSE_WORD = re.compile(r"(что|чтобы|если|когда|как|который|которая|которое|которые|где|куда|ли|хотя|потому|раз)\b",

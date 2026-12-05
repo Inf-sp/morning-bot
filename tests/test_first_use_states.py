@@ -645,6 +645,21 @@ def test_term_comes_first_and_explanation_is_three_sentences_without_the_term():
     assert menu_ui._meaning_parts("кроме того, к тому же") == ["кроме того", "к тому же"]
 
 
+def test_example_already_in_explanation_is_not_repeated_and_meaning_has_no_quotes():
+    import live_language
+    card = live_language._clean_card({"pos": "", "meaning": "«Должно быть»",
+                                      "explain": "Moeten — уверенное предположение: Dat moet hij zijn — это, должно "
+                                                 "быть, он. Не путай с обычным «быть обязанным».",
+                                      "examples": [{"text": "Dat moet hij zijn.", "translation": "Это, должно быть, он."},
+                                                   {"text": "Je moet wel moe zijn na zo'n reis.",
+                                                    "translation": "Ты, должно быть, устал после такой поездки."}]})
+    text = menu_ui.learning_menu({"has_material": True, "lang_code": "nl", "live_language": {
+        "id": "nl-274", "topic": "Moeten (предположение)", "card": card}}).text
+    assert "Moeten (предположение) → Должно быть\n" in text
+    assert "Пример: Je moet wel moe zijn na zo'n reis → Ты, должно быть, устал после такой поездки." in text
+    assert text.count("Dat moet hij zijn") == 1 and "Примеры:" not in text
+
+
 def test_grammar_card_is_built_once_and_rejects_bad_answers(monkeypatch):
     import live_language
     assert live_language._clean_card({**_BOVENDIEN_CARD, "explain": ""}) is None  # нужно объяснение
