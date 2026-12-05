@@ -105,12 +105,17 @@ def movie_check_result(tm, result, own=False) -> MessageSpec:
         meta.append(str(tm["genres"]))
     b.spacer()
     b.line(" · ".join(meta))
+    hook = str(result.get("hook") or "").strip()
+    if hook:  # затравка сюжета — чтобы заинтересовать, без спойлеров
+        b.spacer()
+        b.line(hook if hook[-1] in ".!?…" else hook + ".")
     if own:
         b.spacer()
         b.line("Он уже в твоей фильмотеке.")
     b.spacer()
     if result.get("similar"):
         b.labeled_list("Похоже на", result["similar"])
+        b.spacer()  # пустая строка между списком и «Приговор:»
     verdict = _CHECK_VERDICT_TEXT.get(result.get("verdict"), _CHECK_VERDICT_TEXT["maybe"])
     reason = str(result.get("reason") or "").strip().rstrip(".")
     b.labeled_line("Приговор", f"{verdict} — {reason[:1].lower()}{reason[1:]}." if reason else f"{verdict}.",

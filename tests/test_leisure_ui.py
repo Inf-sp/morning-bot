@@ -306,7 +306,7 @@ def test_movie_list_keeps_add_above_navigation_without_edit_button(monkeypatch):
         cleanup._views.pop(view_id, None)
 
     rows = _labels(bot.message["reply_markup"])
-    assert rows[0] == ["✅ Добавить фильм или сериал"]
+    assert rows[0] == ["✅ Добавить в фильмотеку"]
     assert ["📝 Выбрать предпочтения"] in rows
     assert all("✏️ Изменить" not in row for row in rows)
 
@@ -341,7 +341,7 @@ def test_favorite_movies_open_genre_and_poster_card(monkeypatch):
 
     labels = _labels(bot.messages[0]["reply_markup"])
     assert bot.messages[0]["text"].startswith("🎚️ Моя фильмотека · 2 фильма/сериала\n\n")
-    assert labels[0] == ["✅ Добавить фильм или сериал"]
+    assert labels[0] == ["✅ Добавить в фильмотеку"]
     assert ["📝 Выбрать предпочтения"] in labels
     genre_callback = next(
         row[0].callback_data
