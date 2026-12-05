@@ -35,11 +35,11 @@ def test_summary_screen_is_compact_like_the_owner_sample():
         "🌅 08:34 → 🌇 16:29 · 7 ч 55 мин светлого времени\n⚠️ Код жёлтый KNMI — ветер, завтра с 10:00 до 18:00\n"
         "🚧 Amsterdam Centraal - Schiphol Airport")
     assert "\n🎉 Sinterklaasavond — вечер подарков и шуточных стихов\n\n🎤 Концерты\n" in text
-    assert ("▸ 6 дек · 20:00 · Kehlani · поп\n▸ 7 дек · Fifi Bridgers · инди-рок\n▸ 11–13 дек · Rock Fest · рок"
+    assert ("• 6 дек · 20:00 · Kehlani · поп\n• 7 дек · Fifi Bridgers · инди-рок\n• 11–13 дек · Rock Fest · рок"
             in text)
-    assert "🎄 Праздники\n▸ до 27 дек · Christmas Village Amsterdam\n   огни, шалаши, тёплые напитки" in text
-    assert "🖼️ Выставки\n▸ до 11 янв · Van Gogh and the Roulins\n" in text
-    assert text.endswith("🍽️ Новые места\n▸ 2 дек · Café Noord\n   кофейня у воды, выпечка")
+    assert "🎄 Праздники\n• до 27 дек · Christmas Village Amsterdam\n   огни, шалаши, тёплые напитки" in text
+    assert "🖼️ Выставки\n• до 11 янв · Van Gogh and the Roulins\n" in text
+    assert text.endswith("🍽️ Новые места\n• 2 дек · Café Noord\n   кофейня у воды, выпечка")
 
 
 def test_short_dates():

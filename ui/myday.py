@@ -582,7 +582,7 @@ def city_check(summary) -> MessageSpec:
     """Сводка «Проверить поездку» — свой компактный вид по просьбе владельца (исключение из «**Подпись:** значение»):
     «**🇳🇱 Амстердам · Вс, 6 декабря**», ниже одним блоком короткие строки со значком (погода, ветер, свет, KNMI, ЖД,
     время и валюта за границей, праздник), затем блоки «**🎤 Концерты**», «**🎄 Праздники**», «**🖼️ Выставки**»,
-    «**🍽️ Новые места**» пунктами «▸ дата · …»; у праздников, выставок и мест — пояснение второй строкой с отступом."""
+    «**🍽️ Новые места**» пунктами «• дата · …»; у праздников, выставок и мест — пояснение второй строкой с отступом."""
     from util import _MONTHS
     from ui import vacation as vacation_ui
     day = summary["day"]
@@ -618,8 +618,8 @@ def city_check(summary) -> MessageSpec:
         b.bold("🎤 Концерты")
         b.newline()
         for event in concerts:
-            b.line("▸ " + " · ".join(part for part in (_short_dates(event, day), event.get("time") or "", event["name"],
-                                                       _lower_first(event.get("about"))) if part))
+            b.bullet(" · ".join(part for part in (_short_dates(event, day), event.get("time") or "", event["name"],
+                                                   _lower_first(event.get("about"))) if part))
     for title, key in (("🎄 Праздники", "festive"), ("🖼️ Выставки", "exhibitions"), ("🍽️ Новые места", "openings")):
         events = summary.get(key) or []
         if not events:
@@ -629,7 +629,7 @@ def city_check(summary) -> MessageSpec:
         b.bold(title)
         b.newline()
         for event in events:
-            b.line(f"▸ {_short_dates(event, day)} · {event['name']}")
+            b.bullet(f"{_short_dates(event, day)} · {event['name']}")
             if str(event.get("about") or "").strip():
                 b.line(f"   {_lower_first(event['about']).rstrip('.')}")
     if not found:
