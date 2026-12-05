@@ -640,17 +640,9 @@ def dish_recipe_unavailable(name, meal=""):
 
 
 def mine_recipe_kb(meal="", cuisine=""):
-    """Под рецептом «Из моих продуктов»: «Другой рецепт» — сразу новый рецепт того же вида и кухни
-    (food_mine_m_<вид>_<кухня>, без выбранной кухни — any), «Выбрать кухню» — список кухонь для того же вида,
-    «Назад» — снова выбор вида блюда (food_mine). Без вида — старые кнопки из истории чата."""
-    if not meal:
-        return InlineKeyboardMarkup([[InlineKeyboardButton("✨ Другой рецепт", callback_data="food_mine_pick")],
-                                     nav_row("m_food")])
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("✨ Другой рецепт", callback_data=f"food_mine_m_{meal}_{cuisine or 'any'}")],
-        [InlineKeyboardButton("Выбрать кухню", callback_data=f"food_mine_pick_{meal}_{cuisine or 'any'}")],
-        nav_row("food_mine"),
-    ])
+    """Под рецептом «Из моих продуктов» — финальный экран: только «Назад | Главная». «Назад» — выбор кухни для того
+    же вида (food_mine_k_<вид>): там и другой рецепт, и другая кухня; без вида — выбор вида блюда (food_mine)."""
+    return InlineKeyboardMarkup([nav_row(f"food_mine_k_{meal}" if meal else "food_mine")])
 
 
 def mine_kinds_kb():
