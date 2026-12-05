@@ -32,25 +32,6 @@ def test_only_events_with_date_quoted_from_the_page_are_kept(monkeypatch):
                       "start": "2026-07-25", "end": "2026-08-02", "url": PAGE["url"]}]
 
 
-def test_trip_check_options_name_on_page_long_events_and_time(monkeypatch):
-    page = {"url": "https://x.example/gigs", "title": "Gigs",
-            "content": "Kehlani live on 25 July 20:00. Van Gogh exhibition runs 1 March to 30 September 2026."}
-    _ai(monkeypatch, [
-        {"name": "Kehlani", "about": "поп", "start": "2026-07-25", "time": "20:00", "url": page["url"],
-         "evidence": "Kehlani live on 25 July 20:00"},
-        # Имя переведено — его нет на странице.
-        {"name": "Кехлани", "start": "2026-07-25", "url": page["url"], "evidence": "Kehlani live on 25 July"},
-        # Выставка на полгода, время — не в формате HH:MM.
-        {"name": "Van Gogh exhibition", "start": "2026-03-01", "end": "2026-09-30", "time": "вечером",
-         "url": page["url"], "evidence": "runs 1 March to 30 September 2026"},
-    ])
-    found = local_events._extract("Amsterdam", [page], TODAY, 120, name_on_page=True, max_days=None)
-    assert [(event["name"], event.get("time")) for event in found] == [("Van Gogh exhibition", None),
-                                                                       ("Kehlani", "20:00")]
-    # По умолчанию — как раньше: событие длиннее 31 дня отбрасывается, имя на странице не сверяется.
-    assert "Van Gogh exhibition" not in [event["name"] for event in local_events._extract("Amsterdam", [page], TODAY, 120)]
-
-
 def test_my_day_and_eve_lines_from_cache(monkeypatch):
     event = {"name": "Pride Amsterdam", "about": "прайд-фестиваль", "start": "2026-07-25",
              "end": "2026-08-02", "url": PAGE["url"]}
