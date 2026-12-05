@@ -140,10 +140,14 @@ def outfit_studio_screen(title, look, details="") -> MessageSpec:
     if about:
         b.line(_upper_first(about))
     _look_groups(b, look.get("items") or [])
-    details = _clean_text(details)
-    if details:
+    if isinstance(details, (list, tuple)):
+        details = ", ".join(str(item) for item in details)
+    # Сохранённое раньше «['ремень', 'часы'].» — без скобок и кавычек списка.
+    details = _clean_text(re.sub(r"[\[\]'\"]", "", str(details or "")))
+    if details:  # подсказка внизу экрана — курсивом, без жирной подписи
         b.spacer()
-        b.labeled_line("Детали образа", details)
+        b.italic(f"Детали образа: {details[:1].lower() + details[1:].rstrip('.')}.")
+        b.newline()
     return b.build_stripped()
 
 

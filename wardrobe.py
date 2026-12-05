@@ -303,14 +303,9 @@ def occasion_kb():
 
 
 def occasion_look_kb(occasion, index=0, total=1):
-    """Под пересобранным образом: «✨ Другой образ» — следующий образ того же повода (повод заново не выбирается;
-    w_occ_p_<повод>_<n>, по кругу по набору дня, без листания), ниже «Назад» — главный экран Гардероба (m_wardrobe)
-    | «Главная»."""
-    occasion = wardrobe_occasions.key(occasion) or "daily"
-    rows = []
-    if total > 1:
-        rows.append([InlineKeyboardButton("✨ Другой образ", callback_data=f"w_occ_p_{occasion}_{(index + 1) % total}")])
-    return InlineKeyboardMarkup([*rows, nav_row("m_wardrobe")])
+    """Под пересобранным образом — только «Назад | Главная»: «Назад» — снова выбор повода (w_create), там и другой
+    образ. Старые кнопки «Другой образ» (w_occ_p_<повод>_<n>) из истории чата работают."""
+    return InlineKeyboardMarkup([nav_row("w_create")])
 
 
 _OCCASION_POOL = 12  # комплектов-кандидатов для «Других образов»
