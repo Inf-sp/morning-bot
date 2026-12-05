@@ -449,7 +449,39 @@ def has_wardrobe_items(cid) -> bool:
     return bool(store.wardrobe_to_text(store.load_wardrobe(cid)).strip())
 
 
-def _no_outfit_screen(result_kb, alternative=False, anchored=False):
+_MISSING_NAMES = {"Верх": "футболка или рубашка", "Низ": "брюки или джинсы", "Обувь": "обувь"}
+
+
+def _weather_reason(ctx) -> str:
+    """«для дождя», «для мороза», «для жары», «для холода»; обычная погода — «на сегодняшнюю погоду»."""
+    low = wardrobe_rules.feels_low(ctx)
+    if ctx.get("has_rain"):
+        return "для дождя"
+    if low is not None and low <= wardrobe_rules.FROST_FEELS:
+        return "для мороза"
+    if ctx.get("hot"):
+        return "для жары"
+    if low is not None and low < 10:
+        return "для холода"
+    return "на сегодняшнюю погоду"
+
+
+def missing_for_outfit(w, weather_ctx, occasion="") -> list:
+    """Чего не хватает для образа: обязательные зоны (верх, низ, обувь), где после правил погоды не осталось вещей —
+    «обувь для дождя» (вещи есть, но не по погоде) или «брюки или джинсы» (в шкафу их нет вовсе)."""
+    from wardrobe_outfit import select_outfit_candidates
+    candidates = select_outfit_candidates(w, weather_ctx, occasion)
+    reason = _weather_reason(weather_ctx or {})
+    missing = []
+    for zone, name in _MISSING_NAMES.items():
+        if candidates.get(zone):
+            continue
+        has_any = any((w.get("zones", {}).get(zone, {}) or {}).values())
+        missing.append(f"{name} {reason}" if has_any else name)
+    return missing
+
+
+def _no_outfit_screen(result_kb, alternative=False, anchored=False, missing=None):
     if anchored:
         return (
             "С этой вещью полный образ пока не собрать: в шкафу не хватает подходящих к ней верха, низа или обуви.",
@@ -460,11 +492,15 @@ def _no_outfit_screen(result_kb, alternative=False, anchored=False):
             "Другого полноценного комплекта для этих условий сейчас нет.",
             result_kb,
         )
-    text = (
-        f"<b>{ui_label('no_outfit', 'Не нашлось подходящего образа')}</b>\n\n"
-        "В шкафу не хватает вещей на сегодняшнюю погоду. Добавь ещё немного одежды."
-    )
-    return text, result_kb
+    title = f"<b>{ui_label('no_outfit', 'Не нашлось подходящего образа')}</b>\n\n"
+    if missing:  # что именно: «Не хватает: обувь для дождя» (два и больше — пунктами)
+        import html
+        items = [html.escape(item) for item in missing]
+        body = (f"<b>Не хватает:</b> {items[0]}" if len(items) == 1
+                else "<b>Не хватает:</b>\n" + "\n".join(f"• {item}" for item in items))
+        return title + body + "\n\n<i>Добавь в шкаф — и образ соберётся.</i>", result_kb
+    # Обязательные вещи есть, но вместе не сочетаются (цвет, стиль, повод).
+    return title + "Вещи в шкафу пока не складываются в цельный образ. Добавь ещё немного одежды.", result_kb
 
 
 def _look_data(cid, w, best_sorted, weather_ctx, flags, selected_styles, previous_style_tip=None) -> dict:
@@ -648,7 +684,11 @@ async def send_occasion(bot, cid, occasion, status=None, q=None):
     msg, kb = _studio_page(cid, occasion, entry, 0) if entry else (None, None)
     if msg is None:
         kb = occasion_look_kb(occasion)
-        text, _kb_unused = _no_outfit_screen(kb)
+        w = await migrate_item_attrs(cid, store.load_wardrobe(cid))
+        import wardrobe_suitcase
+        w = wardrobe_suitcase.packed_wardrobe(cid, w)
+        weather_ctx, _flags = await asyncio.to_thread(_wear_weather, store.get_settings(cid), cid)
+        text, _kb_unused = _no_outfit_screen(kb, missing=missing_for_outfit(w, weather_ctx, occasion))
         if status is not None:
             await status.replace(text, parse_mode="HTML", reply_markup=kb)
         else:
@@ -795,7 +835,8 @@ async def send_looks(bot, cid, status=None, kb=None, previous_item_ids=None,
         if silent:
             return
         no_text, no_kb = _no_outfit_screen(
-            result_kb, alternative=bool(previous_item_ids), anchored=bool(anchor_id))
+            result_kb, alternative=bool(previous_item_ids), anchored=bool(anchor_id),
+            missing=missing_for_outfit(w, weather_ctx))
         if status is not None:
             await status.replace(no_text, parse_mode="HTML", reply_markup=no_kb)
         else:

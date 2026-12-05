@@ -214,3 +214,14 @@ def test_details_from_a_list_are_plain_and_italic():
         msg = wardrobe_ui.outfit_studio_screen({"occasion": "Работа", "occasion_emoji": "💼"}, {"items": []}, details)
         assert msg.text.endswith("Детали образа: ремень, часы.")
         assert msg.entities[-1].type == MessageEntity.ITALIC
+
+
+def test_no_outfit_screen_says_what_exactly_is_missing():
+    import wardrobe
+    w = {"zones": {"Верх": {"Футболки": [{"id": "1", "name": "Белая футболка", "zone": "Верх"}]},
+                   "Низ": {"Шорты": [{"id": "2", "name": "Синие шорты", "zone": "Низ"}]}, "Обувь": {}}}
+    missing = wardrobe.missing_for_outfit(w, {"has_rain": True, "feels_min": 3, "tmin": 3, "tmax": 6})
+    assert missing == ["брюки или джинсы для дождя", "обувь"]  # шорты есть, но не для дождя; обуви нет вовсе
+    text = wardrobe._no_outfit_screen(None, missing=missing)[0]
+    assert "<b>Не хватает:</b>\n• брюки или джинсы для дождя\n• обувь" in text
+    assert wardrobe._no_outfit_screen(None, missing=["обувь"])[0].count("<b>Не хватает:</b> обувь") == 1
