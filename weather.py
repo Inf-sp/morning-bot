@@ -661,16 +661,16 @@ def current_period_label(now):
 
 
 def _daylight_line(sunrise, sunset) -> str:
-    """«🌅 08:34 · 🌇 16:28 · светло 7 ч 54 мин»; одного времени нет — только то, что есть."""
+    """«Восход 08:34 · закат 16:28 · светло 7 ч 54 мин»; одного времени нет — только то, что есть."""
     if not (sunrise and sunset):
-        return f"🌅 {sunrise}" if sunrise else f"🌇 {sunset}" if sunset else ""
+        return f"Восход {sunrise}" if sunrise else f"Закат {sunset}" if sunset else ""
     try:
         (h1, m1), (h2, m2) = (map(int, str(sunrise).split(":")[:2]), map(int, str(sunset).split(":")[:2]))
         minutes = (h2 * 60 + m2) - (h1 * 60 + m1)
     except ValueError:
         minutes = 0
     length = f" · светло {minutes // 60} ч {minutes % 60:02d} мин" if minutes > 0 else ""
-    return f"🌅 {sunrise} · 🌇 {sunset}{length}"
+    return f"Восход {sunrise} · закат {sunset}{length}"
 
 
 # ---------- отправка ----------
@@ -731,22 +731,22 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
         local = await asyncio.to_thread(vacation.local_tz, cid)  # в отпуске — время места, не Амстердама
         sunrise = _clock((d.get("sunrise") or [""])[0], local)
         sunset = _clock((d.get("sunset") or [""])[0], local)
-        sunrise_line = _daylight_line(sunrise, sunset)  # «🌅 08:34 · 🌇 16:28 · светло 7 ч 54 мин»
+        sunrise_line = _daylight_line(sunrise, sunset)  # «Восход 08:34 · закат 16:28 · светло 7 ч 54 мин»
         # Вечерний золотой час — по координатам города, без внешних API; идёт в «Полезно».
         # Золотой час — отдельной строкой под частями суток, если он ещё впереди; совет — курсивом в самом низу.
         today_local = datetime.now(local)
         window = None
         if s.get("lat") is not None and s.get("lon") is not None:
             window = sun.light_windows(float(s["lat"]), float(s["lon"]), today_local.date(), local)["evening_golden"]
-        if window and window[1] > today_local:  # «📸 Золотой час с 15:25 по 16:53»
+        if window and window[1] > today_local:  # «Золотой час с 15:25 по 16:53»
             span = sun.evening_golden_range(s.get("lat"), s.get("lon"), today_local.date(), local)
-            golden = f"📸 Золотой час {span}" if span else ""
-        else:  # сегодняшний уже прошёл — завтрашний: «📸 Золотой час завтра с 15:34 по 16:58»
+            golden = f"Золотой час {span}" if span else ""
+        else:  # сегодняшний уже прошёл — завтрашний: «Золотой час завтра с 15:34 по 16:58»
             span = sun.evening_golden_range(s.get("lat"), s.get("lon"), today_local.date() + timedelta(days=1), local)
-            golden = f"📸 Золотой час завтра {span}" if span else ""
+            golden = f"Золотой час завтра {span}" if span else ""
         sunset_line = golden
         advice = _qualitative_outlook([day_conditions(data, 1)], "Завтра")
-        dry_line = "🌂 Без дождя" if dry else ""
+        dry_line = "Без дождя" if dry else ""
         kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(weather_ui.WEEK_FORECAST_BUTTON, callback_data="a_w_week")],
             nav_row("m_myday"),

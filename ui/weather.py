@@ -85,7 +85,7 @@ def weather_warning(events, when="", icon="⚠️", country="", city="", tomorro
 
 
 def full_forecast(header, current, periods, sunrise_line="", sunset_line="", advice="", place_line="", dry_line=""):
-    """«**🌤 Полный прогноз**», «🇳🇱 Alkmaar · Сб, 5 декабря»; свет, части суток, «🌂 Без дождя», «📸 Золотой час…»,
+    """«**🌤 Полный прогноз**», «🇳🇱 Alkmaar · Сб, 5 декабря»; свет, части суток, «Без дождя», «Золотой час…»,
     совет курсивом внизу."""
     b = MessageBuilder()
     b.bold(header)
@@ -112,7 +112,7 @@ def full_forecast(header, current, periods, sunrise_line="", sunset_line="", adv
         b.section(period.get("title") or period.get("label") or "Прогноз")
         for line in period.get("lines") or []:
             b.bullet(line)
-    if dry_line or sunset_line:  # «🌂 Без дождя», «📸 Золотой час с 15:35 по 16:59» — одним блоком
+    if dry_line or sunset_line:  # «Без дождя», «Золотой час с 15:35 по 16:59» — одним блоком
         b.spacer()
         for line in (dry_line, sunset_line):
             if line:
