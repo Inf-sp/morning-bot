@@ -1,10 +1,11 @@
 """«Проверить город» под «Планом на завтра»: еду завтра в другой город — что там завтра. Погода, праздник страны,
-события ближайшей недели и что открылось в этом месяце. События и открытия — веб-поиск на английском и ИИ
+кто выступает на неделе, праздники и фестивали, новые рестораны и кафе за месяц. События и открытия — веб-поиск на английском и ИИ
 `local_events._extract`: только с датой, прямо написанной на найденной странице (цитата сверяется кодом). Сводка
 кэшируется на город и день.
 """
 import asyncio
 import logging
+import re
 import time
 from datetime import datetime, timedelta
 
@@ -20,13 +21,23 @@ _log = logging.getLogger(__name__)
 PENDING = "city_check"
 _TTL = 12 * 3600
 _EVENT_DAYS = 7
-_OPENINGS_WORDS = "new openings opened this month restaurants cafes shops museums"
-_OPENINGS_KINDS = ("новые места, которые открылись в этом месяце: рестораны, кафе, бары, магазины, музеи, выставки, "
-                   "отели. start — дата открытия. Регулярные события и концерты не нужны.")
+_OPENING_DAYS = 30  # «Новые рестораны и кафе»: открылись за последний месяц
+_CONCERT_WORDS = "concerts live music gigs who is playing tickets"
+_CONCERT_KINDS = ("концерты: кто выступает. name — имя артиста или группы (не название тура и не площадки). "
+                  "Фестивали, спорт и выставки не нужны.")
+_CONCERT_ABOUT = "по-русски, до 8 слов: жанр или чем известен артист и площадка («инди-рок из Лондона, Paradiso»)"
+_FESTIVE_KINDS = ("праздники, фестивали, ярмарки, рождественские рынки, катки, парады, городские праздники. "
+                  "Отдельные концерты и выставки не нужны.")
+_FESTIVE_ABOUT = "по-русски, до 10 слов: что там будет и чем интересно («световые инсталляции над каналами, лодки»)"
+_OPENING_WORDS = "new restaurants cafes bars opened opening"
+_OPENING_KINDS = ("новые рестораны, кафе, бары и пекарни, которые открылись. name — название места; start и end — "
+                  "дата открытия. Закрытия, события и концерты не нужны.")
+_OPENING_ABOUT = "по-русски, до 10 слов: кухня или формат и чем интересно («неаполитанская пицца от шефа из Рима»)"
+_ABOUT_CHARS = 90
 
 
 def _cache_key(city, cc, day) -> str:
-    return f"citycheck|{str(city).casefold()}|{cc}|{day.isoformat()}"
+    return f"citycheck|v2|{str(city).casefold()}|{cc}|{day.isoformat()}"
 
 
 def _weather(place, now) -> dict:
@@ -35,19 +46,33 @@ def _weather(place, now) -> dict:
     return plan.weather_day(plan._weather_periods(data, now), plan._tomorrow_summary(data)) if data else {}
 
 
-def _events(city, country, day) -> list:
-    """Что в городе с завтрашнего дня на неделю: концерты, фестивали, выставки, маркеты — дата подтверждена."""
+def _found(city, country, start, days, words, kinds, about) -> list:
     import local_events
-    rows = local_events._search(city, country, day, _EVENT_DAYS, local_events._AFISHA_WORDS) or []
-    return local_events._extract(city, rows, day, _EVENT_DAYS, local_events._AFISHA_KINDS)[:5]
+    rows = local_events._search(city, country, start, days, words) or []
+    return local_events._extract(city, rows, start, days, kinds, about=about, about_chars=_ABOUT_CHARS)
+
+
+def _concerts(city, country, cc, day) -> list:
+    """Кто выступает с завтрашнего дня на неделю: веб-афиша (дата подтверждена) и крупные концерты Ticketmaster."""
+    import local_events
+    found = _found(city, country, day, _EVENT_DAYS, _CONCERT_WORDS, _CONCERT_KINDS, _CONCERT_ABOUT)
+    names = {event["name"].casefold() for event in found}
+    found += [{**event, "about": event.get("place") or ""}
+              for event in local_events._ticketmaster_city(city, cc, day, day + timedelta(days=_EVENT_DAYS))
+              if event["name"].casefold() not in names]
+    return sorted(found, key=lambda event: event["start"])[:5]
+
+
+def _festive(city, country, day) -> list:
+    import local_events
+    return _found(city, country, day, _EVENT_DAYS, f"{local_events._CITY_WORDS} christmas market ice rink",
+                  _FESTIVE_KINDS, _FESTIVE_ABOUT)[:4]
 
 
 def _openings(city, country, day) -> list:
-    """Что открылось в этом месяце: дата открытия — с начала месяца по завтра, тоже с цитатой со страницы."""
-    import local_events
-    start = day.replace(day=1)
-    rows = local_events._search(city, country, start, (day - start).days, _OPENINGS_WORDS) or []
-    return local_events._extract(city, rows, start, (day - start).days, _OPENINGS_KINDS)[:4]
+    """Новые рестораны и кафе за последний месяц — дата открытия с цитатой со страницы."""
+    start = day - timedelta(days=_OPENING_DAYS)
+    return _found(city, country, start, _OPENING_DAYS, _OPENING_WORDS, _OPENING_KINDS, _OPENING_ABOUT)[:4]
 
 
 def collect(found, now=None) -> dict:
@@ -76,7 +101,8 @@ def collect(found, now=None) -> dict:
     result["weather"] = safe("weather", lambda: _weather({"lat": found["latitude"], "lon": found["longitude"]}, now),
                              {})
     result["holidays"] = safe("holidays", lambda: public_holidays.week_holidays(cc, day, day), [])
-    result["events"] = safe("events", lambda: _events(city, country, day), [])
+    result["concerts"] = safe("concerts", lambda: _concerts(city, country, cc, day), [])
+    result["festive"] = safe("festive", lambda: _festive(city, country, day), [])
     result["openings"] = safe("openings", lambda: _openings(city, country, day), [])
     data = {key_: value for key_, value in result.items() if key_ != "day"}
 
@@ -87,6 +113,28 @@ def collect(found, now=None) -> dict:
 
     store.mutate_kv(config.LOCAL_EVENTS_KEY, mutate)
     return result
+
+
+_LATIN = re.compile(r"[A-Za-z]")
+
+
+def in_city(name) -> str:
+    """«в Амстердаме», «в Москве», «в Казани», «в Валенсии»; латиница и несклоняемые (Осло, Токио) — как есть."""
+    name = str(name or "").strip()
+    if not name or _LATIN.search(name) or " " in name or "-" in name:
+        return name
+    low = name[-1].lower()
+    if name.lower().endswith("ия"):
+        return name[:-1] + "и"
+    if low in "ая":
+        return name[:-1] + "е"
+    if low == "ь":
+        return name[:-1] + "и"
+    if low == "й":
+        return name[:-1] + "е"
+    if low in "оеиуюэы":
+        return name
+    return name + "е"
 
 
 def _kb():
@@ -106,7 +154,7 @@ async def check(bot, cid, text):
     """Название из чата → сводка «Amsterdam, NL 🇳🇱 · завтра»; город не нашёлся — просим уточнить и ждём снова."""
     import weather_location
     name = " ".join(str(text or "").split())[:80]
-    status = await bot.send_message(chat_id=cid, text=f"🏙️ Смотрю, что завтра в {name}...")
+    status = await bot.send_message(chat_id=cid, text=f"🔍 Смотрю, что завтра в {in_city(name)}...")
     try:
         found = await weather_location.geocode(name) if name else None
     except Exception:

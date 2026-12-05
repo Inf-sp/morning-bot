@@ -521,7 +521,7 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
 def city_check_prompt() -> MessageSpec:
     """Перед «Проверить город»: что прислать."""
     b = MessageBuilder()
-    b.line("Напиши город, куда едешь завтра, — покажу погоду, праздник, события и что там недавно открылось.")
+    b.line("Напиши город, куда едешь завтра, — покажу погоду, кто там выступает, праздники и фестивали, новые рестораны и кафе.")
     b.spacer()
     b.labeled_line("Пример", "Amsterdam", lowercase=False)
     return b.build_stripped()
@@ -535,8 +535,9 @@ def _event_dates(event) -> str:
 
 
 def city_check(summary) -> MessageSpec:
-    """«Amsterdam, NL 🇳🇱 · Сб, 6 декабря», ниже строками «**Подпись:** значение» — погода, праздник; «**События:**»
-    и «**Открылось в декабре:**» — пунктами «• Название — что это · даты»; ничего не нашлось — честная строка."""
+    """«🏙️ Amsterdam, NL 🇳🇱 · Вс, 6 декабря», погода и праздник строками «**Подпись:** значение», ниже блоки пунктами
+    «• Название — что это · даты»: «**Концерты:**» (кто выступает), «**Праздники и фестивали:**», «**Новые рестораны
+    и кафе:**» (с датой открытия); ничего не нашлось — честная строка курсивом."""
     from util import _MONTHS
     day = summary["day"]
     weekdays = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
@@ -557,23 +558,22 @@ def city_check(summary) -> MessageSpec:
         b.labeled_line("Праздник", holiday["name"] + (f" · {finish_dot(about[:1].upper() + about[1:])}" if about else ""),
                        lowercase=False)
 
-    def items(events):
-        return [" · ".join(part for part in (f"{event['name']} — {event['about']}" if event.get("about")
-                                             else event["name"], _event_dates(event)) if part) for event in events]
+    def items(events, opened=False):
+        return [" · ".join(part for part in (
+            f"{event['name']} — {event['about']}" if event.get("about") else event["name"],
+            f"открылось {_event_dates(event)}" if opened else _event_dates(event)) if part) for event in events]
 
     found = False
-    for label, key in (("События", "events"), (f"Открылось в {_MONTHS_PREPOSITIONAL[day.month]}", "openings")):
-        lines = items(summary.get(key) or [])
+    for label, key in (("Концерты", "concerts"), ("Праздники и фестивали", "festive"),
+                       ("Новые рестораны и кафе", "openings")):
+        lines = items(summary.get(key) or [], opened=key == "openings")
         if lines:
             found = True
             b.spacer()
             b.labeled_list(label, lines)
     if not found:
         b.spacer()
-        b.italic("Событий и новых мест с подтверждённой датой не нашёл.")
+        b.italic("Концертов, праздников и новых мест с подтверждённой датой не нашёл.")
         b.newline()
     return b.build_stripped()
 
-
-_MONTHS_PREPOSITIONAL = ("", "январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе", "сентябре",
-                         "октябре", "ноябре", "декабре")
