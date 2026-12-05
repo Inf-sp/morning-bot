@@ -36,10 +36,9 @@ def test_myday_menu_offers_detailed_day_and_week_weather():
     callbacks = [button.callback_data for row in keyboard for button in row]
 
     # «Настроить мой день» — в «Настройки → Предпочтения», под сводкой его нет.
-    # Первой строкой — переключатель дат «✅ Сегодня | □ Завтра»; «Погода на неделю» — внутри полного прогноза.
-    assert callbacks == ["m_myday", "plan_tomorrow", "a_w_full", "m_menu"]
-    assert [button.text for button in keyboard[0]] == ["✅ Сегодня", "□ Завтра"]
-    assert keyboard[1][0].text == "🗓️ Полный прогноз на сегодня"
+    assert callbacks == ["a_w_full", "plan_tomorrow", "m_menu"]  # «Погода на неделю» — внутри полного прогноза
+    assert keyboard[0][0].text == "🗓️ Полный прогноз на сегодня"
+    assert keyboard[1][0].text == "🗓️ План на завтра"
 
 
 def test_day_summary_keeps_only_compact_weather_block():
