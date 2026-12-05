@@ -70,3 +70,38 @@ def test_my_day_has_plan_button_and_no_week_forecast():
     import myday
     rows = [[b.callback_data for b in row] for row in myday._day_menu_kb().inline_keyboard]
     assert ["plan_tomorrow"] in rows and ["a_w_week"] not in rows
+
+
+def test_waiting_is_a_green_button_and_message_becomes_the_summary(monkeypatch):
+    import asyncio
+    import weather_location
+
+    class Message:
+        def __init__(self):
+            self.edits = []
+
+        async def edit_text(self, text, **kwargs):
+            self.edits.append(text)
+
+        async def edit_reply_markup(self, reply_markup=None):
+            pass
+
+    class Bot:
+        def __init__(self):
+            self.sent = []
+
+        async def send_message(self, chat_id, text, reply_markup=None, **kwargs):
+            self.sent.append((text, [[b.text for b in row] for row in reply_markup.inline_keyboard]))
+            self.message = Message()
+            return self.message
+
+    async def geocode(name):
+        return FOUND
+
+    monkeypatch.setattr(weather_location, "geocode", geocode)
+    monkeypatch.setattr(city_check, "collect", lambda found: {"city": "Амстердам", "cc": "NL", "flag": "🇳🇱",
+                                                              "day": date(2026, 12, 6)})
+    bot = Bot()
+    asyncio.run(city_check.check(bot, "1", "Амстердам"))
+    assert bot.sent == [("Поездка в Амстердам", [["🔍 Смотрю, что завтра в Амстердаме..."]])]
+    assert bot.message.edits[0].startswith("Поездка в Амстердам, NL")
