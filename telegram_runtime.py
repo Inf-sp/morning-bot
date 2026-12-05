@@ -106,7 +106,7 @@ _GREEN_RE = re.compile(
     r"Обновить|Подтвердить)$"  # «Выбрать жанр» — стандартного цвета
 )
 # «Выбрать предпочтения» — зелёная, сразу под «Добавить…».
-_CHECK_RE = re.compile(r"^Проверить фильм$")  # «Моя фильмотека»: сразу под «Добавить…», стандартного цвета
+_CHECK_RE = re.compile(r"^Проверить$")  # «Моя фильмотека»: зелёная, сразу под «Добавить…»
 _PREFS_RE = re.compile(r"^(?:Выбрать (?:предпочтения|язык)|Темы обучения|Надо ли оно мне\?)$")  # в словаре — «Выбрать язык» и «Темы обучения»; в шкафу — «Надо ли оно мне?» под «Выбрать предпочтения»
 _DISLIKE_TOP = ("movie_no_", "tv_no_", "book_no_", "listen_no", "nov_no_", "lz_prem_x_", "lz_conc_x_", "lz_rdone_", "w_look", "food_skip",
                 "a_learn_skip")  # «Пропустить» (a_learn_skip — только старые сообщения)
@@ -236,7 +236,10 @@ def _enhance_markup(markup, level=2):
                 (_DELETE_RE, "danger", None), (_BLUE_RE, "primary", None),
             ):
                 if pattern is _GREEN_RE and _CHECK_RE.match(text) and "style" not in button:
-                    add_rows.add(index)  # место — рядом с «Добавить…», цвет не меняем
+                    if level >= 1:
+                        button["style"] = "success"
+                        changed = True
+                    add_rows.add(index)  # место — сразу под «Добавить…»
                     break
                 if pattern.match(text):
                     # Явно заданный в коде цвет — и явно заданное место: не поднимаем наверх.

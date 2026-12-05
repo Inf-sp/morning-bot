@@ -15,9 +15,11 @@ FAVORITES = [{"title": "Arrival", "genres": ["Фантастика"]}, {"title":
 
 def test_result_screen_has_similar_list_and_verdict():
     text = leisure_ui.movie_check_result(DUNE, {"verdict": "yes", "similar": ["Arrival", "Blade Runner 2049"],
-                                                "reason": "Ты любишь медленную умную фантастику."}).text
-    assert text.startswith("🎬 Проверка · Dune: Part Two (2024)\n\n⭐ 8.2 · Фильм · фантастика, приключения")
-    assert "Похоже на:\n• Arrival\n• Blade Runner 2049" in text
+                                                "reason": "Ты любишь медленную умную фантастику.",
+                                                "hook": "Пол Атрейдес объединяется с фрименами ради мести"}).text
+    assert text.startswith("🎬 Проверка · Dune: Part Two (2024)\n\n⭐ 8.2 · Фильм · фантастика, приключения\n\n"
+                           "Пол Атрейдес объединяется с фрименами ради мести.\n\n")
+    assert "Похоже на:\n• Arrival\n• Blade Runner 2049\n\nПриговор:" in text
     assert text.endswith("Приговор: Стоит смотреть — ты любишь медленную умную фантастику.")
 
 
@@ -25,11 +27,25 @@ def test_ai_similar_titles_are_only_from_the_film_library(monkeypatch):
     import ai
 
     async def fake(*_a, **_k):
-        return {"verdict": "maybe", "similar": ["arrival", "Interstellar"], "reason": "Похоже по настроению."}
+        return {"verdict": "maybe", "similar": ["arrival", "Interstellar"], "reason": "Похоже по настроению.",
+                "hook": "Изгнанный принц ведёт пустынный народ на войну."}
 
     monkeypatch.setattr(ai, "allm_json", fake)
     result = asyncio.run(leisure_movies._check_verdict("1", DUNE, FAVORITES))
-    assert result == {"verdict": "maybe", "similar": ["Arrival"], "reason": "Похоже по настроению."}
+    assert result == {"verdict": "maybe", "similar": ["Arrival"], "reason": "Похоже по настроению.",
+                      "hook": "Изгнанный принц ведёт пустынный народ на войну."}
+
+
+def test_reason_about_the_bot_itself_is_dropped(monkeypatch):
+    import ai
+
+    async def fake(*_a, **_k):
+        return {"verdict": "maybe", "similar": [], "hook": "",
+                "reason": "Не уверен, что ты оценишь его так же, как и меня."}
+
+    monkeypatch.setattr(ai, "allm_json", fake)
+    result = asyncio.run(leisure_movies._check_verdict("1", DUNE, FAVORITES))
+    assert result["reason"] == "" and result["hook"] == "Пол Атрейдес объединяется с фрименами."
 
 
 def test_without_ai_verdict_comes_from_library_genres(monkeypatch):
@@ -41,15 +57,16 @@ def test_without_ai_verdict_comes_from_library_genres(monkeypatch):
     monkeypatch.setattr(ai, "allm_json", broken)
     result = asyncio.run(leisure_movies._check_verdict("1", DUNE, FAVORITES))
     assert result["verdict"] == "yes" and result["similar"] == ["Arrival", "Blade Runner 2049"]
+    assert result["hook"] == "Пол Атрейдес объединяется с фрименами."  # без ИИ — первое предложение описания
 
 
-def test_check_button_sits_right_under_add():
+def test_green_check_button_sits_right_under_add():
     import telegram_runtime
     from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as M
-    kb = M([[B("✅ Добавить фильм или сериал", callback_data="as_loveadd_movies")],
-            [B("🔍 Проверить фильм", callback_data="movie_check")], [B("Драма · 3", callback_data="g")],
+    kb = M([[B("✅ Добавить в фильмотеку", callback_data="as_loveadd_movies")],
+            [B("🔍 Проверить", callback_data="movie_check")], [B("Драма · 3", callback_data="g")],
             [B("📝 Выбрать предпочтения", callback_data="movie_prefs")], [B("#️⃣ Главная", callback_data="m_menu")]])
     rows = telegram_runtime._enhance_markup(kb)["inline_keyboard"]
-    assert [row[0]["text"] for row in rows[:3]] == ["Добавить фильм или сериал", "Проверить фильм",
+    assert [row[0]["text"] for row in rows[:3]] == ["Добавить в фильмотеку", "Проверить",
                                                   "Выбрать предпочтения"]
-    assert "style" not in rows[1][0]  # стандартного цвета
+    assert rows[1][0]["style"] == "success"  # зелёная

@@ -73,7 +73,7 @@ COLLECTIONS = {
         "cinema_favorites", "cinema", "🎚️ Моя фильмотека", config.FAVORITE_MOVIES_KEY, "movie",
         "lz_prem_movie", [{"id": "remove", "label": "Убрать из любимого", "confirm": False},
                     {"id": "hide", "label": "Скрыть", "confirm": False}],
-        add_button=("✅ Добавить фильм или сериал", "as_loveadd_movies"),
+        add_button=("✅ Добавить в фильмотеку", "as_loveadd_movies"),
         menu_button=("📝 Выбрать предпочтения", "movie_prefs"),
         add_button_at_bottom=False,
         allow_edit=False),
@@ -165,7 +165,7 @@ def _view_store_key(ctx):
 
 
 _VIEW_ADD_LABEL = {
-    "movies": "✅ Добавить фильм или сериал",
+    "movies": "✅ Добавить в фильмотеку",
     "artists": "✅ Добавить артиста",
 }
 
@@ -368,9 +368,9 @@ async def send_cleanup(bot, cid, ctx, page=0, q=None):
     hint = f"Отметь нужное и нажми «{_action_label(ctx)}»."
     lines = [f"<b>{esc(title)}</b>", "", f"Всего: {total} · отмечено: {len(sel)}", "", hint]
     _lv_add_label = {
-        "lv_movies": "✅ Добавить фильм или сериал",
+        "lv_movies": "✅ Добавить в фильмотеку",
         "lv_artists": "✅ Добавить артиста",
-        "lvls_movies": "✅ Добавить фильм или сериал",
+        "lvls_movies": "✅ Добавить в фильмотеку",
         "lvls_artists": "✅ Добавить артиста",
     }
     rows = []

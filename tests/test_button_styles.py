@@ -179,12 +179,12 @@ def test_preferences_button_is_green_right_under_add():
     markup = InlineKeyboardMarkup([
         [InlineKeyboardButton("🎬 Мои фильмы", callback_data="list")],
         [InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="movie_prefs")],
-        [InlineKeyboardButton("✅ Добавить фильм или сериал", callback_data="add")],
+        [InlineKeyboardButton("✅ Добавить в фильмотеку", callback_data="add")],
         [InlineKeyboardButton("⬅️ Назад", callback_data="m_leisure")],
     ])
     rows = telegram_runtime._enhance_markup(markup)["inline_keyboard"]
     assert [(row[0]["text"], row[0].get("style")) for row in rows] == [
-        ("Добавить фильм или сериал", "success"), ("Выбрать предпочтения", "success"),
+        ("Добавить в фильмотеку", "success"), ("Выбрать предпочтения", "success"),
         ("Мои фильмы", None), ("Назад", "primary"),
     ]
     no_add = InlineKeyboardMarkup([

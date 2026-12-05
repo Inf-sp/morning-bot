@@ -70,7 +70,7 @@ def test_labels_follow_the_button_contract():
     labels = [b.text for b in _buttons(_screens()["films"])]
     assert "🎚️ Настроить фильмотеку" in labels and "Подобрать фильм" in labels
     assert cleanup.COLLECTIONS["cinema_favorites"]["title"] == "🎚️ Моя фильмотека"
-    assert cleanup.COLLECTIONS["cinema_favorites"]["add_button"][0] == "✅ Добавить фильм или сериал"
+    assert cleanup.COLLECTIONS["cinema_favorites"]["add_button"][0] == "✅ Добавить в фильмотеку"
     assert cleanup.COLLECTIONS["music_favorite_artists"]["title"] == "🎚️ Моя музыка"
 
 
