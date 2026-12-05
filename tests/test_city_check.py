@@ -108,37 +108,56 @@ def test_my_day_has_plan_button_and_no_week_forecast():
     assert ["plan_tomorrow"] in rows and ["a_w_week"] not in rows
 
 
-def test_waiting_is_a_green_button_under_the_prompt_and_summary_comes_new(monkeypatch):
+class _Message:
+    def __init__(self, bot, text, markup):
+        self.bot, self.text, self.markup, self.deleted = bot, text, markup, False
+
+    async def edit_text(self, text, reply_markup=None, **kwargs):
+        self.text = text
+
+    async def edit_reply_markup(self, reply_markup=None):
+        self.markup = [[b.text for b in row] for row in reply_markup.inline_keyboard] if reply_markup else None
+
+    async def delete(self):
+        self.deleted = True
+
+
+class _Bot:
+    def __init__(self):
+        self.sent = []
+
+    async def send_message(self, chat_id, text, reply_markup=None, **kwargs):
+        message = _Message(self, text, [[b.text for b in row] for row in reply_markup.inline_keyboard]
+                           if reply_markup else None)
+        self.sent.append(message)
+        return message
+
+
+def _run_check(monkeypatch, found):
     import asyncio
     import weather_location
 
-    class Message:
-        def __init__(self, bot, text):
-            self.bot, self.text = bot, text
-
-        async def edit_reply_markup(self, reply_markup=None):
-            self.bot.markups.append((self.text, [[b.text for b in row] for row in reply_markup.inline_keyboard]
-                                     if reply_markup else None))
-
-    class Bot:
-        def __init__(self):
-            self.sent, self.markups = [], []
-
-        async def send_message(self, chat_id, text, reply_markup=None, **kwargs):
-            self.sent.append(text)
-            return Message(self, text)
-
     async def geocode(name):
-        return FOUND
+        return found
 
     monkeypatch.setattr(weather_location, "geocode", geocode)
     monkeypatch.setattr(city_check, "collect", lambda found: {"city": "Амстердам", "cc": "NL", "flag": "🇳🇱",
                                                               "day": date(2026, 12, 6)})
-    bot = Bot()
+    bot = _Bot()
     asyncio.run(city_check.ask(bot, "1"))
     asyncio.run(city_check.check(bot, "1", "Амстердам"))
-    prompt = bot.sent[0]
-    assert prompt.startswith("Напиши город") and len(bot.sent) == 2  # без отдельного сообщения ожидания
-    assert bot.markups[0] == (prompt, [["🔍 Смотрю, что завтра в Амстердаме..."]])  # зелёная — под вопросом
-    assert bot.markups[-1] == (prompt, None)
-    assert bot.sent[1].startswith("🇳🇱 Амстердам · Вс, 6 декабря")
+    return bot
+
+
+def test_prompt_moves_below_the_city_with_green_waiting_and_becomes_the_summary(monkeypatch):
+    bot = _run_check(monkeypatch, FOUND)
+    old, new = bot.sent
+    assert old.deleted and new.text.startswith("🇳🇱 Амстердам · Вс, 6 декабря")
+    assert new.markup == [["🔍 Смотрю, что завтра в Амстердаме..."]]  # пришёл с зелёной плашкой
+
+
+def test_unknown_city_asks_again_in_the_same_message(monkeypatch):
+    bot = _run_check(monkeypatch, None)
+    assert bot.sent[1].text.startswith("Не нашёл такой город")
+    assert city_check.store.pending_input.pop("1") == city_check.PENDING
+    assert city_check._prompts.pop("1") is bot.sent[1]
