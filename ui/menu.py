@@ -373,10 +373,10 @@ def _trip_learning(home: dict):
     ]))
 
 
-def learning_stats_line(language, words, topics) -> str:
-    words, topics = int(words or 0), int(topics or 0)
-    return (f"Твой {str(language).lower()} · {words} {ru_plural(words, 'слово', 'слова', 'слов')}"
-            f" · {topics} {ru_plural(topics, 'изученная тема', 'изученные темы', 'изученных тем')}")
+def learning_stats_line(language, words, topics=0) -> str:
+    """«Твой нидерландский · 192 слова» — без счётчика изученных тем."""
+    words = int(words or 0)
+    return f"Твой {str(language).lower()} · {words} {ru_plural(words, 'слово', 'слова', 'слов')}"
 
 
 def menu_screen(key):

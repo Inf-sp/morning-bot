@@ -297,7 +297,7 @@ def test_daily_word_is_compact_and_dictionary_keeps_the_full_card():
 
     assert daily_msg.text.startswith("🇳🇱 Слово дня · Нидерландский\n\nBeperken (гл.) → Ограничивать · сокращать")
     assert "Разбор:" in daily_msg.text and "Пример:" in daily_msg.text
-    assert daily_msg.text.endswith("Твой нидерландский · 192 слова · 35 изученных тем")
+    assert daily_msg.text.endswith("Твой нидерландский · 192 слова")
     assert "Живые примеры:" not in daily_msg.text and "Твоя очередь" not in daily_msg.text
     assert "Живые примеры:" in dictionary_msg.text  # в словаре — полная карточка
 
@@ -466,4 +466,4 @@ def test_daily_word_without_breakdown_has_part_of_speech_in_parens_and_no_bare_r
         language="Нидерландский", stats={"words": 192, "topics": 36})
     assert msg.text == ("🇳🇱 Слово дня · Нидерландский\n\nAfhankelijk (прил.) → Зависимый\n\n"
                         "Пример: Kinderen zijn afhankelijk van hun ouders → Дети зависят от своих родителей\n\n"
-                        "Твой нидерландский · 192 слова · 36 изученных тем")
+                        "Твой нидерландский · 192 слова")
