@@ -18,9 +18,17 @@ def test_holidays_today_and_tomorrow_with_russian_names(monkeypatch):
     ])
 
     assert public_holidays.holiday_lines("NL", date(2026, 4, 26)) == ["Завтра: Koningsdag — День короля"]
-    assert public_holidays.holiday_lines("NL", date(2026, 4, 27)) == ["Сегодня: Koningsdag — День короля"]
+    assert public_holidays.holiday_lines("NL", date(2026, 4, 27)) == [
+        "Праздник: Koningsdag — День короля · Всё в оранжевом, блошиные рынки на улицах и вечеринки."]
     assert public_holidays.holiday_lines("NL", date(2026, 4, 20)) == []
     assert public_holidays.holiday_lines("", date(2026, 4, 27)) == []
+
+
+def test_traditional_day_shows_today_even_without_public_holidays(monkeypatch):
+    monkeypatch.setattr(public_holidays, "_year_holidays", lambda year, cc: [])
+    assert public_holidays.holiday_lines("NL", date(2026, 12, 5)) == [
+        "Праздник: Sinterklaasavond · Вечер подарков и шуточных стихов."]
+    assert public_holidays.holiday_lines("NL", date(2026, 12, 4)) == ["Завтра: Sinterklaasavond"]
 
 
 def test_day_summary_shows_holiday_line():
