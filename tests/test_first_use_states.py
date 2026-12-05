@@ -600,7 +600,7 @@ def test_learning_home_keeps_trainer_and_detective_as_wide_actions():
         "Zodra → Как только",
         "В придаточном предложении глагол стоит в конце: zodra ik thuis ben.",
         "Пример: Ik bel je terug zodra ik klaar ben → Я перезвоню тебе, как только закончу.",
-        "Твой нидерландский · 120 слов · 14 изученных тем"]
+        "Твой нидерландский · 120 слов"]
 
 
 _BOVENDIEN_CARD = {"pos": "Наречие", "meaning": "Кстати · впрочем",
@@ -625,7 +625,7 @@ def test_grammar_card_is_term_with_part_of_speech_meanings_explanation_and_two_e
         "Примеры:\n"
         "• Hij had trouwens het boek al gelezen → Он, кстати, уже прочитал книгу.\n"
         "• Trouwens, heb je hem al gebeld? → Кстати, ты ему уже звонил?\n\n"
-        "Твой нидерландский · 192 слова · 37 изученных тем")
+        "Твой нидерландский · 192 слова")
     assert "Разбор" not in message.text
     raw = message.text.encode("utf-16-le")
     bold = [raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le") for e in message.entities if e.type == "bold"]
