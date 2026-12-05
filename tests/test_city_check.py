@@ -11,32 +11,48 @@ from ui import myday as myday_ui
 FOUND = {"name": "Amsterdam", "country": "NL", "country_code": "nl", "latitude": 52.37, "longitude": 4.9}
 
 
-def test_summary_screen_has_concerts_festivals_and_new_places():
+def test_summary_screen_is_compact_like_the_owner_sample():
     text = myday_ui.city_check({
-        "city": "Амстердам", "city_to": "Амстердам", "cc": "NL", "flag": "🇳🇱", "day": date(2026, 12, 6),
-        "weather": {"icon": "☁️", "line": "облачно, от +4° до +7° · ветер до 3 м/с"}, "light": "08:37–16:29",
+        "city": "Амстердам", "cc": "NL", "flag": "🇳🇱", "day": date(2026, 12, 6),
+        "weather": {"icon": "☁️", "line": "облачно", "lead": "облачно", "low": 7.2, "high": 8.1, "wind": 2, "ice": ""},
+        "light": {"rise": "08:34", "set": "16:29", "minutes": 475},
         "warnings": ["Код жёлтый KNMI — ветер, завтра с 10:00 до 18:00"],
         "works": [{"title": "Amsterdam Centraal – Schiphol Airport", "start": date(2026, 12, 6),
                    "end": date(2026, 12, 6), "level": "Меньше поездов."}],
-        "holidays": [{"name": "Sinterklaasavond", "about": "вечер подарков и шуточных стихов"}],
-        "concerts": [{"name": "Fontaines D.C.", "about": "ирландский пост-панк, Paradiso", "start": "2026-12-08",
-                      "end": "2026-12-08"}, {"name": "Raye", "about": "", "start": "2026-12-11", "end": "2026-12-11"}],
-        "festive": [{"name": "Amsterdam Light Festival", "about": "Световые инсталляции над каналами",
-                     "start": "2026-11-27", "end": "2027-01-18"}],
+        "holidays": [{"name": "Sinterklaasavond", "about": "Вечер подарков и шуточных стихов."}],
+        "concerts": [{"name": "Kehlani", "about": "поп", "start": "2026-12-06", "end": "2026-12-06", "time": "20:00"},
+                     {"name": "Fifi Bridgers", "about": "инди-рок", "start": "2026-12-07", "end": "2026-12-07"},
+                     {"name": "Rock Fest", "about": "рок", "start": "2026-12-11", "end": "2026-12-13"}],
+        "festive": [{"name": "Christmas Village Amsterdam", "about": "огни, шалаши, тёплые напитки",
+                     "start": "2026-12-03", "end": "2026-12-27"}],
         "exhibitions": [{"name": "Van Gogh and the Roulins", "about": "портреты семьи почтальона, Van Gogh Museum",
                          "start": "2026-10-03", "end": "2027-01-11"}],
-        "openings": [{"name": "Café Noord", "about": "кофейня у воды с выпечкой", "start": "2026-12-02",
+        "openings": [{"name": "Café Noord", "about": "кофейня у воды, выпечка", "start": "2026-12-02",
                       "end": "2026-12-02"}],
     }).text
-    assert text.startswith("Поездка в Амстердам, NL 🇳🇱 · Вс, 6 декабря\n\n☁️ Погода: облачно")
-    assert "\n\nСветло: 08:37–16:29\n\n⚠️ Предупреждение: Код жёлтый KNMI — ветер" in text
-    assert "🚧 Работы на ЖД: Amsterdam Centraal - Schiphol Airport" in text
-    assert "\n\nПраздник: Sinterklaasavond · Вечер подарков и шуточных стихов." in text and "🎉" not in text
-    assert "Выставки: Van Gogh and the Roulins — портреты семьи почтальона, Van Gogh Museum · 3 октября – 11 января" in text
-    assert "Концерты:\n• Fontaines D.C. — ирландский пост-панк, Paradiso · 8 декабря\n• Raye · 11 декабря" in text
-    assert ("Праздники и фестивали: Amsterdam Light Festival — световые инсталляции над каналами · "
-            "27 ноября – 18 января") in text
-    assert text.endswith("Новые рестораны и кафе: Café Noord — кофейня у воды с выпечкой · открылось 2 декабря")
+    assert text.startswith(
+        "🇳🇱 Амстердам · Вс, 6 декабря\n\n☁️ Облачно, +7…+8°\n💨 Ветер до 2 м/с\n"
+        "🌅 08:34 → 🌇 16:29 · 7 ч 55 мин светлого времени\n⚠️ Код жёлтый KNMI — ветер, завтра с 10:00 до 18:00\n"
+        "🚧 Amsterdam Centraal - Schiphol Airport")
+    assert "\n🎉 Sinterklaasavond — вечер подарков и шуточных стихов\n\n🎤 Концерты\n" in text
+    assert ("▸ 6 дек · 20:00 · Kehlani · поп\n▸ 7 дек · Fifi Bridgers · инди-рок\n▸ 11–13 дек · Rock Fest · рок"
+            in text)
+    assert "🎄 Праздники\n▸ до 27 дек · Christmas Village Amsterdam\n   огни, шалаши, тёплые напитки" in text
+    assert "🖼️ Выставки\n▸ до 11 янв · Van Gogh and the Roulins\n" in text
+    assert text.endswith("🍽️ Новые места\n▸ 2 дек · Café Noord\n   кофейня у воды, выпечка")
+
+
+def test_short_dates():
+    day = date(2026, 12, 6)
+    assert [myday_ui._short_dates({"start": start, "end": end}, day) for start, end in (
+        ("2026-12-06", "2026-12-06"), ("2026-12-03", "2026-12-27"), ("2026-12-11", "2026-12-13"),
+        ("2026-12-28", "2027-01-03"))] == ["6 дек", "до 27 дек", "11–13 дек", "28 дек – 3 янв"]
+
+
+def test_strong_wind_and_ice_in_weather_lines():
+    lines = myday_ui._trip_weather({"icon": "🌧️", "line": "x", "lead": "дождь утром", "low": -1, "high": 2,
+                                    "wind": 9, "ice": "гололёд утром"})
+    assert lines == ["🌧️ Дождь утром, -1…+2° · гололёд утром", "💨 Сильный ветер до 9 м/с"]
 
 
 def test_nothing_found_is_said_honestly():
@@ -48,7 +64,7 @@ def test_nothing_found_is_said_honestly():
 def test_abroad_shows_time_and_currency():
     text = myday_ui.city_check({"city": "Kraków", "cc": "PL", "flag": "🇵🇱", "day": date(2026, 12, 6),
                                 "hours": 0, "money": {"code": "PLN", "symbol": "zł", "rate": 4.27}}).text
-    assert "Время: как в Амстердаме\n\nВалюта: 1 € = 4,27 zł" in text
+    assert "🕐 Как в Амстердаме\n💶 1 € = 4,27 zł" in text
 
 
 def test_city_in_prepositional_case():
@@ -80,7 +96,7 @@ def test_collect_survives_a_failed_source_and_caches(monkeypatch):
     result = city_check.collect(FOUND, now)
     assert result["cc"] == "NL" and result["openings"] == [] and result["festive"] == [{"name": "Fair"}]
     assert [h["name"] for h in result["holidays"]] == []  # 6 декабря в NL праздника нет
-    assert result["light"] and result["works"][0]["end"] == date(2026, 12, 7)
+    assert result["light"]["minutes"] > 400 and result["works"][0]["end"] == date(2026, 12, 7)
     again = city_check.collect(FOUND, now)
     assert calls == ["concerts"]  # второй раз — из кэша
     assert again["works"][0]["end"] == date(2026, 12, 7)  # даты работ из кэша — снова date
@@ -125,4 +141,4 @@ def test_waiting_is_a_green_button_under_the_prompt_and_summary_comes_new(monkey
     assert prompt.startswith("Напиши город") and len(bot.sent) == 2  # без отдельного сообщения ожидания
     assert bot.markups[0] == (prompt, [["🔍 Смотрю, что завтра в Амстердаме..."]])  # зелёная — под вопросом
     assert bot.markups[-1] == (prompt, None)
-    assert bot.sent[1].startswith("Поездка в Амстердам, NL")
+    assert bot.sent[1].startswith("🇳🇱 Амстердам · Вс, 6 декабря")

@@ -25,27 +25,27 @@ _TTL = 12 * 3600
 _EVENT_DAYS = 7
 _OPENING_DAYS = 30  # «Новые рестораны и кафе»: открылись за последний месяц
 _CONCERT_WORDS = "concerts live music gigs who is playing tickets"
-_CONCERT_KINDS = ("концерты: кто выступает. name — имя артиста или группы (не название тура и не площадки). "
-                  "Фестивали, спорт и выставки не нужны.")
-_CONCERT_ABOUT = "по-русски, до 8 слов: жанр или чем известен артист и площадка («инди-рок из Лондона, Paradiso»)"
+_CONCERT_KINDS = ("концерты: кто выступает. name — имя артиста или группы точно как на странице, латиницей: не "
+                  "переводить и не придумывать (не название тура и не площадки). Фестивали, спорт и выставки не нужны.")
+_CONCERT_ABOUT = "жанр по-русски 1–2 словами, строчными («поп», «инди-рок», «джаз»)"
 _FESTIVE_KINDS = ("праздники, фестивали, ярмарки, рождественские рынки, катки, парады, городские праздники. "
                   "Отдельные концерты и выставки не нужны.")
-_FESTIVE_ABOUT = "по-русски, до 10 слов: что там будет и чем интересно («световые инсталляции над каналами, лодки»)"
+_FESTIVE_ABOUT = "по-русски 3–5 слов через запятую, без глаголов: что там («огни, шалаши, тёплые напитки»)"
 _OPENING_WORDS = "new restaurants cafes bars opened opening"
 _OPENING_KINDS = ("новые рестораны, кафе, бары и пекарни, которые открылись. name — название места; start и end — "
                   "дата открытия. Закрытия, события и концерты не нужны.")
-_OPENING_ABOUT = "по-русски, до 10 слов: кухня или формат и чем интересно («неаполитанская пицца от шефа из Рима»)"
+_OPENING_ABOUT = "по-русски 3–5 слов через запятую, без глаголов: кухня или формат («кофейня у воды, выпечка»)"
 _EXHIBITION_WORDS = "museum exhibitions now on"
 _EXHIBITION_DAYS = 120  # выставки идут месяцами: окно до конца, затем оставляем открытые завтра
 _EXHIBITION_KINDS = ("выставки в музеях и галереях. name — название выставки; start и end — даты работы выставки. "
                      "Постоянные экспозиции, концерты и ярмарки не нужны.")
-_EXHIBITION_ABOUT = "по-русски, до 10 слов: о чём выставка и где («ранний Ван Гог, Rijksmuseum»)"
+_EXHIBITION_ABOUT = "по-русски 3–6 слов, без глаголов: о чём выставка и музей («ранний Ван Гог, Rijksmuseum»)"
 _ABOUT_CHARS = 90
 _WORKS_MAX = 2
 
 
 def _cache_key(city, cc, day) -> str:
-    return f"citycheck|v3|{str(city).casefold()}|{cc}|{day.isoformat()}"
+    return f"citycheck|v4|{str(city).casefold()}|{cc}|{day.isoformat()}"
 
 
 def _weather(place, now) -> dict:
@@ -54,10 +54,12 @@ def _weather(place, now) -> dict:
     return plan.weather_day(plan._weather_periods(data, now), plan._tomorrow_summary(data)) if data else {}
 
 
-def _found(city, country, start, days, words, kinds, about) -> list:
+def _found(city, country, start, days, words, kinds, about, max_days=31) -> list:
+    """Название события должно быть на найденной странице: без переведённых («Кехлани») и выдуманных имён."""
     import local_events
     rows = local_events._search(city, country, start, days, words) or []
-    return local_events._extract(city, rows, start, days, kinds, about=about, about_chars=_ABOUT_CHARS)
+    return local_events._extract(city, rows, start, days, kinds, about=about, about_chars=_ABOUT_CHARS,
+                                 name_on_page=True, max_days=max_days)
 
 
 def _concerts(city, country, cc, day) -> list:
@@ -65,7 +67,7 @@ def _concerts(city, country, cc, day) -> list:
     import local_events
     found = _found(city, country, day, _EVENT_DAYS, _CONCERT_WORDS, _CONCERT_KINDS, _CONCERT_ABOUT)
     names = {event["name"].casefold() for event in found}
-    found += [{**event, "about": event.get("place") or ""}
+    found += [{**event, "about": str(event.get("genre") or "").lower()}
               for event in local_events._ticketmaster_city(city, cc, day, day + timedelta(days=_EVENT_DAYS))
               if event["name"].casefold() not in names]
     return sorted(found, key=lambda event: event["start"])[:5]
@@ -85,7 +87,8 @@ def _openings(city, country, day) -> list:
 
 def _exhibitions(city, country, day) -> list:
     """Выставки, открытые завтра: дата работы — с цитатой со страницы."""
-    found = _found(city, country, day, _EXHIBITION_DAYS, _EXHIBITION_WORDS, _EXHIBITION_KINDS, _EXHIBITION_ABOUT)
+    found = _found(city, country, day, _EXHIBITION_DAYS, _EXHIBITION_WORDS, _EXHIBITION_KINDS, _EXHIBITION_ABOUT,
+                   max_days=None)
     iso = day.isoformat()
     return [event for event in found if event["start"] <= iso <= (event.get("end") or event["start"])][:3]
 
@@ -100,17 +103,20 @@ def _hours_diff(found, cc):
                             lambda: vacation._hours_from_amsterdam(lat, lon), ttl=86400)
 
 
-def _light(found, day, diff) -> str:
-    """Световой день «08:37–16:29» по местному времени (sun.py, без сети); нет разницы часов — ""."""
+def _light(found, day, diff) -> dict:
+    """Световой день по местному времени (sun.py, без сети): {rise: "08:34", set: "16:29", minutes: 475};
+    нет разницы часов — {}."""
     import sun
     if diff is None:
-        return ""
+        return {}
     home = datetime.now(config.TZ).utcoffset()
     tz = timezone(home + timedelta(hours=diff))
     lat, lon = float(found["latitude"]), float(found["longitude"])
     rise = sun.crossing(lat, lon, day, -0.833, tz, rising=True)
     sunset = sun.crossing(lat, lon, day, -0.833, tz, rising=False)
-    return f"{rise:%H:%M}–{sunset:%H:%M}" if rise and sunset else ""
+    if not rise or not sunset:
+        return {}
+    return {"rise": f"{rise:%H:%M}", "set": f"{sunset:%H:%M}", "minutes": round((sunset - rise).total_seconds() / 60)}
 
 
 def _warnings(found, day, now) -> list:
@@ -176,7 +182,7 @@ def collect(found, now=None) -> dict:
     result["weather"] = safe("weather", lambda: _weather({"lat": found["latitude"], "lon": found["longitude"]}, now),
                              {})
     diff = safe("hours", lambda: _hours_diff(found, cc), None)
-    result["light"] = safe("light", lambda: _light(found, day, diff), "")
+    result["light"] = safe("light", lambda: _light(found, day, diff), {})
     if cc == "NL":
         result["warnings"] = safe("warnings", lambda: _warnings(found, day, now), [])
         result["works"] = safe("works", lambda: _works(city, day), [])
