@@ -519,7 +519,7 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
 
 
 def city_check_prompt() -> MessageSpec:
-    """Перед «Проверить город»: что прислать."""
+    """Перед «Проверить поездку»: что прислать."""
     b = MessageBuilder()
     b.line("Напиши город, куда едешь завтра, — покажу погоду, кто там выступает, праздники и фестивали, новые рестораны и кафе.")
     b.spacer()

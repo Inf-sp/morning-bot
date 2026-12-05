@@ -561,9 +561,9 @@ ROUTES = (
     R("lz_rt_*", lambda c: leisure_hub.send_read_themes(c.bot, c.cid, c.data.removeprefix("lz_rt_"), q=c.q)),
     R("lz_country", lambda c: leisure_hub.send_trip_country(c.bot, c.cid, q=c.q)),  # «О стране» в Досуге отпуска
     R("plan_tomorrow", lambda c: plan.send(c.bot, c.cid, reply_markup=InlineKeyboardMarkup([
-        [InlineKeyboardButton("🏙️ Проверить город", callback_data="city_check")], nav_row("m_myday")]),
+        [InlineKeyboardButton("🏙️ Проверить поездку", callback_data="city_check")], nav_row("m_myday")]),
         q=c.q)),  # «План на завтра» из «Моего дня»
-    R("city_check", lambda c: city_check.ask(c.bot, c.cid, c.q)),  # «Проверить город»: сводка по городу на завтра
+    R("city_check", lambda c: city_check.ask(c.bot, c.cid, c.q)),  # «Проверить поездку»: сводка по городу на завтра
     R("lz_ev", lambda c: leisure_events.send_events(c.bot, c.cid, q=c.q)),  # старая «События» из истории чата
     R("lz_ev_*", lambda c: leisure_events.send_events(c.bot, c.cid, c.data.removeprefix("lz_ev_"), q=c.q)),
     R("lz_reads", lambda c: leisure_hub.send_reads(c.bot, c.cid, q=c.q)),  # «Статьи» в хабе — первая карточка

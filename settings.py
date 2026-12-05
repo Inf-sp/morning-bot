@@ -614,7 +614,7 @@ async def _send_scheduled_notification(bot, cid, kind):
     elif kind == "evening_weather":
         import plan  # «План на завтра»: погода, KNMI, праздники, события, концерты, премьеры, работы на ЖД
         await plan.send(bot, cid, reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("🏙️ Проверить город", callback_data="city_check")], notif_row()]))
+            [InlineKeyboardButton("🏙️ Проверить поездку", callback_data="city_check")], notif_row()]))
     elif kind == "ns_disruptions":
         import ns_alerts
         await ns_alerts.check_user(bot, cid)

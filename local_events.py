@@ -118,7 +118,7 @@ _ABOUT_SHORT = "что это, по-русски, до 6 слов"
 def _extract(city, rows, today, horizon=_HORIZON_DAYS, kinds=_CITY_KINDS, about=_ABOUT_SHORT, about_chars=60):
     """[{name, about, start, end, url}] — только события с датой, найденной в тексте страниц. В AI идут только куски
     страниц вокруг дат нужных месяцев; страницы без таких дат не идут вовсе. about — что просить в описании
-    («Проверить город» — подробнее, до about_chars знаков)."""
+    («Проверить поездку» — подробнее, до about_chars знаков)."""
     end = today + timedelta(days=horizon)
     pattern = _date_pattern(today, end)
     pages = [{"url": str(row.get("url") or ""), "text": _focus(" ".join(
