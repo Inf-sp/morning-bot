@@ -717,16 +717,16 @@ def test_week_fog_is_a_cloud_icon_and_a_share_like_rain():
     assert weather_weekly.day_note(day) == "туман 42%"
 
 
-def test_full_forecast_header_two_lines_and_emoji_led_lines():
+def test_full_forecast_header_one_line_and_emoji_led_lines():
     from ui import weather as weather_ui
     msg = weather_ui.full_forecast(
-        "🌤 Полный прогноз", None,
+        "Полный прогноз · Сб, 5 декабря · Alkmaar, NL 🇳🇱", None,
         [{"icon": "☁️", "label": "Вечером", "value": "+6° · ветер 1 м/с"},
          {"icon": "☁️", "label": "Ночью", "value": "+5° · ветер 0–1 м/с"}],
         weather._daylight_line("08:34", "16:28"), "Золотой час завтра с 15:25 по 16:53",
         "Завтра будет прохладно, тёплый слой пригодится.",
-        place_line="🇳🇱 Alkmaar · Сб, 5 декабря", dry_line="Без дождя")
-    assert msg.text == ("🌤 Полный прогноз\n🇳🇱 Alkmaar · Сб, 5 декабря\n\n"
+        dry_line="Без дождя")
+    assert msg.text == ("Полный прогноз · Сб, 5 декабря · Alkmaar, NL 🇳🇱\n\n"
                         "Восход 08:34 · закат 16:28 · светло 7 ч 54 мин\n\n"
                         "☁️ Вечером +6° · ветер 1 м/с\n☁️ Ночью +5° · ветер 0–1 м/с\n\n"
                         "Без дождя\nЗолотой час завтра с 15:25 по 16:53\n\n"
