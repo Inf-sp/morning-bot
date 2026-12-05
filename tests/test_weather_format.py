@@ -331,7 +331,7 @@ def test_evening_weather_is_at_twenty_and_has_settings_and_home_in_one_row(monke
     assert option.button_label == "План на завтра · 20:00"
     assert calls[0][:4] == (notification_bot, "42", "plan", None)  # вечером — «План на завтра»
     assert [[(button.text, button.callback_data) for button in row] for row in keyboard] == [
-        [("🏙️ Проверить город", "city_check")],  # еду завтра в другой город — что там
+        [("🏙️ Проверить поездку", "city_check")],  # еду завтра в другой город — что там
         [("🎚️ Настроить уведомления", "set_notif_new"), ("#️⃣ Главная", "m_menu")],
     ]
 

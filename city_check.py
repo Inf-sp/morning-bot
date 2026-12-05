@@ -1,4 +1,4 @@
-"""«Проверить город» под «Планом на завтра»: еду завтра в другой город — что там завтра. Погода, праздник страны,
+"""«Проверить поездку» под «Планом на завтра»: еду завтра в другой город — что там завтра. Погода, праздник страны,
 кто выступает на неделе, праздники и фестивали, новые рестораны и кафе за месяц. События и открытия — веб-поиск на английском и ИИ
 `local_events._extract`: только с датой, прямо написанной на найденной странице (цитата сверяется кодом). Сводка
 кэшируется на город и день.
@@ -150,12 +150,12 @@ def to_city(name) -> str:
 
 
 def _kb():
-    return InlineKeyboardMarkup([[InlineKeyboardButton("✨ Проверить другой город", callback_data="city_check")],
+    return InlineKeyboardMarkup([[InlineKeyboardButton("✨ Проверить другую поездку", callback_data="city_check")],
                                  nav_row("plan_tomorrow")])
 
 
 async def ask(bot, cid, q=None):
-    """«Проверить город»: ждём название города одним сообщением."""
+    """«Проверить поездку»: ждём название города одним сообщением."""
     store.pending_input[str(cid)] = PENDING
     msg = myday_ui.city_check_prompt()
     await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities,
