@@ -152,3 +152,22 @@ def test_tomorrow_premieres_come_from_the_leisure_feed(monkeypatch):
     monkeypatch.setattr(leisure_hub, "premieres_feed", lambda *_a, **_k: feed)
     found = plan._tomorrow_premieres("42", date(2026, 12, 1))
     assert [(kind, item.get("title") or item.get("name")) for kind, item in found] == [("movie", "A"), ("music", "X")]
+
+
+def test_knmi_phenomenon_already_in_the_weather_goes_to_its_tail(monkeypatch):
+    from datetime import datetime
+    import config
+    import weather_warn
+    monkeypatch.setattr(plan.store, "get_settings", lambda _cid: {"city": "Alkmaar", "cc": "NL"})
+    monkeypatch.setattr(plan, "_weather_periods", lambda *_a: [_period("Утром", 5, 6)])
+    monkeypatch.setattr(plan, "weather_day", lambda *_a: {"icon": "☁️", "line": "туман утром и днём, от +5° до +7°"
+                                                          " · ветер до 2 м/с", "take": []})
+    monkeypatch.setattr(plan, "daylight", lambda *_a: "")
+    day = lambda hour: datetime(2026, 12, 7, hour, tzinfo=config.TZ)  # noqa: E731
+    monkeypatch.setattr(weather_warn, "_official", lambda *_a, **_k: [
+        {"level_ru": "жёлтый", "type_ru": "туман", "onset": day(0), "expires": day(10)},
+        {"level_ru": "оранжевый", "type_ru": "гроза", "onset": day(14), "expires": day(21)}])
+    found = plan.collect("42", now=datetime(2026, 12, 6, 19, tzinfo=config.TZ))
+    assert found["weather"]["line"] == ("туман утром и днём, от +5° до +7° · ветер до 2 м/с · жёлтый код KNMI "
+                                        "с 00:00 до 10:00")  # туман — один раз
+    assert found["official"] == ["Код оранжевый KNMI — гроза, с 14:00 до 21:00"]  # гроза в погоде не названа
