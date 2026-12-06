@@ -151,6 +151,15 @@ def daylight(place, day) -> str:
     return f"{rise:%H:%M}–{sunset:%H:%M}" if rise and sunset else ""
 
 
+_SERVICE_WORDS = {"и", "на", "сильный"}
+
+
+def _named_in(kind, line) -> bool:
+    """Явление KNMI («туман», «сильный дождь», «снег и гололёд») уже названо в строке погоды."""
+    low = str(line or "").casefold()
+    return any(word in low for word in str(kind or "").casefold().split() if word not in _SERVICE_WORDS)
+
+
 def collect(cid, now=None) -> dict:
     """Всё о завтрашнем дне для плана — из кэшей; каждый источник по отдельности: сбой одного не мешает остальным."""
     now = now or datetime.now(config.TZ)
@@ -176,8 +185,14 @@ def collect(cid, now=None) -> dict:
 
     import weather_warn
     import meteoalarm
-    plan["official"] = [meteoalarm.line(item, now, day=tomorrow) for item in safe(  # план и так про завтра
-        "knmi", lambda: weather_warn._official(place, tomorrow=True))]
+    for item in safe("knmi", lambda: weather_warn._official(place, tomorrow=True)):
+        _, _kind, span = meteoalarm.line_parts(item, now, day=tomorrow)  # план и так про завтра — без «завтра»
+        if _named_in(item.get("type_ru"), (plan.get("weather") or {}).get("line")):
+            # Явление уже в погоде («туман утром») — код хвостом, как в «Моём дне»: «· жёлтый код KNMI с 00:00 до 10:00»
+            plan["weather"]["line"] += " ".join(("", "·", f"{item.get('level_ru') or 'жёлтый'} код KNMI",
+                                                 span.removeprefix(", "))).rstrip()
+        else:
+            plan["official"].append(meteoalarm.line(item, now, day=tomorrow))
     import public_holidays
     plan["holidays"] = safe("holidays", lambda: public_holidays.week_holidays(place.get("cc"), tomorrow, tomorrow))
     import leisure_events
