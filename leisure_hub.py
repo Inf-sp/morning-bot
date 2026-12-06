@@ -1245,7 +1245,7 @@ async def _premiere_image(kind, item) -> str:
     import tmdb  # список недели, собранный до сохранения постеров, — постер сезона из TMDb
     try:
         return str(await asyncio.wait_for(asyncio.to_thread(
-            tmdb.english_poster, item["id"], "tv", item.get("season_number") or None), 4.0) or "").strip()
+            tmdb.card_image, item["id"], "tv", item.get("season_number") or None), 4.0) or "").strip()
     except Exception:
         _log.debug("premieres: series poster unavailable", exc_info=True)
         return ""

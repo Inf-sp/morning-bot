@@ -196,7 +196,7 @@ async def get_movie_premieres(cid, *, refresh=False):
         if platform:
             item["platform"] = platform  # «на Netflix с 26 ноября»
     poster_urls, trailer_urls = await asyncio.gather(
-        asyncio.gather(*(asyncio.to_thread(tmdb.english_poster, item.get("id"), "movie")
+        asyncio.gather(*(asyncio.to_thread(tmdb.card_image, item.get("id"), "movie")
                          for item in items)),
         asyncio.gather(*(asyncio.to_thread(tmdb.trailer_url, item.get("id"), "movie")
                          for item in items)),
@@ -233,7 +233,7 @@ def _movie_premieres_view(cid, items, page=0):
 async def _movie_premieres_with_posters(cid):
     items = [dict(item) for item in (await get_movie_premieres(cid))][:5]
     posters = await asyncio.gather(*(
-        asyncio.to_thread(tmdb.english_poster, item.get("id"), "movie")
+        asyncio.to_thread(tmdb.card_image, item.get("id"), "movie")
         for item in items
     ))
     for item, poster in zip(items, posters):
@@ -379,7 +379,7 @@ async def get_series_premieres(cid):
             item["network"] = platform  # «Netflix», «Videoland»
     posters, trailers = await asyncio.gather(
         asyncio.gather(*(asyncio.to_thread(
-            tmdb.english_poster, item.get("id"), "tv",
+            tmdb.card_image, item.get("id"), "tv",
             item.get("season_number") if item.get("season_number") else None,
         ) for item in result)),
         asyncio.gather(*(asyncio.to_thread(tmdb.trailer_url, item.get("id"), "tv") for item in result)),

@@ -493,7 +493,7 @@ async def _send_movie_card(bot, cid, it, i, tm="__lookup__", category=None, stat
         tm = dict(tm)
         kind = tm.get("kind") or "movie"
         poster, trailer = await asyncio.gather(
-            asyncio.to_thread(tmdb.english_poster, tm.get("id"), kind),
+            asyncio.to_thread(tmdb.card_image, tm.get("id"), kind),
             asyncio.to_thread(tmdb.trailer_url, tm.get("id"), kind),
         )
         tm["poster"] = poster or tm.get("poster")

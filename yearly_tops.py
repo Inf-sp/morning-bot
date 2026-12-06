@@ -30,7 +30,7 @@ async def get_items(kind):
         ), reverse=True)
         result = []
         for item in items:
-            poster = await asyncio.to_thread(tmdb.english_poster, item.get("id"), kind)
+            poster = await asyncio.to_thread(tmdb.card_image, item.get("id"), kind)
             if not poster or not item.get("overview"):
                 continue
             item["poster"] = poster
