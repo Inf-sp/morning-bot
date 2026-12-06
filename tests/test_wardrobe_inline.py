@@ -478,10 +478,12 @@ def test_closet_screen_uses_one_column_without_edit_button(monkeypatch):
     assert ["Футболки и рубашки · 1"] in labels and not any("· 0" in row[0] for row in labels)  # пустых нет
     assert "Выбери категорию" not in bot.message["text"]
     assert labels[0] == ["✅ Добавить вещь"]
-    assert labels[1] == ["📝 Выбрать предпочтения"]  # зелёная, сразу под «Добавить вещь»
-    assert bot.message["reply_markup"].inline_keyboard[1][0].callback_data == "set_pref_style"
+    assert labels[1] == ["📝 Выбрать предпочтения"]
     import telegram_runtime
-    assert telegram_runtime._enhance_markup(bot.message["reply_markup"])["inline_keyboard"][1][0].get("style") == "success"
+    shown = telegram_runtime._enhance_markup(bot.message["reply_markup"])["inline_keyboard"]
+    assert [(row[0]["text"], row[0].get("style")) for row in shown[:2]] == [
+        ("Добавить вещь", "success"), ("Надо ли оно мне?", "success")]
+    assert (shown[-2][0]["text"], shown[-2][0].get("style")) == ("Выбрать предпочтения", "primary")  # над «Назад»
     assert ["💳 Что докупить"] not in labels
     assert labels[-1] == ["⬅️ Назад", "#️⃣ Главная"]
     assert all(len(row) == 1 for row in labels[:-1])

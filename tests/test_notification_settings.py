@@ -256,8 +256,6 @@ def test_myday_settings_has_location_and_preferences_inside(monkeypatch):
     asyncio.run(settings.handle_callback(RecordingBot(sent), "42", "set_myday"))
     rows = [[b.callback_data for b in row] for row in sent[-1]["reply_markup"].inline_keyboard]
     assert rows == [["set_city"], ["plan_tomorrow"], ["set_mydayprefs"], ["m_myday", "m_menu"]]
-    prefs = sent[-1]["reply_markup"].inline_keyboard[2][0]
-    assert prefs.api_kwargs == {"style": "primary"}  # синяя, над «Назад | Главная»
     assert sent[-1]["text"] == (
         "☀️ Настроить день\n\nЛокация: Amsterdam, NL 🇳🇱 — по ней погода, поезда, праздники и события дня\n\n"
         "План на завтра: погода и всё, что ждёт завтра — сам приходит в 20:00\n\n"

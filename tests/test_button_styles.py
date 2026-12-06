@@ -175,7 +175,7 @@ def test_toggles_become_green_or_standard_without_marks_and_keep_marks_without_c
     assert [row[0]["text"] for row in plain][1:] == ["✅ 🇳🇱 Нидерландский", "□ ⭐️ 7+"]
 
 
-def test_preferences_button_is_green_right_under_add():
+def test_preferences_button_is_blue_right_above_back_and_home():
     markup = InlineKeyboardMarkup([
         [InlineKeyboardButton("🎬 Мои фильмы", callback_data="list")],
         [InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="movie_prefs")],
@@ -184,8 +184,8 @@ def test_preferences_button_is_green_right_under_add():
     ])
     rows = telegram_runtime._enhance_markup(markup)["inline_keyboard"]
     assert [(row[0]["text"], row[0].get("style")) for row in rows] == [
-        ("Добавить в фильмотеку", "success"), ("Выбрать предпочтения", "success"),
-        ("Мои фильмы", None), ("Назад", "primary"),
+        ("Добавить в фильмотеку", "success"), ("Мои фильмы", None),
+        ("Выбрать предпочтения", "primary"), ("Назад", "primary"),
     ]
     no_add = InlineKeyboardMarkup([
         [InlineKeyboardButton("🎬 Мои фильмы", callback_data="list")],

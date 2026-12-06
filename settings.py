@@ -185,9 +185,7 @@ async def send_myday_settings(bot, cid, q=None):
     rows = [
         [InlineKeyboardButton("📍 Сменить локацию", callback_data="set_city")],
         [InlineKeyboardButton("🗓️ Посмотреть план на завтра", callback_data="plan_tomorrow")],
-        # По просьбе владельца — синяя и на своём месте, над «Назад | Главная» (явный style — не поднимается).
-        [InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="set_mydayprefs",
-                              api_kwargs={"style": "primary"})],
+        [InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="set_mydayprefs")],  # синяя, над «Назад»
         nav_row("m_myday"),
     ]
     evening = notif_time(cid, "evening_weather") if notif_on(cid, "evening_weather") else ""
