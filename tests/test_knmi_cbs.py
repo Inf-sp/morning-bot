@@ -47,7 +47,9 @@ def test_cbs_city_facts_take_the_latest_filled_year_by_title(monkeypatch):
     monkeypatch.setattr(cbs.store, "_load", lambda key: saved.get(key))
     monkeypatch.setattr(cbs.store, "mutate_kv", lambda key, change: saved.__setitem__(key, change(saved.get(key))[0]))
 
-    def get(path):
+    def get(path, table=cbs._KERN):
+        if table != cbs._KERN:
+            return None  # безопасность и инфляция недоступны — остальные факты есть
         if path.startswith("/RegioS"):
             return [{"Key": "GM0361  ", "Title": "Alkmaar"}]
         if path.startswith("/DataProperties"):
@@ -66,3 +68,47 @@ def test_cbs_city_facts_take_the_latest_filled_year_by_title(monkeypatch):
     assert "Плотность населения Alkmaar — 3 526 человек на км²." in found  # 2025 пусто — последний заполненный
     assert "18% жителей Alkmaar старше 65 лет." in found
     assert cbs.fact_of_day("Alkmaar", date(2026, 11, 24)) in found  # без сети, из кэша
+
+
+def test_cbs_adds_rent_income_crime_and_inflation_with_topics(monkeypatch):
+    saved = {}
+    monkeypatch.setattr(cbs.store, "_load", lambda key: saved.get(key))
+    monkeypatch.setattr(cbs.store, "mutate_kv", lambda key, change: saved.__setitem__(key, change(saved.get(key))[0]))
+
+    def get(path, table=cbs._KERN):
+        if table == cbs._CRIME:
+            if path.startswith("/SoortMisdrijf"):
+                return [{"Key": "0.0.0 ", "Title": "Totaal misdrijven"}, {"Key": "1.1.1 ", "Title": "Diefstal"}]
+            if path.startswith("/DataProperties"):
+                return [{"Key": "Totaal_1", "Title": "Totaal geregistreerde misdrijven"},
+                        {"Key": "Per1000_3", "Title": "Geregistreerde misdrijven per 1000 inwoners"}]
+            return [{"SoortMisdrijf": "0.0.0 ", "Perioden": "2023JJ00", "Per1000_3": 70.2},
+                    {"SoortMisdrijf": "0.0.0 ", "Perioden": "2024JJ00", "Per1000_3": 68.4},
+                    {"SoortMisdrijf": "1.1.1 ", "Perioden": "2024JJ00", "Per1000_3": 20.0}]
+        if table == cbs._CPI:
+            if path.startswith("/Bestedingscategorieen"):
+                return [{"Key": "T001112 ", "Title": "000000 Alle bestedingen"}]
+            if path.startswith("/DataProperties"):
+                return [{"Key": "JaarmutatieCPI_1", "Title": "Jaarmutatie CPI"}]
+            return [{"Perioden": "2026MM09", "JaarmutatieCPI_1": 3.3}, {"Perioden": "2026MM10", "JaarmutatieCPI_1": 3.1},
+                    {"Perioden": "2025JJ00", "JaarmutatieCPI_1": 3.2}]
+        if path.startswith("/RegioS"):
+            return [{"Key": "GM0363", "Title": "Amsterdam"}]
+        if path.startswith("/DataProperties"):
+            return [{"Key": "Huur_1", "Title": "Huurwoningen totaal"},
+                    {"Key": "Ink_2", "Title": "Gemiddeld besteedbaar inkomen per huishouden"}]
+        return [{"Perioden": "2024JJ00", "Huur_1": 52.4, "Ink_2": 41.3}]
+
+    monkeypatch.setattr(cbs, "_get", get)
+    found = {item["topic"]: item["text"] for item in cbs.topic_facts("Amsterdam")}
+    assert found["housing"] == "В Amsterdam 52% домов и квартир сдаются в аренду — CBS, 2024."
+    assert found["income"] == "Средний доход домохозяйства в Amsterdam — 41 300 € в год, данные CBS за 2024 год."
+    assert found["safety"] == "В Amsterdam 68 преступлений на 1000 жителей за год — CBS, 2024."
+    assert found["prices"] == "Инфляция в Нидерландах — 3,1% в октябре, данные CBS."
+
+
+def test_old_cbs_cache_with_plain_strings_still_works(monkeypatch):
+    import config as cfg
+    monkeypatch.setattr(cbs.store, "_load", lambda key: {"alkmaar": {"v": 1, "ts": 0, "facts": ["Факт."]}}
+                        if key == cfg.CBS_FACTS_KEY else None)
+    assert cbs.topic_facts("Alkmaar", fetch=False) == [{"topic": "people", "text": "Факт."}]
