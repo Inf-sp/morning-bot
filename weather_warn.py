@@ -369,7 +369,10 @@ def build_warning(data, cid, tomorrow=False):
     top = fired[:MAX_EVENTS]
     # Официальное предупреждение KNMI — первым пунктом и значком; затем свой расчёт по прогнозу, без эмодзи.
     icon = official[0]["emoji"] if official else ""
-    events = [meteoalarm.line(item) + "." for item in official[:2]]
+    from datetime import datetime, timedelta
+    day = datetime.now(config.TZ).date() + timedelta(days=1 if tomorrow else 0)
+    # Явление KNMI — жирным; накануне время без «завтра» — оно уже в заголовке.
+    events = [meteoalarm.line_parts(item, day=day) for item in official[:2]]
     for h in top:
         mark, _sep, text = h.event(ctx).partition(" ")
         icon = icon or mark

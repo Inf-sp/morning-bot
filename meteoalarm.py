@@ -109,21 +109,30 @@ def warnings_for(lat, lon, cc="NL", now=None) -> list | None:
     return sorted(found, key=lambda item: (-item["level"], item["onset"] or now))
 
 
-def line(item, now=None) -> str:
-    """«Код оранжевый KNMI — ветер, с 14:00 до 21:00» (завтра — «завтра с …»)."""
+def line_parts(item, now=None, day=None) -> tuple:
+    """(«Код жёлтый KNMI — », «туман», «, с 00:00 до 10:00») — явление отдельно, чтобы выделить его жирным.
+    day — от какого дня считать слова: в этот день время без слова, на следующий — «завтра», дальше — «dd.mm»;
+    по умолчанию сегодня. Начало и конец в один день — слово дня один раз впереди: «завтра с 10:00 до 18:00»."""
     now = now or datetime.now(config.TZ)
+    ref = day or now.date()
+
+    def word(moment):
+        days = (moment.date() - ref).days
+        return "" if days == 0 else "завтра" if days == 1 else f"{moment.day:02d}.{moment.month:02d}"
 
     def clock(moment):
-        if not moment:
-            return ""
-        day = "" if moment.date() == now.date() else "завтра " if (moment.date() - now.date()).days == 1 \
-            else f"{moment.day:02d}.{moment.month:02d} "
-        return f"{day}{moment:%H:%M}"
+        return " ".join(part for part in (word(moment), f"{moment:%H:%M}") if part)
 
-    span = " до ".join(part for part in (clock(item["onset"]) if item["onset"] and item["onset"] > now else "",
-                                         clock(item["expires"])) if part)
-    if span and not (item["onset"] and item["onset"] > now):
-        span = f"до {span}"
-    elif span:
-        span = f"с {span}"
-    return f"Код {item['level_ru']} KNMI — {item['type_ru']}" + (f", {span}" if span else "")
+    onset, expires = item.get("onset"), item.get("expires")
+    if not (onset and onset > now):  # уже идёт
+        span = f"до {clock(expires)}" if expires else ""
+    elif expires and onset.date() == expires.date():
+        span = " ".join(part for part in (word(onset), f"с {onset:%H:%M} до {expires:%H:%M}") if part)
+    else:
+        span = f"с {clock(onset)}" + (f" до {clock(expires)}" if expires else "")
+    return f"Код {item['level_ru']} KNMI — ", str(item["type_ru"]), f", {span}" if span else ""
+
+
+def line(item, now=None, day=None) -> str:
+    """«Код оранжевый KNMI — ветер, с 14:00 до 21:00» (см. line_parts)."""
+    return "".join(line_parts(item, now, day))

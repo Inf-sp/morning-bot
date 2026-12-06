@@ -455,21 +455,21 @@ def test_weather_warning_has_bold_labels_city_and_local_when(monkeypatch):
     from ui import weather as weather_ui
     msg = weather_ui.weather_warning(["Жарко, до +32°C.", "Высокий UV-индекс — 14."], "12:00–19:00", "🌡️",
                                      country="ЮАР", city="Йоханнесбург")
-    assert msg.text == ("🌡️ Погодное предупреждение\n\nГород: Йоханнесбург\n\nПричины:\n• Жарко, до +32°C.\n"
+    assert msg.text == ("🌡️ Погодное предупреждение\n\nГород: Йоханнесбург\n\n• Жарко, до +32°C.\n"
                         "• Высокий UV-индекс — 14.\n\nКогда: 12:00–19:00")  # без страны; подписи жирным
     utf16 = msg.text.encode("utf-16-le")
     styled = {(e.type, utf16[2 * e.offset:2 * (e.offset + e.length)].decode("utf-16-le")) for e in msg.entities}
-    assert {("bold", "Город:"), ("bold", "Причины:"), ("bold", "Когда:")} <= styled
+    assert {("bold", "Город:"), ("bold", "Когда:")} <= styled
     assert not any(kind == "italic" for kind, _ in styled)
     rain = weather_ui.weather_warning(["Ожидается дождь с вероятностью 88%."],
                                       "08:00–09:00 · дождь 100%\n10:00–15:00 · дождь 70–100%", "🌧️", city="Alkmaar",
                                       tomorrow=True)
-    assert rain.text == ("🌧️ Завтра · Погодное предупреждение\n\nГород: Alkmaar\n\nПричина: Ожидается дождь с "
+    assert rain.text == ("🌧️ Завтра · Погодное предупреждение\n\nГород: Alkmaar\n\nОжидается дождь с "
                          "вероятностью 88%.\n\nКогда:\n🌧️ 08:00–09:00 · дождь 100%\n🌧️ 10:00–15:00 · дождь 70–100%")
     assert weather_ui._period_icon("12:00–18:00 · порывы до 22 м/с") == "💨"
     assert weather_ui._period_icon("в течение дня", "❄️") == "❄️"  # не узнали — значок заголовка
     one = weather_ui.weather_warning(["Возможен гололёд."], "в течение дня", "❄️", city="Alkmaar")
-    assert one.text == "❄️ Погодное предупреждение\n\nГород: Alkmaar\n\nПричина: Возможен гололёд.\n\nКогда: в течение дня"
+    assert one.text == "❄️ Погодное предупреждение\n\nГород: Alkmaar\n\nВозможен гололёд.\n\nКогда: в течение дня"
 
 
 def test_trip_menu_has_second_dessert_drink_or_snack(monkeypatch):
