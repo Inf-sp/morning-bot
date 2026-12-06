@@ -496,6 +496,17 @@ async def job_week_holidays(context: ContextTypes.DEFAULT_TYPE):
             logging.exception("job_week_holidays failed for cid=%s", cid)
 
 
+async def job_seasons(context: ContextTypes.DEFAULT_TYPE):
+    """«📺 Новый сезон через неделю» — сериалы из фильмотеки; нечего — ничего."""
+    for cid in access.get_allowed_cids():
+        if not settings.notif_on(cid, "seasons") or not _slot_due(context, cid, "seasons"):
+            continue
+        try:
+            await settings.send_scheduled_notification(context.bot, cid, "seasons")
+        except Exception:
+            logging.exception("job_seasons failed for cid=%s", cid)
+
+
 async def job_reads(context: ContextTypes.DEFAULT_TYPE):
     """Утро: «📰 Статьи дня» — до трёх статей набора дня без повторов; нечего показать — ничего."""
     for cid in access.get_allowed_cids():
@@ -750,6 +761,7 @@ def _build_application():
         ("reads", job_reads, tuple(range(7))),
         ("evening_weather", job_evening_weather, tuple(range(7))),
         ("week_holidays", job_week_holidays, (0,)),
+        ("seasons", job_seasons, tuple(range(7))),
     )
     for kind, job, days in notification_jobs:
         for slot in settings.NOTIF_TIMES[kind][1]:

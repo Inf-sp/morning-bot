@@ -76,6 +76,50 @@ def favorite_movies_home(total):
     return b.build_stripped()
 
 
+def _season_date(value, today=None) -> str:
+    """«15 января»; другой год — «15 января 2027»."""
+    from datetime import date
+    from util import _MONTHS
+    try:
+        day = date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return ""
+    year = (today or date.today()).year  # noqa: DTZ011 — только чтобы решить, писать ли год
+    return f"{day.day} {_MONTHS[day.month - 1]}" + (f" {day.year}" if day.year != year else "")
+
+
+def _season_title(item) -> str:
+    season = int(item.get("season_number") or 0)
+    return " ".join(str(item.get("name") or "").split()) + (f" — {season}-й сезон" if season else "")
+
+
+def new_seasons_screen(items, today=None) -> MessageSpec:
+    """«📺 Новые сезоны»: «• Severance — 3-й сезон · 15 января» по дате; внизу курсивом — когда напомню."""
+    b = MessageBuilder()
+    b.title("📺 Новые сезоны")
+    if not items:
+        b.line("У сериалов из фильмотеки новых сезонов пока не объявлено.")
+    else:
+        for item in items:
+            b.line(f"• {_season_title(item)} · {_season_date(item.get('release_date'), today)}")
+    b.spacer()
+    b.italic("Напомню за неделю, в день выхода — в «Моём дне».")
+    b.newline()
+    return b.build_stripped()
+
+
+def season_alert_card(items, today=None) -> MessageSpec:
+    """«📺 Новый сезон через неделю», ниже «**Severance** — 3-й сезон · 15 января, Apple TV+»."""
+    b = MessageBuilder()
+    b.title("📺 Новый сезон через неделю" if len(items) == 1 else "📺 Новые сезоны через неделю")
+    for item in items:
+        season = int(item.get("season_number") or 0)
+        when = ", ".join(part for part in (_season_date(item.get("release_date"), today), item.get("network")) if part)
+        b.bold(" ".join(str(item.get("name") or "").split()))
+        b.line((f" — {season}-й сезон" if season else "") + (f" · {when}" if when else ""))
+    return b.build_stripped()
+
+
 _CHECK_VERDICT_TEXT = {"yes": "Стоит смотреть", "maybe": "Можно попробовать", "no": "Скорее не твоё"}
 
 

@@ -22,7 +22,8 @@ NOTIF_TYPES = [
     ("evening_weather", "План на завтра"),  # погода и всё, что завтра: KNMI, праздники, события, премьеры
     ("ns_disruptions",  "Поезда NS"),
     ("flight_deals",    "Дешёвые билеты"),
-    ("week_holidays",   "Праздники и мероприятия"),  # по понедельникам: праздники и события города на неделю
+    ("week_holidays",   "Праздники и мероприятия"),
+    ("seasons",         "Новые сезоны"),  # за неделю до нового сезона сериала из фильмотеки  # по понедельникам: праздники и события города на неделю
     ("trip_day",        "План дня в отпуске"),  # только в отпуске (notification_available)
 ]
 
@@ -119,6 +120,7 @@ NOTIF_TIMES = {
     "evening_weather": (EVENING_WEATHER_TIME, ("18:00", "20:00", "21:00")),
     "weekend_events":  ("10:00", ("09:00", "10:00", "18:00")),
     "week_holidays":   ("10:00", ("09:00", "10:00", "18:00")),  # по понедельникам
+    "seasons":         ("18:00", ("10:00", "18:00")),  # за неделю до сезона сериала из фильмотеки
     "holidays":        ("18:00", ("18:00",)),  # накануне праздника или местного события
     "trip_day":        ("08:00", ("08:00", "09:00", "10:00")),  # «Мой день в отпуске» утром, по местному времени
 }
@@ -127,7 +129,7 @@ _NOTIF_TITLES = {
     "evening_weather": "План на завтра",
     "weekend_events": "Концерты недели", "ns_disruptions": "Поезда NS",
     "flight_deals": "Дешёвые билеты", "holidays": "Праздники и концерты",
-    "week_holidays": "Праздники и мероприятия", "trip_day": "План дня в отпуске",
+    "week_holidays": "Праздники и мероприятия", "trip_day": "План дня в отпуске", "seasons": "Новые сезоны",
 }
 
 
@@ -236,8 +238,8 @@ def next_notification(cid, now=None) -> str:
     now = now or datetime.now(config.TZ)
     best = None
     for kind in NOTIF_TIMES:
-        # Предупреждение, праздники накануне и недельные праздники приходят, только когда есть о чём сказать.
-        if (kind in ("weather_warn", "holidays", "week_holidays") or not notification_available(cid, kind)
+        # Предупреждение, праздники накануне, недельные праздники и новые сезоны приходят, только когда есть о чём сказать.
+        if (kind in ("weather_warn", "holidays", "week_holidays", "seasons") or not notification_available(cid, kind)
                 or not notif_on(cid, kind)
                 or notification_paused(cid, kind)):
             continue
@@ -288,7 +290,8 @@ def notif_on(cid, kind):
     # До появления переключателя погодные предупреждения приходили всем.
     # Сохраняем это поведение для старых профилей, пока пользователь сам их
     # не отключит.
-    if kind in ("weather_warn", "ns_disruptions", "holidays", "trip_day", "week_holidays", "reads"):  # план дня в отпуске — тоже
+    if kind in ("weather_warn", "ns_disruptions", "holidays", "trip_day", "week_holidays", "reads",
+                "seasons"):  # план дня в отпуске — тоже
         # Сбои NS включены по умолчанию: без города в Нидерландах они всё равно молчат.
         return True
     for legacy_kind in _LEGACY_NOTIF_KINDS.get(kind, ()):
@@ -677,6 +680,9 @@ async def _send_scheduled_notification(bot, cid, kind):
         return  # праздники, события и концерты накануне — теперь в «Плане на завтра»
     elif kind == "week_holidays":
         await send_week_holidays(bot, cid)
+    elif kind == "seasons":
+        import leisure_movies  # «📺 Новый сезон через неделю» — сериалы из фильмотеки
+        await leisure_movies.send_season_alerts(bot, cid)
     elif kind == "reads":
         import leisure_hub  # «📰 Статьи дня»: до трёх статей набора дня, которых ещё не было; нечего — ничего
         await leisure_hub.send_reads_digest(bot, cid)
