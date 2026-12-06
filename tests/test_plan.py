@@ -141,7 +141,7 @@ def test_tomorrow_plan_lists_each_item_apart_and_tomorrows_premieres():
     assert ("🌧️ Дождь вечером, от +4° до +6° · ветер до 8 м/с\n\n"
             "🚲 Сухо 07:00–19:00, потом дождь\n\n") in msg.text  # пустая строка между пунктами
     # Описание премьеры — в той же строке, без переноса.
-    assert "🎬 Премьера фильма · Бумажный тигр (Paper Tiger) · криминал · Два брата втянуты в криминал.\n" in msg.text
+    assert "🎬 Премьера фильма · Бумажный тигр · криминал · Два брата втянуты в криминал.\n" in msg.text
     assert msg.text.endswith("\n\n📺 Новый сериал · Blade Runner 2099 · Prime Video")  # без пустого «· Сериал.»
 
 
