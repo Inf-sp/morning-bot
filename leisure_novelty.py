@@ -97,7 +97,7 @@ def card_keyboard(kind):
 
 async def _image(kind, item) -> str:
     if kind == "movie":
-        return str(await asyncio.to_thread(tmdb.english_poster, item.get("id"), "movie") or "").strip()
+        return str(await asyncio.to_thread(tmdb.card_image, item.get("id"), "movie") or "").strip()
     return str(item.get("cover") or item.get("poster") or "").strip()
 
 

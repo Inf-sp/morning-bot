@@ -27,6 +27,7 @@ _log = logging.getLogger(__name__)
 
 _BASE = "https://api.themoviedb.org/3"
 _IMG = "https://image.tmdb.org/t/p/w500"
+_BACKDROP = "https://image.tmdb.org/t/p/w1280"  # горизонтальные кадры: размера w500 у них нет
 _LANG = "ru-RU"
 
 # genre_id → русское имя (movie + tv). Совпадает с leisure._TMDB_GENRES.
@@ -130,7 +131,7 @@ def lookup_title(title, title_en="", strict=False, kind="", year=""):
         return None
     kind = kind if kind in ("movie", "tv") else ""
     year = str(year or "").strip()
-    cache_key = f"english-poster-v4|{int(strict)}|{kind}|{year}|{title_en}|{title}".strip().lower()
+    cache_key = f"card-image-v5|{int(strict)}|{kind}|{year}|{title_en}|{title}".strip().lower()
     cached = util.ttl_get("tmdb_lookup", cache_key, 86400)
     if cached is not None:
         return cached
@@ -182,8 +183,8 @@ def lookup_title(title, title_en="", strict=False, kind="", year=""):
                 if genre_id in GENRES
             ),
             "kind": kind,
-            # Англоязычный постер, иначе обычный постер TMDb — карточка не остаётся без картинки.
-            "poster": english_poster(item.get("id"), kind) or _poster(item.get("poster_path")),
+            # Горизонтальный арт или англоязычный постер, иначе обычный постер TMDb — карточка не без картинки.
+            "poster": card_image(item.get("id"), kind) or _poster(item.get("poster_path")),
             "url": f"https://www.themoviedb.org/{kind}/{item.get('id')}",
             "overview": overview,
         }
@@ -219,6 +220,36 @@ def english_poster(tmdb_id, kind="movie", season_number=None):
     value = _poster(posters[0]["file_path"]) if posters else ""
     util.ttl_set("tmdb_english_poster", cache_key, value)
     return value or None
+
+
+def landscape_image(tmdb_id, kind="movie"):
+    """Горизонтальная картинка TMDb (backdrop): сначала с названием на английском, затем чистый кадр; нет — None."""
+    if not tmdb_id or kind not in ("movie", "tv"):
+        return None
+    cache_key = f"{kind}:{tmdb_id}"
+    cached = util.ttl_get("tmdb_landscape", cache_key, 86400)
+    if cached is not None:
+        return cached or None
+    data = _get(f"/{kind}/{tmdb_id}/images", {"include_image_language": "en,null"}, language="en-US")
+    if data is None:
+        return None  # сбой — не запоминаем «нет картинки»
+    backdrops = [item for item in (data.get("backdrops") or [])
+                 if item.get("file_path") and item.get("iso_639_1") in ("en", None)]
+    backdrops.sort(key=lambda item: (
+        item.get("iso_639_1") == "en", float(item.get("vote_average") or 0), int(item.get("vote_count") or 0),
+        int(item.get("width") or 0),
+    ), reverse=True)
+    value = f"{_BACKDROP}{backdrops[0]['file_path']}" if backdrops else ""
+    util.ttl_set("tmdb_landscape", cache_key, value)
+    return value or None
+
+
+def card_image(tmdb_id, kind="movie", season_number=None):
+    """Картинка карточки фильма или сериала: горизонтальная (с названием → чистый кадр), иначе англоязычный
+    вертикальный постер. У сезона своих горизонтальных кадров нет — берётся кадр сериала."""
+    if landscape := landscape_image(tmdb_id, kind):
+        return landscape
+    return english_poster(tmdb_id, kind) if season_number is None else english_poster(tmdb_id, kind, season_number)
 
 
 def _year(x):

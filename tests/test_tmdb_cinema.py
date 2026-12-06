@@ -73,6 +73,22 @@ def test_english_poster_ignores_localized_and_language_neutral_images(monkeypatc
     assert tmdb.english_poster(42, "movie") == f"{tmdb._IMG}/en.jpg"
 
 
+def test_card_image_prefers_landscape_with_title_then_clean_then_poster(monkeypatch):
+    monkeypatch.setattr(tmdb.util, "ttl_get", lambda *_args: None)
+    monkeypatch.setattr(tmdb.util, "ttl_set", lambda *_args: None)
+    images = {"backdrops": [
+        {"file_path": "/clean.jpg", "iso_639_1": None, "vote_average": 9},
+        {"file_path": "/ru.jpg", "iso_639_1": "ru", "vote_average": 10},
+        {"file_path": "/titled.jpg", "iso_639_1": "en", "vote_average": 6},
+    ], "posters": [{"file_path": "/en.jpg", "iso_639_1": "en"}]}
+    monkeypatch.setattr(tmdb, "_get", lambda *_args, **_kwargs: images)
+    assert tmdb.card_image(42, "movie") == f"{tmdb._BACKDROP}/titled.jpg"  # с названием — первым
+    images["backdrops"] = images["backdrops"][:2]
+    assert tmdb.card_image(42, "movie") == f"{tmdb._BACKDROP}/clean.jpg"  # затем чистый кадр, не русский
+    images["backdrops"] = []
+    assert tmdb.card_image(42, "movie") == f"{tmdb._IMG}/en.jpg"  # горизонтальных нет — вертикальный постер
+
+
 def test_now_playing_requires_current_nl_theatrical_release(monkeypatch):
     today = date.today()
     candidates = [
