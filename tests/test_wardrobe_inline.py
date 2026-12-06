@@ -684,7 +684,7 @@ def test_oversized_tee_is_worn_alone_and_toggles_in_item_card(monkeypatch):
     asyncio.run(wardrobe_router.handle_callback(bot, "42", None, "w_ovs_tee"))
     assert saved["zones"]["Верх"]["Футболки"][0]["fit"] == "оверсайз"  # на своём месте в категории
     labels = _labels(bot.message["reply_markup"])
-    assert ["✅ Оверсайз"] in labels and "Посадка: оверсайз" in bot.message["text"]
+    assert ["✅ Оверсайз"] in labels and "• оверсайз" in bot.message["text"]
     asyncio.run(wardrobe_router.handle_callback(bot, "42", None, "w_ovs_tee"))
     assert saved["zones"]["Верх"]["Футболки"][0]["fit"] == ""
     assert ["□ Оверсайз"] in _labels(bot.message["reply_markup"])

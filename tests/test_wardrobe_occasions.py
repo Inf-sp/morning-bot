@@ -199,8 +199,8 @@ def test_item_card_shows_weather_status_and_how_often_recommended(monkeypatch):
     assert rating == {"weather": "не для дождя и снега", "shown": 2, "last_days": 2, "temperature": "прохладно",
                       "worn": 2}
     text = wardrobe_ui.item_card({"name": "Чёрные Vans", "zone": "Обувь"}, **rating).text
-    assert "Температура: прохладно" in text and "Погода: не для дождя и снега" in text
-    assert "Носил: 2 раза · 2 за месяц · последний — 2 дня назад" in text
+    assert "• температура — прохладно" in text and "• не для дождя и снега" in text
+    assert "Носил 2 раза · 2 за месяц · последний — 2 дня назад" in text
     import wardrobe_rules as rules
     assert rules.temperature_mode({"temp_range": [-20, 18]}) == "холод · прохладно · тепло"
     assert rules.temperature_mode({"temp_range": [15, 35]}) == "тепло"
