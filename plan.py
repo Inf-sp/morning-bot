@@ -176,7 +176,7 @@ def collect(cid, now=None) -> dict:
 
     import weather_warn
     import meteoalarm
-    plan["official"] = [meteoalarm.line(item, now) for item in safe(
+    plan["official"] = [meteoalarm.line(item, now, day=tomorrow) for item in safe(  # план и так про завтра
         "knmi", lambda: weather_warn._official(place, tomorrow=True))]
     import public_holidays
     plan["holidays"] = safe("holidays", lambda: public_holidays.week_holidays(place.get("cc"), tomorrow, tomorrow))

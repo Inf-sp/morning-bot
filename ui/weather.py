@@ -53,8 +53,9 @@ def _period_icon(text, fallback="⚠️") -> str:
 
 def weather_warning(events, when="", icon="⚠️", country="", city="", tomorrow=False):
     """Погодное предупреждение в стиле уведомлений — подпись до двоеточия жирным:
-    «❄️ Погодное предупреждение», «**Город:** Alkmaar», «**Причина:** Возможен гололёд.», «**Когда:** в течение
-    дня». Несколько явлений — «**Причины:**» и пункты «•»; несколько интервалов «Когда» — строками со значком погоды («🌧️ 08:00–11:00 · дождь 80%»). Накануне —
+    «❄️ Погодное предупреждение», «**Город:** Alkmaar», «Возможен гололёд.» (без подписи), «**Когда:** в течение
+    дня». Событие — строка или (до, явление, после): явление KNMI жирным — «Код жёлтый KNMI — **туман**, с 00:00 до
+    10:00.». Несколько явлений — пунктами «•» без подписи; несколько интервалов «Когда» — строками со значком погоды («🌧️ 08:00–11:00 · дождь 80%»). Накануне —
     «🌧️ Завтра · Погодное предупреждение». Страны в заголовке нет (country — для совместимости).
     Эмодзи только в заголовке; рекомендаций «Что сделать» нет."""
     b = MessageBuilder()
@@ -63,21 +64,31 @@ def weather_warning(events, when="", icon="⚠️", country="", city="", tomorro
     b.newline()
     if city:
         b.labeled_line("Город", city, lowercase=False)
-    events = [str(ev).strip() for ev in events or () if str(ev or "").strip()]
-    if len(events) == 1:
-        b.labeled_line("Причина", _finish_sentence(cap_sentence(events[0])), lowercase=False)
-    elif events:
-        b.labeled_line("Причины")
-        for ev in events:
-            b.line(f"• {_finish_sentence(cap_sentence(ev))}")
+    events = [ev if isinstance(ev, tuple) else str(ev).strip() for ev in events or ()
+              if (any(ev) if isinstance(ev, tuple) else str(ev or "").strip())]
+
+    def event_line(ev, bullet=""):
+        if isinstance(ev, tuple):  # (до, явление, после): явление — жирным
+            before, phenomenon, after = (str(part or "") for part in ev)
+            b.text_line(bullet + cap_sentence(before) + (" " if before.endswith(" ") else ""))
+            b.bold(phenomenon)
+            b.line(_finish_sentence(after) if after else ".")
+        else:
+            b.line(bullet + _finish_sentence(cap_sentence(ev)))
+
+    if city and events:
+        b.spacer()
+    for ev in events:  # без подписи «Причина:»: одно — строкой, несколько — пунктами
+        event_line(ev, "• " if len(events) > 1 else "")
     periods = [line.strip() for line in str(when or "").splitlines() if line.strip()]
+    if events:
+        b.spacer()
     if periods:
-        if len(events) > 1:  # после списка причин — тоже через пустую строку
-            b.spacer()
         if len(periods) == 1:
             b.labeled_line("Когда", periods[0])
         else:  # «🌧️ 08:00–09:00 · дождь 100%», «🌧️ 10:00–15:00 · дождь 70–100%» — значок погоды вместо «•»
-            b.spacer()
+            if not events:
+                b.spacer()
             b.labeled_line("Когда")
             for period in periods:
                 b.line(f"{_period_icon(period, icon or '⚠️')} {period}")

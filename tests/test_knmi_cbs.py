@@ -39,7 +39,19 @@ def test_weather_warning_starts_with_the_official_knmi_line(monkeypatch):
     monkeypatch.setattr(weather_warn, "evaluate", lambda _ctx: [])  # свой расчёт ничего не нашёл
     msg = weather_warn.build_warning({}, "42")
     assert msg is not None and msg.text.startswith("💨 Погодное предупреждение\n\nГород: Alkmaar\n")
-    assert "Причина: Код оранжевый KNMI — ветер, до" in msg.text
+    assert "\n\nКод оранжевый KNMI — ветер, до" in msg.text and "Причина" not in msg.text
+    utf16 = msg.text.encode("utf-16-le")
+    assert "ветер" in [utf16[2 * e.offset:2 * (e.offset + e.length)].decode("utf-16-le") for e in msg.entities]
+
+
+def test_knmi_line_names_the_day_once():
+    now = datetime(2026, 12, 5, 19, 0, tzinfo=config.TZ)
+    item = {"level_ru": "жёлтый", "type_ru": "туман", "onset": datetime(2026, 12, 6, 0, 0, tzinfo=config.TZ),
+            "expires": datetime(2026, 12, 6, 10, 0, tzinfo=config.TZ)}
+    assert meteoalarm.line(item, now) == "Код жёлтый KNMI — туман, завтра с 00:00 до 10:00"
+    # Накануне «Завтра» уже в заголовке — время без слова дня.
+    assert meteoalarm.line_parts(item, now, day=now.date() + timedelta(days=1)) == (
+        "Код жёлтый KNMI — ", "туман", ", с 00:00 до 10:00")
 
 
 def test_cbs_city_facts_take_the_latest_filled_year_by_title(monkeypatch):
