@@ -184,10 +184,12 @@ async def send_myday_settings(bot, cid, q=None):
     shown = sum(1 for key, _label in blocks if myday_block_on(cid, key))
     rows = [
         [InlineKeyboardButton("📍 Сменить локацию", callback_data="set_city")],
+        [InlineKeyboardButton("🗓️ Посмотреть план на завтра", callback_data="plan_tomorrow")],
         [InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="set_mydayprefs")],
         nav_row("m_myday"),
     ]
-    msg = settings_ui.myday_settings(location_text(store.get_settings(cid) or {}), shown, len(blocks))
+    evening = notif_time(cid, "evening_weather") if notif_on(cid, "evening_weather") else ""
+    msg = settings_ui.myday_settings(location_text(store.get_settings(cid) or {}), shown, len(blocks), evening)
     await rich_delivery.show(bot, cid, msg, reply_markup=InlineKeyboardMarkup(rows), query=q)
 
 

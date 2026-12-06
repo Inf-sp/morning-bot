@@ -251,11 +251,14 @@ def test_myday_settings_has_location_and_preferences_inside(monkeypatch):
     monkeypatch.setattr(vacation, "active", lambda _cid: False)
     monkeypatch.setattr(settings.store, "get_settings", lambda _cid: {"city": "Amsterdam", "cc": "NL"})
     monkeypatch.setattr(settings, "get", lambda _cid, key, default=None: ["quote"] if key == "myday_off" else default)
+    monkeypatch.setattr(settings, "notif_on", lambda _cid, kind: kind == "evening_weather")
+    monkeypatch.setattr(settings, "notif_time", lambda _cid, kind: "20:00")
     asyncio.run(settings.handle_callback(RecordingBot(sent), "42", "set_myday"))
     rows = [[b.callback_data for b in row] for row in sent[-1]["reply_markup"].inline_keyboard]
-    assert rows[:2] == [["set_city"], ["set_mydayprefs"]]
+    assert rows[:3] == [["set_city"], ["plan_tomorrow"], ["set_mydayprefs"]]
     assert sent[-1]["text"] == (
         "☀️ Настроить день\n\nЛокация: Amsterdam, NL 🇳🇱 — по ней погода, поезда, праздники и события дня\n\n"
+        "План на завтра: погода и всё, что ждёт завтра — сам приходит в 20:00\n\n"
         "Предпочтения: что показывать в сводке (сейчас 9 из 10 блоков) и аллергия на пыльцу")
     asyncio.run(settings.handle_callback(RecordingBot(sent), "42", "set_mydayprefs"))
     callbacks = [b.callback_data for row in sent[-1]["reply_markup"].inline_keyboard for b in row]

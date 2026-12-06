@@ -36,9 +36,9 @@ def test_myday_menu_offers_detailed_day_and_week_weather():
     callbacks = [button.callback_data for row in keyboard for button in row]
 
     # «Настроить день» — синяя, над «Главной».
-    assert callbacks == ["a_w_full", "plan_tomorrow", "set_myday", "m_menu"]  # «Погода на неделю» — внутри полного прогноза
+    assert callbacks == ["a_w_full", "set_myday", "m_menu"]  # «Погода на неделю» — внутри полного прогноза
     assert keyboard[0][0].text == "🗓️ Полный прогноз на сегодня"
-    assert keyboard[1][0].text == "🗓️ План на завтра"
+    assert keyboard[1][0].text == "🎚️ Настроить день"  # план на завтра — внутри
 
 
 def test_day_summary_keeps_only_compact_weather_block():
