@@ -63,7 +63,7 @@ async def geocode(name) -> dict | None:
             result = [{
                 "latitude": float(item["lat"]),
                 "longitude": float(item["lon"]),
-                "name": item.get("local_names", {}).get("ru") or item.get("name") or value,
+                "name": item.get("name") or value,  # оригинальное название: Alkmaar, не «Алкмаар»
                 "country": item.get("country") or "",
                 "country_code": country_code.lower(),
             }]
@@ -76,7 +76,7 @@ async def geocode(name) -> dict | None:
                     "https://nominatim.openstreetmap.org/search",
                     params={
                         "q": value, "format": "json", "limit": 1,
-                        "accept-language": "ru",
+                        "accept-language": "en",  # латиницей: по названию ищут NS, CBS и афиши
                     },
                     headers={"User-Agent": "DM-bot"}, timeout=20,
                 )
@@ -111,19 +111,8 @@ async def set_city_text(bot, cid, name, show_brief=True, announce=True, retry_ki
         city = result[0]
         country = city.get("country", "")
         country_code = city.get("country_code", "")
+        # Название — оригинальное, без перевода: по нему ищутся станции NS, факты CBS и афиша города.
         city_name = city["name"]
-        try:
-            hint = f" ({country})" if country else ""
-            translated = await ai.allm(
-                f"Как правильно пишется название города «{city_name}»{hint} на русском языке, "
-                "как в Википедии? Ответь ТОЛЬКО названием города, без пояснений.",
-                40, 0.1, tier="cheap", route="gemini",
-            )
-            translated = translated.strip().strip("«»\"'.").split("\n")[0].strip()
-            if translated and len(translated) <= 80 and not any(char.isdigit() for char in translated):
-                city_name = translated
-        except Exception:
-            _log.debug("set_city_text: ignored error", exc_info=True)
         store.set_settings(
             cid, city["latitude"], city["longitude"], city_name, country, country_code,
         )
