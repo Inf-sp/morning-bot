@@ -98,4 +98,5 @@ def test_themes_button_is_green_under_language_and_categories_have_no_counts(mon
 
 def test_fit_check_button_is_green_like_preferences():
     import telegram_runtime
-    assert telegram_runtime._CHECK_RE.match("Надо ли оно мне?")  # действие — зелёная, под «Добавить вещь»
+    assert telegram_runtime._CHECK_RE.match("Надо ли оно мне?")
+    assert telegram_runtime._CHECK_RE.match("Новые сезоны")  # фильмотека: под «Проверить»  # действие — зелёная, под «Добавить вещь»
