@@ -724,7 +724,6 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
                 if fog_item.get("label") == p["label"]:  # официальное предупреждение — в его части суток
                     parts.append(f"{fog_item['level']} код KNMI")
             periods.append({"icon": icon, "label": label, "value": " · ".join(parts)})
-        dry = raw_periods and not any(_rain_real(p["rain"], p["rain_mm"]) for p in raw_periods)
         import vacation
         local = await asyncio.to_thread(vacation.local_tz, cid)  # в отпуске — время места, не Амстердама
         sunrise = _clock((d.get("sunrise") or [""])[0], local)
@@ -744,13 +743,12 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
             golden = f"Золотой час завтра {span}" if span else ""
         sunset_line = golden
         advice = _qualitative_outlook([day_conditions(data, 1)], "Завтра")
-        dry_line = "Без дождя" if dry else ""
         kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(weather_ui.WEEK_FORECAST_BUTTON, callback_data="a_w_week")],
             nav_row("m_myday"),
         ])
         msg = weather_ui.full_forecast(
-            header, None, periods, sunrise_line, sunset_line, advice, dry_line=dry_line,
+            header, None, periods, sunrise_line, sunset_line, advice,
         )
         await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=kb)
         return
