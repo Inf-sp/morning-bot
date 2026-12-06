@@ -575,7 +575,7 @@ def test_daily_phrase_never_repeats_until_the_pool_is_used_up(monkeypatch):
     assert shown[len(pool)] != shown[len(pool) - 1]  # новый круг не начинается со вчерашней
 
 
-def test_choose_language_button_is_green_right_under_add():
+def test_choose_language_button_is_blue_right_above_back_and_home():
     import telegram_runtime
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
     markup = InlineKeyboardMarkup([
@@ -585,7 +585,7 @@ def test_choose_language_button_is_green_right_under_add():
         [InlineKeyboardButton("⬅️ Назад", callback_data="m_learn"), InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ])
     rows = telegram_runtime._enhance_markup(markup)["inline_keyboard"]
-    assert rows[1][0]["text"] == "Выбрать язык" and rows[1][0].get("style") == "success"
+    assert rows[-2][0]["text"] == "Выбрать язык" and rows[-2][0].get("style") == "primary"
 
 
 def test_learning_home_keeps_trainer_and_detective_as_wide_actions():

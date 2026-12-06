@@ -913,10 +913,10 @@ async def send_wardrobe_zones(bot, cid, q=None):
     w = store.load_wardrobe(cid)
     total, counts = wardrobe_stats(w)
     rows = [[InlineKeyboardButton("✅ Добавить вещь", callback_data="w_add")],
-            # Зелёная, сразу под «Добавить вещь» (telegram_runtime._PREFS_RE): стиль и «Рубашка поверх футболки».
+            # Синяя, над «Назад | Главная» (telegram_runtime._PREFS_RE): стиль и «Рубашка поверх футболки».
             [InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="set_pref_style")],
             # Вещь из магазина: фото, ссылка или описание → «подходит / похожая уже есть / не подходит». Зелёная, под
-            # «Выбрать предпочтения» (telegram_runtime._PREFS_RE).
+            # «Добавить вещь» (telegram_runtime._PREFS_MATE_RE).
             [InlineKeyboardButton("🛍️ Надо ли оно мне?", callback_data="w_fitask")]]
     for zone in CLOSET_ZONE_ORDER:
         count = counts.get(zone, 0)
