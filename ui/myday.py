@@ -99,6 +99,12 @@ def _split_word_translation(value):
     return cap_sentence(term.strip()), cap_sentence(translation.strip())
 
 
+def _when_where(when, event) -> str:
+    """«11 декабря · 19:00 · Waagplein» — когда и где одной строкой; чего нет в данных, того нет и в строке."""
+    return " · ".join(part for part in (when, str(event.get("time") or "").strip(),
+                                        str(event.get("place") or "").strip()) if part)
+
+
 def week_holidays(city, period, holidays, events) -> MessageSpec:
     """Недельная рассылка: «🎉 Праздники и мероприятия · Alkmaar · 3–9 ноября», «Праздники:» — «• 11 ноября —
     Sint-Maarten: дети с фонариками…», «В городе:» — «• 3–8 ноября — Filmfestival Alkmaar — кинофестиваль»."""
@@ -130,7 +136,7 @@ def week_holidays(city, period, holidays, events) -> MessageSpec:
         b.bold("В городе:")
         b.newline()
         for event in events:
-            b.text_line(f"• {span(event['start'], event['end'])} — ")
+            b.text_line(f"• {_when_where(span(event['start'], event['end']), event)} — ")
             url = str(event.get("url") or "")
             b.bold_link(event["name"], url) if url.startswith("http") else b.text_line(event["name"])
             if event.get("about"):
@@ -183,15 +189,14 @@ def holidays_agenda(city, period, holidays, events) -> MessageSpec:
         b.bold(heading)
         b.newline()
         shown += group
-        for event in group:
-            b.text_line(f"• {span(event['start'], event['end'])} — ")
+        for event in group:  # «• 11 декабря · 19:00 · Waagplein — **Название** — описание · бесплатно»
+            b.text_line(f"• {_when_where(span(event['start'], event['end']), event)} — ")
             url = str(event.get("url") or "")
             b.bold_link(event["name"], url) if url.startswith("http") else b.text_line(event["name"])
             if event.get("about"):
                 b.text_line(f" — {event['about']}")
-            meta = [str(event.get("place") or "").strip(), "бесплатно" if event.get("free") else ""]
-            if any(meta):
-                b.text_line(" · " + " · ".join(value for value in meta if value))
+            if event.get("free"):
+                b.text_line(" · бесплатно")
             b.newline()
     free = sum(1 for event in shown if event.get("free"))
     if free:
