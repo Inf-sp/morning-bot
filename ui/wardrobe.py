@@ -302,6 +302,31 @@ def wear_with_screen(item_name, names) -> MessageSpec:
     return b.build_stripped()
 
 
+_STYLE_RU = {  # стиль вещи от AI — латиницей; в карточке по-русски, с маленькой буквы
+    "casual": "повседневный", "smart casual": "смарт-кэжуал", "smart_casual": "смарт-кэжуал",
+    "formal": "классический", "classic": "классический", "business": "деловой", "office": "деловой",
+    "sport": "спортивный", "sporty": "спортивный", "athleisure": "спортивный", "active": "спортивный",
+    "streetwear": "городской", "street": "городской", "urban": "городской",
+    "minimal": "минимализм", "minimalist": "минимализм", "minimalism": "минимализм",
+    "outdoor": "для улицы и походов", "evening": "вечерний", "party": "вечерний", "home": "домашний",
+    "loungewear": "домашний", "vintage": "винтажный", "scandinavian": "скандинавский",
+}
+
+
+def _style_text(value) -> str:
+    """«Streetwear / Casual» → «городской · повседневный стиль»; неизвестное — как есть, с маленькой буквы."""
+    parts = []
+    for part in str(value or "").replace(",", "/").split("/"):
+        key = " ".join(part.strip().casefold().split())
+        word = _STYLE_RU.get(key, key)
+        if word and word not in parts:
+            parts.append(word)
+    if not parts:
+        return ""
+    text = " · ".join(parts)
+    return f"{text} стиль" if parts[-1].endswith(("ый", "ий", "ой")) else text
+
+
 def item_card(item, weather="", shown=None, last_days=None, temperature="", worn=None):
     """Карточка вещи компактно: «**Категория:** куртки и ветровки», «**Описание:**» — свойства пунктами («• чёрный
     цвет», «• casual», «• подходит для дождя»), внизу курсивом сколько носил: «Носил 80 раз · 5 за месяц · последний —
@@ -315,7 +340,7 @@ def item_card(item, weather="", shown=None, last_days=None, temperature="", worn
     if color and color.casefold().endswith(("ый", "ий", "ой")):  # «чёрный» → «чёрный цвет»
         color = f"{color} цвет"
     about = [color, item.get("material"), item.get("length"), item.get("fit"),
-             str(item.get("style") or "").replace("/", " · "),
+             _style_text(item.get("style")),
              f"температура — {temperature}" if temperature else "", weather]
     b.labeled_list("Описание", [str(value).strip() for value in about if str(value or "").strip()])
     line = ""
