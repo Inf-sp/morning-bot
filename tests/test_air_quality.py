@@ -28,7 +28,10 @@ def test_day_values_takes_daytime_peak_and_keeps_missing_pollen_as_none():
 
 def test_summary_speaks_only_when_there_is_something_to_say():
     bad = air_quality.day_values(_data(65, 120, 20), DAY)
-    assert air_quality.summary(bad, ["birch"]) == ("😷", "Воздух", "плохой (индекс 65) · пыльца берёзы — высокая")
+    assert air_quality.summary(bad, ["birch"]) == ("🌿", "Пыльца", "берёза — высокая")  # воздух здесь не пишется
+    assert air_quality.air_note(bad) == ""  # 65 — ещё не «плохой»: по US AQI это Moderate
+    assert air_quality.air_note(air_quality.day_values(_data(85, 2), DAY)) == "очень плохой воздух"
+    assert air_quality.air_note(air_quality.day_values(_data(120, 2), DAY)) == "опасный воздух"
     pollen = air_quality.day_values(_data(30, 120, 20), DAY)
     assert air_quality.summary(pollen, ["birch", "grass"]) == ("🌿", "Пыльца", "берёза — высокая, трава — средняя")
     assert air_quality.summary(pollen, []) is None  # без аллергии пыльца не интересна
