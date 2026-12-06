@@ -105,12 +105,10 @@ _GREEN_RE = re.compile(
     r"^(?:Новинка|Подобрать новое задание|Сгенерировать набор слов|Другой уровень\b.*|"
     r"Обновить|Подтвердить)$"  # «Выбрать жанр» — стандартного цвета
 )
-_CHECK_RE = re.compile(r"^Проверить$")  # «Моя фильмотека»: зелёная, сразу под «Добавить…»
-# «Выбрать предпочтения» / «Выбрать язык» — везде одно правило: синяя, прямо над «Назад | Главная».
-_PREFS_RE = re.compile(r"^Выбрать (?:предпочтения|язык)$")
-# Спутники: «Темы обучения» (словарь), «Надо ли оно мне?» (шкаф) — зелёные, сразу под «Добавить…» (без него — над
-# «Выбрать предпочтения / язык»).
-_PREFS_MATE_RE = re.compile(r"^(?:Темы обучения|Надо ли оно мне\?)$")
+# Одна логика для всех экранов: действие над коллекцией — зелёное, наверху под «Добавить…»; настройка — синяя,
+# внизу прямо над «Назад | Главная».
+_CHECK_RE = re.compile(r"^(?:Проверить|Надо ли оно мне\?)$")  # действия: фильмотека, шкаф
+_PREFS_RE = re.compile(r"^(?:Выбрать (?:предпочтения|язык)|Темы обучения)$")  # настройки
 _DISLIKE_TOP = ("movie_no_", "tv_no_", "book_no_", "listen_no", "nov_no_", "lz_prem_x_", "lz_conc_x_", "lz_rdone_", "w_look", "food_skip",
                 "a_learn_skip")  # «Пропустить» (a_learn_skip — только старые сообщения)
 _PAGE_COUNTER_RE = re.compile(r"^\s*\d+\s*(?:/|из)\s*\d+\s*$")  # «3/7», «3 / 7», «8 из 16» — счётчик страниц
@@ -185,7 +183,6 @@ def _enhance_markup(markup, level=2):
     add_rows = set()
     refresh_rows = set()
     prefs_rows = set()
-    mate_rows = set()
     # «Пропустить» под кино, музыкой и новинкой — самой первой строкой.
     dislike_rows = {
         index for index, row in enumerate(rows)
@@ -236,7 +233,7 @@ def _enhance_markup(markup, level=2):
                 continue
             for pattern, style, bucket in (
                 (_GREEN_RE, "success", refresh_rows), (_ADD_RE, "success", add_rows),
-                (_PREFS_MATE_RE, "success", mate_rows), (_PREFS_RE, "primary", prefs_rows),
+                (_PREFS_RE, "primary", prefs_rows),
                 (_DELETE_RE, "danger", None), (_BLUE_RE, "primary", None),
             ):
                 if pattern is _GREEN_RE and _CHECK_RE.match(text) and "style" not in button:
@@ -264,9 +261,9 @@ def _enhance_markup(markup, level=2):
     if not changed:
         return None
     # Сверху «Другой/Обновить…», затем «Добавить…», дальше исходный порядок;
-    # «Выбрать предпочтения / язык» (синяя) — прямо над «Назад | Главная»; спутники — под «Добавить…».
+    # настройки («Выбрать предпочтения / язык», «Темы обучения») — синие, прямо над «Назад | Главная».
     order = sorted(
-        (index for index in range(len(rows)) if index not in prefs_rows | mate_rows),
+        (index for index in range(len(rows)) if index not in prefs_rows),
         key=lambda index: (
             index not in dislike_rows, index not in refresh_rows, index not in add_rows,
         ),
@@ -277,8 +274,6 @@ def _enhance_markup(markup, level=2):
         len(order),
     )
     order[nav_at:nav_at] = sorted(prefs_rows)
-    mate_at = max(position for position, index in enumerate(order) if index in add_rows) + 1 if add_rows else nav_at
-    order[mate_at:mate_at] = sorted(mate_rows)
     result = []
     for row in (rows[index] for index in order):
         # «Настроить | Главная» — в один столбец: «Настроить», в самом низу «Главная».

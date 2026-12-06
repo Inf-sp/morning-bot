@@ -85,7 +85,7 @@ def test_themes_button_is_green_under_language_and_categories_have_no_counts(mon
     import asyncio
     import dictionary_views
     import telegram_runtime
-    assert telegram_runtime._PREFS_MATE_RE.match("Темы обучения")  # зелёная, под «Добавить…»
+    assert telegram_runtime._PREFS_RE.match("Темы обучения")  # настройка — синяя, над «Назад | Главная»
     shown = []
 
     async def show(_bot, _cid, _text, _entities, markup, q=None):
@@ -98,4 +98,4 @@ def test_themes_button_is_green_under_language_and_categories_have_no_counts(mon
 
 def test_fit_check_button_is_green_like_preferences():
     import telegram_runtime
-    assert telegram_runtime._PREFS_MATE_RE.match("Надо ли оно мне?")  # в шкафу — зелёная, под «Добавить вещь»
+    assert telegram_runtime._CHECK_RE.match("Надо ли оно мне?")  # действие — зелёная, под «Добавить вещь»
