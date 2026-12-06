@@ -204,3 +204,16 @@ def test_premiere_line_is_short():
         premiere={"kind": "movie", "title": "Билли и мир магии",
                   "genres": "приключения, анимация, семейный, фэнтези, комедия", "country_label": "🇺🇸 USA"}).text
     assert text.endswith("🎬 Премьера в кино · Билли и мир магии · приключения · анимация")  # два жанра, без USA
+
+
+def test_event_of_day_shows_only_my_artists_concerts(monkeypatch):
+    import leisure_events
+    from datetime import date as _d
+    concert = {"kind": "concert", "name": "Kehlani", "date": "2026-12-06", "end": "2026-12-06", "mine": False}
+    fair = {"kind": "city", "name": "Ice skating rink", "date": "2026-12-05", "end": "2027-01-03"}
+    monkeypatch.setattr(leisure_events, "feed", lambda cid, parts=(): [concert, fair])
+    assert myday._event_of_day("42", _d(2026, 12, 6))["name"] == "Ice skating rink"  # чужой концерт — нет
+    monkeypatch.setattr(leisure_events, "feed", lambda cid, parts=(): [concert])
+    assert myday._event_of_day("42", _d(2026, 12, 6)) is None
+    monkeypatch.setattr(leisure_events, "feed", lambda cid, parts=(): [{**concert, "mine": True}, fair])
+    assert myday._event_of_day("42", _d(2026, 12, 6))["name"] == "Kehlani"  # свой — первым
