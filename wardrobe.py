@@ -916,7 +916,7 @@ async def send_wardrobe_zones(bot, cid, q=None):
             # Синяя, над «Назад | Главная» (telegram_runtime._PREFS_RE): стиль и «Рубашка поверх футболки».
             [InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="set_pref_style")],
             # Вещь из магазина: фото, ссылка или описание → «подходит / похожая уже есть / не подходит». Зелёная, под
-            # «Добавить вещь» (telegram_runtime._PREFS_MATE_RE).
+            # «Добавить вещь» (действие — telegram_runtime._CHECK_RE).
             [InlineKeyboardButton("🛍️ Надо ли оно мне?", callback_data="w_fitask")]]
     for zone in CLOSET_ZONE_ORDER:
         count = counts.get(zone, 0)
