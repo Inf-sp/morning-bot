@@ -211,7 +211,7 @@ def test_week_holidays_digest_has_holidays_with_about_and_city_events(monkeypatc
     assert sent[0]["text"] == (
         "🎉 Праздники и мероприятия · Alkmaar · 9–15 ноября\n\n"
         "Праздники:\n• 11 ноября — Sint-Maarten: дети с фонариками ходят по домам, поют и получают сладости.\n\n"
-        "Зима и праздники сезона:\n• 14 ноября — Sinterklaasintocht Alkmaar — прибытие Синтерклааса · Waagplein · "
+        "Зима и праздники сезона:\n• 14 ноября · Waagplein — Sinterklaasintocht Alkmaar — прибытие Синтерклааса · "
         "бесплатно\n\n"
         "Концерты и культура:\n• 3–10 ноября — Filmfestival Alkmaar\n\n"
         "Бесплатных событий · 1")  # та же афиша по разделам, что «Праздники» в Досуге

@@ -55,3 +55,20 @@ def test_weekly_search_also_asks_for_city_holidays(monkeypatch):
     assert saved["alkmaar|nl"]["v"] == local_events._EVENTS_VERSION
     local_events.events("42")
     assert len(queries) == 2  # кэш нового вида — без повторного поиска
+
+
+def test_agenda_time_is_kept_only_when_the_page_says_it():
+    text = "Cheese Christmas Tree Lighting op 11 december om 19.00 uur op de Waagplein"
+    assert local_events._page_time("19:00", text) == "19:00"  # 19.00 на странице — то же время
+    assert local_events._page_time("9:30", "start 09:30") == "09:30"
+    assert local_events._page_time("20:00", text) == ""  # на странице его нет — не выдумываем
+    assert local_events._page_time("вечером", text) == "" and local_events._page_time("25:00", "25:00") == ""
+
+
+def test_agenda_line_puts_date_time_and_place_together():
+    from ui import myday as myday_ui
+    msg = myday_ui.holidays_agenda("Alkmaar", "6–12 декабря", [], [
+        {"name": "Cheese Christmas Tree Lighting", "about": "освещение сырного рождественского дерева",
+         "start": "2026-12-11", "end": "2026-12-11", "time": "19:00", "place": "Waagplein", "section": "other"}])
+    assert "• 11 декабря · 19:00 · Waagplein — Cheese Christmas Tree Lighting — освещение сырного рождественского " \
+           "дерева" in msg.text
