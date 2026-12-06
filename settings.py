@@ -164,8 +164,31 @@ async def send_pollen_allergy(bot, cid, toggle="", q=None):
         myday.reset_day_cache(cid)  # строка «Пыльца» в сводке — по новому списку
     rows = [[InlineKeyboardButton(("✅ " if species in chosen else "□ ") + label, callback_data=f"set_pollen_{species}")]
             for species, (label, _genitive, _limits) in air_quality.SPECIES.items()]
-    rows.append(nav_row("set_myday"))
+    rows.append(nav_row("set_mydayprefs"))
     await rich_delivery.show(bot, cid, settings_ui.pollen_allergy(), reply_markup=InlineKeyboardMarkup(rows), query=q)
+
+
+def location_text(data) -> str:
+    """«Amsterdam, NL 🇳🇱»; старые профили без кода — страна словом."""
+    import util
+    cc = str(data.get("cc") or "").upper()
+    country = cc or str(data.get("country") or "").strip()
+    return " ".join(part for part in (", ".join(part for part in (data.get("city"), country) if part),
+                                      util.flag_from_cc(cc) if len(cc) == 2 else "") if part)
+
+
+async def send_myday_settings(bot, cid, q=None):
+    """«Настроить день» (вход — кнопка под сводкой): локация и сколько блоков в сводке; кнопки «Сменить локацию»
+    и «Выбрать предпочтения» — блоки сводки и аллергия на пыльцу."""
+    blocks = myday_blocks_now(cid)
+    shown = sum(1 for key, _label in blocks if myday_block_on(cid, key))
+    rows = [
+        [InlineKeyboardButton("📍 Сменить локацию", callback_data="set_city")],
+        [InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="set_mydayprefs")],
+        nav_row("m_myday"),
+    ]
+    msg = settings_ui.myday_settings(location_text(store.get_settings(cid) or {}), shown, len(blocks))
+    await rich_delivery.show(bot, cid, msg, reply_markup=InlineKeyboardMarkup(rows), query=q)
 
 
 async def send_myday_blocks(bot, cid, q=None):
@@ -173,7 +196,7 @@ async def send_myday_blocks(bot, cid, q=None):
                                   callback_data=f"set_mydaytgl_{key}")]
             for key, label in myday_blocks_now(cid)]
     rows.append([InlineKeyboardButton("🌿 Аллергия на пыльцу", callback_data="set_pollen")])  # пыльца в «Моём дне»
-    rows.append(nav_row("m_myday"))  # вход — «Настроить день» в «☀️ Мой день»
+    rows.append(nav_row("set_myday"))  # вход — «Выбрать предпочтения» в «Настроить день»
     await rich_delivery.show(bot, cid, settings_ui.myday_blocks(), reply_markup=InlineKeyboardMarkup(rows), query=q)
 
 
@@ -395,11 +418,7 @@ async def send_home(bot, cid, q=None):
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ]
     data = store.get_settings(cid) or {}
-    import util
-    cc = str(data.get("cc") or "").upper()
-    country = cc or str(data.get("country") or "").strip()  # старые профили — страна словом
-    city = " ".join(part for part in (", ".join(part for part in (data.get("city"), country) if part),
-                                      util.flag_from_cc(cc) if len(cc) == 2 else "") if part)  # «Amsterdam, NL 🇳🇱»
+    city = location_text(data)  # «Amsterdam, NL 🇳🇱»
     import vacation
     trip = vacation.state(cid)
     if trip:  # в отпуске — только то, что нужно в поездке: вернуться из отпуска и уведомления
@@ -1508,9 +1527,11 @@ async def handle_callback(bot, cid, data, q=None):
     elif data.startswith("set_notiftgl_"):
         await toggle_notif(bot, cid, data[len("set_notiftgl_"):], q)
     elif data == "set_myday":
+        await send_myday_settings(bot, cid, q)
+    elif data == "set_mydayprefs":
         await send_myday_blocks(bot, cid, q)
     elif data == "set_myday_new":  # «Настроить» под «Моим днём»: новым сообщением, сводка остаётся
-        await send_myday_blocks(bot, cid)
+        await send_myday_settings(bot, cid)
     elif data.startswith("set_mydaytgl_"):
         await toggle_myday_block(bot, cid, data[len("set_mydaytgl_"):], q)
     elif data.startswith("set_notifopen_"):

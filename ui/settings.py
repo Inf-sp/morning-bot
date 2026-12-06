@@ -13,6 +13,16 @@ def notifications(next_line=""):
     return b.build_stripped()
 
 
+def myday_settings(location="", shown=0, total=0):
+    """«Настроить день»: «Локация:» и «В сводке:» — сколько блоков показывается."""
+    b = MessageBuilder()
+    b.section("☀️ Настроить день")
+    b.spacer()
+    b.labeled_line("Локация", location or "не выбрана", lowercase=False)
+    b.labeled_line("В сводке", f"{shown} из {total} блоков")
+    return b.build_stripped()
+
+
 def myday_blocks():
     b = MessageBuilder()
     b.section("☀️ Мой день")
