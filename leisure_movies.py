@@ -216,12 +216,12 @@ async def send_favorite_movies(bot, cid, q=None):
     token, view = _new_favorite_movie_view(cid, records)
     msg = leisure_ui.favorite_movies_home(len(records))
     rows = [[InlineKeyboardButton("✅ Добавить в фильмотеку", callback_data="as_loveadd_movies")],
-            [InlineKeyboardButton("🔍 Проверить", callback_data="movie_check")]]  # сразу под «Добавить»
+            [InlineKeyboardButton("🔍 Проверить", callback_data="movie_check")],  # сразу под «Добавить»
+            [InlineKeyboardButton("📺 Новые сезоны", callback_data="movie_seasons")]]  # действие — зелёная, под «Проверить»
     rows.extend([
         [InlineKeyboardButton(f"{genre} · {len(items)}", callback_data=f"mfl:{token}:{index}:0")]
         for index, (genre, items) in enumerate(view["genres"])
     ])
-    rows.append([InlineKeyboardButton("📺 Новые сезоны", callback_data="movie_seasons")])  # когда выйдут сезоны
     rows.append([InlineKeyboardButton(
         "📝 Выбрать предпочтения", callback_data="movie_prefs",
     )])
