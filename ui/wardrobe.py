@@ -303,39 +303,37 @@ def wear_with_screen(item_name, names) -> MessageSpec:
 
 
 def item_card(item, weather="", shown=None, last_days=None, temperature="", worn=None):
-    """Карточка вещи: категория, цвет, тепло, свойства; «Погода:» — для какой погоды (wardrobe_rules.weather_status);
-    «В образах:» — сколько раз советовали за месяц и когда последний раз (ротация шкафа)."""
+    """Карточка вещи компактно: «**Категория:** куртки и ветровки», «**Описание:**» — свойства пунктами («• чёрный
+    цвет», «• casual», «• подходит для дождя»), внизу курсивом сколько носил: «Носил 80 раз · 5 за месяц · последний —
+    сегодня» (без счётчика носки — «В образах …»)."""
     item = item or {}
     b = MessageBuilder()
     b.section(_clean_text(item.get("name")) or "Вещь")
     b.spacer()
     b.labeled_line("Категория", public_zone_name(item.get("zone")))
-    if item.get("color"):
-        b.labeled_line("Цвет", item["color"])
-    b.labeled_line("Тепло", item.get("warmth") or "обычные")
-    if item.get("material"):
-        b.labeled_line("Материал", item["material"])
-    if item.get("length"):
-        b.labeled_line("Длина", item["length"])
-    if item.get("fit"):
-        b.labeled_line("Посадка", item["fit"])
-    if item.get("style"):
-        b.labeled_line("Стиль", str(item["style"]).replace("/", " · "))
-    if temperature:
-        b.labeled_line("Температура", temperature)
-    if weather:
-        b.labeled_line("Погода", weather)
+    color = str(item.get("color") or "").strip()
+    if color and color.casefold().endswith(("ый", "ий", "ой")):  # «чёрный» → «чёрный цвет»
+        color = f"{color} цвет"
+    about = [color, item.get("material"), item.get("length"), item.get("fit"),
+             str(item.get("style") or "").replace("/", " · "),
+             f"температура — {temperature}" if temperature else "", weather]
+    b.labeled_list("Описание", [str(value).strip() for value in about if str(value or "").strip()])
+    line = ""
     if worn is not None:  # счётчик носки: сколько раз вещь была в образе дня всего, за месяц и когда последний раз
         times = f"{worn} {ru_plural(worn, 'раз', 'раза', 'раз')}" if worn else "ещё ни разу"
         month = f" · {shown} за месяц" if worn and shown is not None else ""
         when = ("" if last_days is None else " · последний — сегодня" if last_days == 0
                 else f" · последний — {last_days} {ru_plural(last_days, 'день', 'дня', 'дней')} назад")
-        b.labeled_line("Носил", times + month + when)
+        line = f"Носил {times}{month}{when}"
     elif shown is not None:
         times = f"{shown} {ru_plural(shown, 'раз', 'раза', 'раз')} за месяц" if shown else "ни разу за месяц"
         when = ("" if last_days is None else " · последний — сегодня" if last_days == 0
                 else f" · последний — {last_days} {ru_plural(last_days, 'день', 'дня', 'дней')} назад")
-        b.labeled_line("В образах", times + when)
+        line = f"В образах {times}{when}"
+    if line:  # финальная строка экрана — курсивом, без подписи
+        b.spacer()
+        b.italic(line)
+        b.newline()
     return b.build_stripped()
 
 
