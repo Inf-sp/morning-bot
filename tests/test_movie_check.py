@@ -64,9 +64,9 @@ def test_green_check_button_sits_right_under_add():
     import telegram_runtime
     from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as M
     kb = M([[B("✅ Добавить в фильмотеку", callback_data="as_loveadd_movies")],
-            [B("🔍 Проверить", callback_data="movie_check")], [B("Драма · 3", callback_data="g")],
+            [B("🔍 Понравится ли мне?", callback_data="movie_check")], [B("Драма · 3", callback_data="g")],
             [B("📝 Выбрать предпочтения", callback_data="movie_prefs")], [B("#️⃣ Главная", callback_data="m_menu")]])
     rows = telegram_runtime._enhance_markup(kb)["inline_keyboard"]
-    assert [row[0]["text"] for row in rows] == ["Добавить в фильмотеку", "Проверить", "Драма · 3",
+    assert [row[0]["text"] for row in rows] == ["Добавить в фильмотеку", "Понравится ли мне?", "Драма · 3",
                                               "Выбрать предпочтения", "Главная"]
     assert rows[1][0]["style"] == "success"  # зелёная
