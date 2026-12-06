@@ -232,3 +232,13 @@ def test_week_events_merge_city_events_and_home_afisha(monkeypatch):
     monkeypatch.setattr(local_events, "trip_afisha", lambda _cid, fetch=True, home=False: calls.append(home) or [fest])
     found = local_events.week_events("42", date(2026, 11, 9), date(2026, 11, 15))
     assert [event["name"] for event in found] == ["Popronde Alkmaar"] and calls == [True]
+
+
+def test_myday_settings_list_only_blocks_that_can_be_shown(monkeypatch):
+    import vacation
+    monkeypatch.setattr(vacation, "active", lambda _cid: False)
+    home = [key for key, _label in settings.myday_blocks_now("42")]
+    assert "premiere" in home and "city" in home and "dish" not in home and "fact" not in home
+    monkeypatch.setattr(vacation, "active", lambda _cid: True)
+    trip = [key for key, _label in settings.myday_blocks_now("42")]
+    assert "dish" in trip and "fact" in trip and "premiere" not in trip and "city" not in trip
