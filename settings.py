@@ -163,7 +163,7 @@ async def send_myday_blocks(bot, cid, q=None):
                                   callback_data=f"set_mydaytgl_{key}")]
             for key, label in MYDAY_BLOCKS]
     rows.append([InlineKeyboardButton("🌿 Аллергия на пыльцу", callback_data="set_pollen")])  # пыльца в «Моём дне»
-    rows.append(nav_row("set_preferences"))  # вход — «☀️ Мой день» в Предпочтениях
+    rows.append(nav_row("m_myday"))  # вход — «Настроить мой день» в «☀️ Мой день»
     await rich_delivery.show(bot, cid, settings_ui.myday_blocks(), reply_markup=InlineKeyboardMarkup(rows), query=q)
 
 
@@ -375,11 +375,10 @@ def _first_visit(cid, flag) -> bool:
 
 
 async def send_home(bot, cid, q=None):
-    notif = [InlineKeyboardButton("🔔 Отключить уведомления", callback_data="set_notif")]
+    notif = [InlineKeyboardButton("🔔 Все уведомления", callback_data="set_notif")]
     rows = [
-        # Один столбец: самое важное — локация первой; язык обучения — в «Выбрать предпочтения → Обучение».
+        # Один столбец: самое важное — локация первой. Предпочтения — внутри разделов, не здесь.
         [InlineKeyboardButton("📍 Сменить локацию", callback_data="set_city")],
-        [InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="set_preferences")],
         notif,
         [vacation_button(cid)],
         [InlineKeyboardButton("📤 Экспорт данных", callback_data="as_export")],
@@ -401,7 +400,7 @@ async def send_home(bot, cid, q=None):
                                         _trip_language_line(cid), settings_summary(cid),
                                         hint=_first_visit(cid, "settings_trip_hint_seen"))
     else:
-        msg = settings_ui.settings_home(city, preferences_count_line(cid), settings_summary(cid),
+        msg = settings_ui.settings_home(city, settings_summary(cid),
                                         hint=_first_visit(cid, "settings_hint_seen"))
     markup = InlineKeyboardMarkup(rows)
     if q is not None:

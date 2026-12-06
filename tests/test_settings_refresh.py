@@ -22,7 +22,7 @@ def test_settings_home_has_no_manual_refresh_button(monkeypatch):
     rows = [[b.text for b in row] for row in sent[0]["reply_markup"].inline_keyboard]
     assert "🔄 Обновить" not in [label for row in rows for label in row]
     assert rows == [
-        ["📍 Сменить локацию"], ["📝 Выбрать предпочтения"], ["🔔 Отключить уведомления"], ["✈️ Начать отпуск"],
+        ["📍 Сменить локацию"], ["🔔 Все уведомления"], ["✈️ Начать отпуск"],
         ["📤 Экспорт данных"],
         ["#️⃣ Главная"],
     ]
@@ -66,16 +66,18 @@ def test_settings_home_shows_city_language_and_summary(monkeypatch):
 
     text = sent[0]["text"]
     assert text == (
-        "🎚️ Настройки\n\nЛокация: Алкмар, Нидерланды\n\nПредпочтения: Нидерландский B1+ · 1 кухня\n\n"
+        "🎚️ Настройки\n\nЛокация: Алкмар, Нидерланды — по ней погода, поезда и афиша\n\n"
         "Уведомления: 1 включено · следующая — План на завтра сегодня в 20:00\n\n"
+        "Отпуск: погода, Мой день, кухня и язык переключаются на страну поездки\n\n"
+        "Экспорт данных: шкаф, продукты, словарь и любимое — в файл\n\n"
         "Здесь общие параметры бота. Свои данные разделов (шкаф, продукты, словарь, библиотека) — "
         "кнопкой «Настроить» внутри раздела."
     )
     bold = [text.encode("utf-16-le")[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")
             for e in sent[0]["entities"] if e.type == "bold"]
-    assert bold[-3:] == ["Локация:", "Предпочтения:", "Уведомления:"]
+    assert bold[-4:] == ["Локация:", "Уведомления:", "Отпуск:", "Экспорт данных:"]
     callbacks = [b.callback_data for row in sent[0]["reply_markup"].inline_keyboard for b in row]
-    assert "set_preferences" in callbacks
+    assert "set_preferences" not in callbacks
     assert "set_notif" in callbacks
     asyncio.run(settings.send_home(RecordingBot(sent), "42"))  # пояснение — только при первом открытии
-    assert sent[1]["text"].endswith("следующая — План на завтра сегодня в 20:00")
+    assert sent[1]["text"].endswith("словарь и любимое — в файл")
