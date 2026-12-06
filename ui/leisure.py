@@ -831,6 +831,14 @@ _TODAY_ABOUT_MAX = 160  # описание премьеры в плане на �
 _TODAY_BLOCKS = (("Премьеры:", ("movie", "series", "music")),)
 
 
+def _russian_title(name) -> str:
+    """«Идёт маленький серый волк (Dolazi mali sivi vuk)» → «Идёт маленький серый волк»: русского названия достаточно;
+    без русского — как есть."""
+    name = " ".join(str(name or "").split())
+    short = re.sub(r"\s*\([^()]*\)$", "", name).strip()
+    return short if short != name and re.search(r"[а-яё]", short, re.I) else name
+
+
 def today_week_premiere(kind, item) -> dict:
     """Пункт ленты раздела → строка «Досуга на сегодня»: фильм «**Название** (фильм · жанр · 🇺🇸 США · 25 ноября)»,
     сериал «**Название · 2 сезон** (сериал · жанр · Netflix · 26 ноября)», альбом «**Альбом** (Исполнитель · жанр ·
@@ -844,9 +852,11 @@ def today_week_premiere(kind, item) -> dict:
         name, meta = item.get("title"), [item.get("artist"), item.get("genre_label"), when]
     elif kind == "series":
         season = int(item.get("season_number") or 0)
+        name = _russian_title(name)
         name = f"{name} · {season} сезон" if season > 1 and name else name
         meta = ["сериал", *genres, item.get("network"), when]
     else:
+        name = _russian_title(name)
         meta = ["фильм", *genres, item.get("country_label"), when]
     return {"kind": kind, "name": " ".join(str(name or "").split()), "url": url or "",
             "meta": [" ".join(str(value).split()) for value in meta if str(value or "").strip()],
