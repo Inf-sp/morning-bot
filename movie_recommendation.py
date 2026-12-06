@@ -257,6 +257,32 @@ async def movie_dislike(bot, cid, i, kind="movie"):
         recommendation_stoplist.add(cid, "movie", title, "hidden")
     await _advance_movie(bot, cid, kind)
 
+def _relaxed_pick(cid, kind="movie", avoid=()):
+    """Строгий подбор пуст — смягчаем по ступеням, только свой тип: без порога рейтинга, регионов, длительности
+    и года, ниже ступени качества → то же, но и показанные раньше → тренд недели TMDb. Любимые, «Пропустить»
+    и текущая карточка (avoid) не возвращаются. Ничего — (None, None)."""
+    avoid = {movie_engine._norm(title) for title in avoid}
+    prefs = {**_kind_prefs(cid, kind), "min_rating": 0, "max_runtime": None, "regions_off": []}
+    for allow_shown in (False, True):
+        try:
+            cands, _taste = movie_engine.recommend(cid, prefs, relaxed=True, allow_shown=allow_shown)
+        except Exception:
+            _log.info("relaxed movie pick failed", exc_info=True)
+            cands = []
+        cands = [c for c in cands if (c.get("kind") or "movie") == kind and movie_engine._norm(c.get("name")) not in avoid]
+        if cands:
+            return _candidate_to_card(cid, cands[0])
+    excluded = movie_engine._excluded_norms(cid, include_shown=False) | avoid
+    try:
+        trend = tmdb.trending(kind) or []
+    except Exception:
+        trend = []
+    for c in trend:
+        if (c.get("kind") or kind) == kind and movie_engine._norm(c.get("name")) not in excluded:
+            return _candidate_to_card(cid, c)
+    return None, None
+
+
 async def _advance_movie(bot, cid, kind="movie"):
     """Загрузить следующую рекомендацию кино и показать карточку.
 
@@ -282,6 +308,8 @@ async def _advance_movie(bot, cid, kind="movie"):
             it, tm = await _llm_movie_pick(cid, used)
             if not _of_kind(tm, kind):  # резерв AI не знает о типе — чужой тип не показываем
                 it, tm = None, None
+        if it is None:  # всё отфильтровано — смягчаем рейтинг и фильтры, а не ошибка
+            it, tm = await asyncio.to_thread(_relaxed_pick, cid, kind, rec["items"])
     if not it:
         await bot.send_message(
             chat_id=cid, text="Не удалось подобрать. Попробуй ещё раз.",

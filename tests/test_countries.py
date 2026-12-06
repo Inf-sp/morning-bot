@@ -45,7 +45,7 @@ def test_region_toggle_and_engine_filter(monkeypatch):
     asyncio.run(movie_recommendation.toggle_movie_pref(None, "42", "mpref_region_asia"))
     assert movie_recommendation.regions_off("42") == ["asia"]
 
-    monkeypatch.setattr(movie_engine, "_excluded_norms", lambda _cid: set())
+    monkeypatch.setattr(movie_engine, "_excluded_norms", lambda _cid, **_k: set())
     base = {"vote_count": 500, "rating": 8, "release_date": "2020-01-01"}
     pool = {"a": {**base, "name": "Токио", "origin_country": ["JP"]},
             "b": {**base, "name": "Нью-Йорк", "origin_country": ["US"]}}

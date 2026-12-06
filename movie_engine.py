@@ -33,10 +33,14 @@ MIN_SIMILAR_GENRE_RATIO = 0.5
 QUALITY_STEPS = ((7.5, 1000, 300), (7.0, 300, 100), (7.0, MIN_VOTE_COUNT, MIN_VOTE_COUNT))
 
 
-def top_quality(items, min_rating=0.0) -> list:
+# Мягкий подбор после «Пропустить», когда строгий пуст: ниже рейтинг и меньше голосов — лишь бы не ошибка.
+RELAXED_STEPS = (*QUALITY_STEPS, (6.5, 30, 20), (6.0, 10, 10))
+
+
+def top_quality(items, min_rating=0.0, steps=QUALITY_STEPS) -> list:
     """Кандидаты самой строгой ступени QUALITY_STEPS, где кто-то есть; порядок сохраняется.
     min_rating — порог из настроек пользователя, если он выше ступени."""
-    for rating, movie_votes, tv_votes in QUALITY_STEPS:
+    for rating, movie_votes, tv_votes in steps:
         passed = [c for c in items if float(c.get("rating") or 0) >= max(rating, float(min_rating or 0))
                   and int(c.get("vote_count") or 0) >= (tv_votes if c.get("kind") == "tv" else movie_votes)]
         if passed:
@@ -191,13 +195,14 @@ def collect_candidates(taste):
 
 
 # ---------- фильтрация ----------
-def filter_candidates(cid, pool, min_rating):
+def filter_candidates(cid, pool, min_rating, relaxed=False, allow_shown=False):
     """Кандидаты пула без исключённых, выключенных регионов, старше 2000 года — и на самой строгой ступени
-    качества, где кто-то остался (`top_quality`)."""
+    качества, где кто-то остался (`top_quality`). relaxed — без регионов и года, ступени ниже (RELAXED_STEPS);
+    allow_shown — показанные раньше тоже можно (любимые и стоп-лист — никогда)."""
     import countries
     import movie_recommendation
-    excluded = _excluded_norms(cid)
-    regions_off = movie_recommendation.regions_off(cid)
+    excluded = _excluded_norms(cid, include_shown=not allow_shown)
+    regions_off = [] if relaxed else movie_recommendation.regions_off(cid)
     out = []
     for c in pool.values():
         if _norm(c.get("name")) in excluded:
@@ -211,10 +216,10 @@ def filter_candidates(cid, pool, min_rating):
             released = date.fromisoformat(raw_date)
         except ValueError:
             continue
-        if released < date(2000, 1, 1):
+        if released < date(2000, 1, 1) and not relaxed:
             continue
         out.append(c)
-    return top_quality(out, min_rating)
+    return top_quality(out, min_rating, RELAXED_STEPS if relaxed else QUALITY_STEPS)
 
 
 # ---------- ранжирование ----------
@@ -251,7 +256,7 @@ def rank(candidates, taste, prefs=None):
 
 
 # ---------- главный вход ----------
-def recommend(cid, prefs=None, limit=10):
+def recommend(cid, prefs=None, limit=10, relaxed=False, allow_shown=False):
     """Список ранжированных кандидатов (без LLM). Пустой — если данных мало.
 
     prefs — dict действующих предпочтений (type_pref/recency/min_rating).
@@ -264,5 +269,5 @@ def recommend(cid, prefs=None, limit=10):
         return [], taste
     only = (prefs or {}).get("only")  # «Фильмы» / «Сериалы»: ступень качества — среди своего типа
     pool = {key: c for key, c in pool.items() if not only or (c.get("kind") or "movie") == only}
-    filtered = filter_candidates(cid, pool, float((prefs or {}).get("min_rating") or 0))
+    filtered = filter_candidates(cid, pool, float((prefs or {}).get("min_rating") or 0), relaxed, allow_shown)
     return rank(filtered, taste, prefs)[:limit], taste
