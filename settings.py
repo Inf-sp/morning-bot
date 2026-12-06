@@ -5,7 +5,7 @@ import store
 import dictionary_morning
 import learning_settings as learning_preferences
 from ui import settings as settings_ui
-from ui.constants import cuisine_label, ui_label
+from ui.constants import cuisine_label
 import rich_delivery
 from ui.navigation import nav_row, notif_row
 
@@ -357,13 +357,14 @@ def _first_visit(cid, flag) -> bool:
 
 
 async def send_home(bot, cid, q=None):
+    notif = [InlineKeyboardButton("🔔 Отключить уведомления", callback_data="set_notif")]
     rows = [
-        # Один столбец: Уведомления, Предпочтения, Город, отпуск, Экспорт; язык обучения — в «Предпочтения → Обучение».
-        [InlineKeyboardButton(ui_label("broadcasts", "Уведомления"), callback_data="set_notif")],
-        [InlineKeyboardButton("📝 Предпочтения", callback_data="set_preferences")],
-        [InlineKeyboardButton("📍 Город", callback_data="set_city")],
+        # Один столбец: самое важное — локация первой; язык обучения — в «Выбрать предпочтения → Обучение».
+        [InlineKeyboardButton("📍 Сменить локацию", callback_data="set_city")],
+        [InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="set_preferences")],
+        notif,
         [vacation_button(cid)],
-        [InlineKeyboardButton("📤 Экспорт", callback_data="as_export")],
+        [InlineKeyboardButton("📤 Экспорт данных", callback_data="as_export")],
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ]
     data = store.get_settings(cid) or {}
@@ -372,7 +373,7 @@ async def send_home(bot, cid, q=None):
     trip = vacation.state(cid)
     if trip:  # в отпуске — только то, что нужно в поездке: вернуться из отпуска и уведомления
         # «Мои данные» — шкаф, холодильник, словарь, библиотека: поправить, не выходя из отпуска.
-        rows = [rows[0], [InlineKeyboardButton("🗂 Мои данные", callback_data="set_mydata")],
+        rows = [notif, [InlineKeyboardButton("🗂 Мои данные", callback_data="set_mydata")],
                 [vacation_button(cid)], rows[-1]]  # «Вернуться из отпуска» — красная, над «Главной»
         msg = settings_ui.settings_trip(_trip_place_line(cid, data), (trip.get("home") or {}).get("city", ""),
                                         _trip_language_line(cid), settings_summary(cid),
@@ -452,11 +453,11 @@ async def send_my_data(bot, cid, q=None):
 
 
 def vacation_button(cid):
-    """«✈️ В отпуске» или, пока отпуск идёт, «🏠 Вернуться из отпуска»."""
+    """«✈️ Начать отпуск» или, пока отпуск идёт, «🏠 Вернуться из отпуска»."""
     import vacation
     if vacation.active(cid):
         return InlineKeyboardButton("🏠 Вернуться из отпуска", callback_data="set_vachome")
-    return InlineKeyboardButton("✈️ Отпуск", callback_data="set_vac")
+    return InlineKeyboardButton("✈️ Начать отпуск", callback_data="set_vac")
 
 
 async def send_preferences(bot, cid, q=None):
