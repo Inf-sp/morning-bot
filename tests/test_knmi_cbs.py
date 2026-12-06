@@ -52,6 +52,10 @@ def test_knmi_line_names_the_day_once():
     # Накануне «Завтра» уже в заголовке — время без слова дня.
     assert meteoalarm.line_parts(item, now, day=now.date() + timedelta(days=1)) == (
         "Код жёлтый KNMI — ", "туман", ", с 00:00 до 10:00")
+    late = {**item, "onset": datetime(2026, 12, 6, 22, 0, tzinfo=config.TZ),
+            "expires": datetime(2026, 12, 7, 10, 0, tzinfo=config.TZ)}
+    assert meteoalarm.line(late, now, day=now.date() + timedelta(days=1)) == (
+        "Код жёлтый KNMI — туман, с 22:00 до послезавтра 10:00")  # не «до завтра» в сообщении про завтра
 
 
 def test_cbs_city_facts_take_the_latest_filled_year_by_title(monkeypatch):
