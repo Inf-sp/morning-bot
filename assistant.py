@@ -345,6 +345,20 @@ def _english_query(text) -> str:
         return text
 
 
+_EXAMPLES_RE = re.compile(r"^\s*(?:дай\s+|покажи\s+)?примеры?\s+(?:(?:с|со|на|для|к)\s+)?(?:слов[оа]м?\s+|фраз[аыуой]*\s+)?"
+                          r"[«\"']?(?P<word>[^«»\"'?!.]{1,40}?)[»\"']?\s*[?!.]?\s*$", re.IGNORECASE)
+
+
+def _examples_request(text) -> str:
+    """«Примеры hierbij» → явная просьба о примерах со словом: коротко модель путает её с примерами формата ответа."""
+    match = _EXAMPLES_RE.match(str(text or ""))
+    word = match.group("word").strip() if match else ""
+    if not word or re.search(r"[А-Яа-яЁё]", word):
+        return text
+    return (f"Что значит «{word}» и как его употреблять? Первой строкой — перевод на русский; ниже 3 коротких живых "
+            f"примера предложений с «{word}» на языке оригинала, каждый строкой «фраза → перевод».")
+
+
 def _today_line(cid) -> str:
     """«Справка: сегодня 5 ноября 2026; сам пользователь живёт в Alkmaar, Нидерланды.» — модель не знает сегодняшнюю
     дату и страну; что место — только самого пользователя, а не тех, о ком он спрашивает, говорит системная инструкция."""
@@ -389,7 +403,7 @@ async def chat_reply(bot, cid, text):
     # погода). Экраны разделов чат не открывает: «когда концерт Tove Lo?» — ответ, а не список концертов. Команды
     # добавления (слово, вещь, продукт, фильм, музыка) разбирает bot_text раньше.
     hist = store.chat_history.get(str(cid), [])
-    prompt_text = text
+    prompt_text = _examples_request(text)
     fresh = research.needs_fresh_facts(text)
     if fresh or research.requires_explicit_web_search(text):
         query = await asyncio.to_thread(_english_query, text) if fresh else text
