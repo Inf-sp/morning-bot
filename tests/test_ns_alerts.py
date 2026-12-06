@@ -172,6 +172,20 @@ def test_todays_works_cover_all_city_stations_once(monkeypatch):
     assert ns_alerts.todays_works("42", today=_date(2026, 10, 11)) == []
 
 
+def test_todays_works_only_through_city_stations(monkeypatch):
+    monkeypatch.setattr(ns_alerts.config, "NS_API_KEY", "key")
+    monkeypatch.setattr(ns_alerts.store, "get_settings", lambda _cid: {"city": "Alkmaar", "cc": "NL"})
+    monkeypatch.setattr(ns_alerts.ns_api, "station_codes", lambda _city: ["AMR"])
+    end = _date(2026, 12, 9)
+    other = {"id": "1", "title": "Amsterdam Sloterdijk - Hoorn Kersenboogerd", "end": end,
+             "stations": ["Amsterdam Sloterdijk", "Zaandam", "Purmerend", "Hoorn Kersenboogerd"]}
+    through = {"id": "2", "title": "Heerhugowaard - Castricum", "end": end,
+               "stations": ["Heerhugowaard", "Alkmaar Noord", "Alkmaar", "Castricum"]}
+    unknown = {"id": "3", "title": "Alkmaar - Den Helder", "end": end, "stations": []}
+    monkeypatch.setattr(ns_alerts.ns_api, "planned_works", lambda _code, _today: [other, through, unknown])
+    assert [item["id"] for item in ns_alerts.todays_works("42", today=_date(2026, 12, 6))] == ["3", "2"]
+
+
 def test_ns_failure_gives_no_works_line(monkeypatch):
     monkeypatch.setattr(ns_api.util, "ttl_get", lambda *_a: None)
     monkeypatch.setattr(ns_api, "_get", lambda *_a, **_k: None)

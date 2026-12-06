@@ -207,6 +207,14 @@ async def check_user(bot, cid):
 MAX_WORKS_LINES = 2
 
 
+def _passes_city(item, city) -> bool:
+    """Участок работ проходит через станцию города («Alkmaar», «Alkmaar Noord») — NS по станции отдаёт и работы
+    соседних линий (Amsterdam Sloterdijk – Hoorn Kersenboogerd для Alkmaar). Станций в ответе нет — оставляем."""
+    stations = [str(name).casefold() for name in item.get("stations") or []]
+    wanted = city.strip().casefold()
+    return not stations or any(name == wanted or name.startswith(f"{wanted} ") for name in stations)
+
+
 def todays_works(cid, today=None):
     """Плановые работы на станциях города для «Моего дня»: только в дни работ, без AI."""
     settings_data = store.get_settings(cid) or {}
@@ -217,5 +225,6 @@ def todays_works(cid, today=None):
     works = {}
     for code in ns_api.station_codes(city):
         for item in ns_api.planned_works(code, today):
-            works.setdefault(item["id"], item)
+            if _passes_city(item, city):
+                works.setdefault(item["id"], item)
     return sorted(works.values(), key=lambda item: (item["end"], item["title"]))[:MAX_WORKS_LINES]
