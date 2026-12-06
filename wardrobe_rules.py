@@ -4,6 +4,9 @@
 образ ни при каком стиле, предпочтениях или ответе AI. Работают и со старым
 ``weather_ctx`` без почасовых полей (тогда опираются на tmax/tmin).
 """
+
+import re
+
 # ---------- погода ----------
 _SHORTS = ("шорт", "shorts", "бермуд")
 _OPEN_SHOES = ("сандал", "шлёп", "шлеп", "сланц", "вьетнамк", "эспадрил", "мюли", "slides")
@@ -331,6 +334,24 @@ def accessory_advice(ctx, items=()):
     return [kind for kind in advice if kind not in worn]
 
 
+# «rain» — словом: «trainingsbroek», «training pants» — это не брюки от дождя.
+_RAIN_PANTS_RE = re.compile(r"от дождя|дождев|непромокаем|\brain\b|regenbroek|\bregen|over-?trouser")
+
+
+def is_rain_pants(item) -> bool:
+    """Брюки от дождя — надеваются поверх обычных, сами по себе не носятся: в подбор низа не идут, только поверх в
+    сильный дождь (weather_rain_pants)."""
+    facts = f"{item.get('name', '')} {item.get('subcategory', '')}".casefold()
+    return bool(_RAIN_PANTS_RE.search(facts))
+
+
+def weather_rain_pants(ctx, bottoms) -> list:
+    """Сильный дождь — брюки от дождя из шкафа поверх обычных (одни); иначе []."""
+    if not ctx.get("heavy_rain"):
+        return []
+    return next(([{**item, "zone": "Низ", "over": True}] for item in bottoms if is_rain_pants(item)), [])
+
+
 def weather_accessories(ctx, accessories):
     """Аксессуары из шкафа под погоду — в список образа: в мороз шапка и перчатки, в холод шарф, в солнце очки;
     по одному каждого вида. Чего в шкафу нет — остаётся советом в строке о погоде."""
@@ -368,6 +389,8 @@ def weather_reason(ctx, items):
             consequences.append("непромокаемую верхнюю одежду")
         if any(item.get("zone") == "Обувь" for item in items):
             consequences.append("закрытую обувь")
+        if any(item.get("over") for item in items):
+            consequences.append("брюки от дождя поверх обычных")
     gust = ctx.get("gust_max")
     if ctx.get("strong_wind"):
         weather.append(f"порывы ветра до {gust} м/с" if gust else "сильный ветер")

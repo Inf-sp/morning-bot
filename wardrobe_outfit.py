@@ -483,7 +483,10 @@ def select_outfit_candidates(w, weather_ctx, occasion=""):
             # Очки могут лежать дальше первых двух аксессуаров, которые попадут
             # в перебор, поэтому поднимаем их до ограничения пула кандидатов.
             items = sorted(items, key=lambda item: not _is_sunglasses(item))
-        elif zone == "Низ" and weather_ctx.get("has_rain"):
+        if zone == "Низ":
+            # Брюки от дождя — только поверх обычных в сильный дождь (wardrobe_rules.weather_rain_pants), не низом.
+            items = [it for it in items if not rules.is_rain_pants(it)]
+        if zone == "Низ" and weather_ctx.get("has_rain"):
             # В дождь светлые брюки — в конец очереди: брызги на них заметнее.
             items = sorted(items, key=rules.is_light)
         elif zone == "Низ" and _shorts_weather(weather_ctx):

@@ -563,3 +563,21 @@ def test_basic_tee_rank():
     assert basic_tee_rank({"zone": "Верх", "name": "Серая футболка", "colors": ["серый"]}) == 1
     assert basic_tee_rank({"zone": "Верх", "name": "Чёрная футболка с принтом", "colors": ["чёрный"]}) == 2
     assert basic_tee_rank({"zone": "Верх", "name": "Голубая рубашка", "colors": ["голубой"]}) == 2
+
+
+def test_rain_pants_are_never_the_bottom_only_over_trousers_in_heavy_rain():
+    import wardrobe_outfit
+    import wardrobe_rules
+    w = {"zones": {"Низ": {"Брюки": [{"id": "rp", "name": "Чёрные брюки от дождя"},
+                                     {"id": "jn", "name": "Чёрные брюки"}]}}}
+    dry = {"tmin": 4, "tmax": 7, "has_rain": False}
+    bottoms = wardrobe_outfit.select_outfit_candidates(w, dry)["Низ"]
+    assert [it["id"] for it in bottoms] == ["jn"]  # сами по себе не носятся
+    rainy = {**dry, "has_rain": True}
+    assert [it["id"] for it in wardrobe_outfit.select_outfit_candidates(w, rainy)["Низ"]] == ["jn"]
+    items = [{**it, "zone": "Низ"} for it in w["zones"]["Низ"]["Брюки"]]
+    assert wardrobe_rules.weather_rain_pants(rainy, items) == []  # обычный дождь — без них
+    over = wardrobe_rules.weather_rain_pants({**rainy, "heavy_rain": True}, items)
+    assert [it["id"] for it in over] == ["rp"]  # ливень — поверх брюк
+    assert "брюки от дождя поверх обычных" in wardrobe_rules.weather_reason({**rainy, "heavy_rain": True}, over)
+    assert not wardrobe_rules.is_rain_pants({"name": "Trainingsbroek"})
