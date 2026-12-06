@@ -438,9 +438,9 @@ def _page(c):
     return int(c.data.split(":", 1)[1])
 
 
-def _tomorrow_kb():
-    """«План на завтра» из «Моего дня»: «Назад» — снова сводка на сегодня, «Главная»."""
-    return InlineKeyboardMarkup([nav_row("m_myday")])
+def _tomorrow_kb(back="m_myday"):
+    """«План на завтра»: «Назад» — откуда пришли (из «Настроить день» — туда, иначе сводка на сегодня), «Главная»."""
+    return InlineKeyboardMarkup([nav_row(back)])
 
 
 ROUTES = (
@@ -566,7 +566,8 @@ ROUTES = (
     R("lz_country", lambda c: leisure_hub.send_trip_country(c.bot, c.cid, q=c.q)),
     R("city_pick_*", lambda c: weather.pick_city(c.bot, c.cid, int(c.data.removeprefix("city_pick_") or -1),
                                                  q=c.q)),  # «Alkmaar, NL 🇳🇱» после ввода города  # «О стране» в Досуге отпуска
-    R("plan_tomorrow", lambda c: plan.send(c.bot, c.cid, reply_markup=_tomorrow_kb(), q=c.q)),  # «План на завтра» из «Моего дня»
+    # «Посмотреть план на завтра» из «Настроить день»: «Назад» — туда же.
+    R("plan_tomorrow", lambda c: plan.send(c.bot, c.cid, reply_markup=_tomorrow_kb("set_myday"), q=c.q)),
     # Старая кнопка «Проверить поездку» (убрана) из истории чата — открывает «План на завтра».
     R("city_check", lambda c: plan.send(c.bot, c.cid, reply_markup=_tomorrow_kb(), q=c.q)),
     R("lz_ev", lambda c: leisure_events.send_events(c.bot, c.cid, q=c.q)),  # старая «События» из истории чата
