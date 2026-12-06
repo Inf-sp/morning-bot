@@ -461,8 +461,8 @@ def _day_menu_kb(cid=None):
         [InlineKeyboardButton("🗓️ Полный прогноз на сегодня", callback_data="a_w_full")],
         # «Погода на неделю» — внутри полного прогноза; здесь — план на завтра.
         [InlineKeyboardButton("🗓️ План на завтра", callback_data="plan_tomorrow")],
-        # Блоки сводки — «Настроить мой день» (синяя); в отпуске над «Главной» — «Вернуться из отпуска».
-        [InlineKeyboardButton("🎚️ Настроить мой день", callback_data="set_myday")],
+        # Блоки сводки — «Настроить день» (синяя); в отпуске над «Главной» — «Вернуться из отпуска».
+        [InlineKeyboardButton("🎚️ Настроить день", callback_data="set_myday")],
         *trip,
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ])
@@ -591,7 +591,8 @@ def _vacation_blocks(cid) -> dict:
         "country_lines": (vacation_ui.country_lines(vacation.country_facts(cid), guide)
                           if vacation.country_card_first_time(cid) else []),
         "word": vacation.phrase_today(cid) if vacation.replaces_learning(cid) else "",
-        "try_dish": day_menu.trip_dish_today(cid),  # что попробовать сегодня — из меню Кухни, без AI
+        # Что попробовать сегодня — из меню Кухни, без AI.
+        "try_dish": day_menu.trip_dish_today(cid) if user_settings.myday_block_on(cid, "dish") else {},
         "day": _trip_day({"since": start.isoformat()} if (start := vacation.trip_start(cid)) else {}),  # «Мой N день»
         "days": _trip_days(start, (vacation.state(cid) or {}).get("until")),  # всего дней — «3 из 7»
         # Факт дня о стране — свой на каждый день поездки; набор готовится фоном при начале отпуска.

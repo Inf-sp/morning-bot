@@ -132,12 +132,22 @@ _NOTIF_TITLES = {
 
 
 # Блоки «Моего дня»: выключенный блок не показывается и не готовится.
+# Блоки сводки «Мой день» — в порядке сводки. Только дома — премьера и город в цифрах; только в отпуске — блюдо и
+# факт о стране: на экране «Настроить день» показываются лишь те, что сейчас могут попасть в сводку.
 MYDAY_BLOCKS = [
-    ("weather", "Погода"), ("air", "Воздух и пыльца"), ("golden", "Золотой час"),
-    ("word", "Фраза дня"), ("rail", "Работы на ЖД"), ("holidays", "Праздники"),
-    ("leisure", "Событие дня"), ("premiere", "Премьера дня"), ("city", "Город в цифрах"),
-    ("fact", "Факт о стране"), ("quote", "Цитата"),
+    ("weather", "Погода"), ("golden", "Золотой час"), ("air", "Воздух и пыльца"), ("rail", "Работы на ЖД"),
+    ("holidays", "Праздники и мероприятия"), ("word", "Фраза или ребус дня"), ("dish", "Что попробовать"),
+    ("fact", "Факт о стране"), ("leisure", "Событие дня"), ("premiere", "Премьера дня"),
+    ("city", "Город в цифрах"), ("quote", "Цитата"),
 ]
+_MYDAY_HOME_ONLY, _MYDAY_TRIP_ONLY = {"premiere", "city"}, {"dish", "fact"}
+
+
+def myday_blocks_now(cid) -> list:
+    """Блоки, которые сейчас могут быть в сводке: дома без отпускных, в отпуске без домашних."""
+    import vacation
+    skip = _MYDAY_HOME_ONLY if vacation.active(cid) else _MYDAY_TRIP_ONLY
+    return [(key, label) for key, label in MYDAY_BLOCKS if key not in skip]
 
 
 def myday_block_on(cid, key) -> bool:
@@ -161,9 +171,9 @@ async def send_pollen_allergy(bot, cid, toggle="", q=None):
 async def send_myday_blocks(bot, cid, q=None):
     rows = [[InlineKeyboardButton(("✅ " if myday_block_on(cid, key) else "□ ") + label,
                                   callback_data=f"set_mydaytgl_{key}")]
-            for key, label in MYDAY_BLOCKS]
+            for key, label in myday_blocks_now(cid)]
     rows.append([InlineKeyboardButton("🌿 Аллергия на пыльцу", callback_data="set_pollen")])  # пыльца в «Моём дне»
-    rows.append(nav_row("m_myday"))  # вход — «Настроить мой день» в «☀️ Мой день»
+    rows.append(nav_row("m_myday"))  # вход — «Настроить день» в «☀️ Мой день»
     await rich_delivery.show(bot, cid, settings_ui.myday_blocks(), reply_markup=InlineKeyboardMarkup(rows), query=q)
 
 
