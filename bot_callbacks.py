@@ -563,7 +563,9 @@ ROUTES = (
     R("lz_kb_music", _swap_kb(lambda c: leisure_ui.leisure_section_kb("music"))),
     R("lz_rt", lambda c: leisure_hub.send_read_themes(c.bot, c.cid, q=c.q)),  # темы статей
     R("lz_rt_*", lambda c: leisure_hub.send_read_themes(c.bot, c.cid, c.data.removeprefix("lz_rt_"), q=c.q)),
-    R("lz_country", lambda c: leisure_hub.send_trip_country(c.bot, c.cid, q=c.q)),  # «О стране» в Досуге отпуска
+    R("lz_country", lambda c: leisure_hub.send_trip_country(c.bot, c.cid, q=c.q)),
+    R("city_pick_*", lambda c: weather.pick_city(c.bot, c.cid, int(c.data.removeprefix("city_pick_") or -1),
+                                                 q=c.q)),  # «Alkmaar, NL 🇳🇱» после ввода города  # «О стране» в Досуге отпуска
     R("plan_tomorrow", lambda c: plan.send(c.bot, c.cid, reply_markup=_tomorrow_kb(), q=c.q)),  # «План на завтра» из «Моего дня»
     # Старая кнопка «Проверить поездку» (убрана) из истории чата — открывает «План на завтра».
     R("city_check", lambda c: plan.send(c.bot, c.cid, reply_markup=_tomorrow_kb(), q=c.q)),

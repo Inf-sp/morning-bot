@@ -889,6 +889,7 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
 
 from weather_location import (  # noqa: E402 — after definitions weather_location uses
     set_city_text,
+    pick_city,
     location_handler,
 )
 from ui.navigation import nav_row

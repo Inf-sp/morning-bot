@@ -207,6 +207,22 @@ def _country_suffix(country="", country_code=""):
     return f"{suffix} {flag}".rstrip() if flag else suffix
 
 
+def city_choice(options):
+    """Выбор города после ввода «Алкмаар»: кнопки «Alkmaar, NL 🇳🇱» (city_pick_<n>) — правильное написание."""
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    b = MessageBuilder()
+    b.title("📍 Выбери город")
+    b.line("Нашёл такие варианты — нажми свой. Или напиши название ещё раз.")
+    rows = []
+    for index, (name, code) in enumerate(options):
+        code = str(code or "").strip().upper()
+        flag = flag_from_cc(code) if len(code) == 2 else ""
+        label = " ".join(part for part in (", ".join(part for part in (name, code) if part), flag) if part)
+        rows.append([InlineKeyboardButton(label, callback_data=f"city_pick_{index}")])
+    rows.append([InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")])
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
+
+
 def city_changed(city, country="", country_code=""):
     return MessageSpec(text=f"✅ Готово. Город переключён на {city}{_country_suffix(country, country_code)}.")
 
