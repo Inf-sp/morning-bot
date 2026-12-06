@@ -135,17 +135,17 @@ def wardrobe_style(groups):
     return b.build_stripped()
 
 
-def settings_home(city="", preferences="", summary="", hint=True):
-    """Главный экран Настроек — что выбрано и сколько включено, по строке, в порядке важности, как кнопки:
-    «Локация:», «Предпочтения:», «Уведомления:»; hint — пояснение курсивом (только при первом открытии)."""
+def settings_home(city="", summary="", hint=True):
+    """Главный экран Настроек — по строке на каждую кнопку, в том же порядке: что выбрано и что кнопка делает.
+    «Локация:», «Уведомления:», «Отпуск:», «Экспорт данных:»; hint — пояснение курсивом (только при первом
+    открытии). Предпочтения — внутри разделов, не здесь."""
     b = MessageBuilder()
     b.section(ui_label("settings", "Настройки"))
     b.spacer()
-    b.labeled_line("Локация", city or "не выбрана", lowercase=False)
-    if preferences:
-        b.labeled_line("Предпочтения", preferences, lowercase=False)
-    if summary:
-        b.labeled_line("Уведомления", summary)
+    b.labeled_line("Локация", f"{city or 'не выбрана'} — по ней погода, поезда и афиша", lowercase=False)
+    b.labeled_line("Уведомления", summary or "все выключены")
+    b.labeled_line("Отпуск", "погода, Мой день, кухня и язык переключаются на страну поездки")
+    b.labeled_line("Экспорт данных", "шкаф, продукты, словарь и любимое — в файл")
     if hint:
         b.spacer()
         b.italic("Здесь общие параметры бота. Свои данные разделов (шкаф, продукты, словарь, "

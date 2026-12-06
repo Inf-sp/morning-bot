@@ -35,8 +35,8 @@ def test_myday_menu_offers_detailed_day_and_week_weather():
     keyboard = myday._day_menu_kb().inline_keyboard
     callbacks = [button.callback_data for row in keyboard for button in row]
 
-    # «Настроить мой день» — в «Настройки → Предпочтения», под сводкой его нет.
-    assert callbacks == ["a_w_full", "plan_tomorrow", "m_menu"]  # «Погода на неделю» — внутри полного прогноза
+    # «Настроить мой день» — синяя, над «Главной».
+    assert callbacks == ["a_w_full", "plan_tomorrow", "set_myday", "m_menu"]  # «Погода на неделю» — внутри полного прогноза
     assert keyboard[0][0].text == "🗓️ Полный прогноз на сегодня"
     assert keyboard[1][0].text == "🗓️ План на завтра"
 

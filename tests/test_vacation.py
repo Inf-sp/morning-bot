@@ -348,7 +348,7 @@ def test_settings_on_vacation_keep_only_return_home_and_notifications(monkeypatc
     bot = Bot()
     asyncio.run(settings.send_home(bot, "42"))
     home = [[b.callback_data for b in row] for row in bot.sent[-1]["reply_markup"].inline_keyboard]
-    assert "set_vac" in sum(home, []) and "set_preferences" in sum(home, [])  # дома — всё
+    assert "set_vac" in sum(home, []) and "set_preferences" not in sum(home, [])  # предпочтения — в разделах
 
     saved["vacation"] = {"home": HOME, "until": "", "cc": "ZA"}
     asyncio.run(settings.send_home(bot, "42"))

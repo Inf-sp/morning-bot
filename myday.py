@@ -461,8 +461,9 @@ def _day_menu_kb(cid=None):
         [InlineKeyboardButton("🗓️ Полный прогноз на сегодня", callback_data="a_w_full")],
         # «Погода на неделю» — внутри полного прогноза; здесь — план на завтра.
         [InlineKeyboardButton("🗓️ План на завтра", callback_data="plan_tomorrow")],
+        # Блоки сводки — «Настроить мой день» (синяя); в отпуске над «Главной» — «Вернуться из отпуска».
+        [InlineKeyboardButton("🎚️ Настроить мой день", callback_data="set_myday")],
         *trip,
-        # Блоки сводки настраиваются в «Настройки → Предпочтения → ☀️ Мой день».
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ])
 
