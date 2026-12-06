@@ -111,14 +111,16 @@ def warnings_for(lat, lon, cc="NL", now=None) -> list | None:
 
 def line_parts(item, now=None, day=None) -> tuple:
     """(«Код жёлтый KNMI — », «туман», «, с 00:00 до 10:00») — явление отдельно, чтобы выделить его жирным.
-    day — от какого дня считать слова: в этот день время без слова, на следующий — «завтра», дальше — «dd.mm»;
-    по умолчанию сегодня. Начало и конец в один день — слово дня один раз впереди: «завтра с 10:00 до 18:00»."""
+    day — день, о котором сообщение (по умолчанию сегодня): в этот день время без слова; другие дни — от сегодня:
+    «завтра», «послезавтра», дальше «dd.mm» — накануне «Завтра» в заголовке, и «завтра» в строке не повторяется. Начало и конец в один день — слово дня один раз впереди: «завтра с 10:00 до 18:00»."""
     now = now or datetime.now(config.TZ)
     ref = day or now.date()
 
     def word(moment):
-        days = (moment.date() - ref).days
-        return "" if days == 0 else "завтра" if days == 1 else f"{moment.day:02d}.{moment.month:02d}"
+        if moment.date() == ref:
+            return ""
+        days = (moment.date() - now.date()).days
+        return {1: "завтра", 2: "послезавтра"}.get(days, f"{moment.day:02d}.{moment.month:02d}")
 
     def clock(moment):
         return " ".join(part for part in (word(moment), f"{moment:%H:%M}") if part)
