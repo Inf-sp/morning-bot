@@ -417,10 +417,8 @@ def day_summary(
     quote_text = str(quote_text or "").strip().strip("«»\"")
     quote_author = str(quote_author or "").strip()
     if quote_text and blocks < _MAX_BLOCKS:
-        b.text_line("💭 ")
-        b.add(f"«{quote_text}»", MessageEntity.ITALIC)
-        if quote_author:  # автор — в той же строке: «… — Винсент ван Гог»
-            b.text_line(f" — {quote_author}")
+        # Последняя строка экрана — курсивом целиком и без эмодзи: «… — Винсент ван Гог».
+        b.add(f"«{quote_text}»" + (f" — {quote_author}" if quote_author else ""), MessageEntity.ITALIC)
         b.newline()
 
     return b.build_stripped()
