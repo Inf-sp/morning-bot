@@ -146,7 +146,7 @@ def test_day_summary_shows_works_period_under_weather():
 
     # Несколько работ — одним блоком с пунктами.
     assert msg.text.split("\n\n")[1:] == ["🌡️ До +15°C",  # погода — первой, работы под ней
-                                          "🚧 Работы на ЖД\n• Alkmaar – Den Helder · с 10 по 12 октября\n"
+                                          "🚧 Работы на ЖД:\n• Alkmaar – Den Helder · с 10 по 12 октября\n"
                                           "• Alkmaar – Uitgeest · с 30 сентября по 2 октября"]
     same = myday_ui.day_summary("Сб", "Alkmaar", rail_works=[
         {"title": "Amsterdam – Amsterdam Sloterdijk", "start": _date(2026, 10, 10), "end": _date(2026, 10, 10),
@@ -335,3 +335,18 @@ def test_one_untranslated_field_does_not_reject_the_whole_translation(monkeypatc
     assert captured["validator"]({"cause": "неисправность пути", "situation": "minder treinen", "advice": "Via Zaandam"})
     assert not captured["validator"]({"cause": "defect spoor", "situation": "minder treinen"})
     assert (item["cause"], item["situation"], item["advice"]) == ("неисправность пути", "меньше поездов", "")
+
+
+def test_works_today_say_today_and_calm_wind_says_no_wind():
+    from datetime import date as _d
+    from ui import myday as myday_ui
+    import myday
+    today = _d(2026, 12, 6)
+    assert myday_ui._works_period(today, today, today) == "сегодня"
+    assert myday_ui._works_period(today, today, today, today_word="завтра") == "завтра"  # план на завтра
+    assert myday_ui._works_period(today, today) == "6 декабря"
+    assert myday._day_wind_text(0.3) == "без ветра" and myday._day_wind_text(4) == "ветер до 4 м/с"
+    text = myday_ui.day_summary("Вс", "Amsterdam", rail_works=[
+        {"title": "Rotterdam - Breda", "start": _d(2026, 12, 6), "end": _d(2026, 12, 6)},
+        {"title": "Amsterdam - Hilversum", "start": _d(2026, 12, 6), "end": _d(2026, 12, 7)}]).text
+    assert "🚧 Работы на ЖД:\n• " in text

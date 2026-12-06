@@ -37,11 +37,13 @@ _MONTHS_GENITIVE = ("", "января", "февраля", "марта", "апр�
                     "июля", "августа", "сентября", "октября", "ноября", "декабря")
 
 
-def _works_period(start, end, today=None):
-    """«с 5 по 12 октября»; «с 30 сентября по 2 октября»; один день — «10 октября»; работы уже идут — только конец:
-    «до 30 ноября»."""
+def _works_period(start, end, today=None, today_word="сегодня"):
+    """«с 5 по 12 октября»; «с 30 сентября по 2 октября»; один день — «10 октября», а если это today — «сегодня»
+    (в плане на завтра — «завтра»); работы уже идут — только конец: «до 30 ноября»."""
     if not start or not end:
         return ""
+    if today is not None and start == end == today:
+        return today_word
     if today is not None and start <= today < end:
         return f"до {end.day} {_MONTHS_GENITIVE[end.month]}"
     if start == end:
@@ -64,13 +66,15 @@ def _works_level(level) -> str:
 
 
 def _works_group(b, works_list) -> None:
-    """Несколько работ — одним блоком: «🚧 Работы на ЖД», пункты «• Amsterdam – Enkhuizen · до 30 ноября»,
+    """Несколько работ — одним блоком: «🚧 **Работы на ЖД:**», пункты «• Amsterdam – Enkhuizen · до 30 ноября»,
     ниже общее «Меньше поездов на обоих направлениях.»; что с поездами разное — у каждого пункта своё."""
     from util import local_today
     today = local_today()
     levels = {_works_level(works.get("level")) for works in works_list}
     same = len(levels) == 1 and "" not in levels
-    b.line("🚧 Работы на ЖД")
+    b.text_line("🚧 ")
+    b.bold("Работы на ЖД:")  # подпись к списку — жирным с двоеточием
+    b.newline()
     for works in works_list:
         section = _works_section(works.get("title")).replace(" - ", " – ")
         period = _works_period(works.get("start"), works.get("end"), today)
@@ -469,7 +473,7 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
         extra.append(("🎧", kind, f"{item.get('artist')} — «{item.get('title')}»"))
     for works in plan.get("works") or []:
         # «🚧 Haarlem – Alkmaar · до 30 ноября · меньше поездов» — одной строкой, как в «Моём дне»
-        period = _works_period(works.get("start"), works.get("end"), plan["day"])
+        period = _works_period(works.get("start"), works.get("end"), plan["day"], today_word="завтра")
         extra.append(("🚧", None, " · ".join(part for part in (_works_section(works.get("title")).replace(" - ", " – "),
                                                              period, _works_level(works.get("level"))) if part)))
     for works in plan.get("works_end") or []:  # «🚆 Поезда как обычно: Haarlem - Alkmaar — работы закончились»
