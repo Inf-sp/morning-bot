@@ -351,7 +351,7 @@ def _count_edit(endpoint, data):
 
 
 # «Настроить продукты / шкаф / библиотеку» — свои данные дома; в отпуске эти кнопки не показываются.
-_HOME_DATA_CALLBACKS = {"as_fridge_home", "w_closet", "lz_lib"}
+_HOME_DATA_CALLBACKS = {"as_fridge_home", "w_closet", "lz_lib", "lz_settings"}
 
 
 def _without_home_settings(markup, chat_id):
