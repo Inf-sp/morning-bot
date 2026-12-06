@@ -56,4 +56,4 @@ def test_quote_author_is_on_the_same_line():
     msg = myday_ui.day_summary("Пт", "Alkmaar", quote_text="Даже самый маленький человек может изменить ход будущего.",
                                quote_author="Джон Толкин")
 
-    assert msg.text.endswith("💭 «Даже самый маленький человек может изменить ход будущего.» — Джон Толкин")
+    assert msg.text.endswith("«Даже самый маленький человек может изменить ход будущего.» — Джон Толкин")

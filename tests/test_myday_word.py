@@ -172,7 +172,7 @@ def test_day_summary_drops_the_quote_on_a_busy_day():
     from ui import myday as myday_ui
     calm = myday_ui.day_summary("Пт", "Alkmaar", weather_line="до +15°C", word_line="Doe maar → Не торопись",
                                 quote_text="Цитата", quote_author="Автор")
-    assert calm.text.endswith("💭 «Цитата» — Автор")
+    assert calm.text.endswith("\n\n«Цитата» — Автор")
     busy = myday_ui.day_summary(
         "Пт", "Alkmaar", weather_line="до +15°C", word_line="Doe maar → Не торопись",
         holidays=["Сегодня: Sint Maarten — день святого Мартина", "Сегодня: Lichtjesavond — вечер огней",
@@ -194,7 +194,7 @@ def test_quote_is_always_last():
     from ui import myday as myday_ui
     text = myday_ui.day_summary("Пт", "Alkmaar", weather_line="до +15°C", city_fact="Факт",
                                 quote_text="Цитата").text
-    assert text.endswith("💭 «Цитата»") and text.index("📊") < text.index("💭")
+    assert text.endswith("\n\n«Цитата»") and text.index("📊") < text.index("«Цитата»")
 
 
 def test_premiere_line_is_short():
