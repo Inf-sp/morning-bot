@@ -190,3 +190,11 @@ def test_user_city_is_marked_as_his_own_not_of_people_he_asks_about(monkeypatch)
     assert line.startswith("Справка: сегодня ") and "сам пользователь живёт в Alkmaar" in line
     system = ai._chat_system()
     assert "не переноси на них его город" in system and "держись его во всех следующих ответах" in system
+
+
+def test_examples_of_a_foreign_word_become_an_explicit_word_question():
+    import assistant
+    asked = assistant._examples_request("Примеры hierbij")
+    assert "«hierbij»" in asked and "фраза → перевод" in asked
+    assert assistant._examples_request("примеры со словом «eigenlijk»").count("«eigenlijk»") == 2
+    assert assistant._examples_request("Примеры блюд из курицы") == "Примеры блюд из курицы"  # русское — как есть
