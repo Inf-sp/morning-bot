@@ -329,13 +329,31 @@ def notification_markup(kind: str, rows, *, enabled: bool = True) -> InlineKeybo
     return InlineKeyboardMarkup([*[[button] for button in actions], notif_row()])
 
 def settings_summary(cid) -> str:
-    """«включено 4 · следующая: Погода на завтра сегодня в 20:00»."""
+    """«8 включено · следующая — План на завтра сегодня в 20:00»: двоеточие — только у жирной подписи."""
     enabled = sum(1 for kind, _label in NOTIF_TYPES
                   if notification_available(cid, kind) and notif_on(cid, kind) and not notification_paused(cid, kind))
     if not enabled:
         return "выключены"
-    upcoming = next_notification(cid)
-    return f"включено {enabled}" + (f" · {upcoming[:1].lower()}{upcoming[1:]}" if upcoming else "")
+    upcoming = next_notification(cid).removeprefix("Следующая: ")
+    return f"{enabled} включено" + (f" · следующая — {upcoming}" if upcoming else "")
+
+
+def preferences_count_line(cid) -> str:
+    """Предпочтения на главном экране Настроек одной строкой: «Нидерландский A1–A2 · 4 кухни · 2 стиля · 5 жанров
+    музыки»; не выбрано — пункта нет; ничего — «не выбраны»."""
+    from ui.text import ru_plural
+    import leisure_music
+    parts = []
+    if store.learning_is_enabled(cid):
+        code = store.get_learning_language(cid) or "nl"
+        level = {"simple": "A1–A2", "hard": "B1+"}.get(store.get_level(cid, code), "")
+        parts.append(" ".join(part for part in (study_lang(cid).capitalize(), level) if part))
+    for count, forms in ((len(cuisine_labels(cid)), ("кухня", "кухни", "кухонь")),
+                         (len(style_groups(cid)), ("стиль", "стиля", "стилей")),
+                         (len(leisure_music._music_styles(cid)), ("жанр музыки", "жанра музыки", "жанров музыки"))):
+        if count:
+            parts.append(f"{count} {ru_plural(count, *forms)}")
+    return " · ".join(parts) or "не выбраны"
 
 
 def learning_line(cid) -> str:
@@ -368,7 +386,11 @@ async def send_home(bot, cid, q=None):
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ]
     data = store.get_settings(cid) or {}
-    city = " · ".join(part for part in (data.get("city"), data.get("country")) if part)
+    import util
+    cc = str(data.get("cc") or "").upper()
+    country = cc or str(data.get("country") or "").strip()  # старые профили — страна словом
+    city = " ".join(part for part in (", ".join(part for part in (data.get("city"), country) if part),
+                                      util.flag_from_cc(cc) if len(cc) == 2 else "") if part)  # «Amsterdam, NL 🇳🇱»
     import vacation
     trip = vacation.state(cid)
     if trip:  # в отпуске — только то, что нужно в поездке: вернуться из отпуска и уведомления
@@ -379,7 +401,7 @@ async def send_home(bot, cid, q=None):
                                         _trip_language_line(cid), settings_summary(cid),
                                         hint=_first_visit(cid, "settings_trip_hint_seen"))
     else:
-        msg = settings_ui.settings_home(city, learning_line(cid), settings_summary(cid),
+        msg = settings_ui.settings_home(city, preferences_count_line(cid), settings_summary(cid),
                                         hint=_first_visit(cid, "settings_hint_seen"))
     markup = InlineKeyboardMarkup(rows)
     if q is not None:
