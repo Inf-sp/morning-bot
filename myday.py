@@ -352,7 +352,7 @@ def _movie_rebus_of_day(day):
     return leisure_movies.daily_movie_rebus(day)
 
 
-_DAY_CACHE_VERSION = 32  # 32 — «Работы на ЖД:», «сегодня», «без ветра»; 31 — цитата курсивом без 💭; 30 — концерт только своего артиста; 29 — каждый пункт одной строкой, без переносов; 28 — шапка снова одной строкой «Мой день · дата · город»; 27 — без подписей: значок в начале строки, шапка «☀️ Мой день», ниже «🇳🇱 Alkmaar · дата»; 26 — шапка «Мой день · Сегодня», дата второй строкой; 25 — без статьи дня (она — утренней рассылкой); 24 — короче: два жанра, заголовок статьи до 60, «облачно, до +2°», работы «до 30 ноября»; 23 — без образа и блюда; кино, статья, город в цифрах, цитата последней; 22 — блюдо по времени суток, событие недели и статья дня из других разделов
+_DAY_CACHE_VERSION = 33  # 33 — город в цифрах: темы по кругу (CBS, Eurostat, World Bank, воздух); 32 — «Работы на ЖД:», «сегодня», «без ветра»; 31 — цитата курсивом без 💭; 30 — концерт только своего артиста; 29 — каждый пункт одной строкой, без переносов; 28 — шапка снова одной строкой «Мой день · дата · город»; 27 — без подписей: значок в начале строки, шапка «☀️ Мой день», ниже «🇳🇱 Alkmaar · дата»; 26 — шапка «Мой день · Сегодня», дата второй строкой; 25 — без статьи дня (она — утренней рассылкой); 24 — короче: два жанра, заголовок статьи до 60, «облачно, до +2°», работы «до 30 ноября»; 23 — без образа и блюда; кино, статья, город в цифрах, цитата последней; 22 — блюдо по времени суток, событие недели и статья дня из других разделов
 _day_cache = {}  # cid -> {"date":..., "version":..., "text":..., "entities":..., "ts": float}
 
 def reset_day_cache(cid):
@@ -506,15 +506,31 @@ def _air_line(settings_data, day):
 
 
 def _city_fact(settings_data, day) -> str:
-    """Город в цифрах из CBS (только Нидерланды, кэш на месяц, без сети): факт по кругу по датам; нет — ""."""
+    """Город в цифрах (только Нидерланды, кэш, без сети): CBS — люди, жильё и аренда, доходы, безопасность, инфляция;
+    city_stats — стоимость жизни и сравнение городов (Eurostat), экономика (World Bank), воздух за месяц. Тема дня —
+    по кругу по датам, каждый день другая; факт в теме — тоже по кругу. Нет фактов — ""."""
     if str(settings_data.get("cc") or "").upper() != "NL":
         return ""
+    found = []
     try:
         import cbs
-        return cbs.fact_of_day(settings_data.get("city"), day)
+        found += cbs.topic_facts(settings_data.get("city"), fetch=False)
     except Exception:
         _log.warning("myday: cbs fact unavailable", exc_info=True)
+    try:
+        import city_stats
+        found += city_stats.facts(settings_data.get("city"), settings_data.get("cc"), fetch=False)
+    except Exception:
+        _log.warning("myday: city stats unavailable", exc_info=True)
+    topics = {}
+    for item in found:
+        if str(item.get("text") or "").strip():
+            topics.setdefault(item.get("topic") or "people", []).append(item["text"])
+    if not topics:
         return ""
+    order = list(topics)
+    texts = topics[order[day.toordinal() % len(order)]]
+    return texts[(day.toordinal() // len(order)) % len(texts)]
 
 
 def _premiere_of_day(cid):
@@ -826,6 +842,14 @@ async def warm_day_cache(cid, bot=None, force=False):
             await asyncio.wait_for(asyncio.to_thread(cbs.facts, place.get("city"), True, force), _SOURCE_WAIT)
     except Exception:
         _log.warning("myday warm: cbs failed cid=%s", cid, exc_info=True)
+    try:
+        import city_stats
+        place = store.get_settings(cid) or {}
+        if str(place.get("cc") or "").upper() == "NL":  # стоимость жизни, Европа, экономика, воздух — раз в неделю
+            await asyncio.wait_for(asyncio.to_thread(city_stats.facts, place.get("city"), place.get("cc"),
+                                                     place.get("lat"), place.get("lon"), True, force), _SOURCE_WAIT)
+    except Exception:
+        _log.warning("myday warm: city stats failed cid=%s", cid, exc_info=True)
     cached = _load_day_cache(cid, today)
     if cached is not None and not force and not _cache_misses_ready_sections(cached, cid):
         return True

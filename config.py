@@ -49,6 +49,7 @@ API_FREE_LIMITS = {
 OPENROUTER_PAID_DAILY_LIMIT = _env_int("OPENROUTER_PAID_DAILY_LIMIT", 1000)
 API_LIMIT_WARN_SHARE = 0.8
 CBS_FACTS_KEY = "cbs_facts.json"  # {город: {v, ts, facts[]}} — город в цифрах из CBS, месяц
+CITY_STATS_KEY = "city_stats.json"  # {город|CC: {v, ts, facts[]}} — Eurostat, World Bank, воздух за месяц; неделя
 EVENT_NOTES_KEY = "event_notes.json"  # {название|дата: {ts, value}} — короткое описание события для «Событий», месяц
 # Автобусы у вокзала: остановки со словом в названии (Station Alkmaar и Station Alkmaar Noord — обе).
 BUS_STOP_NAME = os.environ.get("BUS_STOP_NAME", "Station").strip() or "Station"
