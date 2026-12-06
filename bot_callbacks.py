@@ -556,7 +556,8 @@ ROUTES = (
     R("lz_prem_*", lambda c: leisure_hub.send_week_premieres(c.bot, c.cid, c.data.removeprefix("lz_prem_"), q=c.q)),
     # «Новых премьер» и «Другого варианта» больше нет: старые кнопки из истории чата открывают хаб.
     R(("lz_more", "lz_today_*"), lambda c: leisure_hub.send_hub(c.bot, c.cid, q=c.q)),
-    R("lz_lib", lambda c: leisure_hub.send_library_menu(c.bot, c.cid, q=c.q)),
+    # «Настроить досуг» в хабе; lz_lib — прежняя «Моя библиотека» из истории чата.
+    R(("lz_settings", "lz_lib"), lambda c: leisure_hub.send_library_menu(c.bot, c.cid, q=c.q)),
     # Кино / Музыка в хабе: кнопки разделов на месте, «Назад» — кнопки хаба.
     R("lz_kb", _swap_kb(lambda c: leisure_ui.leisure_hub_kb())),
     R("lz_kb_kino", _swap_kb(lambda c: leisure_ui.leisure_section_kb("kino"))),
@@ -710,7 +711,7 @@ LEGACY_ALIASES = (
 
 # В отпуске у Досуга один экран — досуг страны: старые кнопки премьер, рекомендаций и концертов ведут в него.
 TRIP_LEISURE_KEYS = ("lz_prem*", "movie_reco", "tv_reco", "music_reco", "lz_concerts", "lz_conc_*", "lz_reads*", "lz_rdone*", "lz_read_next", "lz_ev*",
-                     "lz_lib")
+                     "lz_lib", "lz_settings")
 
 
 def _legacy_alias(data, cid=None):

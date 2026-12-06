@@ -316,15 +316,14 @@ def test_premieres_and_library_submenus():
     library = leisure_ui.leisure_library_menu()
 
     assert _labels(library.reply_markup) == [
-        ["🎬 Фильмы и сериалы"], ["🎧 Музыка"], ["🎫 Концерты"], ["📰 Статьи"], ["⬅️ Назад", "#️⃣ Главная"],
+        ["🎬 Моя фильмотека"], ["🎧 Моя музыка"], ["📰 Темы статей"], ["⬅️ Назад", "#️⃣ Главная"],
     ]
-    assert _callbacks(library.reply_markup) == [
-        "movie_favorites", "artist_favorites", "a_concerts_find", "lz_rt", "m_leisure", "m_menu",
-    ]
+    assert _callbacks(library.reply_markup) == ["movie_favorites", "artist_favorites", "lz_rt", "m_leisure", "m_menu"]
+    assert library.text.startswith("🎚️ Настроить досуг\n\nМоя фильмотека: любимые фильмы и сериалы")
     # Настройки — в своих разделах: «Назад» из Моего кино и Моих артистов — в Кино и Музыку.
     assert cleanup.COLLECTIONS["cinema_favorites"]["back"] == "lz_prem_movie"
     assert cleanup.COLLECTIONS["music_favorite_artists"]["back"] == "lz_prem_music"
-    assert "lz_lib" not in _callbacks(leisure_ui.leisure_hub_kb())  # «Настроить библиотеку» в хабе нет
+    assert _callbacks(leisure_ui.leisure_hub_kb())[-2:] == ["lz_settings", "m_menu"]  # «Настроить досуг» над «Главной»
     music = leisure_ui.premiere_card([("music", {"title": "SUIATSU", "artist": "Stray Kids"})], 0, "m")
     assert "artist_favorites" in _callbacks(music.reply_markup)
 

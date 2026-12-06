@@ -197,7 +197,7 @@ def test_my_data_screen_opens_own_data_and_library_on_trip(monkeypatch):
     monkeypatch.setattr(leisure_hub, "_show", hub_show)
     asyncio.run(settings.handle_callback(None, "42", "set_mylib"))
     rows = sent[-1].reply_markup.inline_keyboard
-    assert sent[-1].text.startswith("🎚️ Моя библиотека") and rows[-1][0].callback_data == "set_mydata"
+    assert sent[-1].text.startswith("🎚️ Настроить досуг") and rows[-1][0].callback_data == "set_mydata"
 
 
 def test_trip_food_screen_footer_is_tipping_and_rate():

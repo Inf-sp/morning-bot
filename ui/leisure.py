@@ -1067,7 +1067,9 @@ def leisure_hub_kb():
         [InlineKeyboardButton("📺 Сериалы", callback_data="lz_prem_series")],
         [InlineKeyboardButton("🎧 Музыка", callback_data="lz_prem_music")],
         [InlineKeyboardButton("📰 Статьи", callback_data="lz_reads")],
-        [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],  # настройки — внутри Кино, Музыки и Статей
+        # Настройки всех разделов — одним экраном; в разделах «Настроить фильмотеку / мою музыку / …» остаются.
+        [InlineKeyboardButton("🎚️ Настроить досуг", callback_data="lz_settings")],
+        [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ])
 
 
@@ -1350,14 +1352,18 @@ def premiere_card(feed, index=0, section="k") -> MessageSpec:
 
 
 def leisure_library_menu(back="m_leisure") -> MessageSpec:
+    """«🎚️ Настроить досуг»: настройки всех разделов Досуга одним экраном — по строке на кнопку, что она настраивает
+    (как «Настройки» и «Настроить день»). Кнопки — названия экранов, которые откроются."""
     b = MessageBuilder()
-    b.title("🎚️ Моя библиотека")
-    b.line("Любимое кино и артисты — по ним подбираю рекомендации.")
+    b.section("🎚️ Настроить досуг")
+    b.spacer()
+    b.labeled_line("Моя фильмотека", "любимые фильмы и сериалы, жанры — по ним подбираю кино и премьеры")
+    b.labeled_line("Моя музыка", "любимые артисты и стили — по ним релизы, артист дня и концерты рядом")
+    b.labeled_line("Темы статей", "из чего собираю статьи дня")
     return b.build_stripped(reply_markup=InlineKeyboardMarkup([*_column_kb((
-        ("🎬 Фильмы и сериалы", "movie_favorites"),
-        ("🎧 Музыка", "artist_favorites"),
-        ("🎫 Концерты", "a_concerts_find"),
-        ("📰 Статьи", "lz_rt"),
+        ("🎬 Моя фильмотека", "movie_favorites"),
+        ("🎧 Моя музыка", "artist_favorites"),
+        ("📰 Темы статей", "lz_rt"),
     )).inline_keyboard, nav_row(back)]))
 
 
