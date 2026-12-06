@@ -113,7 +113,7 @@ async def handle(update, context, remove_reply_keyboard):
         if kind == "setcity":
             import vacation
             vacation.forget(cid)  # обычная смена города заканчивает отпуск: новый город — дом
-            await weather.set_city_text(bot, cid, text); return
+            await weather.set_city_text(bot, cid, text, confirm=True); return
         if kind == "vacation_city":
             import vacation
             await vacation.city_entered(bot, cid, text); return

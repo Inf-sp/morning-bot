@@ -16,7 +16,14 @@ _log = logging.getLogger(__name__)
 
 
 async def geocode(name) -> dict | None:
-    """Город по названию без смены настроек: {latitude, longitude, name, country, country_code} или None.
+    """Первый найденный город (см. geocode_options) или None."""
+    options = await geocode_options(name)
+    return options[0] if options else None
+
+
+async def geocode_options(name) -> list:
+    """Города по названию без смены настроек: [{latitude, longitude, name, country, country_code}] — до 5 разных
+    «город, страна» у OpenWeather, один у Nominatim; ничего — [].
 
     Варианты написания и официальное название (Питер → Санкт-Петербург, AI), затем OpenWeather и Nominatim.
     Нужен и смене города, и чемодану в поездку.
@@ -58,16 +65,22 @@ async def geocode(name) -> dict | None:
         except Exception:
             rows = []
         if rows:
-            item = rows[0]
-            country_code = (item.get("country") or "").upper()
-            result = [{
-                "latitude": float(item["lat"]),
-                "longitude": float(item["lon"]),
-                "name": item.get("name") or value,  # оригинальное название: Alkmaar, не «Алкмаар»
-                "country": item.get("country") or "",
-                "country_code": country_code.lower(),
-            }]
-            break
+            result, seen = [], set()
+            for item in rows if isinstance(rows, list) else []:
+                city_name = item.get("name") or value  # оригинальное название: Alkmaar, не «Алкмаар»
+                country_code = (item.get("country") or "").upper()
+                if (city_name.casefold(), country_code) in seen:
+                    continue
+                seen.add((city_name.casefold(), country_code))
+                result.append({
+                    "latitude": float(item["lat"]),
+                    "longitude": float(item["lon"]),
+                    "name": city_name,
+                    "country": item.get("country") or "",
+                    "country_code": country_code.lower(),
+                })
+            if result:
+                break
     if not result:
         for value in variants:
             try:
@@ -94,21 +107,57 @@ async def geocode(name) -> dict | None:
                     "country_code": "",
                 }]
                 break
-    return result[0] if result else None
+    return result or []
 
 
-async def set_city_text(bot, cid, name, show_brief=True, announce=True, retry_kind="setcity"):
-    """Город по названию; True — сохранён. retry_kind — что ждать после «не нашёл»."""
+_city_choices = {}  # cid -> [город] — варианты под кнопками «Alkmaar, NL 🇳🇱» (callback city_pick_<n>)
+
+
+async def set_city_text(bot, cid, name, show_brief=True, announce=True, retry_kind="setcity", confirm=False):
+    """Город по названию; True — сохранён. retry_kind — что ждать после «не нашёл». confirm — смена города из
+    Настроек: если написано не так, как город называется («Алкмаар»), — кнопки «Alkmaar, NL 🇳🇱» на выбор."""
     raw = (name or "").strip()
     try:
-        found = await geocode(raw)
-        result = [found] if found else None
-        if not result:
+        options = await geocode_options(raw)
+        if not options:
             store.pending_input[str(cid)] = retry_kind
             msg = weather_ui.city_not_found(raw)
             await bot.send_message(chat_id=cid, text=msg.text)
             return False
-        city = result[0]
+        if confirm and (len(options) > 1 or options[0]["name"].casefold() != raw.casefold()):
+            _city_choices[str(cid)] = options
+            store.pending_input[str(cid)] = retry_kind  # можно и просто написать город ещё раз
+            msg = weather_ui.city_choice([(city["name"], city.get("country_code") or city.get("country") or "")
+                                          for city in options])
+            await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
+            return False
+        return await _save_city(bot, cid, options[0], show_brief, announce)
+    except Exception as error:
+        await verify.safe_error(bot, cid, error, back="m_myday")
+        return False
+
+
+async def pick_city(bot, cid, index, q=None):
+    """Кнопка «Alkmaar, NL 🇳🇱» под выбором города: сохраняет этот город; варианты потерялись — просит написать снова."""
+    options = _city_choices.get(str(cid)) or []
+    if not 0 <= index < len(options):
+        store.pending_input[str(cid)] = "setcity"
+        await bot.send_message(chat_id=cid, text="📍 Напиши название города ещё раз — переключу на него.")
+        return
+    _city_choices.pop(str(cid), None)
+    store.pending_input.pop(str(cid), None)
+    if q is not None:
+        try:
+            await q.message.delete()  # выбор сделан — кнопки больше не нужны
+        except Exception:
+            _log.debug("pick_city: ignored error", exc_info=True)
+    import vacation
+    vacation.forget(cid)  # обычная смена города заканчивает отпуск: новый город — дом
+    await _save_city(bot, cid, options[index], True, True)
+
+
+async def _save_city(bot, cid, city, show_brief=True, announce=True):
+    try:
         country = city.get("country", "")
         country_code = city.get("country_code", "")
         # Название — оригинальное, без перевода: по нему ищутся станции NS, факты CBS и афиша города.
@@ -146,7 +195,7 @@ async def location_handler(update, context):
             "https://api.bigdatacloud.net/data/reverse-geocode-client",
             params={
                 "latitude": location.latitude, "longitude": location.longitude,
-                "localityLanguage": "ru",
+                "localityLanguage": "en",  # город — оригинальным названием, как при вводе текстом
             },
             timeout=15,
         )
