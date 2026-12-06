@@ -79,13 +79,13 @@ def build_weather_context(wdata, day_str, tmax, tmin, wind_ms, rain_prob_day, ra
     if flags["sunny"]:
         tags.append("sunny")
     return {
-        "tmin": tmin, "tmax": tmax, "has_rain": has_rain,
+        "tmin": tmin, "tmax": tmax, "has_rain": has_rain, "heavy_rain": bool(flags.get("heavy_rain")),
         "wind_ms": flags["wind_ms"], "strong_wind": flags["strong_wind"],
         "sunny": flags["sunny"], "hot": hot, "warm": warm, "tags": tags,
     }
 
 
-_NO_WEATHER = {"tmin": None, "tmax": None, "has_rain": False, "wind_ms": None,
+_NO_WEATHER = {"tmin": None, "tmax": None, "has_rain": False, "heavy_rain": False, "wind_ms": None,
                "strong_wind": False, "sunny": False, "hot": False, "warm": False, "tags": []}
 
 
@@ -520,8 +520,10 @@ def _look_data(cid, w, best_sorted, weather_ctx, flags, selected_styles, previou
     # Шапка, перчатки, шарф или очки по погоде (с поправкой «Мёрзну / Жарко») — вещами из шкафа в списке, а не только
     # советом в строке о погоде.
     accessories = [{**item, "zone": zone} for zone, _sub, item in _flat_wardrobe_items(w) if zone == "Аксессуары"]
-    shown = [*best_sorted, *(item for item in wardrobe_rules.weather_accessories(weather_ctx, accessories)
-                             if not any(item.get("name") == it.get("name") for it in best_sorted))]
+    bottoms = [{**item, "zone": zone} for zone, _sub, item in _flat_wardrobe_items(w) if zone == "Низ"]
+    shown = [*best_sorted, *wardrobe_rules.weather_rain_pants(real, bottoms),  # сильный дождь — поверх брюк
+             *(item for item in wardrobe_rules.weather_accessories(weather_ctx, accessories)
+               if not any(item.get("name") == it.get("name") for it in best_sorted))]
     look_data = {
         "primary_style": choose_outfit_style(best_sorted, selected_styles),
         "items": [
