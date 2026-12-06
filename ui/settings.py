@@ -14,12 +14,14 @@ def notifications(next_line=""):
 
 
 def myday_settings(location="", shown=0, total=0):
-    """«Настроить день»: «Локация:» и «В сводке:» — сколько блоков показывается."""
+    """«Настроить день»: по строке на кнопку — что она настраивает: «Локация:» (и что от неё зависит),
+    «Предпочтения:» — блоки сводки (сколько включено) и аллергия на пыльцу."""
     b = MessageBuilder()
     b.section("☀️ Настроить день")
     b.spacer()
-    b.labeled_line("Локация", location or "не выбрана", lowercase=False)
-    b.labeled_line("В сводке", f"{shown} из {total} блоков")
+    b.labeled_line("Локация", f"{location or 'не выбрана'} — по ней погода, поезда, праздники и события дня",
+                   lowercase=False)
+    b.labeled_line("Предпочтения", f"что показывать в сводке (сейчас {shown} из {total} блоков) и аллергия на пыльцу")
     return b.build_stripped()
 
 
