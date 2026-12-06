@@ -95,11 +95,11 @@ def test_settings_summary_line(monkeypatch):
     _settings(monkeypatch, saved)
 
     # + «Праздники и мероприятия» и «Статьи дня» по умолчанию; праздники накануне — теперь в «Плане на завтра»
-    assert settings.settings_summary("42").startswith("включено 4 · следующая: ")
+    assert settings.settings_summary("42").startswith("4 включено · следующая — ")
     saved["notif_reads"] = False
-    assert settings.settings_summary("42").startswith("включено 3 · следующая: ")
+    assert settings.settings_summary("42").startswith("3 включено · следующая — ")
     saved["notif_week_holidays"] = False
-    assert settings.settings_summary("42").startswith("включено 2 · следующая: ")
+    assert settings.settings_summary("42").startswith("2 включено · следующая — ")
 
 
 def test_myday_blocks_toggle_and_reset_day_cache(monkeypatch):

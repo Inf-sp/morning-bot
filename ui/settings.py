@@ -135,15 +135,15 @@ def wardrobe_style(groups):
     return b.build_stripped()
 
 
-def settings_home(city="", language="", summary="", hint=True):
-    """Главный экран Настроек: жирные подписи «Город:», «Язык обучения:», «Уведомления:»; hint — пояснение курсивом
-    (только при первом открытии)."""
+def settings_home(city="", preferences="", summary="", hint=True):
+    """Главный экран Настроек — что выбрано и сколько включено, по строке, в порядке важности, как кнопки:
+    «Локация:», «Предпочтения:», «Уведомления:»; hint — пояснение курсивом (только при первом открытии)."""
     b = MessageBuilder()
     b.section(ui_label("settings", "Настройки"))
     b.spacer()
-    b.labeled_line("Город", city or "не выбран", lowercase=False)
-    if language:
-        b.labeled_line("Язык обучения", f"{language[:1].upper()}{language[1:]}", lowercase=False)
+    b.labeled_line("Локация", city or "не выбрана", lowercase=False)
+    if preferences:
+        b.labeled_line("Предпочтения", preferences, lowercase=False)
     if summary:
         b.labeled_line("Уведомления", summary)
     if hint:
