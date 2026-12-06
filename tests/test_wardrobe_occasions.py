@@ -225,3 +225,10 @@ def test_no_outfit_screen_says_what_exactly_is_missing():
     text = wardrobe._no_outfit_screen(None, missing=missing)[0]
     assert "<b>Не хватает:</b>\n• брюки или джинсы для дождя\n• обувь" in text
     assert wardrobe._no_outfit_screen(None, missing=["обувь"])[0].count("<b>Не хватает:</b> обувь") == 1
+
+
+def test_item_card_style_is_russian_and_lowercase():
+    from ui import wardrobe as wardrobe_ui
+    text = wardrobe_ui.item_card({"name": "Серая худи", "zone": "Кофты", "color": "серый", "style": "Streetwear"}).text
+    assert "• городской стиль" in text and "Streetwear" not in text
+    assert wardrobe_ui._style_text("Casual / Sport") == "повседневный · спортивный стиль"
