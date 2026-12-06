@@ -784,6 +784,11 @@ async def _deliver_later(bot, cid, kind, status=None):
 
     async def finish():
         it, tm = await get_current_movie(cid, kind)  # кэширует карточку дня — дальше «🎬 Фильм» откроется сразу
+        if not (it and tm and _of_kind(tm, kind)):  # строгий подбор пуст — мягче рейтинг и фильтры, а не ошибка
+            import movie_recommendation
+            it, tm = await asyncio.to_thread(movie_recommendation._relaxed_pick, cid, kind)
+            if it and tm:
+                _cache_movie(cid, it, tm, kind)
         if it and tm:
             await send_current_movie(bot, cid, kind=kind)
         else:
