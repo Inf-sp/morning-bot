@@ -242,3 +242,19 @@ def test_myday_settings_list_only_blocks_that_can_be_shown(monkeypatch):
     monkeypatch.setattr(vacation, "active", lambda _cid: True)
     trip = [key for key, _label in settings.myday_blocks_now("42")]
     assert "dish" in trip and "fact" in trip and "premiere" not in trip and "city" not in trip
+
+
+def test_myday_settings_has_location_and_preferences_inside(monkeypatch):
+    import vacation
+    from fakes import RecordingBot
+    sent = []
+    monkeypatch.setattr(vacation, "active", lambda _cid: False)
+    monkeypatch.setattr(settings.store, "get_settings", lambda _cid: {"city": "Amsterdam", "cc": "NL"})
+    monkeypatch.setattr(settings, "get", lambda _cid, key, default=None: ["quote"] if key == "myday_off" else default)
+    asyncio.run(settings.handle_callback(RecordingBot(sent), "42", "set_myday"))
+    rows = [[b.callback_data for b in row] for row in sent[-1]["reply_markup"].inline_keyboard]
+    assert rows[:2] == [["set_city"], ["set_mydayprefs"]]
+    assert sent[-1]["text"] == "☀️ Настроить день\n\nЛокация: Amsterdam, NL 🇳🇱\n\nВ сводке: 9 из 10 блоков"
+    asyncio.run(settings.handle_callback(RecordingBot(sent), "42", "set_mydayprefs"))
+    callbacks = [b.callback_data for row in sent[-1]["reply_markup"].inline_keyboard for b in row]
+    assert "set_mydaytgl_weather" in callbacks and "set_pollen" in callbacks and "set_myday" in callbacks
