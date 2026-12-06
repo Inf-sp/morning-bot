@@ -337,7 +337,7 @@ def day_summary(
 
     if weather_line:  # «☁️ Облачно, до +6° · ветер до 1 м/с» — значок вместо подписи «Погода»
         _emoji_line(b, weather_icon, cap_sentence(weather_line))
-    if air:  # «😷 Воздух · плохой (индекс 65)» / «🌿 Пыльца · берёза — высокая» — только когда есть что сказать
+    if air:  # «🌿 Пыльца · берёза — высокая» — только когда есть что сказать; воздух — в строке погоды
         emoji, label, line = air
         _emoji_line(b, emoji, f"{label} · {line}")
 

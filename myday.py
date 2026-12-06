@@ -352,7 +352,7 @@ def _movie_rebus_of_day(day):
     return leisure_movies.daily_movie_rebus(day)
 
 
-_DAY_CACHE_VERSION = 33  # 33 — город в цифрах: темы по кругу (CBS, Eurostat, World Bank, воздух); 32 — «Работы на ЖД:», «сегодня», «без ветра»; 31 — цитата курсивом без 💭; 30 — концерт только своего артиста; 29 — каждый пункт одной строкой, без переносов; 28 — шапка снова одной строкой «Мой день · дата · город»; 27 — без подписей: значок в начале строки, шапка «☀️ Мой день», ниже «🇳🇱 Alkmaar · дата»; 26 — шапка «Мой день · Сегодня», дата второй строкой; 25 — без статьи дня (она — утренней рассылкой); 24 — короче: два жанра, заголовок статьи до 60, «облачно, до +2°», работы «до 30 ноября»; 23 — без образа и блюда; кино, статья, город в цифрах, цитата последней; 22 — блюдо по времени суток, событие недели и статья дня из других разделов
+_DAY_CACHE_VERSION = 34  # 34 — воздух только очень плохой, в строке погоды; 33 — город в цифрах: темы по кругу (CBS, Eurostat, World Bank, воздух); 32 — «Работы на ЖД:», «сегодня», «без ветра»; 31 — цитата курсивом без 💭; 30 — концерт только своего артиста; 29 — каждый пункт одной строкой, без переносов; 28 — шапка снова одной строкой «Мой день · дата · город»; 27 — без подписей: значок в начале строки, шапка «☀️ Мой день», ниже «🇳🇱 Alkmaar · дата»; 26 — шапка «Мой день · Сегодня», дата второй строкой; 25 — без статьи дня (она — утренней рассылкой); 24 — короче: два жанра, заголовок статьи до 60, «облачно, до +2°», работы «до 30 ноября»; 23 — без образа и блюда; кино, статья, город в цифрах, цитата последней; 22 — блюдо по времени суток, событие недели и статья дня из других разделов
 _day_cache = {}  # cid -> {"date":..., "version":..., "text":..., "entities":..., "ts": float}
 
 def reset_day_cache(cid):
@@ -493,16 +493,28 @@ def _event_of_day(cid, day=None):
     return next((card for card in today if card["kind"] == "concert"), None) or next(iter(today), None)
 
 
-def _air_line(settings_data, day):
-    """«😷 Воздух: плохой (индекс 65) · пыльца берёзы — высокая» / «🌿 Пыльца: берёза — высокая» — из кэша (прогрев
-    тянет данные заранее), только когда есть что сказать; иначе None."""
+def _air_values(settings_data, day):
+    """Воздух и пыльца на день из кэша (прогрев тянет данные заранее); нет — None."""
     import air_quality
     try:
         data = air_quality.fetch(settings_data.get("lat"), settings_data.get("lon"), network=False)
-        return air_quality.summary(air_quality.day_values(data, day), air_quality.allergy(settings_data)) if data else None
+        return air_quality.day_values(data, day) if data else None
     except Exception:
-        _log.warning("myday: air line failed", exc_info=True)
+        _log.warning("myday: air values failed", exc_info=True)
         return None
+
+
+def _air_line(settings_data, day):
+    """«🌿 Пыльца · берёза — высокая» — только виды из аллергии; иначе None. Воздух — в строке погоды (`_air_note`)."""
+    import air_quality
+    values = _air_values(settings_data, day)
+    return air_quality.summary(values, air_quality.allergy(settings_data)) if values else None
+
+
+def _air_note(settings_data, day) -> str:
+    """«очень плохой воздух» — в строку погоды, только от индекса 80; иначе ""."""
+    import air_quality
+    return air_quality.air_note(_air_values(settings_data, day))
 
 
 def _city_fact(settings_data, day) -> str:
@@ -704,6 +716,9 @@ def _build_day_text(cid, *, refresh_current=False):
         weather_line = f"{lead[:1].lower()}{lead[1:]}, до {tmax:+.0f}° · {wind_part}"
         if fog_alert and fog_item:  # официальное предупреждение — коротко: «· жёлтый код KNMI»
             weather_line += f" · {fog_item.get('level_ru') or 'жёлтый'} код KNMI"
+        air_note = _air_note(s, datetime.now(TZ).date()) if on("air") else ""
+        if air_note:  # воздух — только очень плохой, хвостом погоды: «… · очень плохой воздух»
+            weather_line += f" · {air_note}"
         import vacation
         local = vacation.local_tz(cid)  # в отпуске — часовой пояс места поездки, не Амстердама
         golden = (sun.evening_golden_range(s.get("lat"), s.get("lon"), datetime.now(local).date(), local)

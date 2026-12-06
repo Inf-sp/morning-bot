@@ -24,10 +24,10 @@ SPECIES = {
     "mugwort": ("Полынь", "полыни", (10, 50)),
     "ragweed": ("Амброзия", "амброзии", (5, 20)),
 }
-BAD_AIR = 60  # европейский индекс: от 60 — плохой воздух, строка в «Моём дне»
-VERY_BAD_AIR = 80  # от 80 — очень плохой, событие утреннего предупреждения
-_AQI_WORDS = ((100, "опасный"), (80, "очень плохой"), (60, "плохой"), (40, "средний"), (20, "нормальный"),
-              (0, "хороший"))
+# Европейский индекс (EAQI): 60–80 — ещё не повод тревожить (по US AQI это Moderate), о воздухе говорим только от 80 —
+# «очень плохой»: в «Моём дне» — в строке погоды, утром — в погодном предупреждении.
+VERY_BAD_AIR = 80
+_AQI_WORDS = ((100, "опасный"), (80, "очень плохой"), (40, "умеренный"), (20, "нормальный"), (0, "хороший"))
 
 
 def fetch(lat, lon, network=True) -> dict | None:
@@ -85,19 +85,19 @@ def allergy(settings_data) -> list:
     return [species for species in (settings_data or {}).get(ALLERGY_KEY) or () if species in SPECIES]
 
 
+def air_note(values) -> str:
+    """Хвост строки погоды «Моего дня»: «очень плохой воздух» (от VERY_BAD_AIR, от 100 — «опасный воздух»); иначе ""."""
+    aqi = (values or {}).get("aqi")
+    return f"{aqi_word(aqi)} воздух" if aqi is not None and aqi >= VERY_BAD_AIR else ""
+
+
 def summary(values, allergies) -> tuple | None:
-    """Строка «Моего дня»: (эмодзи, подпись, текст) — только когда есть что сказать: воздух от BAD_AIR и пыльца видов
-    из аллергии средняя или высокая. «😷 Воздух: плохой (индекс 65) · пыльца берёзы — высокая»; только пыльца —
-    «🌿 Пыльца: берёза — высокая, трава — средняя». Нечего — None."""
+    """Строка «Моего дня» о пыльце: (эмодзи, подпись, текст) — только виды из аллергии со средней или высокой
+    концентрацией: «🌿 Пыльца · берёза — высокая, трава — средняя». Воздух здесь не пишется — он в строке погоды
+    (`air_note`). Нечего — None."""
     values = values or {}
-    aqi = values.get("aqi")
     pollen = [(species, pollen_level(species, (values.get("pollen") or {}).get(species))) for species in allergies]
     pollen = [(species, level) for species, level in pollen if level in ("средняя", "высокая")]
-    bad_air = aqi is not None and aqi >= BAD_AIR
-    if bad_air:
-        parts = [f"{aqi_word(aqi)} (индекс {round(aqi)})",
-                 *(f"пыльца {SPECIES[species][1]} — {level}" for species, level in pollen)]
-        return "😷", "Воздух", " · ".join(parts)
     if pollen:
         return "🌿", "Пыльца", ", ".join(f"{SPECIES[species][0].lower()} — {level}" for species, level in pollen)
     return None
