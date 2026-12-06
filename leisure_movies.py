@@ -221,6 +221,7 @@ async def send_favorite_movies(bot, cid, q=None):
         [InlineKeyboardButton(f"{genre} · {len(items)}", callback_data=f"mfl:{token}:{index}:0")]
         for index, (genre, items) in enumerate(view["genres"])
     ])
+    rows.append([InlineKeyboardButton("📺 Новые сезоны", callback_data="movie_seasons")])  # когда выйдут сезоны
     rows.append([InlineKeyboardButton(
         "📝 Выбрать предпочтения", callback_data="movie_prefs",
     )])
@@ -978,3 +979,82 @@ from movie_discovery import (  # noqa: E402 — movie_discovery uses names defin
 )
 import rich_delivery
 from ui.navigation import nav_row
+
+
+NEW_SEASONS_KEY = "new_seasons"  # профиль: {"ts", "items"} — будущие сезоны сериалов фильмотеки, на сутки
+SEASON_ALERTS_KEY = "season_alerts"  # профиль: {"sent": ["tmdb_id|сезон"]} — напоминания за неделю
+_NEW_SEASONS_TTL = 86400
+_NEW_SEASONS_DAYS = 365
+_SEASON_SOON_DAYS = 7
+_SEASON_ALERTS_KEEP = 200
+
+
+def favorite_new_seasons(cid, fetch=True, today=None) -> list:
+    """Объявленные будущие сезоны сериалов из «Моей фильмотеки» (год вперёд), по дате: [{name, season_number,
+    release_date, network, id…}]. Кэш в профиле на сутки; fetch=False — только кэш (Мой день), без сети."""
+    from datetime import datetime, timedelta
+    today = today or datetime.now(config.TZ).date()
+    saved = (store.get_profile(cid) or {}).get(NEW_SEASONS_KEY) or {}
+    cached = [item for item in saved.get("items") or [] if isinstance(item, dict)]
+    if not fetch or time.time() - float(saved.get("ts") or 0) < _NEW_SEASONS_TTL:
+        return [item for item in cached if str(item.get("release_date") or "") >= today.isoformat()]
+    if not config.TMDB_API_KEY:
+        return cached
+    found, seen = [], set()
+    for record in store.ensure_list_ids(config.FAVORITE_MOVIES_KEY, cid):
+        title = movie_title_for_lookup(_favorite_movie_value(record))
+        try:
+            meta = tmdb.lookup_title(title) if title else None
+            if not meta or meta.get("kind") != "tv" or meta.get("id") in seen:
+                continue
+            seen.add(meta.get("id"))
+            seasons = tmdb.upcoming_tv_seasons(meta["id"], today, today + timedelta(days=_NEW_SEASONS_DAYS))
+            network = (tmdb.detail(meta["id"], "tv") or {}).get("network", "") if seasons else ""
+        except Exception:
+            _log.info("new seasons: lookup failed", exc_info=True)
+            continue
+        for season in seasons:
+            found.append({**season, "kind": "series", "favorite": True, "network": network,
+                          "name": season.get("name") or meta.get("name") or title})
+    found.sort(key=lambda item: (str(item.get("release_date") or ""), str(item.get("name") or "").casefold()))
+    store.mutate_profile(cid, lambda profile: (
+        {**profile, NEW_SEASONS_KEY: {"ts": time.time(), "items": found}}, None))
+    return found
+
+
+def season_alerts(cid, today=None) -> list:
+    """Сезоны, до выхода которых ровно неделя и о которых ещё не напоминал; отметки сохраняются до отправки —
+    повтора не будет."""
+    from datetime import datetime, timedelta
+    today = today or datetime.now(config.TZ).date()
+    items = favorite_new_seasons(cid, today=today)
+    state = (store.get_profile(cid) or {}).get(SEASON_ALERTS_KEY)
+    sent = set((state if isinstance(state, dict) else {}).get("sent") or ())
+    soon = (today + timedelta(days=_SEASON_SOON_DAYS)).isoformat()
+    alerts = []
+    for item in items:
+        key = f"{item.get('id')}|{item.get('season_number')}"
+        if str(item.get("release_date") or "")[:10] == soon and key not in sent:
+            sent.add(key)
+            alerts.append(item)
+    entry = {"sent": sorted(sent)[-_SEASON_ALERTS_KEEP:]}
+    store.mutate_profile(cid, lambda profile: ({**profile, SEASON_ALERTS_KEY: entry}, None))
+    return alerts
+
+
+async def send_season_alerts(bot, cid):
+    """Уведомление «📺 Новый сезон через неделю»; нечего — ничего."""
+    from ui.navigation import notif_row
+    alerts = await asyncio.to_thread(season_alerts, cid)
+    if alerts:
+        msg = leisure_ui.season_alert_card(alerts)
+        await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=InlineKeyboardMarkup(
+            [[InlineKeyboardButton("📺 Новые сезоны", callback_data="movie_seasons")], notif_row()]))
+
+
+async def send_new_seasons(bot, cid, q=None):
+    """«📺 Новые сезоны»: когда выходят следующие сезоны сериалов из фильмотеки."""
+    items = await asyncio.to_thread(favorite_new_seasons, cid)
+    msg = leisure_ui.new_seasons_screen(items)
+    kb = InlineKeyboardMarkup([nav_row("movie_favorites")])
+    await rich_delivery.show(bot, cid, msg, reply_markup=kb, query=q)

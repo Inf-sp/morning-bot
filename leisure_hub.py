@@ -784,7 +784,11 @@ def premiere_of_day(cid, day=None):
     albums = [item for item in _with_favorites(cid, saved.get("items") or [], today)
               if str(item.get("date") or "")[:10] == iso and apple_music.is_fresh_album(item)]
     loved = {name.casefold() for name in leisure_music._ensure_artists(cid)}
+    import leisure_movies  # новый сезон сериала из фильмотеки — из кэша экрана «Новые сезоны», без сети
+    own = [item for item in leisure_movies.favorite_new_seasons(cid, fetch=False, today=today)
+           if str(item.get("release_date") or "")[:10] == iso]
     picks = (
+        ("series", own[0] if own else None),
         ("series", next((item for item in series if item.get("favorite")), None)),
         ("music", next((item for item in albums if str(item.get("artist") or "").casefold() in loved), None)),
         ("movie", movies[0] if movies else None),
