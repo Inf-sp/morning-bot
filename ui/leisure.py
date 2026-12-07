@@ -41,14 +41,15 @@ def _pluralize_titles(n):
 FAVORITE_LIST_PAGE = 12  # названий на странице жанра «Моей библиотеки»
 
 
-def favorite_genre_list(icon, genre, titles, page, *, prompt, card_cb, list_cb, back):
+def favorite_genre_list(icon, genre, titles, page, *, prompt, card_cb, list_cb, back, add=None):
     """Жанр «Моей фильмотеки» списком: названия кнопками в один столбец, ниже листание ← →, нажатие открывает
     карточку. card_cb(index) и list_cb(page) дают callback_data. Возвращает (MessageSpec, клавиатура)."""
     pages = max(1, -(-len(titles) // FAVORITE_LIST_PAGE))
     page = max(0, min(int(page), pages - 1))
     start = page * FAVORITE_LIST_PAGE
-    rows = [[InlineKeyboardButton(title[:40], callback_data=card_cb(start + offset))]
-            for offset, title in enumerate(titles[start:start + FAVORITE_LIST_PAGE])]
+    rows = [[InlineKeyboardButton(add[0], callback_data=add[1])]] if add else []  # «Добавить…» — зелёная, сверху
+    rows += [[InlineKeyboardButton(title[:40], callback_data=card_cb(start + offset))]
+             for offset, title in enumerate(titles[start:start + FAVORITE_LIST_PAGE])]
     if pages > 1:
         rows.append([
             InlineKeyboardButton("◀️", callback_data=list_cb((page - 1) % pages)),
