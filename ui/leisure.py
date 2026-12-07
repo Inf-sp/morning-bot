@@ -1083,7 +1083,7 @@ def reads_card(items, index=0) -> MessageSpec:
             InlineKeyboardButton(f"{index + 1}/{len(items)}", callback_data="noop"),
             InlineKeyboardButton("▶️", callback_data=f"lz_reads_{(index + 1) % len(items)}"),
         ])
-    rows.append([InlineKeyboardButton("🎚️ Настроить ленту статей", callback_data="lz_rt")])  # темы статей
+    rows.append([InlineKeyboardButton("🎚️ Настроить досуг", callback_data="lz_rt")])  # темы статей
     rows.append(nav_row("m_leisure"))
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
