@@ -264,7 +264,7 @@ _REFRESH_CARDS = (
 # Досуг по экранам: «Весь Досуг» и что видит пользователь (leisure_hub.WARM_PARTS). Категории премьер
 # (prem_movie / prem_series / prem_music) кнопками не показываются, но старые кнопки работают.
 _LEISURE_PARTS = (
-    ("hub", "Главный экран"),
+    ("hub", "Главный экран Досуга"),
     ("premieres", "Премьеры"),
     ("cards", "Фильм, сериал и артист дня"),
     ("reads", "Статьи"),
@@ -292,7 +292,7 @@ async def send_leisure_refresh_menu(bot, cid, q=None, *, status=""):
     rows += [[InlineKeyboardButton(label, callback_data=f"adm_refresh_card_lz_{key}")] for key, label in _LEISURE_PARTS]
     rows.append(nav_row("adm_refresh_cards"))
     await _show(bot, cid, ui.card_refresh_menu(status, title="🍿 Сборка Досуга",
-                                               hint="Главный экран — премьеры хаба: фильм по вкусу, новые сезоны "
+                                               hint="Главный экран Досуга — премьеры хаба: фильм по вкусу, новые сезоны "
                                                     "фильмотеки, альбомы любимых артистов. Остальное — свои экраны. "
                                                     "Собирается заново прямо сейчас."),
                 InlineKeyboardMarkup(rows), q)

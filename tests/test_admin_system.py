@@ -776,4 +776,4 @@ def test_admin_builds_only_leisure_main_screen(monkeypatch):
     asyncio.run(admin.refresh_card(bot, "42", "lz_hub"))
 
     assert steps == ["expire", "movie", ("series", True), "music"]  # только главный экран, не весь Досуг
-    assert "✅ 🍿 Главный экран — собрано: фильм 1 · сезонов 2 · альбомов 1" in bot.sent[0]["text"]
+    assert "✅ 🍿 Главный экран Досуга — собрано: фильм 1 · сезонов 2 · альбомов 1" in bot.sent[0]["text"]
