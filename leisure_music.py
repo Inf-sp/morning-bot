@@ -479,13 +479,10 @@ def _music_genre(key):
 
 
 def _music_genre_menu_kb(cid, back="m_leisure"):
-    """Выбор после «По жанру»: зелёная новинка или стиль (стандартный, без цвета)."""
+    """Выбор после «Выбрать жанр»: стили (стандартные, без цвета)."""
     selected = set(_music_styles(cid))
-    rows = [
-        [InlineKeyboardButton("🆕 Новинка", callback_data="nov_music")],
-        *[[InlineKeyboardButton(label, callback_data=f"music_g_{key}")]
-          for key, label, _prompt_name in _MUSIC_GENRES if key in selected],
-    ]
+    rows = [[InlineKeyboardButton(label, callback_data=f"music_g_{key}")]
+            for key, label, _prompt_name in _MUSIC_GENRES if key in selected]
     rows.append(nav_row(back))
     return InlineKeyboardMarkup(rows)
 

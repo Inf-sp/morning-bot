@@ -24,7 +24,6 @@ from ui.navigation import nav_row
 import leisure_hub
 import leisure_movies
 import leisure_music
-import leisure_novelty
 import menu
 import myday
 import onboard
@@ -88,8 +87,6 @@ def _status_stages(data):
     if data == "lz_concerts" or data.startswith(("a_concerts", "concerts_")):
         return progress("🎫 Проверяю афиши...", "🎸 Ищу твоих артистов...", "🏟️ Смотрю площадки рядом...",
                         "📝 Собираю концерты...")
-    if data.startswith("nov_"):
-        return progress("🆕 Ищу свежие релизы...", "🌍 Смотрю страну...", "📝 Пишу описание...", "✨ Почти готово...")
     if data.startswith(("movie_", "a_watch", "mfi:", "m_movie", "tv_")):
         return progress("🎬 Перебираю фильмы...", "🍿 Сверяю с твоим вкусом...", "⭐ Смотрю оценки...",
                         "🎞️ Ищу трейлер...")
@@ -491,10 +488,9 @@ ROUTES = (
     R("ob_*", lambda c: onboard.handle_callback(c.bot, c.cid, c.q, c.data), sub="onboard"),
     R("collection_pick:*", lambda c: personal_collections.handle_collection_callback(
         c.bot, c.cid, c.q, c.data), sub="personal_collections"),
-    # Раздела игр больше нет: старые кнопки игр из истории чата открывают хаб «Досуг».
+    # Раздела игр и «Новинки» больше нет: их старые кнопки из истории чата открывают хаб «Досуг».
     R(("game_add_ok:*", "game_add_next:*", "game_premiere_page:*", "game_prefs", "game_love",
-       "game_no", "vg_*",
-       "nov_game", "nov_pick_game", "nov_card_game", "nov_no_game", "lz_cfg_game"),
+       "game_no", "vg_*", "nov_*", "lz_cfg_game"),
       lambda c: leisure_hub.send_hub(c.bot, c.cid, q=c.q)),
     # Старые callbacks карточек не меняют данные и ведут к актуальному экрану.
     R("fav_*", lambda c: personal_collections.handle_collection_callback(
@@ -734,19 +730,6 @@ ROUTES = (
     R("movie_skip_*", _swap_kb(lambda c: leisure_movies._movie_skip_kb(_tail_int(c)))),
     R("movie_seen_*", _replaced(lambda c: c.status(
         lambda _s: leisure_movies.movie_seen(c.bot, c.cid, _tail_int(c))))),
-    # «Новинка» из выбора жанра: nov_pick_*, nov_card_* и nov_no_* раньше nov_*.
-    R("nov_pick_*", _swap_kb(lambda c: leisure_novelty.genre_picker(
-        c.cid, c.data[len("nov_pick_"):], back=f"nov_card_{c.data[len('nov_pick_'):]}"))),
-    R("nov_card_*", _swap_kb(lambda c: leisure_novelty.card_keyboard(c.data[len("nov_card_"):]))),
-    R("nov_skip_*", _swap_kb(lambda c: leisure_novelty.skip_keyboard(c.data[len("nov_skip_"):]))),
-    R("nov_love_*", _replaced(lambda c: c.status(lambda status: leisure_novelty.keep_novelty(
-        c.bot, c.cid, c.data[len("nov_love_"):], "love", status=status)))),
-    R("nov_seen_*", _replaced(lambda c: c.status(lambda status: leisure_novelty.keep_novelty(
-        c.bot, c.cid, c.data[len("nov_seen_"):], "seen", status=status)))),
-    R("nov_no_*", _replaced(lambda c: c.status(lambda status: leisure_novelty.dislike_novelty(
-        c.bot, c.cid, c.data[len("nov_no_"):], status=status)))),
-    R("nov_*", _picked(lambda c: c.status(lambda status: leisure_novelty.send_novelty(
-        c.bot, c.cid, c.data[len("nov_"):], status=status)))),
     R("listen_love", _replaced(lambda c: leisure_music.listen_love(c.bot, c.cid, c.q))),
     R("listen_skip", _swap_kb(lambda c: leisure_music._listen_skip_kb())),
     R("listen_card", _swap_kb(lambda c: leisure_music._listen_kb())),
