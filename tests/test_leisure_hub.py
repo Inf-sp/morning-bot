@@ -111,14 +111,14 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     # Карточка ленты: имя, метаданные, описание; ← 1/9 → по кругу, «Назад» — в хаб.
     # Что это за карточка — первой строкой метаданных, сразу дата премьеры.
     assert card.text == "🎬 Фильм 0\n\nФильм · в кино с 15 октября 2026\n\nОписание."
-    # Без «Пропустить»: сверху листание, ниже — «Подобрать фильм» и настройки.
-    assert _labels(card.reply_markup) == [["◀️", "1/9", "▶️"], ["Подобрать фильм"],
+    # Сверху «Пропустить» (стандартного цвета), листание, ниже — «Подобрать фильм» и настройки.
+    assert _labels(card.reply_markup) == [["Пропустить"], ["◀️", "1/9", "▶️"], ["Подобрать фильм"],
                                           ["🎚️ Настроить фильмотеку"], ["⬅️ Назад", "#️⃣ Главная"]]
-    assert _callbacks(card.reply_markup) == ["lz_prem_k_8", "noop", "lz_prem_k_1", "movie_reco",
+    assert _callbacks(card.reply_markup) == ["lz_prem_skip_k_0", "lz_prem_k_8", "noop", "lz_prem_k_1", "movie_reco",
                                              "movie_favorites", "m_leisure", "m_menu"]
     import telegram_runtime  # в чате листание без «1/7»
     shown = telegram_runtime._enhance_markup(card.reply_markup)["inline_keyboard"]
-    assert [b["text"] for b in shown[0]] == ["←", "→"]
+    assert [b["text"] for b in shown[1]] == ["←", "→"] and "style" not in shown[0][0]
     music = leisure_ui.premiere_card([("music", {"title": "SUIATSU", "artist": "Stray Kids"})], 0, "m")
     assert _labels(music.reply_markup)[:2] == [["Найти концерты"], ["Подобрать исполнителя"]]
     assert _labels(leisure_ui.premiere_card([], 0, "m").reply_markup)[:2] == [["Найти концерты"], ["Подобрать исполнителя"]]
@@ -134,7 +134,7 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     raw = tab.text.encode("utf-16-le")
     marked = [(e.type, raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")) for e in tab.entities]
     assert ("bold", "Суд") in marked and ("text_link", "Суд") in marked  # имя — жирная ссылка
-    assert _labels(tab.reply_markup) == [["Подобрать сериал"], ["🎚️ Настроить фильмотеку"],
+    assert _labels(tab.reply_markup) == [["Пропустить"], ["Подобрать сериал"], ["🎚️ Настроить фильмотеку"],
                                          ["⬅️ Назад", "#️⃣ Главная"]]  # одна — без стрелок; Сериалы — свой экран
 
     album = leisure_ui.premiere_card([("music", {
@@ -963,8 +963,8 @@ def test_movie_premieres_and_music_releases_are_separate_screens(monkeypatch):
     assert "Нили" in series and "Wicked" not in series  # Сериалы — свой экран
     assert "SUIATSU" in music and "Wicked" not in music
     assert "lz_prem_x_m_0" not in _callbacks(shown[2].reply_markup)  # «Пропустить» под премьерой нет
-    assert leisure_hub._premiere_section("3") == ("k", "3", False)  # старые кнопки из истории — Кино
-    assert leisure_hub._premiere_section("x_m_2") == ("m", "2", True)
+    assert leisure_hub._premiere_section("3") == ("k", "3", "")  # старые кнопки из истории — Кино
+    assert leisure_hub._premiere_section("x_m_2") == ("m", "2", "x")
 
 
 def test_month_concert_cards_put_my_artists_first(monkeypatch):

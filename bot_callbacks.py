@@ -553,6 +553,8 @@ ROUTES = (
         c.bot, c.cid, "music_favorite_artists", back="music_prefs")),
     R("movie_prefs", lambda c: leisure_movies.send_movie_prefs(c.bot, c.cid, c.q)),
     R("lz_prem", lambda c: leisure_hub.send_week_premieres(c.bot, c.cid, q=c.q)),  # лента премьер, первая карточка
+    # «Пропустить» под премьерой фильма или сериала — кнопки меняются на «Добавить в фильмотеку / Уже видел».
+    R("lz_prem_skip_*", _swap_kb(lambda c: leisure_ui.premiere_skip_kb(*c.data.removeprefix("lz_prem_skip_").split("_")))),
     R("lz_prem_*", lambda c: leisure_hub.send_week_premieres(c.bot, c.cid, c.data.removeprefix("lz_prem_"), q=c.q)),
     # «Новых премьер» и «Другого варианта» больше нет: старые кнопки из истории чата открывают хаб.
     R(("lz_more", "lz_today_*"), lambda c: leisure_hub.send_hub(c.bot, c.cid, q=c.q)),
