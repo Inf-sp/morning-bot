@@ -351,7 +351,7 @@ def _movie_kb(i, category=None, kind="movie"):
     """
     prefix = "tv" if kind == "tv" else "movie"
     rows = [
-        # «Пропустить» — первой: меняет кнопки под карточкой на «Уже видел / Добавить в фильмотеку / Не интересно».
+        # «Пропустить» — первой, стандартного цвета: меняет кнопки под карточкой на «Уже видел / Добавить в фильмотеку».
         [InlineKeyboardButton("Пропустить", callback_data=f"{prefix}_skip_{i}")],
         # «По жанру» меняет кнопки под карточкой на выбор жанра (*_pick_*).
         [InlineKeyboardButton("Выбрать жанр", callback_data=f"{prefix}_pick_{i}")],
@@ -361,13 +361,13 @@ def _movie_kb(i, category=None, kind="movie"):
 
 
 def _movie_skip_kb(i, kind="movie"):
-    """После «Пропустить»: почему — каждая кнопка сразу открывает следующий фильм; «Назад» — прежние кнопки."""
+    """После «Пропустить»: «Уже видел» (красная) и «Добавить в фильмотеку» — каждая сразу открывает следующий фильм;
+    «Назад» — прежние кнопки."""
     prefix = "tv" if kind == "tv" else "movie"
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("Уже видел", callback_data=f"{prefix}_seen_{i}")],
+        # «Уже видел» — красная по просьбе владельца (явный style: место не меняется).
+        [InlineKeyboardButton("Уже видел", callback_data=f"{prefix}_seen_{i}", api_kwargs={"style": "danger"})],
         [InlineKeyboardButton("✅ Добавить в фильмотеку", callback_data=f"{prefix}_love_{i}")],
-        # Своя приставка: *_no_ поднимается наверх как «Пропустить» (telegram_runtime._DISLIKE_TOP).
-        [InlineKeyboardButton("Не интересно", callback_data=f"{prefix}_nope_{i}")],
         [InlineKeyboardButton("⬅️ Назад", callback_data=f"{prefix}_card_{i}")],
     ])
 
