@@ -42,7 +42,7 @@ def test_movie_recommendation_keeps_main_screen_while_loading(monkeypatch):
 
     asyncio.run(bot_callbacks.handle(Update(), Context(), None))
 
-    assert calls[0] == ("start_inline", True)
+    assert calls[0] == ("start_inline", False)  # внутри раздела — на месте, прежний экран заменяется
     assert calls[1][:3] == ("send_recos", "42", "movie")
     assert calls[-1] == ("stop", True)
 

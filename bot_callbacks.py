@@ -194,6 +194,7 @@ class Ctx(NamedTuple):
     q: object
     data: str
     status: Callable  # _inline_status: долгий сценарий с индикатором ожидания
+    fresh: bool = False  # раздел открыт из главного меню — новым сообщением, меню остаётся в чате
 
 
 class _DirectStatus:
@@ -280,8 +281,11 @@ async def _notify_learning(c):
 
 
 async def _submenu(c):
-    # Навигация по подменю — редактируем сообщение на месте.
+    # Навигация по подменю — редактируем сообщение на месте; из главного меню — новым сообщением.
     text, entities, kb = menu.menu_screen(c.data, c.cid)
+    if c.fresh:
+        await c.bot.send_message(chat_id=c.cid, text=text, reply_markup=kb, entities=entities)
+        return
     try:
         await c.q.message.edit_text(text, reply_markup=kb, entities=entities)
     except Exception:
@@ -401,7 +405,7 @@ def _swap_kb(make_kb):
     return run
 
 
-def _replaced(handler):
+def _replaced(handler, screens_only=False):
     """«Другой… / Пропустить / Новый… / выбор жанра или кухни»: новая карточка заменяет прежнюю —
     в чате остаётся одна актуальная. Обработчик правил сообщение сам — ничего не делаем; прислал новую
     карточку — прежнее сообщение удаляется; ошибка или ничего не пришло — прежнее остаётся.
@@ -409,12 +413,13 @@ def _replaced(handler):
     async def run(c):
         import telegram_runtime
         message = getattr(c.q, "message", None)
-        if message is None:
+        if message is None or getattr(message, "message_id", None) is None:
             await handler(c)
             return
         chat_id, message_id = message.chat_id, message.message_id
         content, sends = (telegram_runtime.message_content_edits(chat_id, message_id),
                           telegram_runtime.chat_sends(chat_id))
+        screen = store.last_inline_message.get(str(chat_id))
         marks = []
         token = verify.errors_in_action.set(marks)
         try:
@@ -424,6 +429,8 @@ def _replaced(handler):
         if (marks or telegram_runtime.message_content_edits(chat_id, message_id) != content
                 or telegram_runtime.chat_sends(chat_id) == sends):
             return
+        if screens_only and store.last_inline_message.get(str(chat_id)) in (screen, message_id, None):
+            return  # пришёл не новый экран с кнопками (подтверждение, подсказка ввода) — прежний экран остаётся
         try:
             await message.delete()
         except Exception:
@@ -432,6 +439,12 @@ def _replaced(handler):
 
 
 _picked = _replaced  # выбор жанра/кухни/стиля — та же замена карточки
+
+# Разделы главного меню: нажаты в самом главном меню — приходят новым сообщением.
+_SECTION_ENTRIES = frozenset({"m_myday", "m_wardrobe", "m_food", "m_learn", "m_leisure", "m_settings"})
+# Остаются в истории рядом с прежним экраном: рецепты, «Главная», уведомления, ответы ассистента, экспорт.
+_KEEP = ("a_recipe_*", "food_go_*", "food_mine_*", "as_recipe*", "as_food", "as_fridge_cook", "m_menu", "weather_myday", "notify_*",
+         "set_myday_new", "chat_retry", "ans_*", "as_export", "noop")
 
 
 def _page(c):
@@ -498,7 +511,7 @@ ROUTES = (
     R(("set_*", "setadd_*", "setdel_*", "adm_*"),
       _safe(lambda c: settings.handle_callback(c.bot, c.cid, c.data, c.q)), sub="settings"),
     R("m_close", _close),
-    R("m_settings", lambda c: settings.send_home(c.bot, c.cid, q=c.q)),
+    R("m_settings", lambda c: settings.send_home(c.bot, c.cid, q=None if c.fresh else c.q)),
     R("m_notes", lambda c: settings.send_home(c.bot, c.cid)),
     R("m_food_next", _replaced(lambda c: c.status(
         lambda status: menu.send_food_menu(c.bot, c.cid, status=status, refresh=True)))),
@@ -517,17 +530,16 @@ ROUTES = (
     # Погодное предупреждение остаётся в истории, «Мой день» — отдельным сообщением.
     R("weather_myday", lambda c: c.status(lambda status: myday.send_plany(c.bot, c.cid, status=status))),
     R("notify_learning", _notify_learning),
-    # Первый вход в раздел заменяет временное главное меню готовой карточкой;
-    # новый вариант по кнопке под карточкой оставляет исходный результат в истории.
+    # Из главного меню раздел приходит новым сообщением (меню остаётся в чате); «Назад» внутри раздела — на месте.
     R("m_myday", lambda c: c.status(
-        lambda status: myday.send_plany(c.bot, c.cid, status=status), preserve_message=False)),
+        lambda status: myday.send_plany(c.bot, c.cid, status=status), preserve_message=c.fresh)),
     R("m_wardrobe", lambda c: c.status(
-        lambda status: wardrobe.send_home(c.bot, c.cid, status=status), preserve_message=False)),
+        lambda status: wardrobe.send_home(c.bot, c.cid, status=status), preserve_message=c.fresh)),
     # Рецепт дня текущего приёма пищи; новый вариант — только по m_food_next.
     R("m_food", lambda c: c.status(
-        lambda status: menu.send_food_menu(c.bot, c.cid, status=status), preserve_message=False)),
+        lambda status: menu.send_food_menu(c.bot, c.cid, status=status), preserve_message=c.fresh)),
     # Хаб читает только готовые кэши — без статуса ожидания.
-    R("m_leisure", lambda c: leisure_hub.send_hub(c.bot, c.cid, q=c.q)),
+    R("m_leisure", lambda c: leisure_hub.send_hub(c.bot, c.cid, q=None if c.fresh else c.q)),
     R("m_*", _submenu),
     R("a_*", _safe(_action), sub="actions"),
     R("ex_*", lambda c: learning_router.handle_callback(c.bot, c.cid, c.data, c.status, q=c.q),
@@ -757,7 +769,9 @@ async def handle(update, context, remove_reply_keyboard):
 
     status_used = []
 
-    async def _inline_status(call, *, preserve_message=True):
+    async def _inline_status(call, *, preserve_message=None):
+        if preserve_message is None:  # внутри раздела — на месте; результаты из _KEEP — новым сообщением
+            preserve_message = _matches(_KEEP, data)
         status_used.append(True)  # у сценария свой индикатор — отложенный не нужен
         section = home_cache.SECTION_BY_CALLBACK.get(data)
         if section and home_cache.is_ready(section, cid):
@@ -801,5 +815,9 @@ async def handle(update, context, remove_reply_keyboard):
         learning_game.drop_round(cid)
     route = _first(ROUTES, data)
     if route:
-        task = asyncio.ensure_future(route.handler(Ctx(bot, cid, q, data, _inline_status)))
+        fresh = data in _SECTION_ENTRIES and menu.is_main_menu_markup(getattr(q.message, "reply_markup", None))
+        # Один раздел — одно сообщение: новый экран с кнопками заменяет прежний (кроме входа из главного меню и
+        # результатов, которые остаются в истории — _KEEP).
+        handler = route.handler if fresh or _matches(_KEEP, data) else _replaced(route.handler, screens_only=True)
+        task = asyncio.ensure_future(handler(Ctx(bot, cid, q, data, _inline_status, fresh)))
         await _run_with_waiting(q, data, task, lambda: bool(status_used))

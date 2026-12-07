@@ -352,7 +352,7 @@ def test_wardrobe_callback_reuses_shared_inline_status(monkeypatch):
     asyncio.run(bot_callbacks.handle(Update(), Context(), None))
 
     assert calls[0][0] == "start_inline"
-    assert calls[0][-1] is True
+    assert calls[0][-1] is False  # внутри раздела — на месте
     assert calls[1][0] == "wardrobe"
     assert calls[1][-1].mode == "inline"
     assert calls[-1] == ("stop", True)
@@ -390,7 +390,7 @@ def test_week_forecast_uses_preserved_inline_status(monkeypatch):
 
     asyncio.run(bot_callbacks.handle(Update(), Context(), None))
 
-    assert calls[0] == ("start_inline", True)
+    assert calls[0] == ("start_inline", False)  # прогноз на неделю — на месте полного прогноза
     assert calls[1][-2:] == ("week", "inline")
     assert calls[-1] == ("stop", True)
 
