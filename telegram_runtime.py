@@ -107,7 +107,7 @@ _GREEN_RE = re.compile(
 )
 # Одна логика для всех экранов: действие над коллекцией — зелёное, наверху под «Добавить…»; настройка — синяя,
 # внизу прямо над «Назад | Главная».
-_CHECK_RE = re.compile(r"^(?:Понравится ли мне\?|Надо ли оно мне\?|Новые сезоны)$")  # действия: фильмотека, шкаф
+_CHECK_RE = re.compile(r"^(?:Надо ли оно мне\?|Новые сезоны)$")  # действия: фильмотека, шкаф
 _PREFS_RE = re.compile(r"^(?:Выбрать (?:предпочтения|язык)|Темы обучения)$")  # настройки
 _DISLIKE_TOP = ("movie_skip_", "tv_skip_", "lz_prem_skip_", "listen_skip", "nov_skip_", "lz_cskip_", "lz_rskip_",
                 "movie_no_", "tv_no_", "book_no_", "listen_no", "nov_no_", "lz_prem_x_", "lz_conc_x_", "lz_rdone_", "w_look", "food_skip",
