@@ -459,7 +459,8 @@ def _day_menu_kb(cid=None):
         if cid is not None and vacation.active(cid) else []
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🗓️ Полный прогноз на сегодня", callback_data="a_w_full")],
-        # «Погода на неделю» — внутри полного прогноза; план на завтра — в «Настроить день».
+        [InlineKeyboardButton("🗓️ Погода на неделю", callback_data="a_w_week")],
+        # План на завтра — в «Настроить день».
         # Блоки сводки — «Настроить день» (синяя); в отпуске над «Главной» — «Вернуться из отпуска».
         [InlineKeyboardButton("🎚️ Настроить день", callback_data="set_myday")],
         *trip,
