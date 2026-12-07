@@ -33,9 +33,6 @@ def test_new_seasons_only_series_sorted_by_date(monkeypatch):
     items = leisure_movies.favorite_new_seasons("42", today=TODAY)
     assert [(item["name"], item["season_number"]) for item in items] == [("The Bear", 5), ("Severance", 3)]
     assert leisure_movies.favorite_new_seasons("42", fetch=False, today=TODAY) == items  # кэш, без сети
-    text = leisure_ui.new_seasons_screen(items, today=TODAY).text
-    assert "• The Bear — 5-й сезон · 8 декабря\n• Severance — 3-й сезон · 13 декабря" in text
-    assert "новых сезонов пока не объявлено" in leisure_ui.new_seasons_screen([], today=TODAY).text
 
 
 def test_season_alert_a_week_before_only_once(monkeypatch):
@@ -97,10 +94,6 @@ def test_every_library_series_is_checked_by_its_type(monkeypatch):
     assert [(item["name"], item["season_number"], item["release_date"]) for item in items] == [
         ("Lupin", 4, "2027-01-15")]  # сезон из следующей серии
     assert [item["name"] for item in pending] == ["Shōgun"]  # продлён, даты нет
-    text = leisure_ui.new_seasons_screen(items, today=TODAY, pending=pending, checked=checked).text
-    assert "• Lupin — 4-й сезон · 15 января 2027" in text
-    assert "Продлены, дата не объявлена: Shōgun" in text
-    assert "Проверил 3 сериала" in text
 
     calls.clear()
     leisure_movies.favorite_new_seasons_report("42", today=TODAY)
@@ -128,3 +121,36 @@ def test_new_series_checked_at_once_rest_weekly(monkeypatch):
     assert calls == []  # без изменений — кэш
     leisure_movies.favorite_new_seasons_report("42", today=TODAY, force=True)
     assert sorted(set(calls)) == ["Dark", "Severance", "The Bear"]  # плановая проверка — все заново
+
+
+def test_hub_premieres_are_personal(monkeypatch):
+    import leisure_hub
+    profile = {
+        "hub_movie_pick": {"date": "2026-12-06", "item": {"title": "Dune: Part Three", "date": "2027-01-20"}},
+        "hub_music_fav": {"items": [
+            {"artist": "Muse", "title": "Old", "date": "2026-10-01"},  # больше месяца назад — нет
+            {"artist": "Muse", "title": "Fresh", "date": "2026-11-28"},
+            {"artist": "Tokio Hotel", "title": "Soon", "date": "2026-12-20"}]}}
+    monkeypatch.setattr(leisure_hub.store, "get_profile", lambda _cid: profile)
+    monkeypatch.setattr(leisure_hub, "_hidden", lambda *_a: set())
+    monkeypatch.setattr(leisure_movies, "favorite_new_seasons", lambda *_a, **_k: [
+        {"name": "Severance", "season_number": 3, "release_date": "2026-12-13"}])
+    out = leisure_hub.hub_premieres("42", TODAY)
+    assert [item["title"] for item in out["movie"]] == ["Dune: Part Three"]
+    assert [item["name"] for item in out["series"]] == ["Severance"]  # только сезоны фильмотеки
+    assert [item["title"] for item in out["music"]] == ["Fresh", "Soon"]
+
+
+def test_best_movie_fits_taste_and_is_nearest():
+    import leisure_hub
+    favorites = [{"genres": ["Фантастика"]}, {"genres": ["Фантастика"]}, {"genres": ["Комедия"]}]
+    candidates = [
+        {"title": "Funny", "genres": "комедия", "date": "2026-12-10", "popularity": 50},
+        {"title": "Space", "genres": "фантастика", "date": "2027-01-25", "popularity": 50},
+        {"title": "Later", "genres": "фантастика", "date": "2027-02-10", "popularity": 90},  # после следующего месяца
+        {"title": "Seen", "genres": "фантастика", "date": "2026-12-12", "popularity": 50}]
+    pick = leisure_hub.best_movie(candidates, favorites, TODAY, leisure_hub._end_of_next_month(TODAY), skip={"seen"})
+    assert leisure_hub._end_of_next_month(TODAY) == date(2027, 1, 31)
+    assert pick["title"] == "Funny"  # жанр из фильмотеки, из трёх лучших — ближайший
+    horror = [{"title": "Scary", "genres": "ужасы", "date": "2026-12-08", "popularity": 99}, candidates[1]]
+    assert leisure_hub.best_movie(horror, favorites, TODAY, date(2027, 1, 31))["title"] == "Space"  # не по вкусу — нет

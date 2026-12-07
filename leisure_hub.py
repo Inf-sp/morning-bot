@@ -353,7 +353,8 @@ def _with_favorites(cid, items, day) -> list:
     return (favorites + rest)[:_FEED_PER_KIND]
 
 
-_UPCOMING_RELEASE_DAYS = 7
+_HUB_RECENT_DAYS = 30  # хаб: альбомы любимых артистов, вышедшие за месяц
+_HUB_UPCOMING_DAYS = 90  # и анонсированные на три месяца вперёд
 _FAVORITES_WARMING = set()  # чаты, где проверка релизов уже идёт: листание карточек не плодит запросы к Deezer
 
 
@@ -380,13 +381,13 @@ async def _warm_favorite_releases(cid):
     saved = (store.get_profile(cid) or {}).get("hub_music_fav") or {}
     if saved.get("date") == today.isoformat():
         return
-    since = today - timedelta(days=_FAVORITE_RELEASE_DAYS - 1)
+    since = today - timedelta(days=_HUB_RECENT_DAYS)  # хаб: вышедшие за месяц; лента недели берёт свою неделю
     found, failed = [], 0
     for artist in leisure_music._ensure_artists(cid):
         try:
-            # До недели вперёд: анонсированные релизы — для «Плана на завтра»; экраны показывают только вышедшие.
+            # Анонсированные релизы — для хаба и «Плана на завтра»; лента недели показывает только вышедшие.
             found.extend(await asyncio.to_thread(apple_music.artist_releases, artist, since,
-                                                 today + timedelta(days=_UPCOMING_RELEASE_DAYS)))
+                                                 today + timedelta(days=_HUB_UPCOMING_DAYS)))
         except Exception:
             failed += 1
             _log.warning("favorite releases: deezer failed artist=%r", artist, exc_info=True)
@@ -714,6 +715,113 @@ def pick_today_sections(feed, today, count=_TODAY_PER_SECTION) -> dict:
     return sections
 
 
+_HUB_SERIES_MAX = 3  # новых сезонов в хабе — ближайшие
+_HUB_MUSIC_MAX = 3  # альбомов любимых артистов — ближайшие к сегодня
+_HUB_MOVIE_KEY = "hub_movie_pick"  # профиль: {"date", "item"} — фильм по вкусу из ближайших премьер, на день
+_HUB_MOVIE_TOP = 3  # из трёх самых подходящих — с ближайшей датой
+
+
+def _end_of_next_month(today):
+    first = date(today.year + today.month // 12, today.month % 12 + 1, 1)
+    return date(first.year + first.month // 12, first.month % 12 + 1, 1) - timedelta(days=1)
+
+
+def hub_premieres(cid, today) -> dict:
+    """«Премьеры» главного экрана Досуга из кэшей, без сети: {вид: [пункты]}.
+    movie — один фильм по вкусу с премьерой в этом или следующем месяце (_warm_hub_movie);
+    series — новые сезоны сериалов фильмотеки с известной датой (другие новые сериалы здесь не показываются);
+    music — альбомы любимых артистов: вышедшие за месяц и анонсированные, ближайшие к сегодня. Пусто — вида нет."""
+    out = {}
+    saved = (store.get_profile(cid) or {}).get(_HUB_MOVIE_KEY) or {}
+    movie = saved.get("item") if isinstance(saved.get("item"), dict) else None
+    if movie and today.isoformat() <= str(movie.get("date") or "")[:10] <= _end_of_next_month(today).isoformat():
+        out["movie"] = [movie]
+    seasons = leisure_movies.favorite_new_seasons(cid, fetch=False, today=today)[:_HUB_SERIES_MAX]
+    if seasons:
+        out["series"] = seasons
+    fav = (store.get_profile(cid) or {}).get("hub_music_fav") or {}
+    since = (today - timedelta(days=_HUB_RECENT_DAYS)).isoformat()
+    until = (today + timedelta(days=_HUB_UPCOMING_DAYS)).isoformat()
+    hidden = _hidden(cid, "album")
+
+    def distance(item):
+        try:
+            return abs((date.fromisoformat(str(item.get("date") or "")[:10]) - today).days)
+        except ValueError:
+            return 10 ** 6
+
+    albums, seen = [], set()
+    for item in sorted(fav.get("items") or [], key=distance):
+        key = (_identity(item.get("artist")), _identity(item.get("title")))
+        if (isinstance(item, dict) and since <= str(item.get("date") or "")[:10] <= until
+                and key[1] not in hidden and key not in seen):
+            seen.add(key)
+            albums.append(item)
+    if albums:
+        out["music"] = sorted(albums[:_HUB_MUSIC_MAX], key=lambda item: str(item.get("date") or ""))
+    return out
+
+
+def best_movie(candidates, favorites, today, end, skip=()) -> dict | None:
+    """Фильм, который понравится: жанры как у любимых в фильмотеке (доля папок), затем оценка и популярность;
+    из трёх лучших (с жанром из фильмотеки, если такие есть) — с ближайшей премьерой. Только новые фильмы с датой с today по end, не из skip (названия)."""
+    import math
+    counts = {}
+    for record in favorites or []:
+        for genre in record.get("genres") or [record.get("genre")]:
+            if genre:
+                counts[genre] = counts.get(genre, 0) + 1
+    total = sum(counts.values()) or 1
+
+    def taste(item):
+        return sum(counts.get(genre, 0) for genre in leisure_movies._favorite_movie_genres(item)) / total
+
+    def score(item):
+        return taste(item) * 10 + float(item.get("rating") or 0) * 0.3 + math.log10(float(item.get("popularity") or 0) + 1)
+
+    fitting = [item for item in candidates or []
+               if today.isoformat() <= str(item.get("date") or "")[:10] <= end.isoformat()
+               and is_new_release(item) and _identity(item.get("title")) not in skip
+               and _identity(item.get("original_title")) not in skip]
+    fitting = [item for item in fitting if taste(item) > 0] or fitting
+    if not fitting:
+        return None
+    top = sorted(fitting, key=score, reverse=True)[:_HUB_MOVIE_TOP]
+    return min(top, key=lambda item: (str(item.get("date") or ""), -score(item)))
+
+
+def _movie_item(movie) -> dict:
+    """CinemaMovie TMDb → пункт премьеры (как в кэше премьер кино)."""
+    release = movie.release_date
+    return {"id": movie.id, "title": str(movie.title or "").strip(),
+            "original_title": str(getattr(movie, "original_title", "") or "").strip(),
+            "date": release.isoformat(), "first_release": (movie.first_release or release).isoformat(),
+            "genres": ", ".join(movie.genres or [])[:70], "overview": str(movie.overview or "").strip(),
+            "rating": float(movie.rating or 0), "popularity": float(movie.popularity or 0),
+            "vote_count": int(getattr(movie, "vote_count", 0) or 0)}
+
+
+async def _warm_hub_movie(cid):
+    """Раз в день: фильм по вкусу из премьер в кино страны в этом и следующем месяце (TMDb) и кэша премьер недели.
+    Ничего не нашлось или сеть недоступна — прежний выбор остаётся, пока его премьера не прошла."""
+    import tmdb
+    today, cc = _today_and_cc(cid)
+    saved = (store.get_profile(cid) or {}).get(_HUB_MOVIE_KEY) or {}
+    if saved.get("date") == today.isoformat():
+        return
+    end = _end_of_next_month(today)
+    movies = await asyncio.to_thread(tmdb.get_upcoming_theatrical_releases, cc, today, end, "ru-RU")
+    candidates = [_movie_item(movie) for movie in movies or [] if movie.release_date and movie.title]
+    candidates += leisure_movies._movie_premieres_cache_get(cc, today, allow_stale=True) or []
+    favorites = await leisure_movies._favorite_movie_records(cid)
+    skip = _hidden(cid, "movie") | {_identity(record.get("title")) for record in favorites}
+    pick = best_movie(candidates, favorites, today, end, skip)
+    if pick is None:
+        return
+    store.mutate_profile(cid, lambda profile: (
+        {**profile, _HUB_MOVIE_KEY: {"date": today.isoformat(), "item": pick}}, None))
+
+
 def leisure_fact(today) -> str:
     """Факт дня о кино, музыке, книгах и играх под заголовком хаба — проверенный список, по кругу по дням."""
     import json
@@ -742,13 +850,13 @@ def today_options(cid, today) -> dict:
         group = card["kind"] if card["kind"] in ("concert", "premiere") else "event"
         if len(groups[group]) < _ROTATION_DEPTH:
             groups[group].append(leisure_ui.event_pick(card))
-    try:  # три блока «Досуга на сегодня» — из той же ленты, что разделы Фильмы / Сериалы / Музыка (только кэш)
-        week = premieres_feed(cid, today)
+    try:  # «Премьеры» хаба — личные: фильм по вкусу, новые сезоны фильмотеки, альбомы любимых артистов (только кэш)
+        mine = hub_premieres(cid, today)
     except Exception:
-        _log.warning("leisure today: premieres feed unavailable cid=%s", cid, exc_info=True)
-        week = []
+        _log.warning("leisure today: premieres unavailable cid=%s", cid, exc_info=True)
+        mine = {}
     sections = {kind: [leisure_ui.today_week_premiere(kind, item) for item in items]
-                for kind, items in pick_today_sections(week, today).items()}
+                for kind, items in mine.items()}
     sections = {kind: [pick for pick in picks if pick.get("name")] for kind, picks in sections.items()}
     return {kind: picks for kind, picks in (*groups.items(), ("sections", sections)) if picks}
 
@@ -808,7 +916,7 @@ def premiere_of_day(cid, day=None):
     albums = [item for item in _with_favorites(cid, saved.get("items") or [], today)
               if str(item.get("date") or "")[:10] == iso and apple_music.is_fresh_album(item)]
     loved = {name.casefold() for name in leisure_music._ensure_artists(cid)}
-    import leisure_movies  # новый сезон сериала из фильмотеки — из кэша экрана «Новые сезоны», без сети
+    import leisure_movies  # новый сезон сериала из фильмотеки — из кэша новых сезонов, без сети
     own = [item for item in leisure_movies.favorite_new_seasons(cid, fetch=False, today=today)
            if str(item.get("release_date") or "")[:10] == iso]
     picks = (
@@ -913,8 +1021,9 @@ _TODAY_WARM_TRIED = {}  # чат → время неудачного сбора
 async def _warm_today_sections(cid, kinds):
     """Премьеры недостающих видов для «Досуга на сегодня»: фильмы — кэш премьер кино, сериалы — список недели,
     альбомы — чарт новой музыки. Не успели — экран с тем, что есть; ночной прогрев доберёт."""
-    calls = {"movie": lambda: _warm_movie_premieres(cid), "series": lambda: _warm_series(cid),
-             "music": lambda: asyncio.to_thread(apple_music._feed, _today_and_cc(cid)[1].lower())}
+    calls = {"movie": lambda: _warm_hub_movie(cid),
+             "series": lambda: asyncio.to_thread(leisure_movies.favorite_new_seasons_report, cid),
+             "music": lambda: _warm_favorite_releases(cid)}
     try:
         await asyncio.wait_for(asyncio.gather(*(calls[kind]() for kind in kinds if kind in calls),
                                               return_exceptions=True), _TODAY_WAIT)
@@ -1375,10 +1484,10 @@ PART_KINDS = {"prem_movie": ("movie",), "prem_series": ("series",), "prem_music"
 WARM_PARTS = {
     "cards": ("movie_reco", "tv_reco", "artist_reco"),
     "reads": ("reads",),
-    "premieres": ("movie_premieres", "series", "new_music", "favorite_releases", "album_notes", "details",
-                  "premiere_notes"),
+    "premieres": ("movie_premieres", "series", "new_music", "favorite_releases", "hub_movie", "album_notes",
+                  "details", "premiere_notes"),
     # Одна категория премьер — только её источники и описания, без чужих лимитов.
-    "prem_movie": ("movie_premieres", "details", "premiere_notes"),
+    "prem_movie": ("movie_premieres", "hub_movie", "details", "premiere_notes"),
     "prem_series": ("series", "details", "premiere_notes"),
     "prem_music": ("new_music", "favorite_releases", "album_notes", "details", "premiere_notes"),
     "concerts": ("concerts",),
@@ -1388,6 +1497,10 @@ WARM_PARTS = {
 
 def expire_part(cid, part):
     """Админка: кэши части Досуга устарели — прогрев соберёт её заново (а не вернёт дневной кэш)."""
+    if part in ("premieres", "prem_movie"):  # фильм хаба — подобрать заново; прежний остаётся запасом
+        store.mutate_profile(cid, lambda profile: (
+            {**profile, _HUB_MOVIE_KEY: {**profile[_HUB_MOVIE_KEY], "date": ""}}
+            if isinstance(profile.get(_HUB_MOVIE_KEY), dict) else profile, None))
     if part in ("premieres", "prem_series", "prem_music"):
         drop = {"premieres": ("hub_series", "hub_music_fav"), "prem_series": ("hub_series",),
                 "prem_music": ("hub_music_fav",)}[part]
@@ -1430,6 +1543,7 @@ async def warm_hub_cache(cid, only=None, *, kinds=None, progress=None, force=Fal
         ("artist_reco", lambda: leisure_music.send_listen(None, cid, preview=True)),
         ("series", lambda: _warm_series(cid)),
         ("favorite_releases", lambda: _warm_favorite_releases(cid)),  # до описаний: им тоже нужна фраза
+        ("hub_movie", lambda: _warm_hub_movie(cid)),  # «Премьеры» хаба: фильм по вкусу на два месяца
         ("album_notes", lambda: _warm_album_notes(cid)),
         ("details", lambda: _warm_details(cid, kinds)),
         # После стран и релизов: лента уже готова; из админки — мимо паузы после неудачи.

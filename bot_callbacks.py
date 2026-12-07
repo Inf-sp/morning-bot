@@ -669,7 +669,7 @@ ROUTES = (
         c.bot, c.cid, c.data[len("music_g_"):], status=status)))),
     # Избранное кино.
     R("movie_favorites", lambda c: leisure_movies.send_favorite_movies(c.bot, c.cid, q=c.q)),
-    R("movie_seasons", lambda c: leisure_movies.send_new_seasons(c.bot, c.cid, q=c.q)),  # «Новые сезоны»
+    R("movie_seasons", lambda c: leisure_hub.send_hub(c.bot, c.cid, q=c.q)),  # старая «Новые сезоны» — теперь в хабе
     R("mfg:*", lambda c: leisure_movies.send_favorite_movie_genre(c.bot, c.cid, *_genre_args(c), q=c.q)),
     R("mfl:*", lambda c: leisure_movies.send_favorite_movie_list(c.bot, c.cid, *_genre_args(c), q=c.q)),
     R("mfi:*", lambda c: leisure_movies.send_favorite_movie_card(c.bot, c.cid, *_card_args(c))),

@@ -227,8 +227,7 @@ async def send_favorite_movies(bot, cid, q=None):
     records = await _favorite_movie_records(cid)
     token, view = _new_favorite_movie_view(cid, records)
     msg = leisure_ui.favorite_movies_home(len(records))
-    rows = [[InlineKeyboardButton("✅ Добавить в фильмотеку", callback_data="as_loveadd_movies")],
-            [InlineKeyboardButton("📺 Новые сезоны", callback_data="movie_seasons")]]  # действие — зелёная, под «Добавить»
+    rows = [[InlineKeyboardButton("✅ Добавить в фильмотеку", callback_data="as_loveadd_movies")]]
     rows.extend([
         [InlineKeyboardButton(f"{genre} · {len(items)}", callback_data=f"mfl:{token}:{index}:0")]
         for index, (genre, items) in enumerate(view["genres"])
@@ -1042,12 +1041,4 @@ async def send_season_alerts(bot, cid):
     if alerts:
         msg = leisure_ui.season_alert_card(alerts)
         await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=InlineKeyboardMarkup(
-            [[InlineKeyboardButton("📺 Новые сезоны", callback_data="movie_seasons")], notif_row()]))
-
-
-async def send_new_seasons(bot, cid, q=None):
-    """«📺 Новые сезоны»: когда выходят следующие сезоны сериалов из фильмотеки."""
-    items, pending, checked = await asyncio.to_thread(favorite_new_seasons_report, cid)
-    msg = leisure_ui.new_seasons_screen(items, pending=pending, checked=checked)
-    kb = InlineKeyboardMarkup([nav_row("movie_favorites")])
-    await rich_delivery.show(bot, cid, msg, reply_markup=kb, query=q)
+            [notif_row()]))
