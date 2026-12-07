@@ -88,32 +88,6 @@ def _season_date(value, today=None) -> str:
     return f"{day.day} {_MONTHS[day.month - 1]}" + (f" {day.year}" if day.year != year else "")
 
 
-def _season_title(item) -> str:
-    season = int(item.get("season_number") or 0)
-    return " ".join(str(item.get("name") or "").split()) + (f" — {season}-й сезон" if season else "")
-
-
-def new_seasons_screen(items, today=None, pending=(), checked=0) -> MessageSpec:
-    """«📺 Новые сезоны»: «• Severance — 3-й сезон · 15 января» по дате; ниже — продлённые без даты; внизу курсивом —
-    сколько сериалов проверено и когда напомню."""
-    b = MessageBuilder()
-    b.title("📺 Новые сезоны")
-    names = [str(item.get("name") or "").strip() for item in pending or () if str(item.get("name") or "").strip()]
-    if not items and not names:
-        b.line("У сериалов из фильмотеки новых сезонов пока не объявлено.")
-    for item in items:
-        b.line(f"• {_season_title(item)} · {_season_date(item.get('release_date'), today)}")
-    if names:
-        if items:
-            b.spacer()
-        b.labeled_list("Продлены, дата не объявлена", names)
-    b.spacer()
-    checked_part = f"Проверил {checked} {ru_plural(checked, 'сериал', 'сериала', 'сериалов')} · " if checked else ""
-    b.italic(f"{checked_part}Напомню за неделю, в день выхода — в «Моём дне».")
-    b.newline()
-    return b.build_stripped()
-
-
 def season_alert_card(items, today=None) -> MessageSpec:
     """«📺 Новый сезон через неделю», ниже «**Severance** — 3-й сезон · 15 января, Apple TV+»."""
     b = MessageBuilder()
