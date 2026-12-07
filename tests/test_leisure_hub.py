@@ -112,7 +112,7 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     # Что это за карточка — первой строкой метаданных, сразу дата премьеры.
     assert card.text == "🎬 Фильм 0\n\nФильм · в кино с 15 октября 2026\n\nОписание."
     # Сверху «Пропустить» (стандартного цвета), листание, ниже — «Подобрать фильм» и настройки.
-    assert _labels(card.reply_markup) == [["Отметить фильм"], ["◀️", "1/9", "▶️"], ["Подобрать фильм"],
+    assert _labels(card.reply_markup) == [["Отметить"], ["◀️", "1/9", "▶️"], ["Подобрать другой"],
                                           ["🎚️ Настроить фильмотеку"], ["⬅️ Назад", "#️⃣ Главная"]]
     assert _callbacks(card.reply_markup) == ["lz_prem_skip_k_0", "lz_prem_k_8", "noop", "lz_prem_k_1", "movie_reco",
                                              "movie_favorites", "m_leisure", "m_menu"]
@@ -120,7 +120,7 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     shown = telegram_runtime._enhance_markup(card.reply_markup)["inline_keyboard"]
     assert [b["text"] for b in shown[1]] == ["←", "→"] and "style" not in shown[0][0]
     music = leisure_ui.premiere_card([("music", {"title": "SUIATSU", "artist": "Stray Kids"})], 0, "m")
-    assert _labels(music.reply_markup)[:2] == [["Подобрать исполнителя"], ["Найти концерты"]]
+    assert _labels(music.reply_markup)[:2] == [["Отметить"], ["Подобрать исполнителя"]]
     assert _labels(leisure_ui.premiere_card([], 0, "m").reply_markup)[:2] == [["Подобрать исполнителя"], ["Найти концерты"]]
     assert not card.reply_markup.inline_keyboard[1][0].api_kwargs  # стандартного цвета
     raw = card.text.encode("utf-16-le")
@@ -134,7 +134,7 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     raw = tab.text.encode("utf-16-le")
     marked = [(e.type, raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")) for e in tab.entities]
     assert ("bold", "Суд") in marked and ("text_link", "Суд") in marked  # имя — жирная ссылка
-    assert _labels(tab.reply_markup) == [["Отметить сериал"], ["Подобрать сериал"], ["🎚️ Настроить фильмотеку"],
+    assert _labels(tab.reply_markup) == [["Отметить"], ["Подобрать другой"], ["🎚️ Настроить фильмотеку"],
                                          ["⬅️ Назад", "#️⃣ Главная"]]  # одна — без стрелок; Сериалы — свой экран
 
     album = leisure_ui.premiere_card([("music", {
@@ -496,7 +496,7 @@ def test_old_series_list_without_genres_is_rebuilt():
 
 def test_series_card_and_genre_menu_stay_in_series():
     card = leisure_movies._movie_kb(3, kind="tv")
-    assert _labels(card)[:2] == [["Отметить сериал"], ["Выбрать жанр"]]
+    assert _labels(card)[:2] == [["Отметить"], ["Выбрать жанр"]]
     assert _callbacks(card)[:2] == ["tv_skip_3", "tv_pick_3"]
     menu = leisure_movies._movie_genre_menu_kb(back="tv_card_3", kind="tv")
     assert _callbacks(menu) == ["tv_g_35", "tv_g_18", "tv_g_10765", "tv_g_9648", "tv_g_80", "tv_g_10759", "tv_g_16",
@@ -1101,7 +1101,7 @@ def test_hub_collects_a_missing_section_instead_of_showing_it_empty(monkeypatch)
     async def warm(cid, kinds):
         warmed.append(kinds)
 
-    async def show(_bot, _cid, msg, _q=None):
+    async def show(_bot, _cid, msg, _q=None, **_k):
         shown.append(msg.text)
         return True  # хаб открыт правкой на месте
 

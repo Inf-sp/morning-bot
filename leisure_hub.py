@@ -489,9 +489,16 @@ def _hidden(cid, stop_kind) -> set:
 
 
 def _keep_premiere(cid, kind, item, how):
-    """Премьера фильма или сериала — в «Мою фильмотеку» (how="love") или в «Смотрел» ("seen"), без дублей.
-    Кнопка «Не рекомендовать» сюда не ходит: она только уводит премьеру в стоп-лист."""
+    """Премьера фильма или сериала — в «Мою фильмотеку» (how="love") или в «Смотрел» ("seen"), без дублей; релиз
+    музыки (love) — его артист в «Мою музыку». «Не рекомендовать» сюда не ходит: только стоп-лист."""
     from leisure_collection import movie_title_for_lookup
+    if kind == "music":
+        artist = str(item.get("artist") or "").strip()
+        if how == "love" and artist:
+            import leisure_music
+            leisure_music._add_unique(config.FAVORITE_ARTISTS_KEY, cid, artist)
+            leisure_music._invalidate_artist(cid)
+        return
     title = " ".join(str((item.get("name") if kind == "series" else item.get("title")) or item.get("name") or "")
                      .split())
     if not title or kind not in ("movie", "series"):
@@ -582,9 +589,9 @@ def premieres_feed(cid, day=None, fetch=False) -> list[tuple[str, dict]]:
                         key=lambda entry: _release_day(entry[1]))
 
 
-async def _show(bot, cid, msg, q=None):
+async def _show(bot, cid, msg, q=None, edit_only=False):
     """Меню хаба заменяет текущее меню на месте; с фото-карточки (премьера, концерт) — новым сообщением, а карточка
-    с листанием убирается: в чате одно актуальное."""
+    с листанием убирается: в чате одно актуальное. edit_only — только правка на месте (фоновое обновление)."""
     if q is not None:
         try:
             await q.message.edit_text(
@@ -594,6 +601,8 @@ async def _show(bot, cid, msg, q=None):
             return True
         except Exception:
             _log.debug("_show: ignored error", exc_info=True)
+    if edit_only:
+        return False
     await bot.send_message(
         chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup,
         disable_web_page_preview=True,
@@ -888,7 +897,9 @@ async def _complete_hub(bot, cid, q, missing, edits):
         _TODAY_WARM_TRIED[str(cid)] = time.time()
     if q is None or _edits(getattr(q, "message", None)) != edits:
         return  # хаб не на месте или пользователь уже ушёл с экрана — его не возвращаем
-    await _show(bot, cid, msg, q)
+    # Только правка на месте: пока шёл сбор, пользователь мог нажать кнопку хаба (сообщение заменено или удалено) —
+    # новый хаб поверх открытого экрана выглядел как «нажатие не сработало, жми ещё раз».
+    await _show(bot, cid, msg, q, edit_only=True)
 
 
 _HUB_WARM_TASKS = {}  # чат → фоновая сборка недостающих премьер хаба

@@ -352,7 +352,7 @@ def _movie_kb(i, category=None, kind="movie"):
     prefix = "tv" if kind == "tv" else "movie"
     rows = [
         # «Отметить фильм / сериал» (прежнее «Пропустить») — первой, стандартного цвета: меняет кнопки под карточкой на «Добавить в фильмотеку / Не рекомендовать».
-        [InlineKeyboardButton("Отметить сериал" if kind == "tv" else "Отметить фильм", callback_data=f"{prefix}_skip_{i}")],
+        [InlineKeyboardButton("Отметить", callback_data=f"{prefix}_skip_{i}")],
         # «По жанру» меняет кнопки под карточкой на выбор жанра (*_pick_*).
         [InlineKeyboardButton("Выбрать жанр", callback_data=f"{prefix}_pick_{i}")],
     ]  # «Настроить» на карточке нет — фильмотека настраивается в разделах Фильмы и Сериалы
