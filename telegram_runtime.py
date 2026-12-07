@@ -227,7 +227,7 @@ def _enhance_markup(markup, level=2):
             if label is None:
                 continue
             # «Пропустить» под карточками — стандартного цвета, самой первой строкой (dislike_rows): она меняет кнопки
-            # на «Добавить в … / Уже видел» — красная там только «Уже видел» (явный style).
+            # на «Добавить в … / Не рекомендовать» — красная там только «Не рекомендовать» (явный style).
             if text.strip() == "Пропустить" and str(button.get("callback_data") or "").startswith(_DISLIKE_TOP):
                 continue
             for pattern, style, bucket in (

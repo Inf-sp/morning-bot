@@ -553,7 +553,7 @@ ROUTES = (
         c.bot, c.cid, "music_favorite_artists", back="music_prefs")),
     R("movie_prefs", lambda c: leisure_movies.send_movie_prefs(c.bot, c.cid, c.q)),
     R("lz_prem", lambda c: leisure_hub.send_week_premieres(c.bot, c.cid, q=c.q)),  # лента премьер, первая карточка
-    # «Пропустить» под премьерой фильма или сериала — кнопки меняются на «Добавить в фильмотеку / Уже видел».
+    # «Пропустить» под премьерой фильма или сериала — кнопки меняются на «Добавить в фильмотеку / Не рекомендовать».
     R("lz_prem_skip_*", _swap_kb(lambda c: leisure_ui.premiere_skip_kb(*c.data.removeprefix("lz_prem_skip_").split("_")))),
     R("lz_prem_*", lambda c: leisure_hub.send_week_premieres(c.bot, c.cid, c.data.removeprefix("lz_prem_"), q=c.q)),
     # «Новых премьер» и «Другого варианта» больше нет: старые кнопки из истории чата открывают хаб.
@@ -669,7 +669,7 @@ ROUTES = (
     R("tv_pick_*", _swap_kb(lambda c: leisure_movies._movie_genre_menu_kb(
         back=f"tv_card_{_tail_int(c)}", kind="tv"))),
     R("tv_card_*", _swap_kb(lambda c: leisure_movies._movie_kb(_tail_int(c), kind="tv"))),
-    # «Пропустить» — кнопки под карточкой меняются на «Уже видел / Добавить в фильмотеку / Не интересно».
+    # «Пропустить» — кнопки под карточкой меняются на «Добавить в фильмотеку / Не рекомендовать».
     R("tv_skip_*", _swap_kb(lambda c: leisure_movies._movie_skip_kb(_tail_int(c), kind="tv"))),
     R("tv_seen_*", _replaced(lambda c: c.status(
         lambda _s: leisure_movies.movie_seen(c.bot, c.cid, _tail_int(c), kind="tv")))),

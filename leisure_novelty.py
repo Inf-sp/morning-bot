@@ -85,22 +85,22 @@ def _remember(cid, kind, item):
 _CONFIGURE_LABEL = {"movie": "🎚️ Настроить фильмотеку", "music": "🎚️ Настроить мою музыку"}
 
 
-_SKIP_LABELS = {"movie": ("✅ Добавить в фильмотеку", "Уже видел"), "music": ("✅ Добавить в мою музыку", "Уже слышал")}
+_SKIP_LABELS = {"movie": "✅ Добавить в фильмотеку", "music": "✅ Добавить в мою музыку"}
 
 
 def skip_keyboard(kind):
-    """После «Пропустить» под новинкой: зелёная «Добавить в …», красная «Уже видел / слышал» — сразу следующая."""
-    add, seen = _SKIP_LABELS.get(kind, _SKIP_LABELS["movie"])
+    """После «Пропустить» под новинкой: зелёная «Добавить в …», красная «Не рекомендовать» — сразу следующая."""
+    add = _SKIP_LABELS.get(kind, _SKIP_LABELS["movie"])
     return InlineKeyboardMarkup([
         [InlineKeyboardButton(add, callback_data=f"nov_love_{kind}")],
-        [InlineKeyboardButton(seen, callback_data=f"nov_seen_{kind}", api_kwargs={"style": "danger"})],
+        [InlineKeyboardButton("Не рекомендовать", callback_data=f"nov_seen_{kind}", api_kwargs={"style": "danger"})],
         [InlineKeyboardButton("⬅️ Назад", callback_data=f"nov_card_{kind}")],
     ])
 
 
 async def keep_novelty(bot, cid, kind, how, *, status=None):
-    """«Добавить в фильмотеку / мою музыку» (how="love") или «Уже видел / слышал» ("seen"): в свой список, новинка
-    уходит в стоп-лист, сразу следующая."""
+    """«Добавить в фильмотеку / мою музыку» (how="love") — в свой список; «Не рекомендовать» ("seen") — только стоп-лист.
+    Новинка уходит в стоп-лист, сразу следующая."""
     import config
     rec = store.last_recos.get(str(cid))
     if kind in KINDS and isinstance(rec, dict) and rec.get("kind") == f"novelty_{kind}" and rec.get("items"):
@@ -110,15 +110,13 @@ async def keep_novelty(bot, cid, kind, how, *, status=None):
         elif how == "love" and kind == "music" and rec.get("artist"):
             leisure_music._add_unique(config.FAVORITE_ARTISTS_KEY, cid, rec["artist"])
             leisure_music._invalidate_artist(cid)
-        elif how == "seen" and kind == "movie" and title:
-            leisure_music._add_unique(config.MOVIE_SEEN_KEY, cid, title)
     await dislike_novelty(bot, cid, kind, status=status)
 
 
 def card_keyboard(kind):
     """«Другой…» открывает выбор жанра под карточкой (там же следующая «Новинка»)."""
     return InlineKeyboardMarkup([
-        # «Пропустить» — стандартного цвета: меняет кнопки на «Добавить в … / Уже видел».
+        # «Пропустить» — стандартного цвета: меняет кнопки на «Добавить в … / Не рекомендовать».
         [InlineKeyboardButton("Пропустить", callback_data=f"nov_skip_{kind}")],
         [InlineKeyboardButton("Выбрать жанр", callback_data=f"nov_pick_{kind}")],
         [InlineKeyboardButton(_CONFIGURE_LABEL.get(kind, "🎚️ Настроить"), callback_data=f"lz_cfg_{kind}")],

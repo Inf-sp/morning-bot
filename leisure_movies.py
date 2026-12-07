@@ -351,7 +351,7 @@ def _movie_kb(i, category=None, kind="movie"):
     """
     prefix = "tv" if kind == "tv" else "movie"
     rows = [
-        # «Пропустить» — первой, стандартного цвета: меняет кнопки под карточкой на «Уже видел / Добавить в фильмотеку».
+        # «Пропустить» — первой, стандартного цвета: меняет кнопки под карточкой на «Добавить в фильмотеку / Не рекомендовать».
         [InlineKeyboardButton("Пропустить", callback_data=f"{prefix}_skip_{i}")],
         # «По жанру» меняет кнопки под карточкой на выбор жанра (*_pick_*).
         [InlineKeyboardButton("Выбрать жанр", callback_data=f"{prefix}_pick_{i}")],
@@ -361,12 +361,12 @@ def _movie_kb(i, category=None, kind="movie"):
 
 
 def _movie_skip_kb(i, kind="movie"):
-    """После «Пропустить»: «Уже видел» (красная) и «Добавить в фильмотеку» — каждая сразу открывает следующий фильм;
+    """После «Пропустить»: «Не рекомендовать» (красная) и «Добавить в фильмотеку» — каждая сразу открывает следующий фильм;
     «Назад» — прежние кнопки."""
     prefix = "tv" if kind == "tv" else "movie"
     return InlineKeyboardMarkup([
-        # «Уже видел» — красная по просьбе владельца (явный style: место не меняется).
-        [InlineKeyboardButton("Уже видел", callback_data=f"{prefix}_seen_{i}", api_kwargs={"style": "danger"})],
+        # «Не рекомендовать» — красная по просьбе владельца (явный style: место не меняется): в стоп-лист.
+        [InlineKeyboardButton("Не рекомендовать", callback_data=f"{prefix}_seen_{i}", api_kwargs={"style": "danger"})],
         [InlineKeyboardButton("✅ Добавить в фильмотеку", callback_data=f"{prefix}_love_{i}")],
         [InlineKeyboardButton("⬅️ Назад", callback_data=f"{prefix}_card_{i}")],
     ])

@@ -489,7 +489,8 @@ def _hidden(cid, stop_kind) -> set:
 
 
 def _keep_premiere(cid, kind, item, how):
-    """Премьера фильма или сериала — в «Мою фильмотеку» (how="love") или в «Смотрел» ("seen"), без дублей."""
+    """Премьера фильма или сериала — в «Мою фильмотеку» (how="love") или в «Смотрел» ("seen"), без дублей.
+    Кнопка «Не рекомендовать» сюда не ходит: она только уводит премьеру в стоп-лист."""
     from leisure_collection import movie_title_for_lookup
     title = " ".join(str((item.get("name") if kind == "series" else item.get("title")) or item.get("name") or "")
                      .split())
@@ -1220,7 +1221,7 @@ async def send_week_premieres(bot, cid, arg="", q=None):
             _log.warning("series premieres: refresh on open failed cid=%s", cid, exc_info=True)
     if skip and feed and number.isdigit():  # «Пропустить»: премьера уходит навсегда, на её месте — следующая
         kind, item = feed[int(number) % len(feed)]
-        if skip in ("love", "seen"):  # «Добавить в фильмотеку» / «Уже видел» — в свой список
+        if skip == "love":  # «Добавить в фильмотеку»; «Не рекомендовать» — только стоп-лист
             await asyncio.to_thread(_keep_premiere, cid, kind, item, skip)
         await asyncio.to_thread(hide_premiere, cid, kind, item)
         full, feed = await load()
