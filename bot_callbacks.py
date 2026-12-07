@@ -665,6 +665,14 @@ ROUTES = (
     R("tv_pick_*", _swap_kb(lambda c: leisure_movies._movie_genre_menu_kb(
         back=f"tv_card_{_tail_int(c)}", kind="tv"))),
     R("tv_card_*", _swap_kb(lambda c: leisure_movies._movie_kb(_tail_int(c), kind="tv"))),
+    # «Пропустить» — кнопки под карточкой меняются на «Уже видел / Добавить в фильмотеку / Не интересно».
+    R("tv_skip_*", _swap_kb(lambda c: leisure_movies._movie_skip_kb(_tail_int(c), kind="tv"))),
+    R("tv_seen_*", _replaced(lambda c: c.status(
+        lambda _s: leisure_movies.movie_seen(c.bot, c.cid, _tail_int(c), kind="tv")))),
+    R("tv_nope_*", _replaced(lambda c: c.status(  # «Не интересно» — как прежнее «Пропустить»
+        lambda _s: leisure_movies.movie_dislike(c.bot, c.cid, _tail_int(c), kind="tv")))),
+    R("tv_love_*", _replaced(lambda c: c.status(
+        lambda _s: leisure_movies.movie_love(c.bot, c.cid, _tail_int(c), c.q, kind="tv")))),
     R("tv_g_*", _picked(lambda c: c.status(
         lambda _s: leisure_movies.send_movie_by_genre(c.bot, c.cid, c.data[len("tv_g_"):], kind="tv")))),
     R("tv_no_*", _replaced(lambda c: c.status(
@@ -673,7 +681,13 @@ ROUTES = (
     R("movie_g_*", _picked(lambda c: c.status(
         lambda _s: leisure_movies.send_movie_by_genre(c.bot, c.cid, c.data[len("movie_g_"):])))),
     # Реакции на карточки.
-    R("movie_love_*", lambda c: leisure_movies.movie_love(c.bot, c.cid, _tail_int(c), c.q)),
+    R("movie_love_*", _replaced(lambda c: c.status(
+        lambda _s: leisure_movies.movie_love(c.bot, c.cid, _tail_int(c), c.q)))),
+    R("movie_nope_*", _replaced(lambda c: c.status(  # «Не интересно» — как прежнее «Пропустить»
+        lambda _s: leisure_movies.movie_dislike(c.bot, c.cid, _tail_int(c))))),
+    R("movie_skip_*", _swap_kb(lambda c: leisure_movies._movie_skip_kb(_tail_int(c)))),
+    R("movie_seen_*", _replaced(lambda c: c.status(
+        lambda _s: leisure_movies.movie_seen(c.bot, c.cid, _tail_int(c))))),
     # «Новинка» из выбора жанра: nov_pick_*, nov_card_* и nov_no_* раньше nov_*.
     R("nov_pick_*", _swap_kb(lambda c: leisure_novelty.genre_picker(
         c.cid, c.data[len("nov_pick_"):], back=f"nov_card_{c.data[len('nov_pick_'):]}"))),

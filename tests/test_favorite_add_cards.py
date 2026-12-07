@@ -71,7 +71,7 @@ def test_movie_recommendation_add_does_not_fail_when_markup_is_unchanged(monkeyp
     )
     advanced = []
 
-    async def advance(bot, cid):
+    async def advance(bot, cid, kind="movie"):
         advanced.append((bot, cid))
 
     monkeypatch.setattr(leisure_movies, "_advance_movie", advance)

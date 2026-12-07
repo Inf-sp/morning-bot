@@ -479,9 +479,20 @@ def _discover_pick(cid, genre_ids, prefs, require_genre_ids=None, reason=None):
     return None, None
 
 
-async def movie_love(bot, cid, i, q=None):
+async def movie_seen(bot, cid, i, kind="movie"):
+    """«Уже видел»: в список «Смотрел» (он же исключён из подбора) и сразу следующая рекомендация."""
+    rec = store.last_recos.get(_rec_key(cid, kind))
+    if rec and i < len(rec["items"]):
+        title = rec["items"][i]
+        seen = {movie_title_for_lookup(str(item)).casefold() for item in store.get_list(config.MOVIE_SEEN_KEY, cid)}
+        if movie_title_for_lookup(title).casefold() not in seen:
+            store.add_to_list(config.MOVIE_SEEN_KEY, cid, title)
+    await _advance_movie(bot, cid, kind)
+
+
+async def movie_love(bot, cid, i, q=None, kind="movie"):
     """Добавляет фильм в любимые без дублей."""
-    rec = store.last_recos.get(str(cid))
+    rec = store.last_recos.get(_rec_key(cid, kind))
     if rec and i < len(rec["items"]):
         title = rec["items"][i]
         try:
@@ -498,4 +509,4 @@ async def movie_love(bot, cid, i, q=None):
         }
         if movie_title_for_lookup(title).casefold() not in existing:
             store.add_to_list(config.FAVORITE_MOVIES_KEY, cid, title)
-        await _advance_movie(bot, cid)
+        await _advance_movie(bot, cid, kind)
