@@ -20,6 +20,7 @@ import vacation
 import monthly_rebuses
 from ui import leisure as leisure_ui
 from leisure_collection import (
+    _movie_parts,
     item_text,
     movie_title_for_lookup,
 )
@@ -1024,37 +1025,92 @@ _SEASON_SOON_DAYS = 7
 _SEASON_ALERTS_KEEP = 200
 
 
-def favorite_new_seasons(cid, fetch=True, today=None) -> list:
-    """Объявленные будущие сезоны сериалов из «Моей фильмотеки» (год вперёд), по дате: [{name, season_number,
-    release_date, network, id…}]. Кэш в профиле на сутки; fetch=False — только кэш (Мой день), без сети."""
+_SERIES_WORDS = ("сериал", "мультсериал", "аниме")
+_RETURNING = ("returning series", "in production", "planned")
+
+
+def _library_series_key(records) -> str:
+    """Отпечаток списка фильмотеки: добавил или удалил запись — «Новые сезоны» проверяются заново, не через сутки."""
+    import hashlib
+    ids = sorted(str(record.get("id") or _favorite_movie_value(record)) for record in records)
+    return hashlib.sha1("|".join(ids).encode()).hexdigest()[:12]
+
+
+def _series_meta(value):
+    """Сериал из записи фильмотеки по TMDb: тип и год — из записи («Dark (сериал, 2017)»); «фильм» — без сети."""
+    title, kind_word, year = _movie_parts(value)
+    title = title or movie_title_for_lookup(value)
+    if not title or kind_word == "фильм":
+        return None
+    if kind_word in _SERIES_WORDS:
+        meta = tmdb.lookup_title(title, kind="tv", year=year)
+    else:
+        meta = tmdb.lookup_title(title, year=year)
+        if meta and meta.get("kind") != "tv":  # одноимённый фильм нашёлся раньше — ищем именно сериал
+            meta = tmdb.lookup_title(title, kind="tv", strict=True)
+    return meta if meta and meta.get("kind") == "tv" and meta.get("id") else None
+
+
+def favorite_new_seasons_report(cid, fetch=True, today=None) -> tuple:
+    """Проверка всех сериалов «Моей фильмотеки»: (сезоны с датой — год вперёд, по дате; продлённые без даты;
+    сколько сериалов проверено). Кэш в профиле на сутки и до изменения списка; fetch=False — только кэш."""
     from datetime import datetime, timedelta
     today = today or datetime.now(config.TZ).date()
     saved = (store.get_profile(cid) or {}).get(NEW_SEASONS_KEY) or {}
-    cached = [item for item in saved.get("items") or [] if isinstance(item, dict)]
-    if not fetch or time.time() - float(saved.get("ts") or 0) < _NEW_SEASONS_TTL:
-        return [item for item in cached if str(item.get("release_date") or "") >= today.isoformat()]
+
+    def upcoming(entry):
+        items = [item for item in entry.get("items") or [] if isinstance(item, dict)]
+        return [item for item in items if str(item.get("release_date") or "") >= today.isoformat()]
+
+    def report(entry):
+        return upcoming(entry), list(entry.get("pending") or []), int(entry.get("checked") or 0)
+
+    if not fetch:
+        return report(saved)
+    records = store.ensure_list_ids(config.FAVORITE_MOVIES_KEY, cid)
+    library = _library_series_key(records)
+    if (time.time() - float(saved.get("ts") or 0) < _NEW_SEASONS_TTL
+            and saved.get("library") in (None, library)):
+        return report(saved)
     if not config.TMDB_API_KEY:
-        return cached
-    found, seen = [], set()
-    for record in store.ensure_list_ids(config.FAVORITE_MOVIES_KEY, cid):
-        title = movie_title_for_lookup(_favorite_movie_value(record))
+        return report(saved)
+    found, pending, seen = [], [], set()
+    horizon = today + timedelta(days=_NEW_SEASONS_DAYS)
+    for record in records:
         try:
-            meta = tmdb.lookup_title(title) if title else None
-            if not meta or meta.get("kind") != "tv" or meta.get("id") in seen:
+            meta = _series_meta(_favorite_movie_value(record))
+            if meta is None or meta["id"] in seen:
                 continue
-            seen.add(meta.get("id"))
-            seasons = tmdb.upcoming_tv_seasons(meta["id"], today, today + timedelta(days=_NEW_SEASONS_DAYS))
-            network = (tmdb.detail(meta["id"], "tv") or {}).get("network", "") if seasons else ""
+            seen.add(meta["id"])
+            name = meta.get("name") or movie_title_for_lookup(_favorite_movie_value(record))
+            seasons = list(tmdb.upcoming_tv_seasons(meta["id"], today, horizon) or [])
+            details = tmdb.detail(meta["id"], "tv") or {}
         except Exception:
             _log.info("new seasons: lookup failed", exc_info=True)
             continue
+        nxt = details.get("next_episode")
+        if (isinstance(nxt, dict) and int(nxt.get("episode_number") or 0) == 1
+                and today.isoformat() <= str(nxt.get("air_date") or "") <= horizon.isoformat()
+                and int(nxt.get("season_number") or 0) not in {int(s.get("season_number") or 0) for s in seasons}):
+            # Новый сезон, о котором TMDb знает только по следующей серии.
+            seasons.append({**meta, "release_date": str(nxt["air_date"])[:10],
+                            "season_number": int(nxt.get("season_number") or 0)})
         for season in seasons:
-            found.append({**season, "kind": "series", "favorite": True, "network": network,
-                          "name": season.get("name") or meta.get("name") or title})
+            found.append({**season, "kind": "series", "favorite": True, "network": details.get("network", ""),
+                          "name": season.get("name") or name})
+        if not seasons and str(details.get("status") or "").lower() in _RETURNING:
+            pending.append({"name": name, "id": meta["id"]})
     found.sort(key=lambda item: (str(item.get("release_date") or ""), str(item.get("name") or "").casefold()))
-    store.mutate_profile(cid, lambda profile: (
-        {**profile, NEW_SEASONS_KEY: {"ts": time.time(), "items": found}}, None))
-    return found
+    pending.sort(key=lambda item: str(item.get("name") or "").casefold())
+    entry = {"ts": time.time(), "items": found, "pending": pending, "checked": len(seen), "library": library}
+    store.mutate_profile(cid, lambda profile: ({**profile, NEW_SEASONS_KEY: entry}, None))
+    return report(entry)
+
+
+def favorite_new_seasons(cid, fetch=True, today=None) -> list:
+    """Объявленные будущие сезоны сериалов из «Моей фильмотеки» (год вперёд), по дате: [{name, season_number,
+    release_date, network, id…}] — для напоминаний и «Моего дня»."""
+    return favorite_new_seasons_report(cid, fetch=fetch, today=today)[0]
 
 
 def season_alerts(cid, today=None) -> list:
@@ -1089,7 +1145,7 @@ async def send_season_alerts(bot, cid):
 
 async def send_new_seasons(bot, cid, q=None):
     """«📺 Новые сезоны»: когда выходят следующие сезоны сериалов из фильмотеки."""
-    items = await asyncio.to_thread(favorite_new_seasons, cid)
-    msg = leisure_ui.new_seasons_screen(items)
+    items, pending, checked = await asyncio.to_thread(favorite_new_seasons_report, cid)
+    msg = leisure_ui.new_seasons_screen(items, pending=pending, checked=checked)
     kb = InlineKeyboardMarkup([nav_row("movie_favorites")])
     await rich_delivery.show(bot, cid, msg, reply_markup=kb, query=q)
