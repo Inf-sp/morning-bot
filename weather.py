@@ -743,10 +743,7 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
             golden = f"Золотой час завтра {span}" if span else ""
         sunset_line = golden
         advice = _qualitative_outlook([day_conditions(data, 1)], "Завтра")
-        kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton(weather_ui.WEEK_FORECAST_BUTTON, callback_data="a_w_week")],
-            nav_row("m_myday"),
-        ])
+        kb = InlineKeyboardMarkup([nav_row("m_myday")])  # «Погода на неделю» — под «Полным прогнозом» в «Моём дне»
         msg = weather_ui.full_forecast(
             header, None, periods, sunrise_line, sunset_line, advice,
         )
@@ -876,7 +873,7 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
     for day in day_data:
         day["note"] = _day_note(day)
 
-    kb = None if week_plain else InlineKeyboardMarkup([nav_row("a_w_full")])  # «Назад» — в полный прогноз
+    kb = None if week_plain else InlineKeyboardMarkup([nav_row("m_myday")])  # «Назад» — в «Мой день»
     msg = weather_ui.week_forecast(
         rng, s["city"], overview, day_data, advice,
         country=s.get("country", ""), country_code=s.get("cc", ""),
