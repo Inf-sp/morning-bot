@@ -167,3 +167,11 @@ def test_failed_recheck_keeps_known_series():
     renewed = {"id": 7, "items": [], "pending": "3 Body Problem"}
     assert leisure_movies._kept_series(old, renewed, TODAY) == renewed
     assert leisure_movies._kept_series(None, {"id": None}, TODAY) == {"id": None}
+
+
+def test_old_cache_with_failed_lookups_is_rechecked(monkeypatch):
+    profile = {"new_seasons": {"ts": 9e12, "by": {"1": {"id": None}, "2": {"id": None}, "3": {"id": None}}}}
+    _fake(monkeypatch, profile)
+    items = leisure_movies.favorite_new_seasons("42", today=TODAY)  # прежняя версия кэша — проверить всё
+    assert [item["name"] for item in items] == ["The Bear", "Severance"]
+    assert profile["new_seasons"]["v"] == leisure_movies._NEW_SEASONS_VERSION

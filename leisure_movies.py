@@ -905,6 +905,7 @@ from ui.navigation import nav_row
 
 NEW_SEASONS_KEY = "new_seasons"  # профиль: {"ts", "by": {запись: итог}, "items", "pending", "checked"}
 SEASON_ALERTS_KEY = "season_alerts"  # профиль: {"sent": ["tmdb_id|сезон"]} — напоминания за неделю
+_NEW_SEASONS_VERSION = 2  # 2 — после сбоя TMDb (лимит нажатия) часть сериалов записалась «не найдено»: проверить всё
 _NEW_SEASONS_TTL = 7 * 86400  # полная проверка — раз в неделю (и задачей по понедельникам)
 _NEW_SEASONS_DAYS = 365
 _SEASON_SOON_DAYS = 7
@@ -992,7 +993,8 @@ def favorite_new_seasons_report(cid, fetch=True, today=None, force=False) -> tup
     records = store.ensure_list_ids(config.FAVORITE_MOVIES_KEY, cid)
     keys = [_record_key(record) for record in records]
     by = saved.get("by") if isinstance(saved.get("by"), dict) else {}
-    stale = force or not by or time.time() - float(saved.get("ts") or 0) >= _NEW_SEASONS_TTL
+    stale = (force or not by or saved.get("v") != _NEW_SEASONS_VERSION
+             or time.time() - float(saved.get("ts") or 0) >= _NEW_SEASONS_TTL)
     todo = records if stale else [record for record, key in zip(records, keys) if key not in by]
     if not todo and set(by) == set(keys):
         return report(saved)
@@ -1016,6 +1018,7 @@ def favorite_new_seasons_report(cid, fetch=True, today=None, force=False) -> tup
     found.sort(key=lambda item: (str(item.get("release_date") or ""), str(item.get("name") or "").casefold()))
     pending.sort(key=lambda item: str(item.get("name") or "").casefold())
     entry = {"ts": time.time() if stale and fresh else float(saved.get("ts") or 0), "by": by,
+             "v": _NEW_SEASONS_VERSION if not stale or fresh else saved.get("v"),
              "items": found, "pending": pending, "checked": len(seen)}
     store.mutate_profile(cid, lambda profile: ({**profile, NEW_SEASONS_KEY: entry}, None))
     return report(entry)

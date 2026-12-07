@@ -337,15 +337,24 @@ _CYRILLIC_COUNTRIES = {"RU", "UA", "BY", "KZ", "BG", "RS", "MK"}
 _FOREIGN_LATIN_RE = re.compile(r"[À-ÖØ-öø-ÿĀ-žȘ-țḀ-ỿ]")  # латиница с диакритикой: á, č, ř, ž, ő… (без IGNORECASE: ſ ≈ s)
 
 
+def foreign_title(artist, title) -> bool:
+    """Без сети, по кэшу страны: у артиста из кириллической страны (русская VLNY) название с чужой латинской
+    диакритикой («Záveje») — релиз тёзки."""
+    country = str(_person_cache(config.ARTIST_COUNTRY_KEY, _full_name(artist), _artist_country, False) or "")
+    return country.upper() in _CYRILLIC_COUNTRIES and bool(_FOREIGN_LATIN_RE.search(str(title or "")))
+
+
 def namesake_release(artist, title) -> bool:
     """Релиз чужого тёзки любимого артиста: Deezer ищет по имени и сливает тёзок на одну страницу (словацкая VLNY
     и русская; тёзки может не быть в MusicBrainz). «Свой» артист в MusicBrainz — со страной из карточки. True —
     название нашлось в MusicBrainz только у другого артиста с тем же именем, или не нашлось, а у артиста из
     кириллической страны название с чужой диакритикой («Záveje»). Свой не известен или сбой — False: свой свежий
     релиз не теряем. Один запрос к MusicBrainz на релиз любимого артиста, раз в день."""
+    if foreign_title(artist, title):
+        return True  # без сети: MusicBrainz может и не ответить
+    country = str(_person_cache(config.ARTIST_COUNTRY_KEY, _full_name(artist), _artist_country, False) or "")
     try:
         matches = _musicbrainz_artists(_known_name(artist))
-        country = str(_person_cache(config.ARTIST_COUNTRY_KEY, _full_name(artist), _artist_country, False) or "")
 
         def code(match):
             codes = (match.get("area") or {}).get("iso-3166-1-codes") or []
