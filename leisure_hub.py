@@ -355,13 +355,20 @@ def _with_favorites(cid, items, day) -> list:
 
 _HUB_RECENT_DAYS = 30  # хаб: альбомы любимых артистов, вышедшие за месяц
 _HUB_UPCOMING_DAYS = 90  # и анонсированные на три месяца вперёд
+_FAVORITES_VERSION = 2  # 2 — без релизов тёзок (countries.namesake_release); старый кэш собирается заново
+
+
+def _fresh_favorites(saved, today) -> bool:
+    return saved.get("date") == today.isoformat() and saved.get("v") == _FAVORITES_VERSION
+
+
 _FAVORITES_WARMING = set()  # чаты, где проверка релизов уже идёт: листание карточек не плодит запросы к Deezer
 
 
 def _refresh_favorite_releases(cid):
     """Фоном проверить релизы любимых артистов, если сегодня ещё не проверяли (ночной прогрев не успел)."""
     saved = (store.get_profile(cid) or {}).get("hub_music_fav") or {}
-    if saved.get("date") == _today_and_cc(cid)[0].isoformat() or str(cid) in _FAVORITES_WARMING:
+    if _fresh_favorites(saved, _today_and_cc(cid)[0]) or str(cid) in _FAVORITES_WARMING:
         return
     _FAVORITES_WARMING.add(str(cid))
 
@@ -379,7 +386,7 @@ async def _warm_favorite_releases(cid):
     попасть. Deezer совсем недоступен — прежний список остаётся."""
     today = _today_and_cc(cid)[0]
     saved = (store.get_profile(cid) or {}).get("hub_music_fav") or {}
-    if saved.get("date") == today.isoformat():
+    if _fresh_favorites(saved, today):
         return
     since = today - timedelta(days=_HUB_RECENT_DAYS)  # хаб: вышедшие за месяц; лента недели берёт свою неделю
     found, failed = [], 0
@@ -394,9 +401,12 @@ async def _warm_favorite_releases(cid):
         await asyncio.sleep(_DEEZER_PAUSE)
     if failed and not found:
         return
+    import countries  # Deezer сливает тёзок на одну страницу: релиз словацкой VLNY — не русской из «Моей музыки»
+    found = [item for item in found if not await asyncio.to_thread(
+        countries.namesake_release, item.get("artist"), item.get("title"))]
     found.sort(key=lambda item: item["date"], reverse=True)  # самые свежие — первыми
     store.mutate_profile(cid, lambda profile: (
-        {**profile, "hub_music_fav": {"date": today.isoformat(), "items": found}}, None))
+        {**profile, "hub_music_fav": {"date": today.isoformat(), "v": _FAVORITES_VERSION, "items": found}}, None))
 
 
 async def _warm_album_notes(cid):
@@ -980,6 +990,7 @@ async def _hub_screen(cid):
         import leisure_reads  # (не чаще раза в 10 минут: build_off_loop)
         util.build_off_loop(("hub_reads", str(cid)), leisure_reads.build, cid)
     today = _today_and_cc(cid)[0]
+    _refresh_favorite_releases(cid)  # релизы любимых артистов сегодня не проверялись — фоном, к следующему открытию
     options = await asyncio.to_thread(today_options, cid, today)
     missing = [kind for kind in TODAY_SECTIONS if not (options.get("sections") or {}).get(kind)]
     picks = today_lineup(data, options, today)  # факт дня и премьеры; статьи, фильм и музыка — кнопками
