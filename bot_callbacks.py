@@ -440,6 +440,36 @@ def _replaced(handler, screens_only=False):
 
 _picked = _replaced  # выбор жанра/кухни/стиля — та же замена карточки
 
+class _InPlaceBot:
+    """Бот для кнопки внутри раздела: первый экран с инлайн-кнопками, который обработчик «присылает», встаёт на место
+    нажатого сообщения (правка текста) — раздел остаётся одним сообщением, «Назад» работает в нём же. Правка не удалась
+    (сообщение с фото, смена вида) — обычная отправка, прежнее убирает _replaced. Остальное — как у бота."""
+
+    def __init__(self, bot, message):
+        self._bot, self._message, self._used = bot, message, False
+
+    def __getattr__(self, name):
+        return getattr(self._bot, name)
+
+    async def send_message(self, *args, **kwargs):
+        chat_id = kwargs.get("chat_id", args[0] if args else None)
+        text = kwargs.get("text", args[1] if len(args) > 1 else None)
+        markup = kwargs.get("reply_markup")
+        message = self._message
+        if (not self._used and len(args) <= 2 and isinstance(markup, InlineKeyboardMarkup) and message is not None
+                and str(chat_id) == str(getattr(message, "chat_id", "")) and getattr(message, "text", None)
+                and getattr(message, "message_id", None) is not None and text):
+            self._used = True
+            edit = {key: kwargs[key] for key in ("entities", "parse_mode", "link_preview_options") if key in kwargs}
+            try:
+                return await self._bot.edit_message_text(
+                    text=text, chat_id=chat_id, message_id=message.message_id, reply_markup=markup,
+                    disable_web_page_preview=True if "link_preview_options" not in edit else None, **edit)
+            except Exception:
+                _log.debug("in-place screen: edit failed, sending new message", exc_info=True)
+        return await self._bot.send_message(*args, **kwargs)
+
+
 # Разделы главного меню: нажаты в самом главном меню — приходят новым сообщением.
 _SECTION_ENTRIES = frozenset({"m_myday", "m_wardrobe", "m_food", "m_learn", "m_leisure", "m_settings"})
 # Остаются в истории рядом с прежним экраном: рецепты, «Главная», уведомления, ответы ассистента, экспорт.
@@ -818,6 +848,8 @@ async def handle(update, context, remove_reply_keyboard):
         fresh = data in _SECTION_ENTRIES and menu.is_main_menu_markup(getattr(q.message, "reply_markup", None))
         # Один раздел — одно сообщение: новый экран с кнопками заменяет прежний (кроме входа из главного меню и
         # результатов, которые остаются в истории — _KEEP).
-        handler = route.handler if fresh or _matches(_KEEP, data) else _replaced(route.handler, screens_only=True)
-        task = asyncio.ensure_future(handler(Ctx(bot, cid, q, data, _inline_status, fresh)))
+        keep = fresh or _matches(_KEEP, data)
+        handler = route.handler if keep else _replaced(route.handler, screens_only=True)
+        screen_bot = bot if keep else _InPlaceBot(bot, getattr(q, "message", None))
+        task = asyncio.ensure_future(handler(Ctx(screen_bot, cid, q, data, _inline_status, fresh)))
         await _run_with_waiting(q, data, task, lambda: bool(status_used))

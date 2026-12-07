@@ -75,3 +75,86 @@ def test_section_from_main_menu_comes_as_new_message(monkeypatch):
     handler = _send(True)
     deleted, _ = _run(monkeypatch, "m_wardrobe", handler)  # «Назад» в раздел изнутри — на месте
     assert handler.fresh is False and deleted == [5]
+
+
+class _Msg:
+    chat_id, message_id, text, reply_markup = "77", 5, "Мой день", None
+
+    def __init__(self, text="Мой день"):
+        self.text = text
+        self.deleted = False
+
+    async def delete(self):
+        self.deleted = True
+
+
+class _Bot:
+    def __init__(self, fail=False):
+        self.edits, self.sent, self.fail = [], [], fail
+
+    async def edit_message_text(self, **kwargs):
+        if self.fail:
+            raise RuntimeError("no text to edit")
+        telegram_runtime._count_edit("editMessageText", {"chat_id": kwargs["chat_id"], "message_id": kwargs["message_id"]})
+        self.edits.append(kwargs)
+        return kwargs
+
+    async def send_message(self, **kwargs):
+        telegram_runtime._count_edit("sendMessage", {"chat_id": kwargs["chat_id"]})
+        store.last_inline_message["77"] = 1000 + len(self.sent)
+        self.sent.append(kwargs)
+
+
+def _press(monkeypatch, bot, message, data="a_w_full"):
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton("Назад", callback_data="m_myday")]])
+
+    async def full_forecast(c):  # как weather.send_weather("full"): экран отдельным send_message
+        await c.bot.send_message(chat_id="77", text="Полный прогноз", reply_markup=kb)
+    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
+    monkeypatch.setattr(bot_callbacks, "ROUTES", (bot_callbacks.R(data, full_forecast),))
+
+    class Query:
+        pass
+    Query.data, Query.message = data, message
+
+    class Update:
+        callback_query = Query()
+
+    class Context:
+        pass
+    Context.bot = bot
+    asyncio.run(bot_callbacks.handle(Update(), Context(), None))
+
+
+def test_full_forecast_replaces_my_day_in_the_same_message(monkeypatch):
+    bot, message = _Bot(), _Msg()
+    _press(monkeypatch, bot, message)
+    assert [e["message_id"] for e in bot.edits] == [5] and bot.sent == [] and not message.deleted
+
+
+def test_photo_card_falls_back_to_new_message(monkeypatch):
+    bot, message = _Bot(fail=True), _Msg()
+    _press(monkeypatch, bot, message)
+    assert len(bot.sent) == 1 and message.deleted  # смена вида: новое сообщение, прежнее убрано
+
+
+def test_status_does_not_delete_message_whose_content_was_replaced():
+    import util
+
+    class Message:
+        chat_id, message_id, reply_markup = "78", 6, None
+        deleted = False
+
+        async def edit_reply_markup(self, reply_markup=None):
+            pass
+
+        async def delete(self):
+            Message.deleted = True
+
+    async def run():
+        status = util.StatusManager(None, cid="78", message=Message(), mode="inline", preserve_message=False)
+        status._inline_replaced = True
+        telegram_runtime._count_edit("editMessageText", {"chat_id": "78", "message_id": 6})
+        await status.stop(delete=True)
+    asyncio.run(run())
+    assert Message.deleted is False

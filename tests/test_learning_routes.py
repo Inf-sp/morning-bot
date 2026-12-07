@@ -70,7 +70,8 @@ def test_my_dictionary_opens_from_learning_menu(monkeypatch):
 
     asyncio.run(bot_callbacks.handle(Update(), Context(), None))
 
-    assert calls == [(Context.bot, "42", "nl", 0, "m_learn", Update.callback_query)]
+    assert [(getattr(c[0], "_bot", c[0]), *c[1:]) for c in calls] == [
+        (Context.bot, "42", "nl", 0, "m_learn", Update.callback_query)]
 
 
 def test_removed_travel_callbacks_still_resolve_to_a_handler():
