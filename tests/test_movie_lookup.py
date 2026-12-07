@@ -68,9 +68,9 @@ def test_favorite_movie_list_is_buttons_like_dictionary(monkeypatch):
 
     rows = shown["markup"].inline_keyboard
     assert shown["text"] == "🎬 Драма · 14\n\nВыбери фильм."
-    assert [b.text for b in rows[0]] == ["Фильм 0", "Фильм 1"]
-    assert rows[0][1].callback_data == "mfg:tok:0:1"
-    assert [b.callback_data for b in rows[-2]][0] == "mfl:tok:0:1"  # листание: 12 на страницу
+    assert [b.callback_data for b in rows[0]][0] == "mfl:tok:0:1"  # листание сверху: 12 на страницу
+    assert [[b.text for b in row] for row in rows[1:3]] == [["Фильм 0"], ["Фильм 1"]]  # один столбец
+    assert rows[2][0].callback_data == "mfg:tok:0:1"
 
 
 def test_movie_add_query_keeps_kind_year_and_both_titles():
