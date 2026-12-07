@@ -38,7 +38,7 @@ _ANIMATION_GENRE_ID = 16  # TMDb: «Анимация» у фильмов и у �
 
 def _favorite_movie_genres(metadata):
     """Все папки «Моей фильмотеки» для фильма — по его жанрам TMDb, без повторов: «фантастика, ужасы, драма» →
-    Фантастика, Ужасы, Драма. Анимация — всегда своя папка; жанра нет — «Драма»."""
+    Фантастика, Ужасы (драма — только без других жанров). Анимация — всегда своя папка; жанра нет — «Драма»."""
     genres = [
         part.strip().casefold()
         for part in str((metadata or {}).get("genres") or "").split(",")
@@ -60,7 +60,16 @@ def _favorite_movie_genres(metadata):
         "драма": "Драма", "история": "Драма", "документальный": "Драма",
         "drama": "Драма", "history": "Драма", "documentary": "Драма",
     }
-    return list(dict.fromkeys(aliases[genre] for genre in genres if genre in aliases)) or ["Драма"]
+    folders = list(dict.fromkeys(aliases[genre] for genre in genres if genre in aliases))
+    # «Драма» — только когда другого жанра нет: комедия, ужасы или фантастика с драмой — не в «Драме».
+    return [folder for folder in folders if folder != "Драма"] or ["Драма"]
+
+
+def _without_drama(genres_text) -> str:
+    """«драма, комедия» → «комедия»: в карточке фильмотеки драма не пишется, если есть другой жанр."""
+    parts = [part.strip() for part in str(genres_text or "").split(",") if part.strip()]
+    rest = [part for part in parts if part.casefold() not in ("драма", "drama")]
+    return ", ".join(rest or parts)
 _CINEMA_REBUSES = monthly_rebuses.local_pool("movies")
 
 def _display_title(it, tm):
@@ -167,6 +176,8 @@ async def _favorite_movie_records(cid):
         metadata = dict(metadata or {})
         display_title = str(metadata.get("name") or title or value).strip()
         genres = _favorite_movie_genres(metadata)
+        if metadata.get("genres"):
+            metadata["genres"] = _without_drama(metadata["genres"])
         return {
             "id": str(record.get("id") or ""),
             "value": value,
