@@ -511,9 +511,14 @@ async def _send_movie_card(bot, cid, it, i, tm="__lookup__", category=None, stat
         )
         tm["poster"] = poster or tm.get("poster")
         tm["trailer_url"] = trailer or ""
-        if not countries.title_countries(tm):  # страна производства — из деталей TMDb (кэш сутки)
-            details = await asyncio.to_thread(tmdb.detail, tm.get("id"), kind)
-            tm["countries"] = (details or {}).get("countries") or []
+        need_status = kind == "tv" and not tm.get("status")  # сериал: новый сезон или завершён — из деталей
+        if not countries.title_countries(tm) or need_status:  # страна производства — из деталей TMDb (кэш сутки)
+            details = await asyncio.to_thread(tmdb.detail, tm.get("id"), kind) or {}
+            if not countries.title_countries(tm):
+                tm["countries"] = details.get("countries") or []
+            for key in ("status", "next_episode", "seasons", "episodes"):
+                if not tm.get(key) and details.get(key):
+                    tm[key] = details[key]
         tm["country_label"] = await asyncio.to_thread(countries.title_label, tm)
     title, msg = _movie_card(it, tm)
     kb = _movie_kb(i, category=category, kind=kind)

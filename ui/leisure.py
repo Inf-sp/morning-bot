@@ -349,11 +349,18 @@ def _detail_line(tm):
         ongoing = status in ("returning series", "in production", "planned")
         nxt = tm.get("next_episode")
         if ongoing and isinstance(nxt, dict) and nxt.get("air_date"):
-            parts.append(f"Следующая серия — {_fmt_date(nxt['air_date'])}")
+            when = _fmt_date(nxt["air_date"])
+            season = int(nxt.get("season_number") or 0)
+            if int(nxt.get("episode_number") or 0) == 1 and season:  # первая серия сезона — это новый сезон
+                parts.append(f"{season} сезон — с {when}")
+            else:
+                parts.append(f"Следующая серия — {when}")
         elif ongoing:
             parts.append("Новый сезон ожидается")
+        elif status == "canceled":
+            parts.append("Закрыт")
         elif status:
-            parts.append("Завершено")
+            parts.append("Завершён")
         seasons, eps = tm.get("seasons"), tm.get("episodes")
         if seasons:
             vol = f"{seasons} {ru_plural(seasons, 'сезон', 'сезона', 'сезонов')}"
