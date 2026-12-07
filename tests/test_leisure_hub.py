@@ -793,9 +793,12 @@ def test_favorite_releases_warm_once_a_day_and_keeps_old_list_when_deezer_is_dow
     releases = {"Elderbrook": [{"artist": "Elderbrook", "title": "Lost in the View", "date": "2026-10-13"}],
                 "Tokio Hotel": [{"artist": "Tokio Hotel", "title": "ENCORE", "date": "2026-10-16"}]}
     monkeypatch.setattr(apple_music, "artist_releases", lambda artist, _since, _until: releases[artist])
+    import countries
+    monkeypatch.setattr(countries, "namesake_release", lambda _artist, title: title == "Záveje")
+    releases["Elderbrook"].append({"artist": "Elderbrook", "title": "Záveje", "date": "2026-10-14"})  # тёзка
     asyncio.run(leisure_hub._warm_favorite_releases("42"))
-    assert profile["hub_music_fav"] == {"date": "2026-10-16", "items": [releases["Tokio Hotel"][0],
-                                                                       releases["Elderbrook"][0]]}  # свежие первыми
+    assert profile["hub_music_fav"] == {"date": "2026-10-16", "v": 2, "items": [
+        releases["Tokio Hotel"][0], releases["Elderbrook"][0]]}  # свежие первыми, без релиза тёзки
 
 
 def test_music_premieres_check_favorite_releases_in_background_once(monkeypatch):
@@ -812,8 +815,12 @@ def test_music_premieres_check_favorite_releases_in_background_once(monkeypatch)
     assert len(started) == 1
     leisure_hub._FAVORITES_WARMING.clear()
     profile["hub_music_fav"] = {"date": "2026-10-16", "items": []}
+    leisure_hub._refresh_favorite_releases("42")  # старый кэш без версии — собрать заново
+    assert len(started) == 2
+    leisure_hub._FAVORITES_WARMING.clear()
+    profile["hub_music_fav"] = {"date": "2026-10-16", "v": 2, "items": []}
     leisure_hub._refresh_favorite_releases("42")  # сегодня уже проверено
-    assert len(started) == 1
+    assert len(started) == 2
 
 
 def test_premiere_without_russian_overview_is_described_from_english(monkeypatch):
@@ -1441,3 +1448,34 @@ def test_hub_always_replaces_the_menu_even_when_the_screen_fails(monkeypatch):
     asyncio.run(leisure_hub.send_hub(None, "44"))
     assert shown and shown[0].text.startswith("🍿 Досуг")  # главное меню не остаётся
     assert shown[0].reply_markup is not None
+
+
+def test_namesake_release_is_dropped(monkeypatch):
+    import countries
+    ru = {"id": "ru", "name": "VLNY", "country": "RU"}
+    sk = {"id": "sk", "name": "VLNY", "country": "SK"}
+    monkeypatch.setattr(countries, "_musicbrainz_artists", lambda _name: [sk, ru])
+    monkeypatch.setattr(countries, "_person_cache", lambda *_a, **_k: "RU")
+    groups = {}
+    calls = []
+
+    def mb(path, params):
+        calls.append(params)
+        return {"release-groups": groups.get(params["query"].split('"')[1], [])}
+    monkeypatch.setattr(countries, "_mb_get", mb)
+    groups["Záveje"] = [{"title": "Záveje", "artist-credit": [{"artist": sk}]}]
+    groups["Волны"] = [{"title": "Волны", "artist-credit": [{"artist": ru}]}]
+    assert countries.namesake_release("VLNY", "Záveje") is True  # в MusicBrainz — у словацкой тёзки
+    assert countries.namesake_release("VLNY", "Волны") is False  # у своей
+    assert countries.namesake_release("VLNY", "Новый сингл") is False  # нет в MusicBrainz, по-русски — свой
+    assert countries.namesake_release("VLNY", "Hory") is False  # латиница без диакритики — не угадываем
+    groups.clear()
+    assert countries.namesake_release("VLNY", "Záveje") is True  # нет в MusicBrainz, чужая диакритика у RU
+    monkeypatch.setattr(countries, "_musicbrainz_artists", lambda _name: [ru])
+    calls.clear()
+    assert countries.namesake_release("VLNY", "Záveje") is False and calls == []  # тёзок нет — без запроса
+
+    def down(*_a):
+        raise RuntimeError("musicbrainz down")
+    monkeypatch.setattr(countries, "_musicbrainz_artists", down)
+    assert countries.namesake_release("VLNY", "Záveje") is False  # сбой — свой релиз не теряем
