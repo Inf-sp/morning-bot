@@ -1069,7 +1069,7 @@ def reads_card(items, index=0) -> MessageSpec:
         b.spacer()
         b.line(_finish_sentence(about))
     # «Пропустить» — первой строкой, стандартного цвета: меняет кнопки на красную «Не рекомендовать» (lz_rdone_<n>).
-    rows = [[InlineKeyboardButton("Отметить статью", callback_data=f"lz_rskip_{index}")]]
+    rows = [[InlineKeyboardButton("Отметить", callback_data=f"lz_rskip_{index}")]]
     if len(items) > 1:
         rows.append([
             InlineKeyboardButton("◀️", callback_data=f"lz_reads_{(index - 1) % len(items)}"),
@@ -1337,7 +1337,7 @@ _RELEASE_TYPES = {"сингл": "Сингл", "EP": "EP"}
 
 
 # Под листанием в премьерах — разделы: Кино — фильм и сериал дня, Музыка — артист дня, ниже концерты.
-_SECTION_BUTTONS = {"k": (("Подобрать фильм", "movie_reco"),), "s": (("Подобрать сериал", "tv_reco"),),
+_SECTION_BUTTONS = {"k": (("Подобрать другой", "movie_reco"),), "s": (("Подобрать другой", "tv_reco"),),
                     "m": (("Подобрать исполнителя", "music_reco"), ("Найти концерты", "lz_concerts"))}
 # Настройки раздела — бывшая «Моя библиотека»: над «Назад | Главная» в премьерах Кино и Музыки.
 _SECTION_SETTINGS = {"k": ("🎚️ Настроить фильмотеку", "movie_favorites"),
@@ -1361,14 +1361,15 @@ def concert_skip_kb(tail) -> InlineKeyboardMarkup:
     ])
 
 
-_PREMIERE_SKIP = ("k", "s")  # «Пропустить» — у премьер фильмов и сериалов
+_PREMIERE_SKIP = {"k": "Отметить", "s": "Отметить", "m": "Отметить"}  # прежнее «Пропустить»
+_PREMIERE_LOVE = {"m": "✅ Добавить в мою музыку"}  # артист релиза — в «Мою музыку»; кино — в фильмотеку
 
 
 def premiere_skip_kb(section, index) -> InlineKeyboardMarkup:
-    """После «Пропустить» под премьерой: зелёная «Добавить в фильмотеку» и красная «Не рекомендовать» — премьера уходит,
-    на её месте следующая; «Назад» — прежняя карточка."""
+    """После «Отметить …» под премьерой: зелёная «Добавить в фильмотеку / мою музыку» и красная «Не рекомендовать» —
+    премьера уходит, на её месте следующая; «Назад» — прежняя карточка."""
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("✅ Добавить в фильмотеку", callback_data=f"lz_prem_love_{section}_{index}")],
+        [InlineKeyboardButton(_PREMIERE_LOVE.get(section, "✅ Добавить в фильмотеку"), callback_data=f"lz_prem_love_{section}_{index}")],
         [InlineKeyboardButton("Не рекомендовать", callback_data=f"lz_prem_seen_{section}_{index}",
                               api_kwargs={"style": "danger"})],
         [InlineKeyboardButton("⬅️ Назад", callback_data=f"lz_prem_{section}_{index}")],
@@ -1415,11 +1416,11 @@ def premiere_card(feed, index=0, section="k") -> MessageSpec:
     if about:
         b.spacer()
         b.line(about)
-    # Сверху у фильмов и сериалов — «Отметить фильм / сериал» стандартного цвета: меняет кнопки на «Добавить в
+    # Сверху — «Отметить фильм / сериал / релиз» стандартного цвета: меняет кнопки на «Добавить в
     # фильмотеку / Не рекомендовать» (как у карточки фильма); дальше листание и кнопки раздела. Старые lz_prem_x_* из истории работают.
     rows = []
-    if section in _PREMIERE_SKIP:
-        rows.append([InlineKeyboardButton("Отметить сериал" if section == "s" else "Отметить фильм", callback_data=f"lz_prem_skip_{section}_{index}")])
+    if section in _PREMIERE_SKIP and feed:
+        rows.append([InlineKeyboardButton(_PREMIERE_SKIP[section], callback_data=f"lz_prem_skip_{section}_{index}")])
     if len(feed) > 1:
         rows.append([
             InlineKeyboardButton("◀️", callback_data=f"lz_prem_{section}_{(index - 1) % len(feed)}"),

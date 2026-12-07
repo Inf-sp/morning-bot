@@ -184,7 +184,7 @@ def _enhance_markup(markup, level=2):
     add_rows = set()
     refresh_rows = set()
     prefs_rows = set()
-    # «Отметить фильм / артиста / статью…» (у концертов «Пропустить») под карточками Досуга — самой первой строкой.
+    # «Отметить» (у концертов «Пропустить») под карточками Досуга — самой первой строкой.
     dislike_rows = {
         index for index, row in enumerate(rows)
         if any(str(button.get("callback_data") or "").startswith(_DISLIKE_TOP) for button in row)
@@ -228,7 +228,7 @@ def _enhance_markup(markup, level=2):
                 continue
             # «Пропустить» под карточками — стандартного цвета, самой первой строкой (dislike_rows): она меняет кнопки
             # на «Добавить в … / Не рекомендовать» — красная там только «Не рекомендовать» (явный style).
-            if (text.strip() == "Пропустить" or text.startswith("Отметить ")) and str(button.get("callback_data") or "").startswith(_DISLIKE_TOP):
+            if text.strip() in ("Пропустить", "Отметить") and str(button.get("callback_data") or "").startswith(_DISLIKE_TOP):
                 continue
             for pattern, style, bucket in (
                 (_GREEN_RE, "success", refresh_rows), (_ADD_RE, "success", add_rows),
