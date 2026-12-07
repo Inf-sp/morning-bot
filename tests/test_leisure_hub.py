@@ -787,7 +787,7 @@ def test_favorite_releases_warm_once_a_day_and_keeps_old_list_when_deezer_is_dow
     monkeypatch.setattr(countries, "namesake_release", lambda _artist, title: title == "Záveje")
     releases["Elderbrook"].append({"artist": "Elderbrook", "title": "Záveje", "date": "2026-10-14"})  # тёзка
     asyncio.run(leisure_hub._warm_favorite_releases("42"))
-    assert profile["hub_music_fav"] == {"date": "2026-10-16", "v": 2, "items": [
+    assert profile["hub_music_fav"] == {"date": "2026-10-16", "v": leisure_hub._FAVORITES_VERSION, "items": [
         releases["Tokio Hotel"][0], releases["Elderbrook"][0]]}  # свежие первыми, без релиза тёзки
 
 
@@ -808,7 +808,7 @@ def test_music_premieres_check_favorite_releases_in_background_once(monkeypatch)
     leisure_hub._refresh_favorite_releases("42")  # старый кэш без версии — собрать заново
     assert len(started) == 2
     leisure_hub._FAVORITES_WARMING.clear()
-    profile["hub_music_fav"] = {"date": "2026-10-16", "v": 2, "items": []}
+    profile["hub_music_fav"] = {"date": "2026-10-16", "v": leisure_hub._FAVORITES_VERSION, "items": []}
     leisure_hub._refresh_favorite_releases("42")  # сегодня уже проверено
     assert len(started) == 2
 
@@ -1417,11 +1417,29 @@ def test_namesake_release_is_dropped(monkeypatch):
     assert countries.namesake_release("VLNY", "Hory") is False  # латиница без диакритики — не угадываем
     groups.clear()
     assert countries.namesake_release("VLNY", "Záveje") is True  # нет в MusicBrainz, чужая диакритика у RU
+    # Тёзки в MusicBrainz нет (там только своя VLNY), а Deezer слил её релиз: чужая диакритика у RU — чужой.
     monkeypatch.setattr(countries, "_musicbrainz_artists", lambda _name: [ru])
-    calls.clear()
-    assert countries.namesake_release("VLNY", "Záveje") is False and calls == []  # тёзок нет — без запроса
+    assert countries.namesake_release("VLNY", "Záveje") is True
+    assert countries.namesake_release("VLNY", "Волны") is False
+    # Своей нет в MusicBrainz, есть только словацкая: её релиз — чужой.
+    monkeypatch.setattr(countries, "_musicbrainz_artists", lambda _name: [sk])
+    groups["Hory"] = [{"title": "Hory", "artist-credit": [{"artist": sk}]}]
+    assert countries.namesake_release("VLNY", "Hory") is True
+    assert countries.namesake_release("RÜFÜS DU SOL", "Innerbloom XI") is False  # латиница без диакритики
 
     def down(*_a):
         raise RuntimeError("musicbrainz down")
     monkeypatch.setattr(countries, "_musicbrainz_artists", down)
     assert countries.namesake_release("VLNY", "Záveje") is False  # сбой — свой релиз не теряем
+
+
+def test_failed_tmdb_lookup_is_not_cached_as_not_found(monkeypatch):
+    import tmdb
+    monkeypatch.setattr(tmdb.config, "TMDB_API_KEY", "x")
+    monkeypatch.setattr(tmdb.util, "ttl_get", lambda *_a: None)
+    saved = []
+    monkeypatch.setattr(tmdb.util, "ttl_set", lambda _ns, key, value: saved.append(key) or value)
+    monkeypatch.setattr(tmdb, "_get", lambda *_a, **_k: None)  # TMDb не ответил (лимит нажатия, сеть)
+    assert tmdb.lookup_title("Задача трёх тел", kind="tv") is None and saved == []
+    from datetime import date as day
+    assert tmdb.upcoming_tv_seasons(10, day(2026, 12, 7), day(2027, 12, 7)) == [] and saved == []

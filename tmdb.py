@@ -135,12 +135,15 @@ def lookup_title(title, title_en="", strict=False, kind="", year=""):
     cached = util.ttl_get("tmdb_lookup", cache_key, 86400)
     if cached is not None:
         return cached
+    failed = False
     for query in (value for value in (title_en, title) if value):
         data = _get(
             "/search/multi",
             {"query": query, "include_adult": "false"},
             language="ru-RU",
-        ) or {}
+        )
+        failed = failed or data is None
+        data = data or {}
         candidates = [
             item for item in data.get("results", [])
             if item.get("media_type") in ("movie", "tv")
@@ -189,7 +192,8 @@ def lookup_title(title, title_en="", strict=False, kind="", year=""):
             "overview": overview,
         }
         return util.ttl_set("tmdb_lookup", cache_key, value)
-    return util.ttl_set("tmdb_lookup", cache_key, None)
+    # TMDb не ответил — «не найдено» не запоминаем на сутки: сериал фильмотеки иначе пропал бы из «Новых сезонов».
+    return None if failed else util.ttl_set("tmdb_lookup", cache_key, None)
 
 
 def _poster(path):
@@ -645,7 +649,9 @@ def upcoming_tv_seasons(tmdb_id, start, end):
     cached = util.ttl_get("tmdb_upcoming_tv_seasons", ck, 21600)
     if cached is not None:
         return cached
-    data = _get(f"/tv/{tmdb_id}", {}) or {}
+    data = _get(f"/tv/{tmdb_id}", {})
+    if data is None:
+        return []  # сбой TMDb — без кэша: «сезонов нет» не запоминаем на 6 часов
     base = normalize(data, "tv") if data else {}
     items = []
     for season in data.get("seasons") or []:

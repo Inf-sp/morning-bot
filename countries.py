@@ -334,25 +334,28 @@ _ALBUM_TTL = 30 * 86400  # новый альбом выходит нечасто
 
 
 _CYRILLIC_COUNTRIES = {"RU", "UA", "BY", "KZ", "BG", "RS", "MK"}
-_FOREIGN_LATIN_RE = re.compile(r"[à-ÿā-žȘ-țḀ-ỿ]", re.IGNORECASE)  # латиница с диакритикой: á, č, ř, ž, ő…
+_FOREIGN_LATIN_RE = re.compile(r"[À-ÖØ-öø-ÿĀ-žȘ-țḀ-ỿ]")  # латиница с диакритикой: á, č, ř, ž, ő… (без IGNORECASE: ſ ≈ s)
 
 
 def namesake_release(artist, title) -> bool:
     """Релиз чужого тёзки любимого артиста: Deezer ищет по имени и сливает тёзок на одну страницу (словацкая VLNY
-    и русская). True — в MusicBrainz это название есть только у другого артиста с тем же именем, или его там нет, а у
-    артиста из кириллической страны название с чужой диакритикой («Záveje»). Тёзок нет или сбой — False: свой
-    свежий релиз не теряем."""
+    и русская; тёзки может не быть в MusicBrainz). «Свой» артист в MusicBrainz — со страной из карточки. True —
+    название нашлось в MusicBrainz только у другого артиста с тем же именем, или не нашлось, а у артиста из
+    кириллической страны название с чужой диакритикой («Záveje»). Свой не известен или сбой — False: свой свежий
+    релиз не теряем. Один запрос к MusicBrainz на релиз любимого артиста, раз в день."""
     try:
         matches = _musicbrainz_artists(_known_name(artist))
-        if len(matches) < 2:
-            return False
-        country = _person_cache(config.ARTIST_COUNTRY_KEY, _full_name(artist), _artist_country, False) or ""
+        country = str(_person_cache(config.ARTIST_COUNTRY_KEY, _full_name(artist), _artist_country, False) or "")
 
         def code(match):
             codes = (match.get("area") or {}).get("iso-3166-1-codes") or []
             return str(match.get("country") or (codes[0] if len(codes) == 1 else "")).upper()
 
-        mine = next((match for match in matches if country and code(match) == country), matches[0])
+        mine = next((match for match in matches if country and code(match) == country.upper()), None)
+        if mine is None and len(matches) == 1 and (not country or not code(matches[0])):
+            mine = matches[0]  # единственный, страна не мешает — он и есть свой
+        if mine is None and not country:
+            return False  # не знаем, какой свой
         clean = str(title or "").replace('"', " ")
         data = _mb_get("release-group", {"query": f'releasegroup:"{clean}" AND artist:"{_full_name(artist)}"',
                                          "limit": 5})
@@ -361,8 +364,9 @@ def namesake_release(artist, title) -> bool:
                   if _artist_key(group.get("title")) == wanted
                   for credit in group.get("artist-credit") or [] if isinstance(credit.get("artist"), dict)}
         if owners:
-            return mine.get("id") not in owners
-        return code(mine) in _CYRILLIC_COUNTRIES and bool(_FOREIGN_LATIN_RE.search(str(title or "")))
+            return mine is None or mine.get("id") not in owners
+        cyrillic = (code(mine) if mine else country.upper()) in _CYRILLIC_COUNTRIES
+        return cyrillic and bool(_FOREIGN_LATIN_RE.search(str(title or "")))
     except Exception:
         _log.info("namesake check failed artist=%r title=%r", artist, title, exc_info=True)
         return False

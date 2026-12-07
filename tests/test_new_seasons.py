@@ -156,3 +156,14 @@ def test_best_movie_fits_taste_and_is_nearest():
     assert pick["title"] == "Funny"  # жанр из фильмотеки, из трёх лучших — ближайший
     horror = [{"title": "Scary", "genres": "ужасы", "date": "2026-12-08", "popularity": 99}, candidates[1]]
     assert leisure_hub.best_movie(horror, favorites, TODAY, date(2027, 1, 31))["title"] == "Space"  # не по вкусу — нет
+
+
+def test_failed_recheck_keeps_known_series():
+    old = {"id": 7, "items": [{"name": "3 Body Problem", "season_number": 2, "release_date": "2027-01-13"}],
+           "pending": ""}
+    assert leisure_movies._kept_series(old, {"id": None}, TODAY) == old  # не нашёлся — сбой, не удаление
+    kept = leisure_movies._kept_series(old, {"id": 7, "items": [], "pending": ""}, TODAY)
+    assert kept["items"] == old["items"]  # сезоны пропали — скорее сбой TMDb
+    renewed = {"id": 7, "items": [], "pending": "3 Body Problem"}
+    assert leisure_movies._kept_series(old, renewed, TODAY) == renewed
+    assert leisure_movies._kept_series(None, {"id": None}, TODAY) == {"id": None}

@@ -338,7 +338,7 @@ def _with_favorites(cid, items, day) -> list:
 
 _HUB_RECENT_DAYS = 30  # хаб: альбомы любимых артистов, вышедшие за месяц
 _HUB_UPCOMING_DAYS = 90  # и анонсированные на три месяца вперёд
-_FAVORITES_VERSION = 2  # 2 — без релизов тёзок (countries.namesake_release); старый кэш собирается заново
+_FAVORITES_VERSION = 3  # 3 — тёзки проверяются у каждого артиста (countries.namesake_release); старый кэш — заново
 
 
 def _fresh_favorites(saved, today) -> bool:

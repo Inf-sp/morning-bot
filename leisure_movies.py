@@ -961,6 +961,19 @@ def _check_series(record, today, horizon):
     return {"id": meta["id"], "items": items, "pending": name if returning else ""}
 
 
+def _kept_series(old, new, today):
+    """Перепроверка не стирает известное: сериал был найден, а теперь нет, или у него были будущие сезоны, а теперь
+    ни сезонов, ни продления — скорее сбой TMDb, чем отмена; прежний итог остаётся до следующей проверки."""
+    if not isinstance(old, dict) or not old.get("id") or new is None:
+        return new
+    if not new.get("id"):
+        return old
+    future = [item for item in old.get("items") or [] if str(item.get("release_date") or "") >= today.isoformat()]
+    if future and not new.get("items") and not new.get("pending") and new.get("id") == old.get("id"):
+        return {**new, "items": future}
+    return new
+
+
 def favorite_new_seasons_report(cid, fetch=True, today=None, force=False) -> tuple:
     """Проверка всех сериалов «Моей фильмотеки»: (сезоны с датой — год вперёд, по дате; продлённые без даты;
     сколько сериалов проверено). Итог хранится по каждой записи: новые записи проверяются сразу, удалённые
@@ -986,9 +999,10 @@ def favorite_new_seasons_report(cid, fetch=True, today=None, force=False) -> tup
     horizon = today + timedelta(days=_NEW_SEASONS_DAYS)
     fresh = {}
     for record in todo:
-        result = _check_series(record, today, horizon)
+        key = _record_key(record)
+        result = _kept_series(by.get(key), _check_series(record, today, horizon), today)
         if result is not None:
-            fresh[_record_key(record)] = result
+            fresh[key] = result
     by = {key: fresh.get(key, by.get(key)) for key in keys if fresh.get(key, by.get(key)) is not None}
     found, pending, seen = [], [], set()
     for key in keys:
