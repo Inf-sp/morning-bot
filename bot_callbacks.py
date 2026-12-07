@@ -474,7 +474,8 @@ class _InPlaceBot:
 _SECTION_ENTRIES = frozenset({"m_myday", "m_wardrobe", "m_food", "m_learn", "m_leisure", "m_settings"})
 # Остаются в истории рядом с прежним экраном: рецепты, «Главная», уведомления, ответы ассистента, экспорт.
 _KEEP = ("a_recipe_*", "food_go_*", "food_mine_*", "as_recipe*", "as_food", "as_fridge_cook", "m_menu", "weather_myday", "notify_*",
-         "set_myday_new", "chat_retry", "ans_*", "as_export", "noop")
+         "set_myday_new", "chat_retry", "ans_*", "as_export", "noop",
+         "a_train_nl", "a_train_en")  # тренировка — новым сообщением, экран Обучения остаётся
 
 
 def _page(c):
