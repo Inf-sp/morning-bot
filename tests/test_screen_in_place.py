@@ -158,3 +158,35 @@ def test_status_does_not_delete_message_whose_content_was_replaced():
         await status.stop(delete=True)
     asyncio.run(run())
     assert Message.deleted is False
+
+
+def test_start_training_replaces_learning_screen(monkeypatch):
+    """«Запустить тренировку»: задание-опрос приходит новым сообщением, экран Обучения убирается."""
+    import trainer
+
+    class PollBot(_Bot):
+        async def send_poll(self, **kwargs):
+            telegram_runtime._count_edit("sendPoll", {"chat_id": kwargs["chat_id"]})
+            store.last_inline_message["77"] = 2000
+            self.sent.append(kwargs)
+
+    async def start(bot, cid, language, mode=None):
+        await bot.send_poll(chat_id="77", question="Что значит huis?", reply_markup=InlineKeyboardMarkup(
+            [[InlineKeyboardButton("Главная", callback_data="m_menu")]]))
+    monkeypatch.setattr(trainer, "start", start)
+    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
+    store.last_inline_message.pop("77", None)
+    bot, message = PollBot(), _Msg("🧠 Обучение")
+
+    class Query:
+        data = "a_train_nl"
+    Query.message = message
+
+    class Update:
+        callback_query = Query()
+
+    class Context:
+        pass
+    Context.bot = bot
+    asyncio.run(bot_callbacks.handle(Update(), Context(), None))
+    assert len(bot.sent) == 1 and message.deleted
