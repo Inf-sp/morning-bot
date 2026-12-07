@@ -768,7 +768,12 @@ def test_admin_builds_only_leisure_main_screen(monkeypatch):
     monkeypatch.setattr(leisure_hub, "expire_hub", lambda _cid: steps.append("expire"))
     monkeypatch.setattr(leisure_hub, "_warm_hub_movie", lambda _cid: warm("movie"))
     monkeypatch.setattr(leisure_hub, "_warm_favorite_releases", lambda _cid: warm("music"))
-    monkeypatch.setattr(leisure_movies, "favorite_new_seasons_report", lambda _cid, force=False: steps.append(("series", force)))
+    def report(_cid, fetch=True, force=False):
+        if fetch:
+            steps.append(("series", force))
+        return [{}, {}], [], 14
+    monkeypatch.setattr(leisure_movies, "favorite_new_seasons_report", report)
+    monkeypatch.setattr(admin.store, "get_profile", lambda _cid: {"new_seasons": {"records": 63, "errors": 0}})
     monkeypatch.setattr(leisure_hub, "hub_premieres", lambda *_a: {"movie": [{}], "series": [{}, {}], "music": [{}]})
     monkeypatch.setattr(leisure_hub, "warm_hub_cache", lambda *_a, **_k: steps.append("whole"))
     bot = RecordingBot()
@@ -776,4 +781,5 @@ def test_admin_builds_only_leisure_main_screen(monkeypatch):
     asyncio.run(admin.refresh_card(bot, "42", "lz_hub"))
 
     assert steps == ["expire", "movie", ("series", True), "music"]  # только главный экран, не весь Досуг
-    assert "✅ 🍿 Главный экран Досуга — собрано: фильм 1 · сезонов 2 · альбомов 1" in bot.sent[0]["text"]
+    assert ("✅ 🍿 Главный экран Досуга — собрано: фильм 1 · сезонов 2 · альбомов 1; записей 63 · сериалов найдено 14 · "
+            "сезонов с датой 2 · сбоев TMDb 0") in bot.sent[0]["text"]
