@@ -1068,7 +1068,7 @@ def reads_card(items, index=0) -> MessageSpec:
     if about:
         b.spacer()
         b.line(_finish_sentence(about))
-    # «Пропустить» — первой строкой, стандартного цвета: меняет кнопки на красную «Уже читал» (lz_rdone_<n>).
+    # «Пропустить» — первой строкой, стандартного цвета: меняет кнопки на красную «Не рекомендовать» (lz_rdone_<n>).
     rows = [[InlineKeyboardButton("Пропустить", callback_data=f"lz_rskip_{index}")]]
     if len(items) > 1:
         rows.append([
@@ -1202,7 +1202,7 @@ def event_card(cards, index=0, prefix="lz_ev_", empty=("🎟️ События",
     if about:
         b.spacer()
         b.line(_finish_sentence(about))
-    # «Пропустить» у концертов (skip) — первой строкой, стандартного цвета: меняет кнопки на красную «Не пойду»
+    # «Пропустить» у концертов (skip) — первой строкой, стандартного цвета: меняет кнопки на красную «Не рекомендовать»
     # (lz_conc_x_…: концерт уходит, на его месте — следующий).
     skip_data = f"{skip_prefix or prefix + 'x_'}{index}"
     rows = [[InlineKeyboardButton("Пропустить", callback_data="lz_cskip_" + skip_data.removeprefix("lz_conc_x_"))]] \
@@ -1346,17 +1346,17 @@ _SECTION_SETTINGS = {"k": ("🎚️ Настроить фильмотеку", "m
 
 
 def reads_skip_kb(index) -> InlineKeyboardMarkup:
-    """После «Пропустить» под статьёй: красная «Уже читал» — статья уходит, на её месте следующая."""
+    """После «Пропустить» под статьёй: красная «Не рекомендовать» — статья уходит, на её месте следующая."""
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("Уже читал", callback_data=f"lz_rdone_{index}", api_kwargs={"style": "danger"})],
+        [InlineKeyboardButton("Не рекомендовать", callback_data=f"lz_rdone_{index}", api_kwargs={"style": "danger"})],
         [InlineKeyboardButton("⬅️ Назад", callback_data=f"lz_reads_{index}")],
     ])
 
 
 def concert_skip_kb(tail) -> InlineKeyboardMarkup:
-    """После «Пропустить» под концертом (tail — «3» или «g2_3»): красная «Не пойду» — концерт уходит."""
+    """После «Пропустить» под концертом (tail — «3» или «g2_3»): красная «Не рекомендовать» — концерт уходит."""
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("Не пойду", callback_data=f"lz_conc_x_{tail}", api_kwargs={"style": "danger"})],
+        [InlineKeyboardButton("Не рекомендовать", callback_data=f"lz_conc_x_{tail}", api_kwargs={"style": "danger"})],
         [InlineKeyboardButton("⬅️ Назад", callback_data=f"lz_conc_{tail}")],
     ])
 
@@ -1365,11 +1365,11 @@ _PREMIERE_SKIP = ("k", "s")  # «Пропустить» — у премьер ф
 
 
 def premiere_skip_kb(section, index) -> InlineKeyboardMarkup:
-    """После «Пропустить» под премьерой: зелёная «Добавить в фильмотеку» и красная «Уже видел» — премьера уходит,
+    """После «Пропустить» под премьерой: зелёная «Добавить в фильмотеку» и красная «Не рекомендовать» — премьера уходит,
     на её месте следующая; «Назад» — прежняя карточка."""
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("✅ Добавить в фильмотеку", callback_data=f"lz_prem_love_{section}_{index}")],
-        [InlineKeyboardButton("Уже видел", callback_data=f"lz_prem_seen_{section}_{index}",
+        [InlineKeyboardButton("Не рекомендовать", callback_data=f"lz_prem_seen_{section}_{index}",
                               api_kwargs={"style": "danger"})],
         [InlineKeyboardButton("⬅️ Назад", callback_data=f"lz_prem_{section}_{index}")],
     ])
@@ -1416,7 +1416,7 @@ def premiere_card(feed, index=0, section="k") -> MessageSpec:
         b.spacer()
         b.line(about)
     # Сверху у фильмов и сериалов — «Пропустить» стандартного цвета: меняет кнопки на «Добавить в фильмотеку / Уже
-    # видел» (как у карточки фильма); дальше листание и кнопки раздела. Старые lz_prem_x_* из истории работают.
+    # рекомендовать» (как у карточки фильма); дальше листание и кнопки раздела. Старые lz_prem_x_* из истории работают.
     rows = []
     if section in _PREMIERE_SKIP:
         rows.append([InlineKeyboardButton("Пропустить", callback_data=f"lz_prem_skip_{section}_{index}")])

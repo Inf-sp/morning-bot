@@ -385,27 +385,22 @@ async def send_favorite_artists_added_card(bot, cid, artists):
 
 
 def _listen_skip_kb():
-    """После «Пропустить» под артистом: зелёная «Добавить в мою музыку», красная «Уже знаю» — сразу следующий."""
+    """После «Пропустить» под артистом: зелёная «Добавить в мою музыку», красная «Не рекомендовать» — сразу следующий."""
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("✅ Добавить в мою музыку", callback_data="listen_love")],
-        [InlineKeyboardButton("Уже знаю", callback_data="listen_seen", api_kwargs={"style": "danger"})],
+        [InlineKeyboardButton("Не рекомендовать", callback_data="listen_seen", api_kwargs={"style": "danger"})],
         [InlineKeyboardButton("⬅️ Назад", callback_data="listen_card")],
     ])
 
 
 async def listen_seen(bot, cid, *, status=None):
-    """«Уже знаю»: артист — в «Уже знаю» (из подбора исключён), сразу следующий."""
-    rec = store.last_recos.get(str(cid))
-    artist = (rec["items"][0] if isinstance(rec, dict) and rec.get("kind") == "listen" and rec.get("items")
-              else str((_cached_artist(cid) or {}).get("artist") or ""))
-    if artist:
-        _add_unique(config.MUSIC_SEEN_KEY, cid, artist)
+    """«Не рекомендовать»: артист — в стоп-лист, сразу следующий (как прежнее «Пропустить»)."""
     await listen_dislike(bot, cid, status=status)
 
 
 def _listen_kb():
     return InlineKeyboardMarkup([
-        # «Пропустить» — стандартного цвета: меняет кнопки на «Добавить в мою музыку / Уже знаю».
+        # «Пропустить» — стандартного цвета: меняет кнопки на «Добавить в мою музыку / Не рекомендовать».
         [InlineKeyboardButton("Пропустить", callback_data="listen_skip")],
         [InlineKeyboardButton("Выбрать жанр", callback_data="music_pick")],
         nav_row("lz_prem_music"),  # «Назад» — в Музыку

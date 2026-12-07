@@ -15,24 +15,22 @@ def test_skip_is_red_on_top_and_opens_reasons():
     card = _rows(leisure_movies._movie_kb(2))
     assert card[0] == [("Пропустить", None, "movie_skip_2")]  # стандартного цвета
     reasons = _rows(leisure_movies._movie_skip_kb(2, kind="tv"))
-    assert [row[0][:2] for row in reasons] == [("Добавить в фильмотеку", "success"), ("Уже видел", "danger"),
+    assert [row[0][:2] for row in reasons] == [("Добавить в фильмотеку", "success"), ("Не рекомендовать", "danger"),
                                                ("Назад", "primary")]
     assert [row[0][2] for row in reasons] == ["tv_love_2", "tv_seen_2", "tv_card_2"]
 
 
-def test_seen_goes_to_watched_list_and_opens_next(monkeypatch):
-    saved, advanced = {}, []
+def test_do_not_recommend_goes_to_stoplist_and_opens_next(monkeypatch):
+    hidden, advanced = [], []
     monkeypatch.setattr(movie_recommendation.store, "last_recos", {"42|tv": {"items": ["Dark"]}})
-    monkeypatch.setattr(movie_recommendation.store, "get_list", lambda key, cid: saved.get(key, []))
-    monkeypatch.setattr(movie_recommendation.store, "add_to_list",
-                        lambda key, cid, value: saved.setdefault(key, []).append(value))
+    monkeypatch.setattr(movie_recommendation.recommendation_stoplist, "add",
+                        lambda cid, kind, value, reason: hidden.append((value, reason)))
 
     async def advance(bot, cid, kind="movie"):
         advanced.append(kind)
     monkeypatch.setattr(movie_recommendation, "_advance_movie", advance)
     asyncio.run(movie_recommendation.movie_seen(None, "42", 0, kind="tv"))
-    asyncio.run(movie_recommendation.movie_seen(None, "42", 0, kind="tv"))
-    assert saved[config.MOVIE_SEEN_KEY] == ["Dark"] and advanced == ["tv", "tv"]  # без дублей, сразу следующий
+    assert hidden == [("Dark", "hidden")] and advanced == ["tv"]  # в стоп-лист, не в «Смотрел»; сразу следующий
 
 
 def test_premiere_card_has_skip_menu_for_movies_and_series():
@@ -44,7 +42,7 @@ def test_premiere_card_has_skip_menu_for_movies_and_series():
     assert all(button[0] != "Пропустить" for row in music for button in row)  # у музыки — нет
     reasons = _rows(leisure_ui.premiere_skip_kb("s", "0"))
     assert [row[0] for row in reasons] == [("Добавить в фильмотеку", "success", "lz_prem_love_s_0"),
-                                           ("Уже видел", "danger", "lz_prem_seen_s_0"), ("Назад", "primary", "lz_prem_s_0")]
+                                           ("Не рекомендовать", "danger", "lz_prem_seen_s_0"), ("Назад", "primary", "lz_prem_s_0")]
 
 
 def test_premiere_love_and_seen_go_to_lists_without_duplicates(monkeypatch):
@@ -66,12 +64,12 @@ def test_skip_menus_everywhere_are_plain_skip_then_green_add_and_red_seen():
     from ui import leisure as leisure_ui
     assert _rows(leisure_music._listen_kb())[0] == [("Пропустить", None, "listen_skip")]
     assert [row[0] for row in _rows(leisure_music._listen_skip_kb())] == [
-        ("Добавить в мою музыку", "success", "listen_love"), ("Уже знаю", "danger", "listen_seen"),
+        ("Добавить в мою музыку", "success", "listen_love"), ("Не рекомендовать", "danger", "listen_seen"),
         ("Назад", "primary", "listen_card")]
     assert _rows(leisure_novelty.card_keyboard("movie"))[0] == [("Пропустить", None, "nov_skip_movie")]
     assert [row[0][:2] for row in _rows(leisure_novelty.skip_keyboard("movie"))] == [
-        ("Добавить в фильмотеку", "success"), ("Уже видел", "danger"), ("Назад", "primary")]
+        ("Добавить в фильмотеку", "success"), ("Не рекомендовать", "danger"), ("Назад", "primary")]
     assert [row[0] for row in _rows(leisure_ui.reads_skip_kb(2))] == [
-        ("Уже читал", "danger", "lz_rdone_2"), ("Назад", "primary", "lz_reads_2")]
+        ("Не рекомендовать", "danger", "lz_rdone_2"), ("Назад", "primary", "lz_reads_2")]
     assert [row[0] for row in _rows(leisure_ui.concert_skip_kb("g2_3"))] == [
-        ("Не пойду", "danger", "lz_conc_x_g2_3"), ("Назад", "primary", "lz_conc_g2_3")]
+        ("Не рекомендовать", "danger", "lz_conc_x_g2_3"), ("Назад", "primary", "lz_conc_g2_3")]
