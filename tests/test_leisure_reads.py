@@ -95,8 +95,8 @@ def test_reads_are_a_circular_feed_most_interesting_first(monkeypatch):
     assert [e.url for e in msg.entities if e.type == "text_link"][0] == "https://q.example/bh"
     rows = msg.reply_markup.inline_keyboard
     assert [b.callback_data for b in rows[0]] == ["lz_rskip_0"]  # «Пропустить» — первой строкой
-    assert [b.callback_data for b in rows[1]] == ["lz_reads_3", "noop", "lz_reads_1"]  # под ней листание
-    assert rows[1][1].text == "1/4" and [b.callback_data for b in rows[-1]] == ["m_leisure", "m_menu"]
+    assert [b.callback_data for b in rows[1]] == ["lz_reads_1"]  # под ней — «Следующая статья»
+    assert rows[1][0].text == "Следующая статья" and [b.callback_data for b in rows[-1]] == ["m_leisure", "m_menu"]
     assert leisure_reads.top("42", date(2026, 10, 19)) == []
 
 
