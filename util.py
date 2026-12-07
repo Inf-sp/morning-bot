@@ -162,6 +162,7 @@ class StatusManager:
         self.stages = stages or self.STAGES
         self.preserve_message = preserve_message
         self._inline_original_markup = getattr(message, "reply_markup", None)
+        self._content_edits = self._content_edit_count()
         self._inline_cleared = False
         self._inline_replaced = False
         self._finalized = False
@@ -236,8 +237,17 @@ class StatusManager:
         except Exception:
             return False
 
+    def _content_edit_count(self):
+        message = self.message
+        if message is None or getattr(message, "message_id", None) is None:
+            return 0
+        import telegram_runtime
+        return telegram_runtime.message_content_edits(getattr(message, "chat_id", None), message.message_id)
+
     async def stop(self, delete=True):
         await self._cancel()
+        if self.mode == "inline" and not self._finalized and self._content_edit_count() != self._content_edits:
+            self._finalized = True  # экран уже встал на место этого сообщения — его не удаляем и кнопки не возвращаем
         if (self.mode == "inline" and delete and self._inline_replaced
                 and not self._finalized and self.message is not None):
             try:
