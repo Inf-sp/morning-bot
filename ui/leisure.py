@@ -126,53 +126,6 @@ def season_alert_card(items, today=None) -> MessageSpec:
     return b.build_stripped()
 
 
-_CHECK_VERDICT_TEXT = {"yes": "Стоит смотреть", "maybe": "Можно попробовать", "no": "Скорее не твоё"}
-
-
-def movie_check_prompt() -> MessageSpec:
-    """Перед «Проверить фильм»: что прислать."""
-    b = MessageBuilder()
-    b.line("Напиши название фильма или сериала — скажу, на что из твоей фильмотеки он похож и стоит ли его смотреть.")
-    b.spacer()
-    b.labeled_line("Пример", "Dune: Part Two", lowercase=False)
-    return b.build_stripped()
-
-
-def movie_check_result(tm, result, own=False) -> MessageSpec:
-    """«🎬 Проверка · Dune: Part Two (2024)», строка «⭐ 8.2 · Фильм · фантастика», «**Похоже на:**» (из фильмотеки;
-    два и больше — пунктами), «**Приговор:** Стоит смотреть — причина.»; уже в фильмотеке — так и пишем."""
-    tm, result = tm or {}, result or {}
-    title = str(tm.get("name") or "").strip()
-    year = str(tm.get("year") or "").strip()
-    b = MessageBuilder()
-    b.bold(f"🎬 Проверка · {title}" + (f" ({year})" if year else ""))
-    b.newline()
-    meta = []
-    if tm.get("rating") and int(tm.get("vote_count") or 0) >= 50:
-        meta.append(f"⭐ {float(tm['rating']):.1f}")
-    meta.append("Сериал" if tm.get("kind") == "tv" else "Фильм")
-    if tm.get("genres"):
-        meta.append(str(tm["genres"]))
-    b.spacer()
-    b.line(" · ".join(meta))
-    hook = str(result.get("hook") or "").strip()
-    if hook:  # затравка сюжета — чтобы заинтересовать, без спойлеров
-        b.spacer()
-        b.line(hook if hook[-1] in ".!?…" else hook + ".")
-    if own:
-        b.spacer()
-        b.line("Он уже в твоей фильмотеке.")
-    b.spacer()
-    if result.get("similar"):
-        b.labeled_list("Похоже на", result["similar"])
-        b.spacer()  # пустая строка между списком и «Приговор:»
-    verdict = _CHECK_VERDICT_TEXT.get(result.get("verdict"), _CHECK_VERDICT_TEXT["maybe"])
-    reason = str(result.get("reason") or "").strip().rstrip(".")
-    b.labeled_line("Приговор", f"{verdict} — {reason[:1].lower()}{reason[1:]}." if reason else f"{verdict}.",
-                   lowercase=False)
-    return b.build_stripped()
-
-
 def yearly_top_screen(kind, year, item):
     labels = {
         "movie": "Фильмы", "tv": "Сериалы",

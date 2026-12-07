@@ -366,6 +366,17 @@ async def job_warm_movie_premieres_cache(context: ContextTypes.DEFAULT_TYPE):
             logging.exception("job_warm_movie_premieres_cache failed for cid=%s", cid)
 
 
+async def job_new_seasons(context: ContextTypes.DEFAULT_TYPE):
+    """«Новые сезоны» ночью: каждый день — только недавно добавленные сериалы, по понедельникам — все заново."""
+    import leisure_movies
+    force = datetime.now(config.TZ).weekday() == 0
+    for cid in access.get_allowed_cids():
+        try:
+            await asyncio.to_thread(leisure_movies.favorite_new_seasons_report, cid, force=force)
+        except Exception:
+            logging.exception("job_new_seasons failed for cid=%s", cid)
+
+
 @ai.background_job
 async def job_vacation_return(context: ContextTypes.DEFAULT_TYPE):
     """День возвращения из отпуска: домашний город обратно."""
@@ -748,6 +759,7 @@ def _build_application():
         job_warm_movie_premieres_cache, time=_t("02:10"), days=(0,),
         **_job_options("movie_premieres_cache_weekly"),
     )
+    jq.run_daily(job_new_seasons, time=_t("03:20"), days=tuple(range(7)), **_job_options("new_seasons_daily"))
     # Концерты прогреваются до самого раннего времени «Концертов недели» (09:00).
     jq.run_daily(
         job_refresh_concerts_cache, time=_t("08:30"), days=tuple(range(7)),  # анонсы — каждый день

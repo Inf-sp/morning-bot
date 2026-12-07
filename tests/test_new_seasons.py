@@ -108,3 +108,23 @@ def test_every_library_series_is_checked_by_its_type(monkeypatch):
     records.append({"id": "5", "value": "Severance (сериал)"})
     leisure_movies.favorite_new_seasons_report("42", today=TODAY)
     assert ("Severance", "tv") in calls  # список изменился — проверка сразу
+
+
+def test_new_series_checked_at_once_rest_weekly(monkeypatch):
+    profile = {}
+    _fake(monkeypatch, profile)
+    calls = []
+    real = leisure_movies.tmdb.lookup_title
+    monkeypatch.setattr(leisure_movies.tmdb, "lookup_title", lambda title, *a, **k: calls.append(title) or real(title))
+    leisure_movies.favorite_new_seasons_report("42", today=TODAY)
+    calls.clear()
+    records = [{"id": "1", "value": "Severance"}, {"id": "3", "value": "The Bear"}, {"id": "4", "value": "Dark"}]
+    monkeypatch.setattr(leisure_movies.store, "ensure_list_ids", lambda *_a: records)
+    leisure_movies.favorite_new_seasons_report("42", today=TODAY)
+    assert calls == ["Dark"]  # только недавно добавленный; удалённый «Dune» выпал без сети
+    assert set(profile["new_seasons"]["by"]) == {"1", "3", "4"}
+    calls.clear()
+    leisure_movies.favorite_new_seasons_report("42", today=TODAY)
+    assert calls == []  # без изменений — кэш
+    leisure_movies.favorite_new_seasons_report("42", today=TODAY, force=True)
+    assert sorted(set(calls)) == ["Dark", "Severance", "The Bear"]  # плановая проверка — все заново
