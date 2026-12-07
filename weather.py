@@ -876,7 +876,7 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
     for day in day_data:
         day["note"] = _day_note(day)
 
-    kb = None if week_plain else InlineKeyboardMarkup([nav_row("m_myday")])
+    kb = None if week_plain else InlineKeyboardMarkup([nav_row("a_w_full")])  # «Назад» — в полный прогноз
     msg = weather_ui.week_forecast(
         rng, s["city"], overview, day_data, advice,
         country=s.get("country", ""), country_code=s.get("cc", ""),
