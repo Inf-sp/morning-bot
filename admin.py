@@ -343,11 +343,21 @@ async def _refresh_leisure_hub(cid, progress=None):
     await _step(progress, "релизы любимых артистов", lambda: leisure_hub._warm_favorite_releases(cid))
     shown = await asyncio.to_thread(leisure_hub.hub_premieres, cid, leisure_hub._today_and_cc(cid)[0])
     if not shown:
-        leisure_hub.failed_steps[str(cid)] = ["ничего не собралось, источники не ответили"]
+        leisure_hub.failed_steps[str(cid)] = ["ничего не собралось", await asyncio.to_thread(_seasons_check_line, cid)]
         return False
-    _BUILT_NOTES[str(cid)] = " · ".join(f"{label} {len(shown[kind])}" for kind, label in (
+    note = " · ".join(f"{label} {len(shown[kind])}" for kind, label in (
         ("movie", "фильм"), ("series", "сезонов"), ("music", "альбомов")) if shown.get(kind))
+    _BUILT_NOTES[str(cid)] = f"{note}; {_seasons_check_line(cid)}"
     return True
+
+
+def _seasons_check_line(cid) -> str:
+    """Как прошла проверка новых сезонов: «записей 63 · сериалов найдено 14 · сезонов с датой 3 · сбоев TMDb 0»."""
+    import leisure_movies
+    saved = (store.get_profile(cid) or {}).get(leisure_movies.NEW_SEASONS_KEY) or {}
+    items, _pending, checked = leisure_movies.favorite_new_seasons_report(cid, fetch=False)
+    return (f"записей {int(saved.get('records') or 0)} · сериалов найдено {checked} · сезонов с датой {len(items)} · "
+            f"сбоев TMDb {int(saved.get('errors') or 0)}")
 
 
 _BUILT_NOTES = {}  # итог сборки для админа: «фильмов 5 · сериалов 3 · альбомов 2»

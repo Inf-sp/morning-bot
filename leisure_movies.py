@@ -999,10 +999,12 @@ def favorite_new_seasons_report(cid, fetch=True, today=None, force=False) -> tup
     if not todo and set(by) == set(keys):
         return report(saved)
     horizon = today + timedelta(days=_NEW_SEASONS_DAYS)
-    fresh = {}
+    fresh, errors = {}, 0
     for record in todo:
         key = _record_key(record)
-        result = _kept_series(by.get(key), _check_series(record, today, horizon), today)
+        checked_now = _check_series(record, today, horizon)
+        errors += checked_now is None
+        result = _kept_series(by.get(key), checked_now, today)
         if result is not None:
             fresh[key] = result
     by = {key: fresh.get(key, by.get(key)) for key in keys if fresh.get(key, by.get(key)) is not None}
@@ -1019,6 +1021,7 @@ def favorite_new_seasons_report(cid, fetch=True, today=None, force=False) -> tup
     pending.sort(key=lambda item: str(item.get("name") or "").casefold())
     entry = {"ts": time.time() if stale and fresh else float(saved.get("ts") or 0), "by": by,
              "v": _NEW_SEASONS_VERSION if not stale or fresh else saved.get("v"),
+             "errors": errors, "records": len(keys),  # для админки: сколько записей не проверилось из-за сбоя
              "items": found, "pending": pending, "checked": len(seen)}
     store.mutate_profile(cid, lambda profile: ({**profile, NEW_SEASONS_KEY: entry}, None))
     return report(entry)
