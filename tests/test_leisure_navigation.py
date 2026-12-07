@@ -92,11 +92,12 @@ def test_movie_added_from_chat_has_only_delete_settings_and_home(monkeypatch):
 def test_movie_is_shown_in_every_folder_of_its_genres_and_deleted_from_all(monkeypatch):
     import asyncio
     genres = leisure_movies._favorite_movie_genres({"genres": "фантастика, ужасы, драма"})
-    assert genres == ["Фантастика", "Ужасы", "Драма"]
+    assert genres == ["Фантастика", "Ужасы"]  # драма — только без других жанров
+    assert leisure_movies._favorite_movie_genres({"genres": "драма, история"}) == ["Драма"]
     record = {"id": "abc12345xx", "value": "Тихое место", "title": "Тихое место", "genre": genres[0],
               "genres": genres, "tm": {}}
     token, view = leisure_movies._new_favorite_movie_view("42", [record])
-    assert {genre for genre, items in view["genres"] if items} == {"Фантастика", "Ужасы", "Драма"}
+    assert {genre for genre, items in view["genres"] if items} == {"Фантастика", "Ужасы"}
 
     async def nothing(*_a, **_k):
         return None

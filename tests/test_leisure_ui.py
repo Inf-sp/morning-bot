@@ -346,22 +346,23 @@ def test_favorite_movies_open_genre_and_poster_card(monkeypatch):
     genre_callback = next(
         row[0].callback_data
         for row in bot.messages[0]["reply_markup"].inline_keyboard
-        if row[0].text.startswith("Драма")
+        if row[0].text.startswith("Комедия")  # драма с комедией — в «Комедии», не в «Драме»
     )
+    assert not any(row[0].text.startswith("Драма") for row in bot.messages[0]["reply_markup"].inline_keyboard)
     _op, token, genre_index, page = genre_callback.split(":")
 
     asyncio.run(leisure_movies.send_favorite_movie_genre(
-        bot, "42", token, int(genre_index), int(page),
+        bot, "42", token, int(genre_index), 1,  # Амели, Патерсон — по алфавиту
     ))
 
     assert bot.photos[-1]["photo"] == "https://img/paterson.jpg"
     assert "Патерсон" in bot.photos[-1]["caption"]
     assert "Дата выхода" not in bot.photos[-1]["caption"]
-    assert "Фильм · драма, комедия · 2016" in bot.photos[-1]["caption"]
+    assert "Фильм · комедия · 2016" in bot.photos[-1]["caption"]  # драма не пишется рядом с другим жанром
     assert bot.photos[-1]["caption"].startswith("🎬 Патерсон")
     assert "Водитель автобуса пишет стихи." in bot.photos[-1]["caption"]
     assert _labels(bot.photos[-1]["reply_markup"]) == [
-        ["❌ Удалить"], ["⬅️ Назад", "#️⃣ Главная"],
+        ["❌ Удалить"], ["◀️", "2/2", "▶️"], ["⬅️ Назад", "#️⃣ Главная"],  # в «Комедии» два фильма — листание
     ]
 
 
