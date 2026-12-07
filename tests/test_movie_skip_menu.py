@@ -67,8 +67,6 @@ def test_skip_menus_everywhere_are_plain_skip_then_green_add_and_red_seen():
     assert [row[0] for row in _rows(leisure_music._listen_skip_kb())] == [
         ("Добавить в мою музыку", "success", "listen_love"), ("Не рекомендовать", "danger", "listen_seen"),
         ("Назад", "primary", "listen_card")]
-    assert [row[0] for row in _rows(leisure_ui.reads_skip_kb(2))] == [
-        ("Не рекомендовать", "danger", "lz_rdone_2"), ("Назад", "primary", "lz_reads_2")]
     assert [row[0] for row in _rows(leisure_ui.concert_skip_kb("g2_3"))] == [
         ("Не рекомендовать", "danger", "lz_conc_x_g2_3"), ("Назад", "primary", "lz_conc_g2_3")]
 

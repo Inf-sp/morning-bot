@@ -521,16 +521,6 @@ def top(cid, today=None, limit=_TOP) -> list:
     return [dict(item) for _, item in ranked[:limit]]
 
 
-def mark_read(cid, link) -> None:
-    """«Прочитано»: статья уходит из ленты дня и не вернётся (она уже в «показанных» на 30 дней)."""
-    def mutate(profile):
-        entry = dict(profile.get(PROFILE_KEY) or {})
-        entry["read"] = [*(entry.get("read") or []), link][-50:]
-        return {**profile, PROFILE_KEY: entry}, None
-    if link:
-        store.mutate_profile(cid, mutate)
-
-
 DIGEST_SENT_KEY = "reads_digest_sent"  # профиль: ссылки статей, уже пришедших утренней рассылкой (последние 300)
 _DIGEST_MAX = 3
 _DIGEST_KEEP = 300

@@ -94,9 +94,8 @@ def test_reads_are_a_circular_feed_most_interesting_first(monkeypatch):
                         "Чёрная дыра растёт быстрее моделей.")
     assert [e.url for e in msg.entities if e.type == "text_link"][0] == "https://q.example/bh"
     rows = msg.reply_markup.inline_keyboard
-    assert [b.callback_data for b in rows[0]] == ["lz_rskip_0"]  # «Пропустить» — первой строкой
-    assert [b.callback_data for b in rows[1]] == ["lz_reads_1"]  # под ней — «Следующая статья»
-    assert rows[1][0].text == "Следующая статья" and [b.callback_data for b in rows[-1]] == ["m_leisure", "m_menu"]
+    assert [b.callback_data for b in rows[0]] == ["lz_reads_1"]  # первой строкой — «Следующая статья»
+    assert rows[0][0].text == "Следующая статья" and [b.callback_data for b in rows[-1]] == ["m_leisure", "m_menu"]
     assert leisure_reads.top("42", date(2026, 10, 19)) == []
 
 
@@ -259,8 +258,6 @@ def test_announcements_are_not_shown_and_read_articles_leave_the_feed(monkeypatc
     profile["hub_reads"] = {"v": leisure_reads._VERSION, "date": today.isoformat(),
                             "themes": list(leisure_reads.themes("42")), "items": items}
     assert [item["link"] for item in leisure_reads.ranked("42")] == ["https://a", "https://d"]  # без объявлений
-    leisure_reads.mark_read("42", "https://a")
-    assert [item["link"] for item in leisure_reads.ranked("42")] == ["https://d"]
 
 
 def test_recipes_are_not_articles_and_discoveries_rank_higher():

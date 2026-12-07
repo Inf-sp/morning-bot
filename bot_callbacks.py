@@ -618,9 +618,9 @@ ROUTES = (
     R("lz_ev_*", lambda c: leisure_events.send_events(c.bot, c.cid, c.data.removeprefix("lz_ev_"), q=c.q)),
     R("lz_reads", lambda c: leisure_hub.send_reads(c.bot, c.cid, q=c.q)),  # «Статьи» в хабе — первая карточка
     R("lz_reads_*", lambda c: leisure_hub.send_reads(c.bot, c.cid, c.data.removeprefix("lz_reads_"), q=c.q)),
-    R("lz_rskip_*", _swap_kb(lambda c: leisure_ui.reads_skip_kb(c.data.removeprefix("lz_rskip_")))),
+    R("lz_rskip_*", lambda c: leisure_hub.send_reads(c.bot, c.cid, c.data.removeprefix("lz_rskip_"), q=c.q)),  # старая «Отметить»
     R("lz_cskip_*", _swap_kb(lambda c: leisure_ui.concert_skip_kb(c.data.removeprefix("lz_cskip_")))),
-    R("lz_rdone_*", lambda c: leisure_hub.read_done(c.bot, c.cid, c.data.removeprefix("lz_rdone_"), q=c.q)),
+    R("lz_rdone_*", lambda c: leisure_hub.send_reads(c.bot, c.cid, c.data.removeprefix("lz_rdone_"), q=c.q)),  # старая «Не рекомендовать»
     R("lz_read_next", lambda c: leisure_hub.send_reads(c.bot, c.cid, q=c.q)),  # старая «Другая статья»
     R("lz_concerts", lambda c: leisure_hub.send_concerts(c.bot, c.cid, q=c.q)),
     R("lz_conc_*", lambda c: leisure_hub.send_concerts(c.bot, c.cid, c.data.removeprefix("lz_conc_"), q=c.q)),

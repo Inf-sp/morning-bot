@@ -1008,8 +1008,7 @@ def reads_card(items, index=0) -> MessageSpec:
     if about:
         b.spacer()
         b.line(_finish_sentence(about))
-    # «Пропустить» — первой строкой, стандартного цвета: меняет кнопки на красную «Не рекомендовать» (lz_rdone_<n>).
-    rows = [[InlineKeyboardButton("Отметить", callback_data=f"lz_rskip_{index}")]]
+    rows = []
     if len(items) > 1:
         rows.append([InlineKeyboardButton("Следующая статья", callback_data=f"lz_reads_{(index + 1) % len(items)}")])
     rows.append([InlineKeyboardButton("🎚️ Настроить досуг", callback_data="lz_rt")])  # темы статей
@@ -1279,14 +1278,6 @@ _SECTION_BUTTONS = {"k": (("Найти другой фильм", "movie_reco"),)
 _SECTION_SETTINGS = {"k": ("🎚️ Настроить досуг", "movie_favorites"),
                      "s": ("🎚️ Настроить досуг", "movie_favorites"),
                      "m": ("🎚️ Настроить досуг", "artist_favorites")}
-
-
-def reads_skip_kb(index) -> InlineKeyboardMarkup:
-    """После «Пропустить» под статьёй: красная «Не рекомендовать» — статья уходит, на её месте следующая."""
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("Не рекомендовать", callback_data=f"lz_rdone_{index}", api_kwargs={"style": "danger"})],
-        [InlineKeyboardButton("⬅️ Назад", callback_data=f"lz_reads_{index}")],
-    ])
 
 
 def concert_skip_kb(tail) -> InlineKeyboardMarkup:
