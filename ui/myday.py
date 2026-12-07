@@ -16,7 +16,7 @@ def _emoji_line(b, emoji, text):
 
 def _tagged(label, value) -> str:
     """Строка плана без двоеточия: без подписи — само значение с заглавной («🚲 Сухо 07:00–13:00»); подпись, которая
-    несёт смысл, — через «·» («🎫 Через 3 дня · Muse», «♻️ Вывоз мусора · бумага»)."""
+    несёт смысл, — через «·» («🎫 Через 3 дня · Muse»)."""
     value = str(value or "").strip()
     return f"{label} · {value}" if label else cap_sentence(value)
 
@@ -435,7 +435,7 @@ _TOMORROW_PREMIERE = {"movie": ("🎬", "Премьера фильма"), "serie
 def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
     """«**План на завтра · Чт, 26 ноября · Alkmaar, NL 🇳🇱**» одной строкой; ниже строки без подписей с
     двоеточием — значок вместо подписи: «❄️ Облачно, от 0° до +2° · …», «🚲 Сухо 16:00–22:00»; подпись-смысл — через «·»
-    («♻️ Вывоз мусора · бумага», «🎫 Через 3 дня · Muse»); пусто — курсивом «Завтра без событий»."""
+    («🎫 Через 3 дня · Muse»); пусто — курсивом «Завтра без событий»."""
     from ui import leisure as leisure_ui
     from util import _MONTHS
     day = plan["day"]
@@ -457,10 +457,6 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
         b.spacer()
         b.line(f"{emoji} {_tagged(label, value)}")
     extra = []
-    if plan.get("waste"):  # «♻️ Вывоз мусора: бумага и органика (GFT)» — выставить с вечера
-        kinds = plan["waste"]
-        extra.append(("♻️", "Вывоз мусора", " и ".join(kinds) if len(kinds) <= 2
-                      else ", ".join(kinds[:-1]) + " и " + kinds[-1]))
     for line in plan.get("official") or []:  # «Код жёлтый KNMI — ветер, завтра с 10:00 до 18:00»
         extra.append(("⚠️", None, finish_dot(line)))
     for item in plan.get("concerts_soon") or []:  # «🎫 Через 3 дня: Muse · Ziggo Dome, Amsterdam»

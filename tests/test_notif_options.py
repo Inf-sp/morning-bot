@@ -46,8 +46,8 @@ def test_ns_only_severe_and_commute_hours(monkeypatch):
 def test_plan_hides_switched_off_blocks(monkeypatch):
     import plan
     _settings(monkeypatch, {"notif_opt_evening_weather_blocks": ["works"]})
-    out = plan._only_chosen("42", {"bike": "сухо 08:00–13:00", "waste": ["бумага"], "events": [1], "premieres": [1],
+    out = plan._only_chosen("42", {"bike": "сухо 08:00–13:00", "events": [1], "premieres": [1],
                                    "releases": [1], "concerts_soon": [1], "works": [1], "works_end": [1],
                                    "weather": {"line": "x", "take": ["зонт"]}})
-    assert out["bike"] == "" and out["waste"] == [] and out["events"] == [] and out["releases"] == []
+    assert out["bike"] == "" and out["events"] == [] and out["releases"] == []
     assert out["works"] == [1] and out["weather"]["take"] == []

@@ -170,7 +170,7 @@ def collect(cid, now=None) -> dict:
     plan = {"day": tomorrow, "city": place.get("city") or "", "cc": str(place.get("cc") or "").upper(),
             "flag": util.flag_from_cc(place.get("cc") or ""),
             "official": [], "holidays": [], "events": [], "premieres": [], "works": [], "works_end": [],
-            "concerts_soon": [], "releases": [], "waste": []}
+            "concerts_soon": [], "releases": []}
     data = _weather_data(place)
     plan.update(weather=weather_day(_weather_periods(data, now), _tomorrow_summary(data)),
                 light=daylight(place, tomorrow),
@@ -213,9 +213,6 @@ def collect(cid, now=None) -> dict:
         ongoing = {item.get("id") for item in plan["works"]}
         plan["works_end"] = [item for item in safe("works today", lambda: ns_alerts.todays_works(cid, now.date()))
                              if item.get("end") == now.date() and item.get("id") not in ongoing]
-        import waste
-        address = (store.get_settings(cid) or {}).get(waste.ADDRESS_KEY)
-        plan["waste"] = safe("waste", lambda: waste.on_day(address, tomorrow)) if address else []
     import leisure_concerts  # концерт твоего артиста через 2–3 дня — успеть с билетами и дорогой
     soon = safe("concerts", lambda: leisure_concerts.cached_favorite_concerts(cid, 10))
     plan["concerts_soon"] = [item for item in soon
@@ -239,7 +236,7 @@ def _tomorrow_premieres(cid, tomorrow) -> list:
     return [(kind, found[kind]) for kind in leisure_hub.TODAY_SECTIONS if kind in found]
 
 
-_BLOCK_FIELDS = {"bike": ("bike",), "waste": ("waste",), "events": ("events", "concerts_soon"),
+_BLOCK_FIELDS = {"bike": ("bike",), "events": ("events", "concerts_soon"),
                  "premieres": ("premieres", "week_premieres", "releases"), "works": ("works", "works_end")}
 
 
