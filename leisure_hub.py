@@ -1509,6 +1509,16 @@ WARM_PARTS = {
 }
 
 
+def expire_hub(cid):
+    """Админка: премьеры главного экрана — подобрать заново (фильм, релизы любимых); прежние — запас до пересборки."""
+    def change(profile):
+        for key in (_HUB_MOVIE_KEY, "hub_music_fav"):
+            if isinstance(profile.get(key), dict):
+                profile = {**profile, key: {**profile[key], "date": ""}}
+        return profile, None
+    store.mutate_profile(cid, change)
+
+
 def expire_part(cid, part):
     """Админка: кэши части Досуга устарели — прогрев соберёт её заново (а не вернёт дневной кэш)."""
     if part in ("premieres", "prem_movie"):  # фильм хаба — подобрать заново; прежний остаётся запасом
