@@ -160,8 +160,8 @@ def test_status_does_not_delete_message_whose_content_was_replaced():
     assert Message.deleted is False
 
 
-def test_start_training_replaces_learning_screen(monkeypatch):
-    """«Запустить тренировку»: задание-опрос приходит новым сообщением, экран Обучения убирается."""
+def test_start_training_keeps_learning_screen(monkeypatch):
+    """«Запустить тренировку»: тренировка приходит новым сообщением, экран Обучения остаётся."""
     import trainer
 
     class PollBot(_Bot):
@@ -189,4 +189,4 @@ def test_start_training_replaces_learning_screen(monkeypatch):
         pass
     Context.bot = bot
     asyncio.run(bot_callbacks.handle(Update(), Context(), None))
-    assert len(bot.sent) == 1 and message.deleted
+    assert len(bot.sent) == 1 and not message.deleted
