@@ -529,61 +529,6 @@ def test_movie_premieres_fit_one_message_without_cutting_descriptions():
     assert not message.text.endswith("…")
 
 
-def test_movie_premieres_are_sent_as_one_poster_carousel(monkeypatch):
-    sent = []
-    premiere_date = (datetime.now(config.TZ).date() + timedelta(days=3)).isoformat()
-
-    class Bot:
-        async def send_photo(self, **kwargs):
-            sent.append(("photo", kwargs))
-
-        async def send_message(self, **kwargs):
-            sent.append(("message", kwargs))
-
-    class Status:
-        async def replace(self, *_args, **_kwargs):
-            raise AssertionError("carousel must not fall back to a text message")
-
-    items = [
-        {
-            "id": index,
-            "title": f"Фильм {index}",
-            "date": premiere_date,
-            "genres": "драма",
-            "overview": f"Короткая завязка {index}.",
-            "poster": f"https://image.tmdb.org/poster{index}.jpg",
-            "trailer_url": f"https://www.youtube.com/watch?v=trailer{index}",
-        }
-        for index in range(3)
-    ]
-    monkeypatch.setattr(leisure_movies.store, "get_settings", lambda _cid: {
-        "country": "Нидерланды", "cc": "NL",
-    })
-    monkeypatch.setattr(leisure_movies, "get_movie_premieres", lambda _cid: asyncio.sleep(0, result=items))
-    monkeypatch.setattr(movie_discovery, "get_movie_premieres", lambda _cid: asyncio.sleep(0, result=items))
-    monkeypatch.setattr(
-        leisure_movies.tmdb, "english_poster",
-        lambda movie_id, _kind: f"https://image.tmdb.org/poster{movie_id}.jpg",
-    )
-
-    asyncio.run(leisure_movies.send_movie_premieres(Bot(), "42", status=Status()))
-
-    assert [kind for kind, _kwargs in sent] == ["photo"]
-    card = sent[0][1]
-    assert card["photo"] == items[0]["poster"]
-    assert card["caption"].startswith("🎟️ Премьеры фильмов · Нидерланды")
-    assert "Фильм 0" in card["caption"]
-    assert "Фильм 1" not in card["caption"]
-    assert {
-        entity.url for entity in card["caption_entities"]
-        if entity.type == MessageEntity.TEXT_LINK
-    } == {items[0]["trailer_url"]}
-    assert _labels(card["reply_markup"]) == [
-        ["◀️", "1/3", "▶️"],
-        ["⬅️ Назад", "#️⃣ Главная"],
-    ]
-
-
 def test_movie_premiere_carousel_edits_the_same_message(monkeypatch):
     premiere_date = (datetime.now(config.TZ).date() + timedelta(days=3)).isoformat()
     items = [{

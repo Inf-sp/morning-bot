@@ -162,7 +162,6 @@ def test_dictionary_home_does_not_wait_for_ai_migrations(monkeypatch):
         raise AssertionError("dictionary home must not wait for an AI migration")
 
     monkeypatch.setattr(learning_dictionary, "rebuild_dictionary_entries", forbidden)
-    monkeypatch.setattr(learning_dictionary, "migrate_dict_entries_for_srs", forbidden)
     monkeypatch.setattr(learning_dictionary, "_dict_lang_entries", lambda *_args: [])
     monkeypatch.setattr(dictionary_views, "_dict_lang_entries", lambda *_args: [])
 

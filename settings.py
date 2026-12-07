@@ -376,24 +376,6 @@ def settings_summary(cid) -> str:
     return f"{enabled} включено" + (f" · следующая — {upcoming}" if upcoming else "")
 
 
-def preferences_count_line(cid) -> str:
-    """Предпочтения на главном экране Настроек одной строкой: «Нидерландский A1–A2 · 4 кухни · 2 стиля · 5 жанров
-    музыки»; не выбрано — пункта нет; ничего — «не выбраны»."""
-    from ui.text import ru_plural
-    import leisure_music
-    parts = []
-    if store.learning_is_enabled(cid):
-        code = store.get_learning_language(cid) or "nl"
-        level = {"simple": "A1–A2", "hard": "B1+"}.get(store.get_level(cid, code), "")
-        parts.append(" ".join(part for part in (study_lang(cid).capitalize(), level) if part))
-    for count, forms in ((len(cuisine_labels(cid)), ("кухня", "кухни", "кухонь")),
-                         (len(style_groups(cid)), ("стиль", "стиля", "стилей")),
-                         (len(leisure_music._music_styles(cid)), ("жанр музыки", "жанра музыки", "жанров музыки"))):
-        if count:
-            parts.append(f"{count} {ru_plural(count, *forms)}")
-    return " · ".join(parts) or "не выбраны"
-
-
 def learning_line(cid) -> str:
     """«Нидерландский · Сложный (B1+)» или «не изучаю»."""
     from dictionary_seed_ui import LEVEL_LABELS
@@ -535,21 +517,6 @@ async def send_preferences(bot, cid, q=None):
             _log.debug("send_preferences: ignored error", exc_info=True)
     await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities,
                            reply_markup=markup, transient=True)
-
-
-class _NoKbBot:
-    """Обёртка для push-уведомлений: убирает кнопки, как в плановых уведомлениях."""
-    def __init__(self, bot):
-        self._bot = bot
-
-    def __getattr__(self, name):
-        orig = getattr(self._bot, name)
-        if name in ("send_message", "send_photo", "send_document", "send_animation", "send_chat_action"):
-            async def _w(*a, **kw):
-                kw.pop("reply_markup", None)
-                return await orig(*a, **kw)
-            return _w
-        return orig
 
 
 def send_failure_reason(error) -> tuple[str, bool]:

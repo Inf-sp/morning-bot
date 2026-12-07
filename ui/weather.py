@@ -27,7 +27,6 @@ MessageBuilder (section/line/warning/embed) — единый визуальны�
 from .builder import MessageBuilder, MessageSpec, from_html
 from util import cap_sentence, country_flag, flag_from_cc
 
-WEEK_FORECAST_BUTTON = "🗓️ Погода на неделю"
 
 
 def forecast_unavailable():

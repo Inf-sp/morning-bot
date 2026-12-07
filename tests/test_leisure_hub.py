@@ -472,16 +472,6 @@ def test_album_cliches_are_rejected_and_old_notes_ignored(monkeypatch):
     assert leisure_hub._album_notes() == {}
 
 
-def test_hub_shows_most_popular_on_monday_then_next_each_day():
-    import leisure_hub
-    from datetime import date
-    movies = [{"title": f"Фильм {i}", "popularity": i} for i in range(10)]
-    monday = date(2026, 10, 12)
-    picks = [leisure_hub._daily(movies, date.fromordinal(monday.toordinal() + d), 1, leisure_hub._popularity)[0]["title"]
-             for d in range(7)]
-    assert picks == [f"Фильм {i}" for i in (9, 8, 7, 6, 5, 4, 3)]  # топ-7 недели по популярности
-
-
 def test_old_series_list_without_genres_is_rebuilt():
     import leisure_hub
     from datetime import date
@@ -930,23 +920,6 @@ def test_movie_premiere_of_the_day_is_only_a_really_new_release():
     assert leisure_hub.is_new_release({"date": "2026-11-25"})  # старый кэш без поля — по дате проката
 
 
-def test_hub_lists_up_to_three_premieres_new_every_day():
-    from datetime import date
-    cards = [{"kind": "premiere", "premiere": kind, "name": f"{kind}{n}", "date": "2026-11-25", "meta": []}
-             for kind in ("movie", "music", "series") for n in range(3)]
-    today = date(2026, 11, 28)
-    first = [card["name"] for card in leisure_hub.pick_premieres(cards, today)]
-    second = [card["name"] for card in leisure_hub.pick_premieres(cards, date(2026, 11, 29))]
-    assert len(first) == 3 and len({name[:-1] for name in first}) == 3  # три разных вида
-    assert not set(first) & set(second)  # назавтра — другие
-    album = leisure_ui.today_week_premiere("music", {"title": "SUIATSU", "artist": "Stray Kids", "genre_label": "Поп",
-                                                     "date": "2026-11-25", "note": "Динамичный альбом с энергичными битами."})
-    lineup = leisure_hub.today_lineup({}, {"sections": {"music": [album]}}, today)
-    text = leisure_ui.leisure_today_screen(lineup).text
-    assert text.endswith("Премьеры:\n• SUIATSU (Stray Kids · Поп · 25 ноября)")  # без описания
-    assert lineup["fact"] and lineup["fact"] in text  # факт дня — под заголовком
-    assert "Выбор дня" not in text and "Статьи дня" not in text
-
 def test_movie_premieres_and_music_releases_are_separate_screens(monkeypatch):
     feed = [("movie", {"title": "Wicked", "date": "2026-11-25"}), ("music", {"title": "SUIATSU", "artist": "Stray Kids"}),
             ("series", {"name": "Нили", "release_date": "2026-11-26"})]
@@ -1065,33 +1038,6 @@ def test_empty_series_list_is_not_kept_for_a_week_and_screen_fetches_it(monkeypa
     monkeypatch.setattr(leisure_hub, "_refresh_favorite_releases", lambda _cid: None)
     asyncio.run(leisure_hub.send_week_premieres(None, "42", "series"))
     assert warmed == ["42"] and shown  # открытие пустых «Сериалов» само запускает сбор
-
-
-def test_today_screen_has_three_sections_of_up_to_three_and_changes_daily():
-    from datetime import date as _date
-    feed = [*[("movie", {"title": f"Фильм {n}", "release_date": "2026-11-25", "genres": ["crime", "comedy"],
-                         "country_label": "🇺🇸 США", "note": "Брэд Питт возвращается к роли."}) for n in range(5)],
-            ("series", {"name": "The Hunting Wives", "season_number": 2, "release_date": "2026-11-26",
-                        "genres": ["thriller"], "network": "Netflix", "note": "Тайны и интриги."}),
-            ("music", {"title": "Foreign Tongues", "artist": "The Rolling Stones", "genre_label": "рок",
-                       "date": "2026-11-27"})]
-    today = _date(2026, 11, 29)
-    feed[3][1]["popularity"] = 99  # самый интересный фильм недели — в понедельник
-    monday = leisure_hub.pick_today_sections(feed, _date(2026, 11, 30))
-    tuesday = leisure_hub.pick_today_sections(feed, _date(2026, 12, 1))
-    assert [item["title"] for item in monday["movie"]] == ["Фильм 3"]  # по одной премьере вида в день
-    assert monday["movie"] != tuesday["movie"] and len(monday["series"]) == len(monday["music"]) == 1
-    week = {leisure_hub.pick_today_sections(feed, _date(2026, 11, 30 + n) if n < 1 else _date(2026, 12, n))["movie"][0]
-            ["title"] for n in range(5)}
-    assert len(week) == 5  # за неделю — все пять фильмов, без повторов подряд
-    first = leisure_hub.pick_today_sections(feed, today, count=3)
-    sections = {kind: [leisure_ui.today_week_premiere(kind, item) for item in items] for kind, items in first.items()}
-    text = leisure_ui.leisure_today_screen({"fact": "Факт.", "sections": sections}).text
-    assert "Премьеры:\n• Фильм" in text and "(фильм · криминал · комедия · 25 ноября)\n" in text  # без страны
-    assert "\n• The Hunting Wives · 2 сезон (сериал · триллер · Netflix · 26 ноября)\n" in text
-    assert "\n• Foreign Tongues (The Rolling Stones · рок · 27 ноября)" in text
-    assert " — " not in text.split("Премьеры:", 1)[1] and text.count("Премьеры") == 1  # один список, без описаний
-    assert "Премьеры" not in leisure_ui.leisure_today_screen({"fact": "Факт."}).text  # пустой блок скрыт
 
 
 def test_hub_collects_a_missing_section_instead_of_showing_it_empty(monkeypatch):

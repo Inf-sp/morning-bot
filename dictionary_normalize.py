@@ -299,10 +299,7 @@ _DIFFICULTY_LEVELS = ("A1", "A2", "B1", "B2", "C1")
 
 def _extract_srs_fields(d):
     """Достаёт новые поля тренажёра (часть речи, конструкция, SRS-состояние по
-    умолчанию) из ответа AI. Общий парсер для добавления одной записи
-    (_normalize_dict_entry_full) и батч-миграции старых записей
-    (migrate_dict_entries_for_srs) — единый источник правды на формат этих
-    полей, чтобы не разойтись между двумя точками входа."""
+    умолчанию) из ответа AI — единый источник правды на формат этих полей."""
     import srs
     if not isinstance(d, dict):
         d = {}
@@ -643,8 +640,7 @@ def _entry_translation(item):
 
 
 def _entry_needs_srs_migration(item):
-    """True, если запись ещё не прошла батч-миграцию на новые поля тренажёра
-    (см. migrate_dict_entries_for_srs) — нет SRS-состояния вообще."""
+    """True, если у записи ещё нет SRS-состояния тренажёра."""
     return isinstance(item, dict) and "srs_due_at" not in item
 
 

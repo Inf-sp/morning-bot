@@ -52,7 +52,6 @@ CBS_FACTS_KEY = "cbs_facts.json"  # {город: {v, ts, facts[]}} — горо�
 CITY_STATS_KEY = "city_stats.json"  # {город|CC: {v, ts, facts[]}} — Eurostat, World Bank, воздух за месяц; неделя
 EVENT_NOTES_KEY = "event_notes.json"  # {название|дата: {ts, value}} — короткое описание события для «Событий», месяц
 # Автобусы у вокзала: остановки со словом в названии (Station Alkmaar и Station Alkmaar Noord — обе).
-BUS_STOP_NAME = os.environ.get("BUS_STOP_NAME", "Station").strip() or "Station"
 CUISINE_FACTS_KEY = "cuisine_facts.json"  # {кухня: {v, facts[]}} — факты о кухне сверх базы data/cuisine_facts.json
 DISH_HOW_KEY = "dish_how.json"  # {ключ блюда: короткое приготовление} — запасным блюдам меню дня (ночной прогрев)
 DISH_FACT_KEY = "dish_facts.json"  # {ключ блюда: факт о блюде} — под заголовком Кухни про блюдо дня (ИИ раз, навсегда)
@@ -83,7 +82,6 @@ CF_MODEL = (os.environ.get("CLOUDFLARE_MODEL", "@cf/meta/llama-3.1-8b-instruct-f
 CHAT_ID = os.environ.get("CHAT_ID", "")
 DATABASE_PATH = os.environ.get("DATABASE_PATH", "").strip()  # SQLite-файл KV на VM
 BACKUP_DIR = os.environ.get("BACKUP_DIR", "/var/backups/morning-bot")  # ежедневные копии базы на VM
-SERVICE_NAME = os.environ.get("SERVICE_NAME", "morning-bot")  # systemd-сервис бота (перезапуск из админки)
 # Старая PostgreSQL: нужна только скрипту tools/migrate_to_sqlite.py.
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip().strip("\"'")  # пробел, перевод строки или кавычки из env — не часть ключа

@@ -52,7 +52,6 @@ def test_old_refresh_button_returns_to_current_settings(monkeypatch):
 def test_settings_home_shows_city_language_and_summary(monkeypatch):
     sent = []
     monkeypatch.setattr(settings.store, "get_settings", lambda _cid: {"city": "Алкмар", "country": "Нидерланды"})
-    monkeypatch.setattr(settings, "preferences_count_line", lambda _cid: "Нидерландский B1+ · 1 кухня")
     monkeypatch.setattr(settings, "next_notification", lambda _cid: "Следующая: План на завтра сегодня в 20:00")
     monkeypatch.setattr(settings, "notif_on", lambda _cid, kind: kind == "evening_weather")
     monkeypatch.setattr(settings, "cuisines", lambda _cid: ["italian"])

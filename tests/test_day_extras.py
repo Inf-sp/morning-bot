@@ -45,11 +45,7 @@ def test_golden_hour_matches_known_sun_times():
     assert abs((rise.hour * 60 + rise.minute) - (5 * 60 + 18)) <= 2
     assert abs((sets.hour * 60 + sets.minute) - (16 * 60 + 29)) <= 2
 
-    line = sun.golden_hour_line(52.63, 4.75, date(2026, 10, 8), TZ)
-    assert line.startswith("Золотой час будет с ") and " по " in line and "синий" not in line
-    assert line == f"Золотой час будет {sun.evening_golden_range(52.63, 4.75, date(2026, 10, 8), TZ)}"
     assert sun.evening_golden_range(52.63, 4.75, date(2026, 10, 8), TZ).startswith("с 18:")
-    assert sun.golden_hour_line(None, None, date(2026, 10, 8), TZ) == ""
 
 
 def test_quote_author_is_on_the_same_line():

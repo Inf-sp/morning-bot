@@ -62,23 +62,6 @@ def _week_start(day, first=0):
     return day - timedelta(days=(day.weekday() - first) % 7)
 
 
-def _daily(items, today, count=1, popularity=None, first=0):
-    """Самые популярные за неделю по очереди: в первый день недели — первый, дальше каждый день следующий.
-
-    popularity — оценка популярности элемента (TMDb popularity); без неё — порядок
-    источника (у музыки это чарт). count — сколько показать в день. first — первый день недели
-    (0 — понедельник; у музыки — пятница).
-    """
-    items = list(items or [])
-    if popularity is not None:
-        items = sorted(items, key=lambda item: -float(popularity(item) or 0))
-    items = items[:_WEEK_TOP]
-    if len(items) <= count:
-        return items
-    start = (today - _week_start(today, first)).days * count
-    return [items[(start + index) % len(items)] for index in range(count)]
-
-
 def _popularity(item):
     return item.get("popularity") or item.get("ratings_count") or 0
 
@@ -677,52 +660,11 @@ def _music_pick(artist):
 _ROTATION_DEPTH = 3  # из каждого вида — до трёх ближайших карточек по кругу
 
 
-_TODAY_PREMIERES_MAX = 3  # «Премьеры недели» хаба — не больше трёх, каждый день другие
-
-
-def pick_premieres(cards, today, count=_TODAY_PREMIERES_MAX) -> list:
-    """Премьеры недели на сегодня: виды вперемешку (фильм, альбом, сериал — по кругу), каждый день следующие три
-    по кругу; в ленте уже первыми — любимые артисты и сериалы, затем популярное."""
-    by_kind = {}
-    for card in cards:
-        by_kind.setdefault(card.get("premiere"), []).append(card)
-    mixed = []
-    while any(by_kind.values()):
-        for kind in ("movie", "music", "series", *[kind for kind in by_kind if kind not in ("movie", "music", "series")]):
-            if by_kind.get(kind):
-                mixed.append(by_kind[kind].pop(0))
-    if len(mixed) <= count:
-        return mixed
-    start = today.toordinal() * count % len(mixed)
-    return [mixed[(start + offset) % len(mixed)] for offset in range(count)]
 
 
 TODAY_SECTIONS = ("movie", "series", "music")  # «Досуг»: премьеры фильмов, новые сериалы, альбомы
 
 
-_TODAY_PER_SECTION = 1  # «Досуг»: по одной премьере каждого вида в день
-
-
-def _interest(item) -> tuple:
-    """Насколько премьера интересна: любимый сериал или артист — первым, затем популярность и оценка."""
-    def number(key):
-        try:
-            return float(item.get(key) or 0)
-        except (TypeError, ValueError):
-            return 0.0
-    return (bool(item.get("favorite")), number("popularity"), number("rating"))
-
-
-def pick_today_sections(feed, today, count=_TODAY_PER_SECTION) -> dict:
-    """{вид: [пункт]} — план недели: премьеры каждого вида (лента разделов, premieres_feed) по интересу, в понедельник
-    самая интересная, дальше по дню недели следующая; премьер меньше семи — по кругу. Вида без премьер нет."""
-    sections = {}
-    for kind in TODAY_SECTIONS:
-        items = sorted((item for entry_kind, item in feed if entry_kind == kind), key=_interest, reverse=True)
-        if items:
-            start = today.weekday() * count % len(items)
-            sections[kind] = [items[(start + offset) % len(items)] for offset in range(min(count, len(items)))]
-    return sections
 
 
 _HUB_SERIES_MAX = 3  # новых сезонов в хабе — ближайшие
@@ -848,8 +790,8 @@ def leisure_fact(today) -> str:
 
 
 def today_options(cid, today) -> dict:
-    """{вид: [карточки]} из ленты «Событий» — готовые кэши, без сети и AI. «premieres» — до трёх премьер недели
-    на сегодня (pick_premieres)."""
+    """{вид: [карточки]} из ленты «Событий» — готовые кэши, без сети и AI; «sections» — личные премьеры хаба
+    (hub_premieres)."""
     import leisure_events
     try:
         cards = leisure_events.feed(cid)
