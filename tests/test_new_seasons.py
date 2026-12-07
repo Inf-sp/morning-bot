@@ -130,11 +130,13 @@ def test_hub_premieres_are_personal(monkeypatch):
         "hub_music_fav": {"items": [
             {"artist": "Muse", "title": "Old", "date": "2026-10-01"},  # больше месяца назад — нет
             {"artist": "Muse", "title": "Fresh", "date": "2026-11-28"},
-            {"artist": "Tokio Hotel", "title": "Soon", "date": "2026-12-20"}]}}
+            {"artist": "Tokio Hotel", "title": "Soon", "date": "2026-12-20"},
+            {"artist": "Muse", "title": "Far", "date": "2027-02-20"}]}}
     monkeypatch.setattr(leisure_hub.store, "get_profile", lambda _cid: profile)
     monkeypatch.setattr(leisure_hub, "_hidden", lambda *_a: set())
     monkeypatch.setattr(leisure_movies, "favorite_new_seasons", lambda *_a, **_k: [
-        {"name": "Severance", "season_number": 3, "release_date": "2026-12-13"}])
+        {"name": "Severance", "season_number": 3, "release_date": "2026-12-13"},
+        {"name": "Silo", "season_number": 4, "release_date": "2027-07-08"}])  # дальше следующего месяца — нет
     out = leisure_hub.hub_premieres("42", TODAY)
     assert [item["title"] for item in out["movie"]] == ["Dune: Part Three"]
     assert [item["name"] for item in out["series"]] == ["Severance"]  # только сезоны фильмотеки
