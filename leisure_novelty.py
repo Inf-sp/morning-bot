@@ -117,7 +117,7 @@ def card_keyboard(kind):
     """«Другой…» открывает выбор жанра под карточкой (там же следующая «Новинка»)."""
     return InlineKeyboardMarkup([
         # «Пропустить» — стандартного цвета: меняет кнопки на «Добавить в … / Не рекомендовать».
-        [InlineKeyboardButton("Пропустить", callback_data=f"nov_skip_{kind}")],
+        [InlineKeyboardButton("Уже слышал" if kind == "music" else "Уже видел", callback_data=f"nov_skip_{kind}")],
         [InlineKeyboardButton("Выбрать жанр", callback_data=f"nov_pick_{kind}")],
         [InlineKeyboardButton(_CONFIGURE_LABEL.get(kind, "🎚️ Настроить"), callback_data=f"lz_cfg_{kind}")],
         nav_row("m_leisure"),
