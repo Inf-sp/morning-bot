@@ -94,7 +94,7 @@ def test_reads_are_a_circular_feed_most_interesting_first(monkeypatch):
                         "Чёрная дыра растёт быстрее моделей.")
     assert [e.url for e in msg.entities if e.type == "text_link"][0] == "https://q.example/bh"
     rows = msg.reply_markup.inline_keyboard
-    assert [b.callback_data for b in rows[0]] == ["lz_reads_1"]  # первой строкой — «Следующая статья»
+    assert [b.callback_data for b in rows[0]] == ["lz_rdone_0"]  # первой строкой — «Следующая статья»
     assert rows[0][0].text == "Следующая статья" and [b.callback_data for b in rows[-1]] == ["m_leisure", "m_menu"]
     assert leisure_reads.top("42", date(2026, 10, 19)) == []
 
@@ -258,6 +258,12 @@ def test_announcements_are_not_shown_and_read_articles_leave_the_feed(monkeypatc
     profile["hub_reads"] = {"v": leisure_reads._VERSION, "date": today.isoformat(),
                             "themes": list(leisure_reads.themes("42")), "items": items}
     assert [item["link"] for item in leisure_reads.ranked("42")] == ["https://a", "https://d"]  # без объявлений
+    leisure_reads.mark_read("42", "https://a")
+    assert [item["link"] for item in leisure_reads.ranked("42")] == ["https://d"]
+    assert not leisure_reads.all_read("42")
+    leisure_reads.mark_read("42", "https://d")
+    assert leisure_reads.ranked("42") == [] and leisure_reads.all_read("42")
+    assert "прочитаны" in leisure_ui.reads_card([], done=True).text
 
 
 def test_recipes_are_not_articles_and_discoveries_rank_higher():
@@ -368,3 +374,27 @@ def test_morning_digest_sends_up_to_three_without_repeats(monkeypatch):
     assert leisure_reads.digest("42") == []  # нечего показать — рассылки нет
     text = leisure_ui.reads_digest(first).text
     assert text.startswith("📰 Статьи дня\n\nСтатья 0\nQuanta\nО чём.\n\nСтатья 1")
+
+
+def test_next_article_marks_current_read_and_says_when_all_are_read(monkeypatch):
+    import asyncio
+    import leisure_hub
+    profile = _profile(monkeypatch)
+    today = datetime.now(config.TZ).date()
+    base = {"image": "https://img/x.jpg", "about": "Краткое содержание.", "source": "Quanta"}
+    items = [{**base, "title": "Первая", "original_title": "First", "link": "https://a"},
+             {**base, "title": "Вторая", "original_title": "Second", "link": "https://b"}]
+    profile["hub_reads"] = {"v": leisure_reads._VERSION, "date": today.isoformat(),
+                            "themes": list(leisure_reads.themes("42")), "items": items}
+    shown = []
+
+    async def show(_bot, _cid, msg, _image, _q=None):
+        shown.append(msg.text)
+
+    monkeypatch.setattr(leisure_hub, "_show_card", show)
+    monkeypatch.setattr(leisure_reads, "build", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("no build")))
+    first = leisure_reads.ranked("42")[0]["link"]
+    asyncio.run(leisure_hub.read_done(None, "42", "0"))
+    assert first in profile["hub_reads"]["read"] and len(leisure_reads.ranked("42")) == 1
+    asyncio.run(leisure_hub.read_done(None, "42", "0"))
+    assert "Все статьи на сегодня прочитаны" in shown[-1]
