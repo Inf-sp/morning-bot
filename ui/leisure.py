@@ -42,20 +42,19 @@ FAVORITE_LIST_PAGE = 12  # названий на странице жанра «�
 
 
 def favorite_genre_list(icon, genre, titles, page, *, prompt, card_cb, list_cb, back):
-    """Жанр «Моей фильмотеки» списком: листание ← → сверху, названия кнопками в один столбец, нажатие открывает
+    """Жанр «Моей фильмотеки» списком: названия кнопками в один столбец, ниже листание ← →, нажатие открывает
     карточку. card_cb(index) и list_cb(page) дают callback_data. Возвращает (MessageSpec, клавиатура)."""
     pages = max(1, -(-len(titles) // FAVORITE_LIST_PAGE))
     page = max(0, min(int(page), pages - 1))
     start = page * FAVORITE_LIST_PAGE
-    rows = []
+    rows = [[InlineKeyboardButton(title[:40], callback_data=card_cb(start + offset))]
+            for offset, title in enumerate(titles[start:start + FAVORITE_LIST_PAGE])]
     if pages > 1:
         rows.append([
             InlineKeyboardButton("◀️", callback_data=list_cb((page - 1) % pages)),
             InlineKeyboardButton(f"{page + 1}/{pages}", callback_data="noop"),
             InlineKeyboardButton("▶️", callback_data=list_cb((page + 1) % pages)),
         ])
-    rows += [[InlineKeyboardButton(title[:40], callback_data=card_cb(start + offset))]
-             for offset, title in enumerate(titles[start:start + FAVORITE_LIST_PAGE])]
     rows.append(nav_row(back))
     b = MessageBuilder()
     b.section(f"{icon} {genre} · {len(titles)}")
