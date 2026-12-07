@@ -261,6 +261,13 @@ class StatusManager:
     async def replace(self, text, **kwargs):
         await self._cancel()
         if self.mode == "inline":
+            photo = self.message is not None and getattr(self.message, "text", None) is None and bool(
+                getattr(self.message, "photo", None))
+            if photo and not self.preserve_message and self.bot is not None and self.cid is not None:
+                # Экран с фото текстом не правится — новый экран отдельным сообщением (прежнее убирает роутер).
+                await self.bot.send_message(chat_id=self.cid, text=text, **kwargs)
+                self._finalized = True
+                return True
             if self.preserve_message and self.bot is not None and self.cid is not None:
                 try:
                     await self.bot.send_message(chat_id=self.cid, text=text, **kwargs)

@@ -68,7 +68,7 @@ def test_labels_follow_the_button_contract():
             assert text not in ("Настроить", "Добавить", "Меню"), (name, button.text)
             assert not text.startswith("Мои ") and not text.startswith("Моё "), (name, button.text)
     labels = [b.text for b in _buttons(_screens()["films"])]
-    assert "🎚️ Настроить фильмотеку" in labels and "Подобрать другой" in labels
+    assert "🎚️ Настроить фильмотеку" in labels and "Найти другой фильм" in labels
     assert cleanup.COLLECTIONS["cinema_favorites"]["title"] == "🎚️ Моя фильмотека"
     assert cleanup.COLLECTIONS["cinema_favorites"]["add_button"][0] == "✅ Добавить в фильмотеку"
     assert cleanup.COLLECTIONS["music_favorite_artists"]["title"] == "🎚️ Моя музыка"

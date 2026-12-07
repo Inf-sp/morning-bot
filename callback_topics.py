@@ -20,7 +20,7 @@ STATUS_TOPIC_PREFIXES = (
 # Только эти главные экраны могут запустить долгую работу и безопасно блокируются
 # на несколько секунд при повторном нажатии той же inline-кнопки.
 LONG_HOME_CALLBACKS = frozenset({
-    "m_myday", "m_wardrobe", "m_food",
+    "m_myday", "m_wardrobe", "m_food", "m_learn", "m_leisure", "m_settings",
 })
 
 
