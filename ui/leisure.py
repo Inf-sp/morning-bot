@@ -983,16 +983,17 @@ def trip_country_screen(place, about=(), useful="", flag="") -> MessageSpec:
     return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("m_leisure")]))
 
 
-def reads_card(items, index=0) -> MessageSpec:
+def reads_card(items, index=0, done=False) -> MessageSpec:
     """«📰 Статьи» лентой, как «Премьеры»: «📰 **Заголовок**» ссылкой на статью, «Quanta · 21 ноября · EN · 8 мин»
     (дата публикации, год — если не текущий), краткое содержание по-русски;
-    «Следующая статья» — по кругу по набору дня (lz_reads_<n>), «Назад» — в хаб. Картинку-превью прикладывает обработчик."""
+    «Следующая статья» (lz_rdone_<n>) — текущая прочитана, на её месте следующая; всё прочитано (done) — так и пишем; «Назад» — в хаб. Картинку-превью прикладывает обработчик."""
     b = MessageBuilder()
     items = [item for item in items or () if str(item.get("title") or "").strip()
              and str(item.get("link") or "").startswith("http")]
     if not items:
         b.title("📰 Статьи")
-        b.line("Статьи на сегодня ещё собираются — загляни чуть позже.")
+        b.line("Все статьи на сегодня прочитаны — новые появятся завтра." if done
+               else "Статьи на сегодня ещё собираются — загляни чуть позже.")
         return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("m_leisure")]))
     index %= len(items)
     item = items[index]
@@ -1009,8 +1010,7 @@ def reads_card(items, index=0) -> MessageSpec:
         b.spacer()
         b.line(_finish_sentence(about))
     rows = []
-    if len(items) > 1:
-        rows.append([InlineKeyboardButton("Следующая статья", callback_data=f"lz_reads_{(index + 1) % len(items)}")])
+    rows.append([InlineKeyboardButton("Следующая статья", callback_data=f"lz_rdone_{index}")])  # текущая — прочитана
     rows.append([InlineKeyboardButton("🎚️ Настроить досуг", callback_data="lz_rt")])  # темы статей
     rows.append(nav_row("m_leisure"))
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))

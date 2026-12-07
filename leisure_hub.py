@@ -1002,6 +1002,9 @@ async def send_reads(bot, cid, arg="", q=None):
     (lz_read_next) из истории чата открывает первую карточку."""
     import leisure_reads
     items = await asyncio.to_thread(leisure_reads.ranked, cid)
+    if not items and await asyncio.to_thread(leisure_reads.all_read, cid):  # всё прочитано — набор не пересобираем
+        await _show_card(bot, cid, leisure_ui.reads_card([], done=True), "", q)
+        return
     if not items and time.time() - _READS_EMPTY.get(str(cid), 0) >= _READS_EMPTY_PAUSE:
         try:
             await asyncio.wait_for(asyncio.to_thread(leisure_reads.build, cid), _READS_WAIT)
@@ -1019,6 +1022,17 @@ async def send_reads(bot, cid, arg="", q=None):
             _log.info("reads screen: summaries not ready cid=%s", cid)
     image = str(items[index].get("image") or "") if items else ""
     await _show_card(bot, cid, leisure_ui.reads_card(items, index), image if image.startswith("https://") else "", q)
+
+
+async def read_done(bot, cid, arg="", q=None):
+    """«Следующая статья» (lz_rdone_<n>): статья n прочитана и уходит из ленты, на её месте — следующая."""
+    import leisure_reads
+    items = await asyncio.to_thread(leisure_reads.ranked, cid)
+    if items and str(arg).isdigit():
+        index = int(arg) % len(items)
+        await asyncio.to_thread(leisure_reads.mark_read, cid, items[index].get("link"))
+        arg = str(index)  # та же позиция — теперь там следующая статья
+    await send_reads(bot, cid, arg, q)
 
 
 _DIGEST_BUILD_WAIT = 90  # утренняя рассылка: набор не собрался ночью — собираем сейчас, но не дольше

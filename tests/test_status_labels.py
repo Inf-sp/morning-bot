@@ -205,6 +205,7 @@ def test_waiting_indicator_stops_when_handler_shows_new_screen(monkeypatch):
 
 def test_next_article_waiting_says_loading_article():
     assert bot_callbacks._status_stages("lz_reads_1")[0][1] == "📰 Загружаю статью..."
+    assert bot_callbacks._status_stages("lz_rdone_1")[0][1] == "📰 Загружаю статью..."
     assert bot_callbacks._status_stages("lz_reads")[0][1] == "📰 Листаю журналы..."
 
 

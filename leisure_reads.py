@@ -521,6 +521,27 @@ def top(cid, today=None, limit=_TOP) -> list:
     return [dict(item) for _, item in ranked[:limit]]
 
 
+def mark_read(cid, link) -> None:
+    """«Следующая статья»: прочитанная уходит из ленты дня и не вернётся (она уже в «показанных» на 30 дней)."""
+    def mutate(profile):
+        entry = dict(profile.get(PROFILE_KEY) or {})
+        entry["read"] = [*(entry.get("read") or []), link][-50:]
+        return {**profile, PROFILE_KEY: entry}, None
+    if link:
+        store.mutate_profile(cid, mutate)
+
+
+def all_read(cid, today=None) -> bool:
+    """Набор дня есть, и все его готовые статьи прочитаны — экран не пересобирает набор, а говорит «всё прочитано»."""
+    today = today or datetime.now(config.TZ).date()
+    saved = (store.get_profile(cid) or {}).get(PROFILE_KEY) or {}
+    if (saved.get("date") != today.isoformat() or saved.get("v") != _VERSION
+            or tuple(saved.get("themes") or _DEFAULT_THEMES) != themes(cid)):
+        return False
+    links = [item.get("link") for item in saved.get("items") or [] if ready(item)]
+    return bool(links) and set(links) <= set(saved.get("read") or [])
+
+
 DIGEST_SENT_KEY = "reads_digest_sent"  # профиль: ссылки статей, уже пришедших утренней рассылкой (последние 300)
 _DIGEST_MAX = 3
 _DIGEST_KEEP = 300
