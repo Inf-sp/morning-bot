@@ -33,3 +33,28 @@ def test_seen_goes_to_watched_list_and_opens_next(monkeypatch):
     asyncio.run(movie_recommendation.movie_seen(None, "42", 0, kind="tv"))
     asyncio.run(movie_recommendation.movie_seen(None, "42", 0, kind="tv"))
     assert saved[config.MOVIE_SEEN_KEY] == ["Dark"] and advanced == ["tv", "tv"]  # без дублей, сразу следующий
+
+
+def test_premiere_card_has_skip_menu_for_movies_and_series():
+    from ui import leisure as leisure_ui
+    feed = [("series", {"name": "Dark", "release_date": "2026-12-10"})]
+    card = _rows(leisure_ui.premiere_card(feed, 0, "s").reply_markup)
+    assert card[0] == [("Пропустить", None, "lz_prem_skip_s_0")]  # стандартного цвета, сверху
+    music = _rows(leisure_ui.premiere_card([("music", {"artist": "A", "title": "B"})], 0, "m").reply_markup)
+    assert all(button[0] != "Пропустить" for row in music for button in row)  # у музыки — нет
+    reasons = _rows(leisure_ui.premiere_skip_kb("s", "0"))
+    assert [row[0] for row in reasons] == [("Добавить в фильмотеку", "success", "lz_prem_love_s_0"),
+                                           ("Уже видел", "danger", "lz_prem_seen_s_0"), ("Назад", "primary", "lz_prem_s_0")]
+
+
+def test_premiere_love_and_seen_go_to_lists_without_duplicates(monkeypatch):
+    import leisure_hub
+    saved = {}
+    monkeypatch.setattr(leisure_hub.store, "get_list", lambda key, cid: saved.get(key, []))
+    monkeypatch.setattr(leisure_hub.store, "add_to_list", lambda key, cid, value: saved.setdefault(key, []).append(value))
+    leisure_hub._keep_premiere("42", "series", {"name": "Dark"}, "love")
+    leisure_hub._keep_premiere("42", "series", {"name": "Dark"}, "love")
+    leisure_hub._keep_premiere("42", "movie", {"title": "Dune"}, "seen")
+    assert saved == {config.FAVORITE_MOVIES_KEY: ["Dark"], config.MOVIE_SEEN_KEY: ["Dune"]}
+    assert leisure_hub._premiere_section("love_k_3") == ("k", "3", "love")
+    assert leisure_hub._premiere_section("x_s_2") == ("s", "2", "x")

@@ -1341,6 +1341,20 @@ _SECTION_SETTINGS = {"k": ("🎚️ Настроить фильмотеку", "m
                      "m": ("🎚️ Настроить мою музыку", "artist_favorites")}
 
 
+_PREMIERE_SKIP = ("k", "s")  # «Пропустить» — у премьер фильмов и сериалов
+
+
+def premiere_skip_kb(section, index) -> InlineKeyboardMarkup:
+    """После «Пропустить» под премьерой: зелёная «Добавить в фильмотеку» и красная «Уже видел» — премьера уходит,
+    на её месте следующая; «Назад» — прежняя карточка."""
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("✅ Добавить в фильмотеку", callback_data=f"lz_prem_love_{section}_{index}")],
+        [InlineKeyboardButton("Уже видел", callback_data=f"lz_prem_seen_{section}_{index}",
+                              api_kwargs={"style": "danger"})],
+        [InlineKeyboardButton("⬅️ Назад", callback_data=f"lz_prem_{section}_{index}")],
+    ])
+
+
 def premiere_card(feed, index=0, section="k") -> MessageSpec:
     """Карточка премьер раздела (feed — [(вид, пункт)]): Кино (section «k» — фильмы и сериалы) или Музыка («m» —
     релизы). «🎬 **Имя**» ссылкой, первой в метаданных — что это (Фильм, Сериал, Музыкальный альбом), описание в
@@ -1381,8 +1395,11 @@ def premiere_card(feed, index=0, section="k") -> MessageSpec:
     if about:
         b.spacer()
         b.line(about)
-    # Листание, ниже — кнопки раздела. «Пропустить» под премьерой убрана; старые lz_prem_x_* из истории работают.
+    # Сверху у фильмов и сериалов — «Пропустить» стандартного цвета: меняет кнопки на «Добавить в фильмотеку / Уже
+    # видел» (как у карточки фильма); дальше листание и кнопки раздела. Старые lz_prem_x_* из истории работают.
     rows = []
+    if section in _PREMIERE_SKIP:
+        rows.append([InlineKeyboardButton("Пропустить", callback_data=f"lz_prem_skip_{section}_{index}")])
     if len(feed) > 1:
         rows.append([
             InlineKeyboardButton("◀️", callback_data=f"lz_prem_{section}_{(index - 1) % len(feed)}"),

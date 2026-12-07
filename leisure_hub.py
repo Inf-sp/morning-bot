@@ -488,6 +488,20 @@ def _hidden(cid, stop_kind) -> set:
     return {_identity(value) for value in recommendation_stoplist.values(cid, stop_kind)}
 
 
+def _keep_premiere(cid, kind, item, how):
+    """Премьера фильма или сериала — в «Мою фильмотеку» (how="love") или в «Смотрел» ("seen"), без дублей."""
+    from leisure_collection import movie_title_for_lookup
+    title = " ".join(str((item.get("name") if kind == "series" else item.get("title")) or item.get("name") or "")
+                     .split())
+    if not title or kind not in ("movie", "series"):
+        return
+    key = config.FAVORITE_MOVIES_KEY if how == "love" else config.MOVIE_SEEN_KEY
+    have = {movie_title_for_lookup(str(value.get("value") if isinstance(value, dict) else value)).casefold()
+            for value in store.get_list(key, cid)}
+    if movie_title_for_lookup(title).casefold() not in have:
+        store.add_to_list(key, cid, title)
+
+
 def hide_premiere(cid, kind, item):
     """«Пропустить» под премьерой: в стоп-лист навсегда — по названию, как «Новинка»."""
     import recommendation_stoplist
@@ -1175,8 +1189,9 @@ PREMIERE_SECTIONS = {"k": ("movie",), "s": ("series",), "m": ("music",)}
 def _premiere_section(arg) -> tuple:
     """lz_prem_* → (раздел, номер, пропустить): «movie» / «k_3» — Фильмы, «series» / «s_3» — Сериалы, «music» /
     «m_3» — Музыка, «x_k_3» — «Пропустить»; старые «3», «x_3» и голая lz_prem — Фильмы."""
-    skip = arg.startswith("x_")
-    arg = arg[2:] if skip else arg
+    skip = next((mark for mark in ("x_", "love_", "seen_") if arg.startswith(mark)), "")
+    arg = arg[len(skip):]
+    skip = skip.rstrip("_")  # "x" — пропустить, "love" — в фильмотеку, "seen" — уже видел
     head, _sep, rest = arg.partition("_")
     if head in PREMIERE_SECTIONS:
         return head, rest, skip
@@ -1204,7 +1219,10 @@ async def send_week_premieres(bot, cid, arg="", q=None):
         except Exception:
             _log.warning("series premieres: refresh on open failed cid=%s", cid, exc_info=True)
     if skip and feed and number.isdigit():  # «Пропустить»: премьера уходит навсегда, на её месте — следующая
-        await asyncio.to_thread(hide_premiere, cid, *feed[int(number) % len(feed)])
+        kind, item = feed[int(number) % len(feed)]
+        if skip in ("love", "seen"):  # «Добавить в фильмотеку» / «Уже видел» — в свой список
+            await asyncio.to_thread(_keep_premiere, cid, kind, item, skip)
+        await asyncio.to_thread(hide_premiere, cid, kind, item)
         full, feed = await load()
     if any(not item.get("note") for _kind, item in full):
         task = _NOTES_TASKS.get(str(cid))
