@@ -456,7 +456,11 @@ async def refresh_card(bot, cid, key, q=None):
     if not label:
         await send_card_refresh_menu(bot, cid, q, status="⚠️ Карточка не найдена.")
         return
+    import tracking
     import util
+    # Сборка из админки — долгая по смыслу (идёт с плашкой): без лимита нажатия в 10 с, иначе запросы к TMDb
+    # и другим источникам через 10 с перестают уходить, и сборка «успешно» сохраняет пустоту.
+    tracking.detach_action()
     status = None
     if q is not None:
         # Зелёная плашка ожидания под меню, как в разделах, пока карточка собирается.
