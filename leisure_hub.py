@@ -728,20 +728,23 @@ def _end_of_next_month(today):
 
 def hub_premieres(cid, today) -> dict:
     """«Премьеры» главного экрана Досуга из кэшей, без сети: {вид: [пункты]}.
-    movie — один фильм по вкусу с премьерой в этом или следующем месяце (_warm_hub_movie);
+    Всё — не дальше конца следующего месяца: «Укрытие» через полгода здесь ещё не показывается.
+    movie — один фильм по вкусу (_warm_hub_movie);
     series — новые сезоны сериалов фильмотеки с известной датой (другие новые сериалы здесь не показываются);
     music — альбомы любимых артистов: вышедшие за месяц и анонсированные, ближайшие к сегодня. Пусто — вида нет."""
     out = {}
+    horizon = _end_of_next_month(today).isoformat()
     saved = (store.get_profile(cid) or {}).get(_HUB_MOVIE_KEY) or {}
     movie = saved.get("item") if isinstance(saved.get("item"), dict) else None
-    if movie and today.isoformat() <= str(movie.get("date") or "")[:10] <= _end_of_next_month(today).isoformat():
+    if movie and today.isoformat() <= str(movie.get("date") or "")[:10] <= horizon:
         out["movie"] = [movie]
-    seasons = leisure_movies.favorite_new_seasons(cid, fetch=False, today=today)[:_HUB_SERIES_MAX]
+    seasons = [item for item in leisure_movies.favorite_new_seasons(cid, fetch=False, today=today)
+               if str(item.get("release_date") or "")[:10] <= horizon][:_HUB_SERIES_MAX]
     if seasons:
         out["series"] = seasons
     fav = (store.get_profile(cid) or {}).get("hub_music_fav") or {}
     since = (today - timedelta(days=_HUB_RECENT_DAYS)).isoformat()
-    until = (today + timedelta(days=_HUB_UPCOMING_DAYS)).isoformat()
+    until = horizon
     hidden = _hidden(cid, "album")
 
     def distance(item):
