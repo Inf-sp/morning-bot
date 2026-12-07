@@ -631,7 +631,7 @@ def test_admin_refreshes_one_leisure_part_like_reads(monkeypatch):
     assert forced == [True] and ran == []  # только статьи, заново; концерты не трогаем
     assert "✅ 🍿 Статьи — собрано." in bot.sent[0]["text"]
     callbacks = [b.callback_data for row in bot.sent[0]["reply_markup"].inline_keyboard for b in row]
-    assert callbacks[:3] == ["adm_refresh_card_leisure", "adm_refresh_card_lz_cards", "adm_refresh_card_lz_reads"]
+    assert callbacks[:3] == ["adm_refresh_card_leisure", "adm_refresh_card_lz_hub", "adm_refresh_card_lz_premieres"]
 
 
 def test_admin_builds_week_premieres_and_shows_counts(monkeypatch):
@@ -655,7 +655,7 @@ def test_admin_builds_week_premieres_and_shows_counts(monkeypatch):
     asyncio.run(admin.refresh_card(bot, "42", "lz_premieres"))
 
     assert steps[:2] == ["movies", ("expire", "premieres")] and steps[2] == leisure_hub.WARM_PARTS["premieres"]
-    assert "✅ 🍿 Премьеры недели целиком — собрано: 23–29 ноября: фильмов 5 · сериалов 3 · альбомов 2" in bot.sent[0]["text"]
+    assert "✅ 🍿 Премьеры — собрано: 23–29 ноября: фильмов 5 · сериалов 3 · альбомов 2" in bot.sent[0]["text"]
 
 
 def test_series_category_builds_only_series_without_chat_draft(monkeypatch):
@@ -755,3 +755,25 @@ def test_admin_build_retires_current_day_cards_so_new_ones_are_picked(monkeypatc
     # Текущие фильм и сериал — в показанные, артист — в недавние: подбор после сброса не вернёт их же.
     assert shown == ["Карточка movie", "Карточка tv"] and remembered == ["Muse"] and cleared == ["42"]
     assert ("42", "movie") not in leisure_hub._CARDS_TRIED
+
+
+def test_admin_builds_only_leisure_main_screen(monkeypatch):
+    import leisure_hub
+    import leisure_movies
+    steps = []
+
+    async def warm(name):
+        steps.append(name)
+
+    monkeypatch.setattr(leisure_hub, "expire_hub", lambda _cid: steps.append("expire"))
+    monkeypatch.setattr(leisure_hub, "_warm_hub_movie", lambda _cid: warm("movie"))
+    monkeypatch.setattr(leisure_hub, "_warm_favorite_releases", lambda _cid: warm("music"))
+    monkeypatch.setattr(leisure_movies, "favorite_new_seasons_report", lambda _cid, force=False: steps.append(("series", force)))
+    monkeypatch.setattr(leisure_hub, "hub_premieres", lambda *_a: {"movie": [{}], "series": [{}, {}], "music": [{}]})
+    monkeypatch.setattr(leisure_hub, "warm_hub_cache", lambda *_a, **_k: steps.append("whole"))
+    bot = RecordingBot()
+
+    asyncio.run(admin.refresh_card(bot, "42", "lz_hub"))
+
+    assert steps == ["expire", "movie", ("series", True), "music"]  # только главный экран, не весь Досуг
+    assert "✅ 🍿 Главный экран — собрано: фильм 1 · сезонов 2 · альбомов 1" in bot.sent[0]["text"]

@@ -261,17 +261,17 @@ _REFRESH_CARDS = (
 )
 
 
-# Досуг по частям: «Весь Досуг» и отдельные части (leisure_hub.WARM_PARTS).
+# Досуг по экранам: «Весь Досуг» и что видит пользователь (leisure_hub.WARM_PARTS). Категории премьер
+# (prem_movie / prem_series / prem_music) кнопками не показываются, но старые кнопки работают.
 _LEISURE_PARTS = (
-    ("cards", "Карточки дня: фильм, сериал, артист"),
+    ("hub", "Главный экран"),
+    ("premieres", "Премьеры"),
+    ("cards", "Фильм, сериал и артист дня"),
     ("reads", "Статьи"),
-    ("premieres", "Премьеры недели целиком"),
-    ("prem_movie", "Премьеры фильмов"),
-    ("prem_series", "Новые сериалы"),
-    ("prem_music", "Новые альбомы"),
     ("concerts", "Концерты"),
-    ("events", "События"),
+    ("events", "События города"),
 )
+_LEISURE_OLD_PARTS = (("prem_movie", "Премьеры фильмов"), ("prem_series", "Новые сериалы"), ("prem_music", "Новые альбомы"))
 
 
 async def send_card_refresh_menu(bot, cid, q=None, *, status=""):
@@ -292,8 +292,9 @@ async def send_leisure_refresh_menu(bot, cid, q=None, *, status=""):
     rows += [[InlineKeyboardButton(label, callback_data=f"adm_refresh_card_lz_{key}")] for key, label in _LEISURE_PARTS]
     rows.append(nav_row("adm_refresh_cards"))
     await _show(bot, cid, ui.card_refresh_menu(status, title="🍿 Сборка Досуга",
-                                               hint="Весь Досуг или одна часть — соберётся заново прямо сейчас, "
-                                                    "без сохранённого."),
+                                               hint="Главный экран — премьеры хаба: фильм по вкусу, новые сезоны "
+                                                    "фильмотеки, альбомы любимых артистов. Остальное — свои экраны. "
+                                                    "Собирается заново прямо сейчас."),
                 InlineKeyboardMarkup(rows), q)
 
 
@@ -301,6 +302,8 @@ async def _refresh_leisure_part(cid, part, progress=None):
     """Часть Досуга — по-настоящему заново: кэш части сбрасывается до прогрева (иначе прогрев отдал бы дневной).
     Категория премьер (prem_*) — только свои источники и описания."""
     import leisure_hub
+    if part == "hub":
+        return await _refresh_leisure_hub(cid, progress)
     if part == "cards":
         leisure_hub.retire_day_cards(cid)  # фильм, сериал и артист дня — по-настоящему новые, не те же
     elif part == "concerts":
@@ -326,6 +329,25 @@ async def _refresh_leisure_part(cid, part, progress=None):
         leisure_hub.failed_steps[str(cid)] = ["ничего не собралось, источники не ответили"]
         return False
     return ok
+
+
+async def _refresh_leisure_hub(cid, progress=None):
+    """«Главный экран» Досуга: только его премьеры — фильм по вкусу, новые сезоны фильмотеки (все заново), релизы
+    любимых артистов. Итог — что увидит пользователь: «фильм 1 · сезонов 2 · альбомов 3»."""
+    import leisure_hub
+    import leisure_movies
+    leisure_hub.expire_hub(cid)
+    await _step(progress, "фильм по вкусу", lambda: leisure_hub._warm_hub_movie(cid))
+    await _step(progress, "новые сезоны", lambda: asyncio.to_thread(
+        leisure_movies.favorite_new_seasons_report, cid, force=True))
+    await _step(progress, "релизы любимых артистов", lambda: leisure_hub._warm_favorite_releases(cid))
+    shown = await asyncio.to_thread(leisure_hub.hub_premieres, cid, leisure_hub._today_and_cc(cid)[0])
+    if not shown:
+        leisure_hub.failed_steps[str(cid)] = ["ничего не собралось, источники не ответили"]
+        return False
+    _BUILT_NOTES[str(cid)] = " · ".join(f"{label} {len(shown[kind])}" for kind, label in (
+        ("movie", "фильм"), ("series", "сезонов"), ("music", "альбомов")) if shown.get(kind))
+    return True
 
 
 _BUILT_NOTES = {}  # итог сборки для админа: «фильмов 5 · сериалов 3 · альбомов 2»
@@ -428,7 +450,8 @@ async def _refresh_card_cache(cid, key, bot=None, progress=None):
 
 
 async def refresh_card(bot, cid, key, q=None):
-    labels = {**dict(_REFRESH_CARDS), **{f"lz_{part}": f"🍿 {name}" for part, name in _LEISURE_PARTS}}
+    labels = {**dict(_REFRESH_CARDS),
+              **{f"lz_{part}": f"🍿 {name}" for part, name in (*_LEISURE_PARTS, *_LEISURE_OLD_PARTS)}}
     label = labels.get(key)
     if not label:
         await send_card_refresh_menu(bot, cid, q, status="⚠️ Карточка не найдена.")
