@@ -820,13 +820,13 @@ def test_recommendation_cards_have_no_refresh_label():
         assert all("По жанру" not in b.text for row in keyboard.inline_keyboard for b in row)
         assert keyboard.inline_keyboard[-1][0].callback_data in ("lz_prem_movie", "lz_prem_music")  # в свой раздел
     # «Пропустить» — стандартного цвета, первой строкой; меняет кнопки на «Добавить в … / Уже видел».
-    for keyboard, callback in (
-        (leisure_movies._movie_kb(3), "movie_skip_3"),
-        (leisure_movies._movie_kb(3, kind="tv"), "tv_skip_3"),
-        (leisure_music._listen_kb(), "listen_skip"),
+    for keyboard, label, callback in (
+        (leisure_movies._movie_kb(3), "Уже видел", "movie_skip_3"),
+        (leisure_movies._movie_kb(3, kind="tv"), "Уже видел", "tv_skip_3"),
+        (leisure_music._listen_kb(), "Уже слышал", "listen_skip"),
     ):
         dislike = keyboard.inline_keyboard[0][0]
-        assert (dislike.text, dislike.callback_data) == ("Пропустить", callback)
+        assert (dislike.text, dislike.callback_data) == (label, callback)
         assert not dislike.api_kwargs  # стандартного цвета
         # «Настроить» на карточках нет — библиотека настраивается из хаба.
         assert all("Настроить" not in b.text for row in keyboard.inline_keyboard for b in row)

@@ -401,7 +401,7 @@ async def listen_seen(bot, cid, *, status=None):
 def _listen_kb():
     return InlineKeyboardMarkup([
         # «Пропустить» — стандартного цвета: меняет кнопки на «Добавить в мою музыку / Не рекомендовать».
-        [InlineKeyboardButton("Пропустить", callback_data="listen_skip")],
+        [InlineKeyboardButton("Уже слышал", callback_data="listen_skip")],
         [InlineKeyboardButton("Выбрать жанр", callback_data="music_pick")],
         nav_row("lz_prem_music"),  # «Назад» — в Музыку
     ])

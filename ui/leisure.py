@@ -1069,7 +1069,7 @@ def reads_card(items, index=0) -> MessageSpec:
         b.spacer()
         b.line(_finish_sentence(about))
     # «Пропустить» — первой строкой, стандартного цвета: меняет кнопки на красную «Не рекомендовать» (lz_rdone_<n>).
-    rows = [[InlineKeyboardButton("Пропустить", callback_data=f"lz_rskip_{index}")]]
+    rows = [[InlineKeyboardButton("Уже читал", callback_data=f"lz_rskip_{index}")]]
     if len(items) > 1:
         rows.append([
             InlineKeyboardButton("◀️", callback_data=f"lz_reads_{(index - 1) % len(items)}"),
@@ -1336,9 +1336,9 @@ def premiere_date(kind, item) -> str:
 _RELEASE_TYPES = {"сингл": "Сингл", "EP": "EP"}
 
 
-# Под «Пропустить» в премьерах — разделы: Кино — фильм и сериал дня, Музыка — концерты и артист дня.
+# Под листанием в премьерах — разделы: Кино — фильм и сериал дня, Музыка — артист дня, ниже концерты.
 _SECTION_BUTTONS = {"k": (("Подобрать фильм", "movie_reco"),), "s": (("Подобрать сериал", "tv_reco"),),
-                    "m": (("Найти концерты", "lz_concerts"), ("Подобрать исполнителя", "music_reco"))}
+                    "m": (("Подобрать исполнителя", "music_reco"), ("Найти концерты", "lz_concerts"))}
 # Настройки раздела — бывшая «Моя библиотека»: над «Назад | Главная» в премьерах Кино и Музыки.
 _SECTION_SETTINGS = {"k": ("🎚️ Настроить фильмотеку", "movie_favorites"),
                      "s": ("🎚️ Настроить фильмотеку", "movie_favorites"),
@@ -1419,7 +1419,7 @@ def premiere_card(feed, index=0, section="k") -> MessageSpec:
     # рекомендовать» (как у карточки фильма); дальше листание и кнопки раздела. Старые lz_prem_x_* из истории работают.
     rows = []
     if section in _PREMIERE_SKIP:
-        rows.append([InlineKeyboardButton("Пропустить", callback_data=f"lz_prem_skip_{section}_{index}")])
+        rows.append([InlineKeyboardButton("Уже видел", callback_data=f"lz_prem_skip_{section}_{index}")])
     if len(feed) > 1:
         rows.append([
             InlineKeyboardButton("◀️", callback_data=f"lz_prem_{section}_{(index - 1) % len(feed)}"),
