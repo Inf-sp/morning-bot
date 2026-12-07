@@ -275,7 +275,7 @@ async def try_add_love_from_chat(bot, cid, text):
     await bot.send_message(chat_id=cid, text="\n".join(lines))
     shown = added + already
     if store_key == "movies" and len(shown) == 1:
-        # Один фильм — сразу его карточка в «Моей фильмотеке»: «Удалить», «Настроить фильмотеку», «Главная».
+        # Один фильм — сразу его карточка в «Моей фильмотеке»: «Удалить», «Настроить досуг», «Главная».
         import leisure_movies
         await leisure_movies.open_favorite_movie(bot, cid, shown[0], from_chat=True)
     return True

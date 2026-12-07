@@ -1340,9 +1340,9 @@ _RELEASE_TYPES = {"сингл": "Сингл", "EP": "EP"}
 _SECTION_BUTTONS = {"k": (("Найти другой фильм", "movie_reco"),), "s": (("Найти другой сериал", "tv_reco"),),
                     "m": (("Подобрать исполнителя", "music_reco"), ("Найти концерты", "lz_concerts"))}
 # Настройки раздела — бывшая «Моя библиотека»: над «Назад | Главная» в премьерах Кино и Музыки.
-_SECTION_SETTINGS = {"k": ("🎚️ Настроить фильмотеку", "movie_favorites"),
-                     "s": ("🎚️ Настроить фильмотеку", "movie_favorites"),
-                     "m": ("🎚️ Настроить мою музыку", "artist_favorites")}
+_SECTION_SETTINGS = {"k": ("🎚️ Настроить досуг", "movie_favorites"),
+                     "s": ("🎚️ Настроить досуг", "movie_favorites"),
+                     "m": ("🎚️ Настроить досуг", "artist_favorites")}
 
 
 def reads_skip_kb(index) -> InlineKeyboardMarkup:
