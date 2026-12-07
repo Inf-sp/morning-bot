@@ -164,16 +164,27 @@ def related_artists(artist, limit=20) -> list[dict]:
 _RECORD_TYPES = {"album": "", "ep": "EP", "single": "сингл"}
 
 
+def _cyrillic(text) -> bool:
+    return any("а" <= char.casefold() <= "я" or char.casefold() == "ё" for char in str(text or ""))
+
+
 def artist_releases(artist, since, until) -> list[dict]:
     """Релизы артиста на Deezer, вышедшие с since по until: альбомы, EP и синглы — без сборников, концертников и
-    переизданий (`is_fresh_album`). Нет такого артиста — []; сбой или лимит Deezer — исключение."""
+    переизданий (`is_fresh_album`). Deezer сливает тёзок на одну страницу: у артиста с названиями по-русски релиз с
+    чужой латинской диакритикой («Záveje» словацкой VLNY) — не его. Нет такого артиста — []; сбой или лимит Deezer —
+    исключение."""
+    import countries
     found = _deezer_artist(artist)
     if not found:
         return []
+    rows = _deezer_json(f"artist/{int(found['id'])}/albums", {"limit": 25}).get("data") or []
+    titles = [" ".join(str(row.get("title") or "").split()) for row in rows]
+    russian = sum(map(_cyrillic, titles)) * 2 > len([title for title in titles if title])  # больше половины
     out = []
-    for row in _deezer_json(f"artist/{int(found['id'])}/albums", {"limit": 25}).get("data") or []:
-        title = " ".join(str(row.get("title") or "").split())
+    for row, title in zip(rows, titles):
         released, kind = str(row.get("release_date") or ""), str(row.get("record_type") or "")
+        if russian and countries._FOREIGN_LATIN_RE.search(title):
+            continue
         if (title and kind in _RECORD_TYPES and since.isoformat() <= released <= until.isoformat()
                 and is_fresh_album({"title": title, "artist": artist})):
             out.append({"title": title, "artist": " ".join(str(found.get("name") or artist).split()),

@@ -1430,7 +1430,8 @@ def test_namesake_release_is_dropped(monkeypatch):
     def down(*_a):
         raise RuntimeError("musicbrainz down")
     monkeypatch.setattr(countries, "_musicbrainz_artists", down)
-    assert countries.namesake_release("VLNY", "Záveje") is False  # сбой — свой релиз не теряем
+    assert countries.namesake_release("VLNY", "Záveje") is True  # MusicBrainz не ответил — хватает страны из кэша
+    assert countries.namesake_release("VLNY", "Hory") is False  # сбой и нечем проверить — свой релиз не теряем
 
 
 def test_failed_tmdb_lookup_is_not_cached_as_not_found(monkeypatch):
@@ -1443,3 +1444,30 @@ def test_failed_tmdb_lookup_is_not_cached_as_not_found(monkeypatch):
     assert tmdb.lookup_title("Задача трёх тел", kind="tv") is None and saved == []
     from datetime import date as day
     assert tmdb.upcoming_tv_seasons(10, day(2026, 12, 7), day(2027, 12, 7)) == [] and saved == []
+
+
+def test_deezer_releases_skip_foreign_titles_of_russian_catalogue(monkeypatch):
+    import apple_music
+    from datetime import date as day
+    monkeypatch.setattr(apple_music, "_deezer_artist", lambda _name: {"id": 1, "name": "VLNY"})
+    rows = [{"title": "Волны", "release_date": "2018-05-01", "record_type": "album"},
+            {"title": "Герои", "release_date": "2020-05-01", "record_type": "single"},
+            {"title": "Жди", "release_date": "2026-11-28", "record_type": "single"},
+            {"title": "Záveje", "release_date": "2026-11-25", "record_type": "single"}]
+    monkeypatch.setattr(apple_music, "_deezer_json", lambda *_a, **_k: {"data": rows})
+    found = apple_music.artist_releases("VLNY", day(2026, 11, 1), day(2027, 1, 31))
+    assert [item["title"] for item in found] == ["Жди"]  # «Záveje» — словацкой тёзки
+
+
+def test_hub_hides_namesake_release_from_old_cache(monkeypatch):
+    import countries
+    import leisure_hub
+    from datetime import date as day
+    profile = {"hub_music_fav": {"items": [{"artist": "VLNY", "title": "Záveje", "date": "2026-11-25"},
+                                           {"artist": "Tokio Hotel", "title": "ENCORE", "date": "2026-12-04"}]}}
+    monkeypatch.setattr(leisure_hub.store, "get_profile", lambda _cid: profile)
+    monkeypatch.setattr(leisure_hub, "_hidden", lambda *_a: set())
+    monkeypatch.setattr(leisure_hub.leisure_movies, "favorite_new_seasons", lambda *_a, **_k: [])
+    monkeypatch.setattr(countries, "_person_cache", lambda _key, name, *_a, **_k: "RU" if name == "VLNY" else "DE")
+    out = leisure_hub.hub_premieres("42", day(2026, 12, 7))
+    assert [item["title"] for item in out["music"]] == ["ENCORE"]

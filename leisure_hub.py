@@ -338,7 +338,7 @@ def _with_favorites(cid, items, day) -> list:
 
 _HUB_RECENT_DAYS = 30  # хаб: альбомы любимых артистов, вышедшие за месяц
 _HUB_UPCOMING_DAYS = 90  # и анонсированные на три месяца вперёд
-_FAVORITES_VERSION = 3  # 3 — тёзки проверяются у каждого артиста (countries.namesake_release); старый кэш — заново
+_FAVORITES_VERSION = 4  # 4 — тёзки отсеиваются и без MusicBrainz (кэш страны, язык каталога Deezer); старый — заново
 
 
 def _fresh_favorites(saved, today) -> bool:
@@ -698,6 +698,7 @@ def hub_premieres(cid, today) -> dict:
     since = (today - timedelta(days=_HUB_RECENT_DAYS)).isoformat()
     until = horizon
     hidden = _hidden(cid, "album")
+    import countries  # релиз тёзки из старого кэша — не показываем и до пересборки (без сети)
 
     def distance(item):
         try:
@@ -709,7 +710,8 @@ def hub_premieres(cid, today) -> dict:
     for item in sorted(fav.get("items") or [], key=distance):
         key = (_identity(item.get("artist")), _identity(item.get("title")))
         if (isinstance(item, dict) and since <= str(item.get("date") or "")[:10] <= until
-                and key[1] not in hidden and key not in seen):
+                and key[1] not in hidden and key not in seen
+                and not countries.foreign_title(item.get("artist"), item.get("title"))):
             seen.add(key)
             albums.append(item)
     if albums:
