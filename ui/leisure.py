@@ -1069,7 +1069,7 @@ def reads_card(items, index=0) -> MessageSpec:
         b.spacer()
         b.line(_finish_sentence(about))
     # «Пропустить» — первой строкой, стандартного цвета: меняет кнопки на красную «Не рекомендовать» (lz_rdone_<n>).
-    rows = [[InlineKeyboardButton("Уже читал", callback_data=f"lz_rskip_{index}")]]
+    rows = [[InlineKeyboardButton("Отметить статью", callback_data=f"lz_rskip_{index}")]]
     if len(items) > 1:
         rows.append([
             InlineKeyboardButton("◀️", callback_data=f"lz_reads_{(index - 1) % len(items)}"),
@@ -1415,11 +1415,11 @@ def premiere_card(feed, index=0, section="k") -> MessageSpec:
     if about:
         b.spacer()
         b.line(about)
-    # Сверху у фильмов и сериалов — «Пропустить» стандартного цвета: меняет кнопки на «Добавить в фильмотеку / Уже
-    # рекомендовать» (как у карточки фильма); дальше листание и кнопки раздела. Старые lz_prem_x_* из истории работают.
+    # Сверху у фильмов и сериалов — «Отметить фильм / сериал» стандартного цвета: меняет кнопки на «Добавить в
+    # фильмотеку / Не рекомендовать» (как у карточки фильма); дальше листание и кнопки раздела. Старые lz_prem_x_* из истории работают.
     rows = []
     if section in _PREMIERE_SKIP:
-        rows.append([InlineKeyboardButton("Уже видел", callback_data=f"lz_prem_skip_{section}_{index}")])
+        rows.append([InlineKeyboardButton("Отметить сериал" if section == "s" else "Отметить фильм", callback_data=f"lz_prem_skip_{section}_{index}")])
     if len(feed) > 1:
         rows.append([
             InlineKeyboardButton("◀️", callback_data=f"lz_prem_{section}_{(index - 1) % len(feed)}"),

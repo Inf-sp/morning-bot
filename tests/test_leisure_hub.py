@@ -112,7 +112,7 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     # Что это за карточка — первой строкой метаданных, сразу дата премьеры.
     assert card.text == "🎬 Фильм 0\n\nФильм · в кино с 15 октября 2026\n\nОписание."
     # Сверху «Пропустить» (стандартного цвета), листание, ниже — «Подобрать фильм» и настройки.
-    assert _labels(card.reply_markup) == [["Уже видел"], ["◀️", "1/9", "▶️"], ["Подобрать фильм"],
+    assert _labels(card.reply_markup) == [["Отметить фильм"], ["◀️", "1/9", "▶️"], ["Подобрать фильм"],
                                           ["🎚️ Настроить фильмотеку"], ["⬅️ Назад", "#️⃣ Главная"]]
     assert _callbacks(card.reply_markup) == ["lz_prem_skip_k_0", "lz_prem_k_8", "noop", "lz_prem_k_1", "movie_reco",
                                              "movie_favorites", "m_leisure", "m_menu"]
@@ -134,7 +134,7 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     raw = tab.text.encode("utf-16-le")
     marked = [(e.type, raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")) for e in tab.entities]
     assert ("bold", "Суд") in marked and ("text_link", "Суд") in marked  # имя — жирная ссылка
-    assert _labels(tab.reply_markup) == [["Уже видел"], ["Подобрать сериал"], ["🎚️ Настроить фильмотеку"],
+    assert _labels(tab.reply_markup) == [["Отметить сериал"], ["Подобрать сериал"], ["🎚️ Настроить фильмотеку"],
                                          ["⬅️ Назад", "#️⃣ Главная"]]  # одна — без стрелок; Сериалы — свой экран
 
     album = leisure_ui.premiere_card([("music", {
@@ -496,7 +496,7 @@ def test_old_series_list_without_genres_is_rebuilt():
 
 def test_series_card_and_genre_menu_stay_in_series():
     card = leisure_movies._movie_kb(3, kind="tv")
-    assert _labels(card)[:2] == [["Уже видел"], ["Выбрать жанр"]]
+    assert _labels(card)[:2] == [["Отметить сериал"], ["Выбрать жанр"]]
     assert _callbacks(card)[:2] == ["tv_skip_3", "tv_pick_3"]
     menu = leisure_movies._movie_genre_menu_kb(back="tv_card_3", kind="tv")
     assert _callbacks(menu) == ["tv_g_35", "tv_g_18", "tv_g_10765", "tv_g_9648", "tv_g_80", "tv_g_10759", "tv_g_16",
