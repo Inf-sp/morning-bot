@@ -300,7 +300,8 @@ async def send_favorite_movie_list(bot, cid, token, genre_index, page=0, q=None)
     msg, kb = leisure_ui.favorite_genre_list(
         "🎬", genre, [item["title"] for item in items], page, prompt="Выбери фильм.",
         card_cb=lambda index: f"mfg:{token}:{genre_index}:{index}",
-        list_cb=lambda index: f"mfl:{token}:{genre_index}:{index}", back="movie_favorites")
+        list_cb=lambda index: f"mfl:{token}:{genre_index}:{index}", back="movie_favorites",
+        add=("✅ Добавить в фильмотеку", "as_loveadd_movies"))
     await rich_delivery.show(bot, cid, msg, reply_markup=kb, query=q)
 
 
