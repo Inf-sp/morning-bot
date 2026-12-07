@@ -676,8 +676,10 @@ def test_grammar_card_is_built_once_and_rejects_bad_answers(monkeypatch):
     topic = {"id": "trouwens", "topic": "Trouwens", "meaning": "кстати", "explain": "…", "example": "",
              "translation": ""}
     assert len(live_language.build_lesson_card(topic)["examples"]) == 2
-    assert live_language.build_lesson_card(topic) is not None and len(asked) == 1  # один раз на тему
+    assert live_language.build_lesson_card(topic) is not None and len(asked) == 2  # сборка + проверка, один раз на тему
     assert "B1" in asked[0] and "ровно два" in asked[0] and "не дословно" in asked[0]
+    assert "«Ik → я»" in asked[0] and "только реальная путаница из разбора" in asked[0]
+    assert "редактор учебника" in asked[1] and "«Ik» — «я», не «ты»" in asked[1]  # вторая проверка
 
 def test_failed_grammar_card_is_not_retried_for_a_day(monkeypatch):
     import ai
@@ -693,7 +695,7 @@ def test_failed_grammar_card_is_not_retried_for_a_day(monkeypatch):
     later = live_language.time.time() + 25 * 3600
     monkeypatch.setattr(live_language.time, "time", lambda: later)
     monkeypatch.setattr(ai, "llm_json", lambda *_a, **_k: asked.append(1) or _BOVENDIEN_CARD)
-    assert live_language.build_lesson_card(topic) and len(asked) == 2
+    assert live_language.build_lesson_card(topic) and len(asked) == 3  # сборка + проверка
     assert live_language.lesson_card("trouwens") and "trouwens" not in saved["grammar_cards.json"]["_failed"]
 
 
@@ -705,3 +707,25 @@ def test_grammar_explanation_has_no_secret_label_and_meanings_after_the_first_ar
         "id": "trouwens", "topic": "Trouwens", "card": card}}).text
     assert "Trouwens (нар.) → Кстати · впрочем" in text
     assert "Секрет" not in text and "Добавляет мысль к теме. В начале — с инверсией." in text
+
+
+def test_proofread_fixes_the_card_and_keeps_it_on_failure(monkeypatch):
+    import ai
+    import live_language
+    card = live_language._clean_card({**_BOVENDIEN_CARD})
+    fixed = {**_BOVENDIEN_CARD, "explain": "Исправленное объяснение."}
+    monkeypatch.setattr(ai, "llm_json", lambda *_a, **_k: fixed)
+    assert live_language._proofread_card({}, card)["explain"] == "Исправленное объяснение."
+    monkeypatch.setattr(ai, "llm_json", lambda *_a, **_k: {"explain": ""})  # не по форме — карточка первого шага
+    assert live_language._proofread_card({}, card) == card
+    monkeypatch.setattr(ai, "llm_json", lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("down")))
+    assert live_language._proofread_card({}, card) == card
+
+
+def test_old_card_version_is_rebuilt(monkeypatch):
+    import live_language
+    saved = {"grammar_cards.json": {"t": {"v": 7, "explain": "старое"}}}
+    monkeypatch.setattr(live_language.store, "_load", lambda key: saved.get(key))
+    assert live_language.lesson_card("t") is None
+    saved["grammar_cards.json"]["t"]["v"] = live_language._CARD_VERSION
+    assert live_language.lesson_card("t")
