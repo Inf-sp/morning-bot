@@ -110,7 +110,7 @@ async def _added_movie_open_callback(cid, title):
 
 async def open_favorite_movie(bot, cid, title, from_chat=False):
     """Сразу карточка фильма из «Моей фильмотеки» (постер, описание, «Удалить»); False — его там нет.
-    from_chat — добавлен сообщением в чате: без листания, только «Удалить», «Настроить фильмотеку» и «Главная»."""
+    from_chat — добавлен сообщением в чате: без листания, только «Удалить», «Настроить досуг» и «Главная»."""
     position = await _favorite_movie_position(cid, title)
     if not position:
         return False
@@ -310,8 +310,8 @@ async def send_favorite_movie_card(bot, cid, token, short_id, genre_index, page,
     delete = [InlineKeyboardButton("❌ Удалить", callback_data=f"mfd:{token}:{short_id}:{genre_index}:{page}")]
     kb = InlineKeyboardMarkup([
         delete,
-        # Добавлен из чата: без листания и «Назад» — «Настроить фильмотеку» (синяя) и «Главная».
-        [InlineKeyboardButton("🎚️ Настроить фильмотеку", callback_data="movie_favorites")],
+        # Добавлен из чата: без листания и «Назад» — «Настроить досуг» (синяя) и «Главная».
+        [InlineKeyboardButton("🎚️ Настроить досуг", callback_data="movie_favorites")],
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ] if from_chat else [delete, nav_row(f"mfg:{token}:{genre_index}:{page}")])
     poster = item["tm"].get("poster")

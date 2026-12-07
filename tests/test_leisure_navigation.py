@@ -68,7 +68,7 @@ def test_labels_follow_the_button_contract():
             assert text not in ("Настроить", "Добавить", "Меню"), (name, button.text)
             assert not text.startswith("Мои ") and not text.startswith("Моё "), (name, button.text)
     labels = [b.text for b in _buttons(_screens()["films"])]
-    assert "🎚️ Настроить фильмотеку" in labels and "Найти другой фильм" in labels
+    assert "🎚️ Настроить досуг" in labels and "Найти другой фильм" in labels
     assert cleanup.COLLECTIONS["cinema_favorites"]["title"] == "🎚️ Моя фильмотека"
     assert cleanup.COLLECTIONS["cinema_favorites"]["add_button"][0] == "✅ Добавить в фильмотеку"
     assert cleanup.COLLECTIONS["music_favorite_artists"]["title"] == "🎚️ Моя музыка"
@@ -86,7 +86,7 @@ def test_movie_added_from_chat_has_only_delete_settings_and_home(monkeypatch):
     monkeypatch.setattr(leisure_movies, "_favorite_movie_from_view", lambda *_a: item)
     asyncio.run(leisure_movies.send_favorite_movie_card(Bot(), "42", "tok", "abcdef12", 0, 0, from_chat=True))
     labels = [[b.text for b in row] for row in sent[0].inline_keyboard]
-    assert labels == [["❌ Удалить"], ["🎚️ Настроить фильмотеку"], ["#️⃣ Главная"]]  # без листания и «Назад»
+    assert labels == [["❌ Удалить"], ["🎚️ Настроить досуг"], ["#️⃣ Главная"]]  # без листания и «Назад»
 
 
 def test_movie_is_shown_in_every_folder_of_its_genres_and_deleted_from_all(monkeypatch):

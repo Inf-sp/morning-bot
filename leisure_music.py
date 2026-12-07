@@ -362,7 +362,7 @@ def _favorite_artist_style_labels(cid):
 def _favorite_artist_added_kb():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("✅ Добавить ещё", callback_data="as_loveadd_artists")],
-        [InlineKeyboardButton("🎚️ Настроить мою музыку", callback_data="artist_favorites")],
+        [InlineKeyboardButton("🎚️ Настроить досуг", callback_data="artist_favorites")],
         nav_row("lz_prem_music"),
     ])
 

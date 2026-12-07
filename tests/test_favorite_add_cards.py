@@ -107,7 +107,7 @@ def test_manual_artist_add_shows_a_card_and_collection_link(monkeypatch):
         "Учту в подборках: Инди · Рок"
     )
     assert _labels(message["reply_markup"]) == [
-        ["✅ Добавить ещё"], ["🎚️ Настроить мою музыку"], ["⬅️ Назад", "#️⃣ Главная"],
+        ["✅ Добавить ещё"], ["🎚️ Настроить досуг"], ["⬅️ Назад", "#️⃣ Главная"],
     ]
 
 

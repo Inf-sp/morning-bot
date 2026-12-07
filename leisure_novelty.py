@@ -82,7 +82,7 @@ def _remember(cid, kind, item):
     store.mutate_profile(cid, change)
 
 
-_CONFIGURE_LABEL = {"movie": "🎚️ Настроить фильмотеку", "music": "🎚️ Настроить мою музыку"}
+_CONFIGURE_LABEL = {"movie": "🎚️ Настроить досуг", "music": "🎚️ Настроить досуг"}
 
 
 _SKIP_LABELS = {"movie": "✅ Добавить в фильмотеку", "music": "✅ Добавить в мою музыку"}

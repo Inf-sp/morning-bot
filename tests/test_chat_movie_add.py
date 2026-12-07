@@ -40,7 +40,7 @@ def test_chat_add_saves_verified_title_or_asks_to_clarify(monkeypatch):
     opened = []
 
     async def open_card(_bot, cid, title, from_chat=False):
-        assert from_chat  # из чата — карточка без листания: «Удалить», «Настроить фильмотеку», «Главная»
+        assert from_chat  # из чата — карточка без листания: «Удалить», «Настроить досуг», «Главная»
         opened.append((cid, title))
         return True
 
