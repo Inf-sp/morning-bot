@@ -471,7 +471,7 @@ def test_music_genre_menu_shows_only_selected_styles(monkeypatch):
     monkeypatch.setattr(leisure_music, "_music_styles", lambda _cid: ["indie", "rock"])
 
     assert _labels(leisure_music._music_genre_menu_kb("42")) == [
-        ["🆕 Новинка"], ["Инди"], ["Рок"], ["⬅️ Назад", "#️⃣ Главная"],
+        ["Инди"], ["Рок"], ["⬅️ Назад", "#️⃣ Главная"],
     ]
 
 
@@ -684,7 +684,7 @@ def test_other_opens_plain_genre_picker_and_back_returns_card_buttons():
     assert all(row[0].text != "Любой жанр" for row in rows)
     genres = [row[0] for row in rows[:-1] if row[0].callback_data.startswith("movie_g_")]
     assert genres and all(not button.api_kwargs for button in genres)
-    assert rows[0][0].callback_data == "nov_movie"  # «Новинка» — первой
+    assert rows[0][0].callback_data == "movie_g_35"  # без «Новинки» — сразу жанры
     assert rows[-1][0].callback_data == "movie_card_3"
 
 
@@ -725,8 +725,7 @@ def test_picker_swaps_card_buttons_and_choice_clears_old_card(monkeypatch):
         return message.markups
 
     picker = click("movie_pick_3")[0]
-    assert picker.inline_keyboard[0][0].text == "🆕 Новинка"
-    assert picker.inline_keyboard[1][0].text == "Комедия"
+    assert picker.inline_keyboard[0][0].text == "Комедия"
     assert click("movie_card_3")[0].inline_keyboard[1][0].callback_data == "movie_pick_3"
     # Прежнюю карточку удаляет роутер, когда пришла новая (_replaced); без новой — её не трогаем.
     assert click("movie_g_35") == [] and shown == ["35"]
@@ -783,12 +782,6 @@ def test_configure_under_card_opens_section_settings_as_new_message(monkeypatch)
     asyncio.run(bot_callbacks.handle(SimpleNamespace(callback_query=query), SimpleNamespace(bot=object()), None))
 
     assert opened == [("movie", None)]
-    assert leisure_novelty_card_cfg() == "lz_cfg_book"
-
-
-def leisure_novelty_card_cfg():
-    import leisure_novelty
-    return leisure_novelty.card_keyboard("book").inline_keyboard[-2][0].callback_data
 
 
 def test_preferences_summary_lists_every_section(monkeypatch):
@@ -887,9 +880,9 @@ def test_music_and_movie_genre_menus_have_one_column_without_emoji(monkeypatch):
         lambda _cid: [key for key, _label, _prompt_name in leisure_music._MUSIC_GENRES],
     )
     assert _labels(leisure_music._music_genre_menu_kb("42"))[:-1] == [
-        ["🆕 Новинка"], ["Инди"], ["Поп"], ["Электроника"], ["R&B"], ["Рок"], ["Хип-хоп"],
+        ["Инди"], ["Поп"], ["Электроника"], ["R&B"], ["Рок"], ["Хип-хоп"],
     ]
     assert _labels(leisure_movies._movie_genre_menu_kb())[:-1] == [
-        ["🆕 Новинка"], ["Комедия"], ["Ужасы"], ["Фантастика"],
+        ["Комедия"], ["Ужасы"], ["Фантастика"],
         ["Триллер"], ["Романтика"], ["Драма"], ["Анимация"],
     ]

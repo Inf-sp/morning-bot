@@ -212,10 +212,10 @@ def test_explicitly_styled_button_keeps_its_place():
     markup = InlineKeyboardMarkup([
         [InlineKeyboardButton("Любой жанр", callback_data="movie_next", api_kwargs={"style": "success"})],
         [InlineKeyboardButton("Драма", callback_data="movie_g_18", api_kwargs={"style": "success"})],
-        [InlineKeyboardButton("🆕 Новинка", callback_data="nov_movie", api_kwargs={"style": "success"})],
+        [InlineKeyboardButton("🔄 Обновить", callback_data="refresh", api_kwargs={"style": "success"})],
     ])
     rows = telegram_runtime._enhance_markup(markup)["inline_keyboard"]
-    assert [row[0]["text"] for row in rows] == ["Любой жанр", "Драма", "Новинка"]
+    assert [row[0]["text"] for row in rows] == ["Любой жанр", "Драма", "Обновить"]
 
 
 def test_pager_arrows_and_list_button_have_standard_color():
@@ -250,10 +250,10 @@ def test_main_section_actions_have_standard_color():
     other = telegram_runtime._enhance_markup(InlineKeyboardMarkup([
         [InlineKeyboardButton("✨ Ещё загадка", callback_data="m")],
         [InlineKeyboardButton("✨ Ещё один вариант", callback_data="v")],
-        [InlineKeyboardButton("🆕 Новинка", callback_data="nov_movie")]]))["inline_keyboard"]
+        [InlineKeyboardButton("🔄 Обновить", callback_data="refresh")]]))["inline_keyboard"]
     styles = {row[0]["text"]: row[0].get("style") for row in other}
     # Любая новая «Другой … / Ещё …» — стандартная; зелёные — только явный список.
-    assert styles == {"Новинка": "success", "Ещё загадка": None, "Ещё один вариант": None}
+    assert styles == {"Обновить": "success", "Ещё загадка": None, "Ещё один вариант": None}
 
 
 def test_leisure_dislike_row_goes_above_other_recommendation():

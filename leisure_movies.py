@@ -400,17 +400,12 @@ _TV_GENRE_MENU = [
 ]
 
 def _movie_genre_menu_kb(back="m_leisure", kind="movie"):
-    """Выбор после «По жанру»: жанры (стандартные, без цвета); у фильмов — ещё зелёная новинка."""
+    """Выбор после «Выбрать жанр»: жанры (стандартные, без цвета)."""
     if kind == "tv":
         rows = [[InlineKeyboardButton(label, callback_data=f"tv_g_{gid}")] for label, gid in _TV_GENRE_MENU]
         rows.append(nav_row(back))
         return InlineKeyboardMarkup(rows)
-    rows = [
-        # Новинка — первой, как в музыке.
-        [InlineKeyboardButton("🆕 Новинка", callback_data="nov_movie")],
-        *[[InlineKeyboardButton(label, callback_data=f"movie_g_{gid}")]
-          for label, gid in _GENRE_MENU],
-    ]
+    rows = [[InlineKeyboardButton(label, callback_data=f"movie_g_{gid}")] for label, gid in _GENRE_MENU]
     rows.append(nav_row(back))
     return InlineKeyboardMarkup(rows)
 

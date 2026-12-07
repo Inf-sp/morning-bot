@@ -62,16 +62,11 @@ def test_premiere_love_and_seen_go_to_lists_without_duplicates(monkeypatch):
 
 def test_skip_menus_everywhere_are_plain_skip_then_green_add_and_red_seen():
     import leisure_music
-    import leisure_novelty
     from ui import leisure as leisure_ui
     assert _rows(leisure_music._listen_kb())[0] == [("Отметить", None, "listen_skip")]
     assert [row[0] for row in _rows(leisure_music._listen_skip_kb())] == [
         ("Добавить в мою музыку", "success", "listen_love"), ("Не рекомендовать", "danger", "listen_seen"),
         ("Назад", "primary", "listen_card")]
-    assert _rows(leisure_novelty.card_keyboard("movie"))[0] == [("Отметить", None, "nov_skip_movie")]
-    assert _rows(leisure_novelty.card_keyboard("music"))[0] == [("Отметить", None, "nov_skip_music")]
-    assert [row[0][:2] for row in _rows(leisure_novelty.skip_keyboard("movie"))] == [
-        ("Добавить в фильмотеку", "success"), ("Не рекомендовать", "danger"), ("Назад", "primary")]
     assert [row[0] for row in _rows(leisure_ui.reads_skip_kb(2))] == [
         ("Не рекомендовать", "danger", "lz_rdone_2"), ("Назад", "primary", "lz_reads_2")]
     assert [row[0] for row in _rows(leisure_ui.concert_skip_kb("g2_3"))] == [

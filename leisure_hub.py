@@ -182,7 +182,7 @@ async def describe_premieres(feed, force=False):
     titles = _premiere_titles()
     now = time.time()
     # Нет описания — или фильм не по-русски без русского названия (старые описания были без названия). Альбомы
-    # описывает describe_albums — одно описание на хаб, «Премьеры» и «Новинку».
+    # описывает describe_albums — одно описание на хаб, и «Премьеры».
     missing = [(kind, item) for kind, item in feed if kind != "music"
                if (_premiere_key(kind, item) not in known
                    or (needs_russian_title(kind, item) and _premiere_key(kind, item) not in titles))
@@ -475,7 +475,7 @@ def _pools(cid, today, fetch=False, *, music=False) -> dict:
     return pools
 
 
-# Вид премьеры → тип стоп-листа (как у «Новинки»: фильмы и сериалы — «movie», альбомы — «album»).
+# Вид премьеры → тип стоп-листа (фильмы и сериалы — «movie», альбомы — «album»).
 _PREMIERE_STOP = {"movie": "movie", "series": "movie", "music": "album"}
 
 
@@ -511,7 +511,7 @@ def _keep_premiere(cid, kind, item, how):
 
 
 def hide_premiere(cid, kind, item):
-    """«Пропустить» под премьерой: в стоп-лист навсегда — по названию, как «Новинка»."""
+    """«Пропустить» под премьерой: в стоп-лист навсегда — по названию."""
     import recommendation_stoplist
     title = item.get("name") if kind == "series" else item.get("title")
     if str(title or "").strip():

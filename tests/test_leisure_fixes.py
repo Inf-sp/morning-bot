@@ -1,7 +1,6 @@
 import asyncio
 
 import leisure_music
-import leisure_novelty
 import recipe_generation
 from ui import leisure as leisure_ui
 
@@ -31,12 +30,6 @@ def test_artist_fact_is_italic_with_period():
     msg = leisure_ui.artist_card({"artist": "Wolf Alice",
                                   "fact": "Wolf Alice получила премию Mercury Prize в 2015 за альбом ‘My Love Is Cool’"})
     assert msg.text.endswith("‘My Love Is Cool’.") and _italic(msg)[-1].endswith("Cool’.")
-
-
-def test_music_novelty_card_shows_genre_country_and_description():
-    msg = leisure_ui.novelty_card("music", {"title": "WILDCHILD", "artist": "Alex Warren", "genre_label": "Поп",
-                                            "country_label": "🇺🇸 USA", "about": "Танцевальный поп."})
-    assert "Поп · 🇺🇸 USA" in msg.text and msg.text.endswith("Танцевальный поп.")
 
 
 def test_breakfast_from_my_products_rejects_lunch_dishes():
