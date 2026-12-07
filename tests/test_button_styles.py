@@ -313,11 +313,11 @@ def test_page_counter_is_dropped_but_waiting_indicator_stays():
 def test_skip_is_plain_and_on_top():
     markup = InlineKeyboardMarkup([
         [InlineKeyboardButton("◀️", callback_data="lz_prem_k_1"), InlineKeyboardButton("▶️", callback_data="lz_prem_k_1")],
-        [InlineKeyboardButton("Уже видел", callback_data="lz_prem_x_k_0")],
+        [InlineKeyboardButton("Отметить фильм", callback_data="lz_prem_x_k_0")],
         [InlineKeyboardButton("⬅️ Назад", callback_data="m_leisure"), InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ])
     rows = telegram_runtime._enhance_markup(markup)["inline_keyboard"]
-    assert (rows[0][0]["text"], rows[0][0].get("style")) == ("Уже видел", None)  # не красная — везде
+    assert (rows[0][0]["text"], rows[0][0].get("style")) == ("Отметить фильм", None)  # не красная — везде
 
 
 def test_choose_genre_is_standard_color():

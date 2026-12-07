@@ -112,7 +112,6 @@ _PREFS_RE = re.compile(r"^(?:Выбрать (?:предпочтения|язык
 _DISLIKE_TOP = ("movie_skip_", "tv_skip_", "lz_prem_skip_", "listen_skip", "nov_skip_", "lz_cskip_", "lz_rskip_",
                 "movie_no_", "tv_no_", "book_no_", "listen_no", "nov_no_", "lz_prem_x_", "lz_conc_x_", "lz_rdone_", "w_look", "food_skip",
                 "a_learn_skip")  # «Пропустить» (a_learn_skip — только старые сообщения)
-_SKIP_LABELS = {"Пропустить", "Уже видел", "Уже слышал", "Уже читал"}  # кнопка сверху под карточками Досуга
 _PAGE_COUNTER_RE = re.compile(r"^\s*\d+\s*(?:/|из)\s*\d+\s*$")  # «3/7», «3 / 7», «8 из 16» — счётчик страниц
 _BACK_HOME_RE = re.compile(r"^(?:Главная|Назад)$")
 _NAV_RE = re.compile(r"^(?:Главная|Назад|Настроить(?: .+)?|Показать списком|Показать карточками)$")
@@ -185,7 +184,7 @@ def _enhance_markup(markup, level=2):
     add_rows = set()
     refresh_rows = set()
     prefs_rows = set()
-    # «Уже видел / слышал / читал» (у концертов «Пропустить») под карточками Досуга — самой первой строкой.
+    # «Отметить фильм / артиста / статью…» (у концертов «Пропустить») под карточками Досуга — самой первой строкой.
     dislike_rows = {
         index for index, row in enumerate(rows)
         if any(str(button.get("callback_data") or "").startswith(_DISLIKE_TOP) for button in row)
@@ -229,7 +228,7 @@ def _enhance_markup(markup, level=2):
                 continue
             # «Пропустить» под карточками — стандартного цвета, самой первой строкой (dislike_rows): она меняет кнопки
             # на «Добавить в … / Не рекомендовать» — красная там только «Не рекомендовать» (явный style).
-            if text.strip() in _SKIP_LABELS and str(button.get("callback_data") or "").startswith(_DISLIKE_TOP):
+            if (text.strip() == "Пропустить" or text.startswith("Отметить ")) and str(button.get("callback_data") or "").startswith(_DISLIKE_TOP):
                 continue
             for pattern, style, bucket in (
                 (_GREEN_RE, "success", refresh_rows), (_ADD_RE, "success", add_rows),
