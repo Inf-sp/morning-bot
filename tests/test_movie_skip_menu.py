@@ -13,10 +13,11 @@ def _rows(markup):
 
 def test_skip_is_red_on_top_and_opens_reasons():
     card = _rows(leisure_movies._movie_kb(2))
-    assert card[0] == [("Пропустить", "danger", "movie_skip_2")]
+    assert card[0] == [("Пропустить", None, "movie_skip_2")]  # стандартного цвета
     reasons = _rows(leisure_movies._movie_skip_kb(2, kind="tv"))
-    assert [row[0][0] for row in reasons] == ["Добавить в фильмотеку", "Уже видел", "Не интересно", "Назад"]
-    assert [row[0][2] for row in reasons] == ["tv_love_2", "tv_seen_2", "tv_nope_2", "tv_card_2"]
+    assert [row[0][:2] for row in reasons] == [("Добавить в фильмотеку", "success"), ("Уже видел", "danger"),
+                                               ("Назад", "primary")]
+    assert [row[0][2] for row in reasons] == ["tv_love_2", "tv_seen_2", "tv_card_2"]
 
 
 def test_seen_goes_to_watched_list_and_opens_next(monkeypatch):
