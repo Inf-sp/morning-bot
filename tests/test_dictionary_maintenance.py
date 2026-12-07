@@ -29,10 +29,6 @@ def test_dictionary_maintenance_queues_legacy_cards_without_spending_ai(monkeypa
         bot.dictionary, "rebuild_dictionary_entries",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("AI rebuild started")),
     )
-    monkeypatch.setattr(
-        bot.dictionary, "migrate_dict_entries_for_srs",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("AI migration started")),
-    )
 
     asyncio.run(bot.job_dictionary_maintenance(SimpleNamespace()))
 

@@ -56,7 +56,6 @@ def test_day_set_puts_todays_theme_first_by_interests_and_fresh_only(monkeypatch
         assert links[0] == "https://q.example/bh"  # по интересам (космос) — выше
     current = leisure_reads.current("42", now.date())
     assert current == entry["items"][0] and profile["hub_reads"]["seen"]
-    assert leisure_reads.advance("42", now.date()) == entry["items"][1 % len(entry["items"])]
     assert leisure_reads.current("42", date(2026, 10, 19)) is None  # набор — только на свой день
 
 

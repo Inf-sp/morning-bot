@@ -1462,17 +1462,8 @@ JSON: {{"items":[{{"name":"","fame":1,"about_ru":""}}]}}
     return {key: fresh[key] for key in map(_concert_identity_text, names) if key in fresh}
 
 
-async def build_month_concerts_msg(cid):
-    """Экран «Концерты» из Досуга: «🎫 Ближайшие концерты · Нидерланды» — 30 дней, у своих артистов
-    минимум 5 ближайших, у популярного рядом — минимум 3 (за 30 днями — до 62 дней); из кэша концертов,
-    AI — только для новых артистов."""
-    return await _build_weekly_events_msg(cid, _MONTH_CONCERT_DAYS, month_concerts_title(cid), min_mine=5,
-                                          min_popular=_WEEKLY_POPULAR_LIMIT)
-
-
 async def month_concert_cards(cid) -> list:
-    """Экран «Концерты» листается: карточки — сначала твои артисты, затем популярное рядом (те же правила, что у
-    build_month_concerts_msg); нет концертов — []."""
+    """Экран «Концерты» листается: карточки — сначала твои артисты, затем популярное рядом; нет концертов — []."""
     found = await _build_weekly_events_msg(cid, _MONTH_CONCERT_DAYS, min_mine=5, min_popular=_WEEKLY_POPULAR_LIMIT,
                                            as_items=True)
     mine, popular = found or ([], [])

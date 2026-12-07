@@ -241,27 +241,6 @@ async def _movie_premieres_with_posters(cid):
     return [item for item in items if item.get("poster")]
 
 
-async def send_movie_premieres(bot, cid, *, status=None):
-    items = await _movie_premieres_with_posters(cid)
-    msg, kb, page = _movie_premieres_view(cid, items)
-    if items:
-        try:
-            await bot.send_photo(
-                chat_id=cid,
-                photo=str(items[page].get("poster") or "").strip(),
-                caption=msg.text,
-                caption_entities=msg.entities,
-                reply_markup=kb,
-            )
-            return
-        except Exception:
-            _log.debug("send_movie_premieres: ignored error", exc_info=True)
-    if status is not None:
-        await status.replace(msg.text, entities=msg.entities, reply_markup=kb)
-        return
-    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=kb)
-
-
 async def show_movie_premiere_page(cid, q, page):
     items = await _movie_premieres_with_posters(cid)
     if not items:

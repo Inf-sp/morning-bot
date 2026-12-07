@@ -889,7 +889,6 @@ from movie_discovery import (  # noqa: E402 — movie_discovery uses names defin
     get_movie_premieres,
     _movie_premieres_view,
     _movie_premieres_with_posters,
-    send_movie_premieres,
     show_movie_premiere_page,
     get_series_premieres,
     _series_premieres_view,

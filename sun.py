@@ -53,12 +53,6 @@ def light_windows(lat, lon, day, tz):
     }
 
 
-def golden_hour_line(lat, lon, day: date, tz) -> str:
-    """«Золотой час будет с 18:05 по 18:55» — только вечернее окно, без эмодзи и синего часа."""
-    span = evening_golden_range(lat, lon, day, tz)
-    return f"Золотой час будет {span}" if span else ""
-
-
 def evening_golden_range(lat, lon, day: date, tz) -> str:
     """Вечерний золотой час «с 18:15 по 19:15» для строки погоды «Моего дня»."""
     if lat is None or lon is None:

@@ -394,22 +394,6 @@ def test_artist_notes_ask_ai_once_and_keep_failures_out(monkeypatch):
     assert leisure_concerts._concert_identity_text("Unknown") not in saved  # неверный ответ не хранится
 
 
-def test_month_concerts_show_at_least_three_of_my_artists_and_country_title(monkeypatch):
-    mine = [_tm_event("Placebo", 5, attractions=("Placebo",)),
-            _tm_event("Muse", 60, attractions=("Muse",)),
-            _tm_event("Keane", 90, attractions=("Keane",)),
-            _tm_event("Blur", 120, attractions=("Blur",))]
-    monkeypatch.setattr(leisure_concerts.store, "get_settings", lambda _cid: {"cc": "NL", "country": "Нидерланды"})
-    monkeypatch.setattr(leisure_concerts, "_concerts_cache_get", lambda *_a: mine)
-    monkeypatch.setattr(leisure_concerts, "_popular_events_cache_get", lambda *_a: [])
-
-    text = asyncio.run(leisure_concerts.build_month_concerts_msg("42")).text
-
-    assert text.startswith("🎫 Ближайшие концерты · Нидерланды")
-    # Минимум пять своих: за 30 дней только Placebo — добираются более поздние (здесь всего четыре).
-    assert [name for name in ("Placebo", "Muse", "Keane", "Blur") if name in text] == ["Placebo", "Muse", "Keane", "Blur"]
-
-
 def test_trip_country_cache_does_not_erase_home_concerts(monkeypatch):
     saved = {}
     monkeypatch.setattr(leisure_concerts.store, "_load", lambda _key: saved)
@@ -424,21 +408,6 @@ def test_trip_country_cache_does_not_erase_home_concerts(monkeypatch):
     # Домашняя афиша на месте; прошедший концерт просто не показывается, а не обнуляет кэш.
     assert leisure_concerts._concerts_cache_get("42", "NL") == [future]
     assert leisure_concerts._concerts_cache_get("42", "ES") == []
-
-
-def test_month_concerts_popular_takes_at_least_three_from_the_62_day_window(monkeypatch):
-    popular = [_tm_event("Kehlani", 13, attractions=("Kehlani",)),
-               _tm_event("Coldplay", 45, attractions=("Coldplay",)),
-               _tm_event("Muse", 55, attractions=("Muse",)),
-               _tm_event("Far Away", 90, attractions=("Far Away",))]
-    monkeypatch.setattr(leisure_concerts.store, "get_settings", lambda _cid: {"cc": "NL", "country": "Нидерланды"})
-    monkeypatch.setattr(leisure_concerts, "_concerts_cache_get", lambda *_a: [])
-    monkeypatch.setattr(leisure_concerts, "_popular_events_cache_get", lambda *_a: popular)
-
-    text = asyncio.run(leisure_concerts.build_month_concerts_msg("42")).text
-
-    # За 30 дней только Kehlani — добираются крупные концерты до 62 дней, дальше — нет.
-    assert all(name in text for name in ("Kehlani", "Coldplay", "Muse")) and "Far Away" not in text
 
 
 def test_web_search_fallback_does_not_always_cut_the_same_first_five_artists(monkeypatch):
@@ -475,42 +444,6 @@ def test_tour_title_in_capitals_shows_the_artist_name():
     festival = leisure_concerts.concert_items_between(
         [_tm_event("Lowlands 2026", 13, attractions=("A", "B"))], today, end, 3)
     assert festival[0]["artist"] == "Lowlands 2026"
-
-
-def test_month_concerts_fetch_popular_when_cache_is_missing(monkeypatch):
-    calls, cache = [], {}
-    monkeypatch.setattr(leisure_concerts.store, "get_settings", lambda _cid: {"cc": "NL", "country": "Нидерланды"})
-    monkeypatch.setattr(leisure_concerts, "_concerts_cache_get", lambda *_a: [])
-    monkeypatch.setattr(leisure_concerts, "_popular_events_cache_get", lambda *_a: cache.get("events"))
-
-    async def fetch(_cc, start, end):
-        calls.append((end - start).days)
-        cache["events"] = [_tm_event("Coldplay", 100, attractions=("Coldplay",))]
-        return cache["events"]
-
-    monkeypatch.setattr(leisure_concerts, "get_popular_music_events", fetch)
-    text = asyncio.run(leisure_concerts.build_month_concerts_msg("42")).text
-    assert calls == [leisure_concerts._POPULAR_HORIZON_DAYS] and "Coldplay" in text  # 4 месяца вперёд
-
-
-def test_month_concerts_show_world_stars_up_to_half_a_year_ahead(monkeypatch):
-    popular = [_tm_event("THE KEHLANI WORLD TOUR", 13),
-               _tm_event("Thirty Seconds To Mars", 153, "AFAS Live", attractions=("Thirty Seconds To Mars",)),
-               _tm_event("Local Band", 20, "AFAS Live", attractions=("Local Band",))]
-
-    async def notes(names):
-        fame = {"kehlani": 8, "thirtysecondstomars": 9, "localband": 2}
-        return {leisure_concerts._concert_identity_text(name): {"fame": fame[leisure_concerts._concert_identity_text(name)],
-                                                                "about": ""} for name in names}
-
-    monkeypatch.setattr(leisure_concerts.store, "get_settings", lambda _cid: {"cc": "NL", "country": "Нидерланды"})
-    monkeypatch.setattr(leisure_concerts, "_concerts_cache_get", lambda *_a: [])
-    monkeypatch.setattr(leisure_concerts, "_popular_events_cache_get", lambda *_a: popular)
-    monkeypatch.setattr(leisure_concerts, "artist_notes", notes)
-
-    text = asyncio.run(leisure_concerts.build_month_concerts_msg("42")).text
-    line = text.split("Популярное рядом:\n", 1)[1]
-    assert line.startswith("• Kehlani — ") and "• Thirty Seconds To Mars — " in line
 
 
 def test_new_artist_is_web_searched_with_next_year_even_when_ticketmaster_pauses(monkeypatch):

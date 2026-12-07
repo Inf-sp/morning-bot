@@ -531,20 +531,6 @@ def mark_read(cid, link) -> None:
         store.mutate_profile(cid, mutate)
 
 
-def advance(cid, today=None) -> dict | None:
-    """«Другая статья»: следующая из набора дня по кругу, без сети."""
-    today = today or datetime.now(config.TZ).date()
-
-    def change(profile):
-        saved = profile.get(PROFILE_KEY) or {}
-        if saved.get("date") != today.isoformat() or not saved.get("items"):
-            return profile, None
-        return {**profile, PROFILE_KEY: {**saved, "index": int(saved.get("index") or 0) + 1}}, None
-
-    store.mutate_profile(cid, change)
-    return current(cid, today)
-
-
 DIGEST_SENT_KEY = "reads_digest_sent"  # профиль: ссылки статей, уже пришедших утренней рассылкой (последние 300)
 _DIGEST_MAX = 3
 _DIGEST_KEEP = 300
