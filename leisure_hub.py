@@ -336,7 +336,7 @@ def _with_favorites(cid, items, day) -> list:
     return (favorites + rest)[:_FEED_PER_KIND]
 
 
-_HUB_RECENT_DAYS = 30  # хаб: альбомы любимых артистов, вышедшие за месяц
+_HUB_RECENT_DAYS = 30  # сбор релизов любимых артистов за месяц назад (лента недели); хаб показывает с 1-го числа
 _HUB_UPCOMING_DAYS = 90  # и анонсированные на три месяца вперёд
 _FAVORITES_VERSION = 4  # 4 — тёзки отсеиваются и без MusicBrainz (кэш страны, язык каталога Deezer); старый — заново
 
@@ -680,22 +680,23 @@ def _end_of_next_month(today):
 
 def hub_premieres(cid, today) -> dict:
     """«Премьеры» главного экрана Досуга из кэшей, без сети: {вид: [пункты]}.
-    Всё — не дальше конца следующего месяца: «Укрытие» через полгода здесь ещё не показывается.
+    Всё — с 1-го числа текущего месяца и не дальше конца следующего: ноябрьское 7 декабря и «Укрытие» через полгода
+    здесь не показываются.
     movie — один фильм по вкусу (_warm_hub_movie);
     series — новые сезоны сериалов фильмотеки с известной датой (другие новые сериалы здесь не показываются);
-    music — альбомы любимых артистов: вышедшие за месяц и анонсированные, ближайшие к сегодня. Пусто — вида нет."""
+    music — альбомы любимых артистов: вышедшие в этом месяце и анонсированные, ближайшие к сегодня. Пусто — вида нет."""
     out = {}
+    since = today.replace(day=1).isoformat()
     horizon = _end_of_next_month(today).isoformat()
     saved = (store.get_profile(cid) or {}).get(_HUB_MOVIE_KEY) or {}
     movie = saved.get("item") if isinstance(saved.get("item"), dict) else None
     if movie and today.isoformat() <= str(movie.get("date") or "")[:10] <= horizon:
         out["movie"] = [movie]
     seasons = [item for item in leisure_movies.favorite_new_seasons(cid, fetch=False, today=today)
-               if str(item.get("release_date") or "")[:10] <= horizon][:_HUB_SERIES_MAX]
+               if since <= str(item.get("release_date") or "")[:10] <= horizon][:_HUB_SERIES_MAX]
     if seasons:
         out["series"] = seasons
     fav = (store.get_profile(cid) or {}).get("hub_music_fav") or {}
-    since = (today - timedelta(days=_HUB_RECENT_DAYS)).isoformat()
     until = horizon
     hidden = _hidden(cid, "album")
     import countries  # релиз тёзки из старого кэша — не показываем и до пересборки (без сети)
