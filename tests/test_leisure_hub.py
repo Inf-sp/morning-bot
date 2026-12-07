@@ -264,7 +264,7 @@ def test_concerts_screen_is_a_carousel_of_cards(monkeypatch):
     asyncio.run(leisure_hub.send_concerts(None, "42", "1"))
 
     assert "Placebo" in shown[0].text and "твой артист" in shown[0].text and "Muse" not in shown[0].text
-    assert _callbacks(shown[0].reply_markup) == ["lz_conc_x_0", "lz_conc_1", "noop", "lz_conc_1", "a_concerts_find",
+    assert _callbacks(shown[0].reply_markup) == ["lz_cskip_0", "lz_conc_1", "noop", "lz_conc_1", "a_concerts_find",
                                                "lz_prem_music", "m_menu"]
     assert "Muse" in shown[1].text  # листание — следующая карточка
     for data in ("lz_concerts", "lz_conc_3"):
@@ -1035,7 +1035,7 @@ def test_old_concert_genre_buttons_still_filter_the_carousel(monkeypatch):
     assert ["По жанру"] not in _labels(first.reply_markup)  # кнопки «По жанру» нет; старые lz_conc_g — работают
     assert _callbacks(picker.reply_markup)[:3] == ["lz_conc_g0_0", "lz_conc_g1_0", "lz_conc_0"]
     assert _labels(picker.reply_markup)[:2] == [["Рок"], ["Поп"]]  # частые первыми
-    assert "Dua Lipa" in pop.text and _callbacks(pop.reply_markup)[0] == "lz_conc_x_g1_0"
+    assert "Dua Lipa" in pop.text and _callbacks(pop.reply_markup)[0] == "lz_cskip_g1_0"
     assert routing.resolve_callback_handler("lz_conc_g")["handled"]
 
 

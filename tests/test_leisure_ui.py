@@ -819,11 +819,11 @@ def test_recommendation_cards_have_no_refresh_label():
         assert (second.text, second.callback_data) == (other, callback)
         assert all("По жанру" not in b.text for row in keyboard.inline_keyboard for b in row)
         assert keyboard.inline_keyboard[-1][0].callback_data in ("lz_prem_movie", "lz_prem_music")  # в свой раздел
-    # «Пропустить» — красная, первой строкой, вместо «Добавить в Моё…».
+    # «Пропустить» — стандартного цвета, первой строкой; меняет кнопки на «Добавить в … / Уже видел».
     for keyboard, callback in (
         (leisure_movies._movie_kb(3), "movie_skip_3"),
         (leisure_movies._movie_kb(3, kind="tv"), "tv_skip_3"),
-        (leisure_music._listen_kb(), "listen_no"),
+        (leisure_music._listen_kb(), "listen_skip"),
     ):
         dislike = keyboard.inline_keyboard[0][0]
         assert (dislike.text, dislike.callback_data) == ("Пропустить", callback)

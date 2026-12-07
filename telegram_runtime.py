@@ -109,7 +109,8 @@ _GREEN_RE = re.compile(
 # внизу прямо над «Назад | Главная».
 _CHECK_RE = re.compile(r"^(?:Понравится ли мне\?|Надо ли оно мне\?|Новые сезоны)$")  # действия: фильмотека, шкаф
 _PREFS_RE = re.compile(r"^(?:Выбрать (?:предпочтения|язык)|Темы обучения)$")  # настройки
-_DISLIKE_TOP = ("movie_no_", "tv_no_", "book_no_", "listen_no", "nov_no_", "lz_prem_x_", "lz_conc_x_", "lz_rdone_", "w_look", "food_skip",
+_DISLIKE_TOP = ("movie_skip_", "tv_skip_", "lz_prem_skip_", "listen_skip", "nov_skip_", "lz_cskip_", "lz_rskip_",
+                "movie_no_", "tv_no_", "book_no_", "listen_no", "nov_no_", "lz_prem_x_", "lz_conc_x_", "lz_rdone_", "w_look", "food_skip",
                 "a_learn_skip")  # «Пропустить» (a_learn_skip — только старые сообщения)
 _PAGE_COUNTER_RE = re.compile(r"^\s*\d+\s*(?:/|из)\s*\d+\s*$")  # «3/7», «3 / 7», «8 из 16» — счётчик страниц
 _BACK_HOME_RE = re.compile(r"^(?:Главная|Назад)$")
@@ -225,11 +226,9 @@ def _enhance_markup(markup, level=2):
                 continue
             if label is None:
                 continue
-            # «Пропустить» под карточками — красная, самой первой строкой (dislike_rows).
-            if (text.strip() == "Пропустить" and level >= 1 and "style" not in button
-                    and str(button.get("callback_data") or "").startswith(_DISLIKE_TOP)):
-                button["style"] = "danger"
-                changed = True
+            # «Пропустить» под карточками — стандартного цвета, самой первой строкой (dislike_rows): она меняет кнопки
+            # на «Добавить в … / Уже видел» — красная там только «Уже видел» (явный style).
+            if text.strip() == "Пропустить" and str(button.get("callback_data") or "").startswith(_DISLIKE_TOP):
                 continue
             for pattern, style, bucket in (
                 (_GREEN_RE, "success", refresh_rows), (_ADD_RE, "success", add_rows),
