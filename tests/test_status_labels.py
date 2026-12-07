@@ -203,6 +203,11 @@ def test_waiting_indicator_stops_when_handler_shows_new_screen(monkeypatch):
     assert edits == ["Раз..."]  # новый экран не затёрт ни следующей фразой, ни старыми кнопками
 
 
+def test_next_article_waiting_says_loading_article():
+    assert bot_callbacks._status_stages("lz_reads_1")[0][1] == "📰 Загружаю статью..."
+    assert bot_callbacks._status_stages("lz_reads")[0][1] == "📰 Листаю журналы..."
+
+
 def test_late_waiting_plaque_does_not_hide_handler_buttons(monkeypatch):
     """Плашка ожидания ушла до правки обработчика, а дошла после: кнопки обработчика (листание статьи) ставятся
     ещё раз, а не остаются затёртыми плашкой."""

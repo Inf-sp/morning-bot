@@ -986,7 +986,7 @@ def trip_country_screen(place, about=(), useful="", flag="") -> MessageSpec:
 def reads_card(items, index=0) -> MessageSpec:
     """«📰 Статьи» лентой, как «Премьеры»: «📰 **Заголовок**» ссылкой на статью, «Quanta · 21 ноября · EN · 8 мин»
     (дата публикации, год — если не текущий), краткое содержание по-русски;
-    ← n/N → по кругу по набору дня (lz_reads_<n>), «Назад» — в хаб. Картинку-превью прикладывает обработчик."""
+    «Следующая статья» — по кругу по набору дня (lz_reads_<n>), «Назад» — в хаб. Картинку-превью прикладывает обработчик."""
     b = MessageBuilder()
     items = [item for item in items or () if str(item.get("title") or "").strip()
              and str(item.get("link") or "").startswith("http")]
@@ -1011,11 +1011,7 @@ def reads_card(items, index=0) -> MessageSpec:
     # «Пропустить» — первой строкой, стандартного цвета: меняет кнопки на красную «Не рекомендовать» (lz_rdone_<n>).
     rows = [[InlineKeyboardButton("Отметить", callback_data=f"lz_rskip_{index}")]]
     if len(items) > 1:
-        rows.append([
-            InlineKeyboardButton("◀️", callback_data=f"lz_reads_{(index - 1) % len(items)}"),
-            InlineKeyboardButton(f"{index + 1}/{len(items)}", callback_data="noop"),
-            InlineKeyboardButton("▶️", callback_data=f"lz_reads_{(index + 1) % len(items)}"),
-        ])
+        rows.append([InlineKeyboardButton("Следующая статья", callback_data=f"lz_reads_{(index + 1) % len(items)}")])
     rows.append([InlineKeyboardButton("🎚️ Настроить досуг", callback_data="lz_rt")])  # темы статей
     rows.append(nav_row("m_leisure"))
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))

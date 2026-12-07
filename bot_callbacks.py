@@ -84,6 +84,8 @@ def _status_stages(data):
     if data in ("lz_reads", "lz_read_next"):
         return progress("📰 Листаю журналы...", "🔭 Ищу интересное о науке...", "🎨 Смотрю дизайн и фото...",
                         "📝 Пишу анонсы...")
+    if data.startswith("lz_reads_"):  # «Следующая статья»
+        return progress("📰 Загружаю статью...", "🖼️ Загружаю обложку...", "📝 Готовлю анонс...", "✨ Почти готово...")
     if data == "lz_concerts" or data.startswith(("a_concerts", "concerts_")):
         return progress("🎫 Проверяю афиши...", "🎸 Ищу твоих артистов...", "🏟️ Смотрю площадки рядом...",
                         "📝 Собираю концерты...")
