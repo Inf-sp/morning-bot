@@ -577,6 +577,8 @@ ROUTES = (
     R("lz_ev_*", lambda c: leisure_events.send_events(c.bot, c.cid, c.data.removeprefix("lz_ev_"), q=c.q)),
     R("lz_reads", lambda c: leisure_hub.send_reads(c.bot, c.cid, q=c.q)),  # «Статьи» в хабе — первая карточка
     R("lz_reads_*", lambda c: leisure_hub.send_reads(c.bot, c.cid, c.data.removeprefix("lz_reads_"), q=c.q)),
+    R("lz_rskip_*", _swap_kb(lambda c: leisure_ui.reads_skip_kb(c.data.removeprefix("lz_rskip_")))),
+    R("lz_cskip_*", _swap_kb(lambda c: leisure_ui.concert_skip_kb(c.data.removeprefix("lz_cskip_")))),
     R("lz_rdone_*", lambda c: leisure_hub.read_done(c.bot, c.cid, c.data.removeprefix("lz_rdone_"), q=c.q)),
     R("lz_read_next", lambda c: leisure_hub.send_reads(c.bot, c.cid, q=c.q)),  # старая «Другая статья»
     R("lz_concerts", lambda c: leisure_hub.send_concerts(c.bot, c.cid, q=c.q)),
@@ -694,11 +696,20 @@ ROUTES = (
     R("nov_pick_*", _swap_kb(lambda c: leisure_novelty.genre_picker(
         c.cid, c.data[len("nov_pick_"):], back=f"nov_card_{c.data[len('nov_pick_'):]}"))),
     R("nov_card_*", _swap_kb(lambda c: leisure_novelty.card_keyboard(c.data[len("nov_card_"):]))),
+    R("nov_skip_*", _swap_kb(lambda c: leisure_novelty.skip_keyboard(c.data[len("nov_skip_"):]))),
+    R("nov_love_*", _replaced(lambda c: c.status(lambda status: leisure_novelty.keep_novelty(
+        c.bot, c.cid, c.data[len("nov_love_"):], "love", status=status)))),
+    R("nov_seen_*", _replaced(lambda c: c.status(lambda status: leisure_novelty.keep_novelty(
+        c.bot, c.cid, c.data[len("nov_seen_"):], "seen", status=status)))),
     R("nov_no_*", _replaced(lambda c: c.status(lambda status: leisure_novelty.dislike_novelty(
         c.bot, c.cid, c.data[len("nov_no_"):], status=status)))),
     R("nov_*", _picked(lambda c: c.status(lambda status: leisure_novelty.send_novelty(
         c.bot, c.cid, c.data[len("nov_"):], status=status)))),
-    R("listen_love", lambda c: leisure_music.listen_love(c.bot, c.cid, c.q)),
+    R("listen_love", _replaced(lambda c: leisure_music.listen_love(c.bot, c.cid, c.q))),
+    R("listen_skip", _swap_kb(lambda c: leisure_music._listen_skip_kb())),
+    R("listen_card", _swap_kb(lambda c: leisure_music._listen_kb())),
+    R("listen_seen", _replaced(lambda c: c.status(
+        lambda status: leisure_music.listen_seen(c.bot, c.cid, status=status), preserve_message=False))),
     # «Пропустить» заменяет карточку артиста: текстовую статус правит на месте, новая карточка с фото приходит
     # отдельным сообщением — прежняя удаляется (_replaced).
     R("listen_no", _replaced(lambda c: c.status(

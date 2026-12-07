@@ -1068,8 +1068,8 @@ def reads_card(items, index=0) -> MessageSpec:
     if about:
         b.spacer()
         b.line(_finish_sentence(about))
-    # «Пропустить» (красная) — первой строкой: статья уходит из ленты, на её месте — следующая.
-    rows = [[InlineKeyboardButton("Пропустить", callback_data=f"lz_rdone_{index}")]]
+    # «Пропустить» — первой строкой, стандартного цвета: меняет кнопки на красную «Уже читал» (lz_rdone_<n>).
+    rows = [[InlineKeyboardButton("Пропустить", callback_data=f"lz_rskip_{index}")]]
     if len(items) > 1:
         rows.append([
             InlineKeyboardButton("◀️", callback_data=f"lz_reads_{(index - 1) % len(items)}"),
@@ -1202,8 +1202,12 @@ def event_card(cards, index=0, prefix="lz_ev_", empty=("🎟️ События",
     if about:
         b.spacer()
         b.line(_finish_sentence(about))
-    # «Пропустить» у концертов (skip) — первой строкой: концерт уходит, на его месте — следующий.
-    rows = [[InlineKeyboardButton("Пропустить", callback_data=f"{skip_prefix or prefix + 'x_'}{index}")]] if skip else []
+    # «Пропустить» у концертов (skip) — первой строкой, стандартного цвета: меняет кнопки на красную «Не пойду»
+    # (lz_conc_x_…: концерт уходит, на его месте — следующий).
+    skip_data = f"{skip_prefix or prefix + 'x_'}{index}"
+    rows = [[InlineKeyboardButton("Пропустить", callback_data="lz_cskip_" + skip_data.removeprefix("lz_conc_x_"))]] \
+        if skip and skip_data.startswith("lz_conc_x_") else \
+        [[InlineKeyboardButton("Пропустить", callback_data=skip_data)]] if skip else []
     if len(cards) > 1:
         rows.append([
             InlineKeyboardButton("◀️", callback_data=f"{prefix}{(index - 1) % len(cards)}"),
@@ -1339,6 +1343,22 @@ _SECTION_BUTTONS = {"k": (("Подобрать фильм", "movie_reco"),), "s"
 _SECTION_SETTINGS = {"k": ("🎚️ Настроить фильмотеку", "movie_favorites"),
                      "s": ("🎚️ Настроить фильмотеку", "movie_favorites"),
                      "m": ("🎚️ Настроить мою музыку", "artist_favorites")}
+
+
+def reads_skip_kb(index) -> InlineKeyboardMarkup:
+    """После «Пропустить» под статьёй: красная «Уже читал» — статья уходит, на её месте следующая."""
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("Уже читал", callback_data=f"lz_rdone_{index}", api_kwargs={"style": "danger"})],
+        [InlineKeyboardButton("⬅️ Назад", callback_data=f"lz_reads_{index}")],
+    ])
+
+
+def concert_skip_kb(tail) -> InlineKeyboardMarkup:
+    """После «Пропустить» под концертом (tail — «3» или «g2_3»): красная «Не пойду» — концерт уходит."""
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("Не пойду", callback_data=f"lz_conc_x_{tail}", api_kwargs={"style": "danger"})],
+        [InlineKeyboardButton("⬅️ Назад", callback_data=f"lz_conc_{tail}")],
+    ])
 
 
 _PREMIERE_SKIP = ("k", "s")  # «Пропустить» — у премьер фильмов и сериалов

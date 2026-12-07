@@ -310,14 +310,14 @@ def test_page_counter_is_dropped_but_waiting_indicator_stays():
     assert telegram_runtime._enhance_markup(waiting)["inline_keyboard"][0][0]["text"] == "Подбираю рецепт..."
 
 
-def test_skip_is_red_and_on_top():
+def test_skip_is_plain_and_on_top():
     markup = InlineKeyboardMarkup([
         [InlineKeyboardButton("◀️", callback_data="lz_prem_k_1"), InlineKeyboardButton("▶️", callback_data="lz_prem_k_1")],
         [InlineKeyboardButton("Пропустить", callback_data="lz_prem_x_k_0")],
         [InlineKeyboardButton("⬅️ Назад", callback_data="m_leisure"), InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ])
     rows = telegram_runtime._enhance_markup(markup)["inline_keyboard"]
-    assert (rows[0][0]["text"], rows[0][0].get("style")) == ("Пропустить", "danger")
+    assert (rows[0][0]["text"], rows[0][0].get("style")) == ("Пропустить", None)  # не красная — везде
 
 
 def test_choose_genre_is_standard_color():

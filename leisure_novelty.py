@@ -85,10 +85,41 @@ def _remember(cid, kind, item):
 _CONFIGURE_LABEL = {"movie": "🎚️ Настроить фильмотеку", "music": "🎚️ Настроить мою музыку"}
 
 
+_SKIP_LABELS = {"movie": ("✅ Добавить в фильмотеку", "Уже видел"), "music": ("✅ Добавить в мою музыку", "Уже слышал")}
+
+
+def skip_keyboard(kind):
+    """После «Пропустить» под новинкой: зелёная «Добавить в …», красная «Уже видел / слышал» — сразу следующая."""
+    add, seen = _SKIP_LABELS.get(kind, _SKIP_LABELS["movie"])
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(add, callback_data=f"nov_love_{kind}")],
+        [InlineKeyboardButton(seen, callback_data=f"nov_seen_{kind}", api_kwargs={"style": "danger"})],
+        [InlineKeyboardButton("⬅️ Назад", callback_data=f"nov_card_{kind}")],
+    ])
+
+
+async def keep_novelty(bot, cid, kind, how, *, status=None):
+    """«Добавить в фильмотеку / мою музыку» (how="love") или «Уже видел / слышал» ("seen"): в свой список, новинка
+    уходит в стоп-лист, сразу следующая."""
+    import config
+    rec = store.last_recos.get(str(cid))
+    if kind in KINDS and isinstance(rec, dict) and rec.get("kind") == f"novelty_{kind}" and rec.get("items"):
+        title = str(rec["items"][0] or "").strip()
+        if how == "love" and kind == "movie" and title:
+            leisure_music._add_unique(config.FAVORITE_MOVIES_KEY, cid, title)
+        elif how == "love" and kind == "music" and rec.get("artist"):
+            leisure_music._add_unique(config.FAVORITE_ARTISTS_KEY, cid, rec["artist"])
+            leisure_music._invalidate_artist(cid)
+        elif how == "seen" and kind == "movie" and title:
+            leisure_music._add_unique(config.MOVIE_SEEN_KEY, cid, title)
+    await dislike_novelty(bot, cid, kind, status=status)
+
+
 def card_keyboard(kind):
     """«Другой…» открывает выбор жанра под карточкой (там же следующая «Новинка»)."""
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("Пропустить", callback_data=f"nov_no_{kind}")],
+        # «Пропустить» — стандартного цвета: меняет кнопки на «Добавить в … / Уже видел».
+        [InlineKeyboardButton("Пропустить", callback_data=f"nov_skip_{kind}")],
         [InlineKeyboardButton("Выбрать жанр", callback_data=f"nov_pick_{kind}")],
         [InlineKeyboardButton(_CONFIGURE_LABEL.get(kind, "🎚️ Настроить"), callback_data=f"lz_cfg_{kind}")],
         nav_row("m_leisure"),
@@ -133,7 +164,8 @@ async def send_novelty(bot, cid, kind, *, status=None):
         await _deliver(bot, cid, leisure_ui.novelty_empty(kind), genre_picker(cid, kind), status=status)
         return
     _remember(cid, kind, item)
-    store.last_recos[str(cid)] = {"kind": f"novelty_{kind}", "items": [item.get("title")]}
+    store.last_recos[str(cid)] = {"kind": f"novelty_{kind}", "items": [item.get("title")],
+                                  "artist": item.get("artist") or ""}
     item = await _with_details(kind, item)
     msg = leisure_ui.novelty_card(kind, item)
     kb = card_keyboard(kind)
