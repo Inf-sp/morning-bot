@@ -93,17 +93,23 @@ def _season_title(item) -> str:
     return " ".join(str(item.get("name") or "").split()) + (f" — {season}-й сезон" if season else "")
 
 
-def new_seasons_screen(items, today=None) -> MessageSpec:
-    """«📺 Новые сезоны»: «• Severance — 3-й сезон · 15 января» по дате; внизу курсивом — когда напомню."""
+def new_seasons_screen(items, today=None, pending=(), checked=0) -> MessageSpec:
+    """«📺 Новые сезоны»: «• Severance — 3-й сезон · 15 января» по дате; ниже — продлённые без даты; внизу курсивом —
+    сколько сериалов проверено и когда напомню."""
     b = MessageBuilder()
     b.title("📺 Новые сезоны")
-    if not items:
+    names = [str(item.get("name") or "").strip() for item in pending or () if str(item.get("name") or "").strip()]
+    if not items and not names:
         b.line("У сериалов из фильмотеки новых сезонов пока не объявлено.")
-    else:
-        for item in items:
-            b.line(f"• {_season_title(item)} · {_season_date(item.get('release_date'), today)}")
+    for item in items:
+        b.line(f"• {_season_title(item)} · {_season_date(item.get('release_date'), today)}")
+    if names:
+        if items:
+            b.spacer()
+        b.labeled_list("Продлены, дата не объявлена", names)
     b.spacer()
-    b.italic("Напомню за неделю, в день выхода — в «Моём дне».")
+    checked_part = f"Проверил {checked} {ru_plural(checked, 'сериал', 'сериала', 'сериалов')} · " if checked else ""
+    b.italic(f"{checked_part}Напомню за неделю, в день выхода — в «Моём дне».")
     b.newline()
     return b.build_stripped()
 

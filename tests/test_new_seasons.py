@@ -61,3 +61,50 @@ def test_my_day_shows_own_series_season_on_release_day(monkeypatch):
     item = leisure_hub.premiere_of_day("42", day=date(2026, 12, 8))
     assert item["name"] == "The Bear" and item["kind"] == "series" and item["season_number"] == 5
     assert leisure_hub.premiere_of_day("42", day=date(2026, 12, 9)) is None
+
+
+def test_every_library_series_is_checked_by_its_type(monkeypatch):
+    profile, calls = {}, []
+    monkeypatch.setattr(config, "TMDB_API_KEY", "x")
+    records = [{"id": "1", "value": "Dark (сериал, 2017)"}, {"id": "2", "value": "Dune (фильм, 2021)"},
+               {"id": "3", "value": "Shogun"}, {"id": "4", "value": "Lupin (сериал)"}]
+    monkeypatch.setattr(leisure_movies.store, "ensure_list_ids", lambda *_a: list(records))
+
+    def lookup(title, *a, kind="", year="", strict=False, **k):
+        calls.append((title, kind))
+        if title == "Shogun":
+            return {"id": 3, "kind": "tv", "name": "Shōgun"} if kind == "tv" else {"id": 99, "kind": "movie"}
+        return {"Dark": {"id": 1, "kind": "tv", "name": "Dark"},
+                "Lupin": {"id": 4, "kind": "tv", "name": "Lupin"}}.get(title)
+    monkeypatch.setattr(leisure_movies.tmdb, "lookup_title", lookup)
+    monkeypatch.setattr(leisure_movies.tmdb, "upcoming_tv_seasons", lambda tid, *_a: [])
+    details = {1: {"status": "Ended"}, 3: {"status": "Returning Series"},
+               4: {"status": "Returning Series", "network": "Netflix",
+                   "next_episode": {"air_date": "2027-01-15", "season_number": 4, "episode_number": 1}}}
+    monkeypatch.setattr(leisure_movies.tmdb, "detail", lambda tid, kind: details.get(tid, {}))
+    monkeypatch.setattr(leisure_movies.store, "get_profile", lambda _cid: profile)
+
+    def mutate(_cid, fn):
+        new, _ = fn(dict(profile))
+        profile.clear()
+        profile.update(new)
+    monkeypatch.setattr(leisure_movies.store, "mutate_profile", mutate)
+
+    items, pending, checked = leisure_movies.favorite_new_seasons_report("42", today=TODAY)
+    assert ("Dark", "tv") in calls and not any(title == "Dune" for title, _k in calls)  # фильм — без сети
+    assert ("Shogun", "tv") in calls  # одноимённый фильм — ищем именно сериал
+    assert checked == 3
+    assert [(item["name"], item["season_number"], item["release_date"]) for item in items] == [
+        ("Lupin", 4, "2027-01-15")]  # сезон из следующей серии
+    assert [item["name"] for item in pending] == ["Shōgun"]  # продлён, даты нет
+    text = leisure_ui.new_seasons_screen(items, today=TODAY, pending=pending, checked=checked).text
+    assert "• Lupin — 4-й сезон · 15 января 2027" in text
+    assert "Продлены, дата не объявлена: Shōgun" in text
+    assert "Проверил 3 сериала" in text
+
+    calls.clear()
+    leisure_movies.favorite_new_seasons_report("42", today=TODAY)
+    assert calls == []  # кэш
+    records.append({"id": "5", "value": "Severance (сериал)"})
+    leisure_movies.favorite_new_seasons_report("42", today=TODAY)
+    assert ("Severance", "tv") in calls  # список изменился — проверка сразу
