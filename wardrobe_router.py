@@ -120,8 +120,21 @@ async def handle_callback(bot, cid, q, data, status=None):
         wardrobe.toggle_oversize(cid, item_id)
         await wardrobe.send_item_card(bot, cid, item_id, q=q)
         return
-    if data.startswith("w_edit_"):  # «Изменить»: вещь описывается заново одним сообщением и заменяет прежнюю
-        item_id = data[len("w_edit_"):]
+    if data.startswith("w_edit_"):  # «Изменить»: переключатели температуры, дождя, ветра и стиля
+        await wardrobe.send_item_edit(bot, cid, data[len("w_edit_"):], q=q)
+        return
+    if data.startswith(("w_et_", "w_es_")):  # температура / стиль: w_et_<ключ>_<id>
+        kind, value, item_id = data[3], *data[5:].split("_", 1)
+        wardrobe.edit_item_attr(cid, item_id, kind, value)
+        await wardrobe.send_item_edit(bot, cid, item_id, q=q)
+        return
+    if data.startswith(("w_er_", "w_ew_")):  # от дождя / от ветра
+        item_id = data[5:]
+        wardrobe.edit_item_attr(cid, item_id, data[3])
+        await wardrobe.send_item_edit(bot, cid, item_id, q=q)
+        return
+    if data.startswith("w_etx_"):  # «Описать заново»: вещь описывается одним сообщением и заменяет прежнюю
+        item_id = data[len("w_etx_"):]
         _zone, _subcat, item = wardrobe._find_item(cid, item_id)
         if not item:
             await wardrobe.send_wardrobe_zones(bot, cid, q=q)
@@ -130,7 +143,7 @@ async def handle_callback(bot, cid, q, data, status=None):
         store.wardrobe_edit_item[str(cid)] = item_id
         msg = wardrobe_ui.edit_item_prompt(item)
         await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities,
-                               reply_markup=wardrobe._kb([[("⬅️ Назад", f"w_item_{item_id}")]]))
+                               reply_markup=wardrobe._kb([[("⬅️ Назад", f"w_edit_{item_id}")]]))
         return
     # «Удалить» удаляет вещь сразу, без подтверждения; w_deleteok_ — старые кнопки.
     if data.startswith(("w_delete_", "w_deleteok_", "w_searchdel_")):

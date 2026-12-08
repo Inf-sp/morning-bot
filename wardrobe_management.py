@@ -90,15 +90,13 @@ async def _show_added_items(bot, cid, items):
     if not items:
         await bot.send_message(chat_id=cid, text="Такая вещь уже есть в шкафу.", reply_markup=_wardrobe.closet_kb())
         return
-    msg = wardrobe_ui.add_success(items[0]) if len(items) == 1 else wardrobe_ui.add_batch_success(items)
-    if len(items) == 1:
-        rows = [[(delete_label("Удалить"), f"w_delete_{items[0]['id']}")],
-                [("Хочу надеть", f"w_wear_{items[0]['id']}")]]  # с чем носить новую вещь, как из карточки вещи
-    else:
-        rows = [[(delete_label(f"Удалить: {public_item_name(item)[:28]}"), f"w_delete_{item['id']}")]
-                for item in items]
-        rows += [[(f"Хочу надеть: {public_item_name(item)[:22]}", f"w_wear_{item['id']}")]  # с каждой новой вещью
-                 for item in items]
+    if len(items) == 1:  # одна вещь — сразу обычная карточка: «Удалить», «Хочу надеть», «Изменить»
+        await _wardrobe.send_item_card(bot, cid, items[0]["id"])
+        return
+    msg = wardrobe_ui.add_batch_success(items)
+    rows = [[(delete_label(f"Удалить: {public_item_name(item)[:28]}"), f"w_delete_{item['id']}")] for item in items]
+    rows += [[(f"Хочу надеть: {public_item_name(item)[:22]}", f"w_wear_{item['id']}")]  # с каждой новой вещью
+             for item in items]
     rows.append([("🎚️ Настроить шкаф", "w_closet")])  # синяя: категории «Моего шкафа»
     rows.append([("⬅️ Назад", "w_closet"), ("#️⃣ Главная", "m_menu")])
     await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=_wardrobe._kb(rows))

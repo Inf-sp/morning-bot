@@ -1044,10 +1044,100 @@ async def send_item_card(bot, cid, item_id, q=None):
         import wardrobe_outfit
         rows.append([(("✅ " if wardrobe_outfit.is_oversized(item) else "□ ") + "Оверсайз", f"w_ovs_{item_id}")])
     kb = _kb([*rows, [("⬅️ Назад", f"w_cat_{zone_slug}"), ("#️⃣ Главная", "m_menu")]])
-    # «Изменить» — описать заново (цвет, материал, название); синяя, прямо над «Назад | Главная».
+    # «Изменить» — экран кнопок: температура, дождь, ветер, стиль; синяя, прямо над «Назад | Главная».
     edit = [InlineKeyboardButton("✏️ Изменить", callback_data=f"w_edit_{item_id}", api_kwargs={"style": "primary"})]
     kb = InlineKeyboardMarkup([*kb.inline_keyboard[:-1], edit, kb.inline_keyboard[-1]])
     await rich_delivery.show(bot, cid, msg, reply_markup=kb, query=q)
+
+
+# «Изменить» вещь кнопками: ключ → подпись и диапазон °C (как в wardrobe_rules.temperature_mode).
+EDIT_TEMPS = (("cold", "Холод", -15, 5), ("cool", "Прохладно", 5, 15), ("warm", "Тепло", 15, 30))
+EDIT_STYLES = (("casual", "Повседневный", "Casual"), ("smart", "Смарт-кэжуал", "Smart casual"),
+               ("classic", "Классический", "Formal"), ("sport", "Спортивный", "Sport"),
+               ("street", "Городской", "Streetwear"))
+_TEMP_LABELS = {"холод": "cold", "прохладно": "cool", "тепло": "warm"}
+
+
+def _item_temps(item) -> set:
+    return {_TEMP_LABELS[part.strip()] for part in wardrobe_rules.temperature_mode(item).split("·")
+            if part.strip() in _TEMP_LABELS}
+
+
+def _item_styles(item) -> list:
+    """Стили вещи как ключи EDIT_STYLES; незнакомые (винтажный, вечерний…) — как есть."""
+    out = []
+    for part in str(item.get("style") or "").replace(",", "/").split("/"):
+        word = wardrobe_ui.style_word(part)
+        key = next((key for key, label, _value in EDIT_STYLES if label.casefold() == word), part.strip())
+        if key and key not in out:
+            out.append(key)
+    return out
+
+
+def _edited(item, kind, value) -> dict:
+    """Новое значение вещи после нажатия переключателя в «Изменить»; пустой выбор температуры не допускается."""
+    item = dict(item)
+    if kind == "t":
+        chosen = _item_temps(item) ^ {value}
+        if not chosen:
+            return item
+        spans = [(low, high) for key, _label, low, high in EDIT_TEMPS if key in chosen]
+        item["temp_range"] = [min(low for low, _ in spans), max(high for _, high in spans)]
+        item["warmth"] = ("тёплые" if "cold" in chosen and "warm" not in chosen
+                          else "лёгкие" if chosen == {"warm"} else "обычные")
+    elif kind == "r":
+        item["rain_ok"] = not item.get("rain_ok")
+    elif kind == "w":
+        item["wind_ok"] = not item.get("wind_ok")
+    elif kind == "s":
+        styles = _item_styles(item)
+        styles = [key for key in styles if key != value] if value in styles else [*styles, value]
+        names = {key: name for key, _label, name in EDIT_STYLES}
+        item["style"] = " / ".join(names.get(key, key) for key in styles)
+    return item
+
+
+def edit_item_attr(cid, item_id, kind, value="") -> bool:
+    """Переключатель в «Изменить» (t — температура, r — дождь, w — ветер, s — стиль) — сразу в шкаф."""
+    changed = {"ok": False}
+
+    def _mut(w):
+        for _zone, _sub, item in _flat_wardrobe_items(w):
+            if item.get("id") == item_id:
+                item.update(_edited(item, kind, value))
+                changed["ok"] = True
+                return
+
+    store.mutate_wardrobe(cid, _mut)
+    return changed["ok"]
+
+
+def item_edit_kb(item_id, item) -> InlineKeyboardMarkup:
+    """Кнопки «Изменить»: температура, дождь и ветер, стиль — переключатели ✅/□; «Описать заново» — текстом."""
+    temps, styles = _item_temps(item), _item_styles(item)
+
+    def mark(on, label):
+        return ("✅ " if on else "□ ") + label
+
+    rows = [[(mark(key in temps, label), f"w_et_{key}_{item_id}") for key, label, _low, _high in EDIT_TEMPS],
+            [(mark(item.get("rain_ok"), "От дождя"), f"w_er_{item_id}"),
+             (mark(item.get("wind_ok"), "От ветра"), f"w_ew_{item_id}")]]
+    buttons = [(mark(key in styles, label), f"w_es_{key}_{item_id}") for key, label, _name in EDIT_STYLES]
+    rows += [buttons[index:index + 2] for index in range(0, len(buttons), 2)]
+    rows.append([("Описать заново", f"w_etx_{item_id}")])
+    rows.append([("⬅️ Назад", f"w_item_{item_id}"), ("#️⃣ Главная", "m_menu")])
+    return _kb(rows)
+
+
+async def send_item_edit(bot, cid, item_id, q=None):
+    """«Изменить» вещь: карточка как есть и кнопки-переключатели — нажатие сразу сохраняется, экран обновляется."""
+    _cancel_wardrobe_input(cid)
+    zone, _subcat, item = _find_item(cid, item_id)
+    if not item:
+        await send_wardrobe_zones(bot, cid, q=q)
+        return
+    msg = wardrobe_ui.item_edit_screen(item, **item_rating(cid, {**item, "zone": zone}))
+    await rich_delivery.show(bot, cid, msg, reply_markup=item_edit_kb(item_id, item), query=q)
 
 
 _WEAR_WITH_LIMIT = {"Верх": 2, "Кофты": 1, "Низ": 2, "Обувь": 2, "Верхняя одежда": 1}  # вещей зоны в «Хочу надеть»

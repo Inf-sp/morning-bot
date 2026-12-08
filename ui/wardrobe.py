@@ -313,6 +313,12 @@ _STYLE_RU = {  # стиль вещи от AI — латиницей; в карт
 }
 
 
+def style_word(value) -> str:
+    """«Smart casual» → «смарт-кэжуал»: стиль одной частью по-русски, с маленькой буквы."""
+    key = " ".join(str(value or "").strip().casefold().split())
+    return _STYLE_RU.get(key, key)
+
+
 def _style_text(value) -> str:
     """«Streetwear / Casual» → «городской · повседневный стиль»; неизвестное — как есть, с маленькой буквы."""
     parts = []
@@ -327,7 +333,7 @@ def _style_text(value) -> str:
     return f"{text} стиль" if parts[-1].endswith(("ый", "ий", "ой")) else text
 
 
-def item_card(item, weather="", shown=None, last_days=None, temperature="", worn=None):
+def item_card(item, weather="", shown=None, last_days=None, temperature="", worn=None, hint=""):
     """Карточка вещи компактно: «**Категория:** куртки и ветровки», «**Описание:**» — свойства пунктами («• чёрный
     цвет», «• casual», «• подходит для дождя»), внизу курсивом сколько носил: «Носил 80 раз · 5 за месяц · последний —
     сегодня» (без счётчика носки — «В образах …»)."""
@@ -343,14 +349,14 @@ def item_card(item, weather="", shown=None, last_days=None, temperature="", worn
              _style_text(item.get("style")),
              f"температура — {temperature}" if temperature else "", weather]
     b.labeled_list("Описание", [str(value).strip() for value in about if str(value or "").strip()])
-    line = ""
-    if worn is not None:  # счётчик носки: сколько раз вещь была в образе дня всего, за месяц и когда последний раз
+    line = hint  # «Изменить»: подсказка вместо счётчика носки
+    if not hint and worn is not None:  # счётчик носки: сколько раз вещь была в образе дня всего, за месяц и когда последний раз
         times = f"{worn} {ru_plural(worn, 'раз', 'раза', 'раз')}" if worn else "ещё ни разу"
         month = f" · {shown} за месяц" if worn and shown is not None else ""
         when = ("" if last_days is None else " · последний — сегодня" if last_days == 0
                 else f" · последний — {last_days} {ru_plural(last_days, 'день', 'дня', 'дней')} назад")
         line = f"Носил {times}{month}{when}"
-    elif shown is not None:
+    elif not hint and shown is not None:
         times = f"{shown} {ru_plural(shown, 'раз', 'раза', 'раз')} за месяц" if shown else "ни разу за месяц"
         when = ("" if last_days is None else " · последний — сегодня" if last_days == 0
                 else f" · последний — {last_days} {ru_plural(last_days, 'день', 'дня', 'дней')} назад")
@@ -433,19 +439,6 @@ def _success_item_metadata(builder, item):
     if style:
         builder.newline()
         builder.text_line(f"Стиль: {style}")
-
-
-def add_success(item):
-    """Подтверждение после фактического сохранения одной вещи в шкаф."""
-    b = MessageBuilder()
-    b.line("✅ Вещь добавлена в «Мой шкаф»")
-    b.spacer()
-    b.bold(_success_item_title(item))
-    details = _success_item_details(item)
-    if details:
-        b.text_line(" · " + " · ".join(details))
-    _success_item_metadata(b, item)
-    return b.build_stripped()
 
 
 def add_batch_success(items):
@@ -652,6 +645,12 @@ def suitcase_city_not_found(city):
     b = MessageBuilder()
     b.line(f"Не нашёл город «{_clean_text(city)}». Напиши его ещё раз вместе с датами.")
     return b.build_stripped()
+
+
+def item_edit_screen(item, weather="", temperature="", **_rating):
+    """«Изменить» кнопками: та же карточка вещи, внизу курсивом — как пользоваться переключателями."""
+    return item_card(item, weather=weather, temperature=temperature,
+                     hint="Нажми, чтобы включить или выключить, — сохраняется сразу.")
 
 
 def edit_item_prompt(item):

@@ -18,52 +18,6 @@ class _Bot:
         self.messages.append(kwargs)
 
 
-def test_success_confirmation_shows_category_and_style():
-    message = wardrobe_ui.add_success({
-        "name": "светло-серая рубашка",
-        "brand": "GU",
-        "zone": "Верх",
-        "subcategory": "Рубашки",
-        "style": "Скандинавский",
-        "color": "светло-серый",
-        "length": "короткий рукав",
-        "warmth": "лёгкие",
-    })
-
-    assert message.text == (
-        "✅ Вещь добавлена в «Мой шкаф»\n\n"
-        "Светло-серая рубашка GU · короткий рукав · лёгкая ткань\n"
-        "Категория: Футболки и рубашки\n"
-        "Стиль: Скандинавский"
-    )
-    assert "Светло-серая рубашка GU" in [
-        message.text.encode("utf-16-le")[entity.offset * 2:(entity.offset + entity.length) * 2].decode("utf-16-le")
-        for entity in message.entities
-    ]
-
-
-def test_success_confirmation_keeps_known_details_without_empty_values():
-    message = wardrobe_ui.add_success({
-        "name": "чёрные широкие брюки",
-        "brand": "",
-        "zone": "Низ",
-        "style": "Повседневный",
-        "color": "чёрный",
-        "warmth": "лёгкие",
-        "material": None,
-        "length": "",
-        "fit": None,
-    })
-
-    assert message.text == (
-        "✅ Вещь добавлена в «Мой шкаф»\n\n"
-        "Чёрные широкие брюки · лёгкие\n"
-        "Категория: Брюки и шорты\n"
-        "Стиль: Повседневный"
-    )
-    assert "None" not in message.text
-
-
 def test_success_confirmation_is_sent_only_after_store_returns_saved_item(monkeypatch):
     item = {"id": "shirt-1", "name": "Белая футболка", "zone": "Верх", "warmth": "обычные"}
 
@@ -73,11 +27,17 @@ def test_success_confirmation_is_sent_only_after_store_returns_saved_item(monkey
     monkeypatch.setattr(wardrobe, "_parse_items", parse)
     monkeypatch.setattr(wardrobe_management, "_parse_items", parse)
     monkeypatch.setattr(wardrobe.store, "add_wardrobe_items", lambda _cid, _items: [item])
+    cards = []
+
+    async def card(_bot, _cid, item_id, q=None):
+        cards.append(item_id)
+
+    monkeypatch.setattr(wardrobe, "send_item_card", card)
     bot = _Bot()
 
     asyncio.run(wardrobe.add_item(bot, "wardrobe-save", "Белая футболка"))
 
-    assert bot.messages[0]["text"].startswith("✅ Вещь добавлена в «Мой шкаф»")
+    assert cards == ["shirt-1"]  # одна вещь — сразу обычная карточка вещи
 
 
 def test_no_success_confirmation_when_store_did_not_save_item(monkeypatch):
@@ -125,12 +85,9 @@ def test_added_items_offer_a_look_with_each_new_item(monkeypatch):
 
     items = [{"id": "it_1", "name": "Коричневая вельветовая рубашка", "zone": "Верх", "subcategory": "Рубашки"},
              {"id": "it_2", "name": "Синие джинсы", "zone": "Низ", "subcategory": "Джинсы"}]
-    asyncio.run(wardrobe_management._show_added_items(Bot(), "42", items[:1]))
     asyncio.run(wardrobe_management._show_added_items(Bot(), "42", items))
 
-    one, many = ([button.callback_data for row in message["reply_markup"].inline_keyboard for button in row]
-                 for message in sent)
-    assert one[:2] == ["w_delete_it_1", "w_wear_it_1"]  # «Хочу надеть» — сразу под «Удалить»
+    many = [button.callback_data for row in sent[0]["reply_markup"].inline_keyboard for button in row]
     assert many[:4] == ["w_delete_it_1", "w_delete_it_2", "w_wear_it_1", "w_wear_it_2"]
 
 
