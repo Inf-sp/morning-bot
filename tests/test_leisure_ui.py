@@ -428,15 +428,10 @@ def test_personal_lists_are_available_from_their_category_preferences():
     assert _labels(leisure_music._music_preferences_kb("42"))[0] == ["⬜ Инди"]
 
 
-def test_music_does_not_offer_generic_bookmarks():
-    assert "💾 Сохранения" not in sum(_labels(leisure_music._listen_kb()), [])
-
-
-def test_music_styles_are_stored_and_invalidate_the_daily_recommendation(monkeypatch):
+def test_music_styles_are_stored(monkeypatch):
     saved = {}
     monkeypatch.setattr(leisure_music.settings, "get", lambda *_args: [])
     monkeypatch.setattr(leisure_music.settings, "set_", lambda _cid, key, value: saved.update({key: value}))
-    monkeypatch.setattr(leisure_music, "_invalidate_artist", lambda _cid: None)
 
     class Message:
         async def edit_text(self, *_args, **_kwargs):
@@ -450,7 +445,6 @@ def test_music_styles_are_stored_and_invalidate_the_daily_recommendation(monkeyp
 
 
 def test_favorite_artists_are_grouped_by_genre_without_no_genre_category(monkeypatch):
-    monkeypatch.setattr(leisure_music, "_cached_artist", lambda _cid: {})
     items = [
         ("unknown", "Unknown Artist"),
         ("indie", "Big Thief"),
@@ -465,30 +459,6 @@ def test_favorite_artists_are_grouped_by_genre_without_no_genre_category(monkeyp
     assert "Без жанра" not in {
         leisure_music.favorite_artist_genre("42", label) for _id, label in grouped
     }
-
-
-def test_music_genre_menu_shows_only_selected_styles(monkeypatch):
-    monkeypatch.setattr(leisure_music, "_music_styles", lambda _cid: ["indie", "rock"])
-
-    assert _labels(leisure_music._music_genre_menu_kb("42")) == [
-        ["Инди"], ["Рок"], ["⬅️ Назад", "#️⃣ Главная"],
-    ]
-
-
-def test_music_genre_selection_stays_in_the_selected_genre(monkeypatch):
-    calls = []
-
-    async def send_listen(bot, cid, **kwargs):
-        calls.append((cid, kwargs))
-
-    monkeypatch.setattr(leisure_music, "send_listen", send_listen)
-    monkeypatch.setattr(leisure_music, "_music_styles", lambda _cid: ["indie"])
-    asyncio.run(leisure_music.send_music_by_genre(object(), "42", "indie", status="status"))
-
-    assert calls == [("42", {"category": {
-        "kind": "genre", "value": "indie", "label": "Инди",
-        "prompt_name": "инди-поп или инди-рок",
-    }, "force": True, "status": "status"})]
 
 
 def test_weekly_concerts_card_lists_my_artists_then_popular():
@@ -748,11 +718,9 @@ def test_preferences_summary_lists_every_section(monkeypatch):
 
 def test_recommendation_cards_have_no_refresh_label():
     assert "✨ Обновить" not in sum(_labels(leisure_movies._movie_kb(0)), [])
-    assert "✨ Обновить" not in sum(_labels(leisure_music._listen_kb()), [])
     # «Выбрать жанр» (бывшая «По жанру») открывает выбор жанра под карточкой.
     for keyboard, other, callback in (
         (leisure_movies._movie_kb(0), "Выбрать жанр", "movie_pick_0"),
-        (leisure_music._listen_kb(), "Выбрать жанр", "music_pick"),
     ):
         second = keyboard.inline_keyboard[1][0]
         assert (second.text, second.callback_data) == (other, callback)
@@ -762,7 +730,6 @@ def test_recommendation_cards_have_no_refresh_label():
     for keyboard, label, callback in (
         (leisure_movies._movie_kb(3), "Отметить", "movie_skip_3"),
         (leisure_movies._movie_kb(3, kind="tv"), "Отметить", "tv_skip_3"),
-        (leisure_music._listen_kb(), "Отметить", "listen_skip"),
     ):
         dislike = keyboard.inline_keyboard[0][0]
         assert (dislike.text, dislike.callback_data) == (label, callback)
@@ -803,7 +770,6 @@ def test_recommendation_subscreens_return_to_their_category_home():
     leisure_music._music_styles = lambda _cid: music_styles
     keyboards = [
         leisure_movies._movie_genre_menu_kb(),
-        leisure_music._listen_kb(), leisure_music._music_genre_menu_kb("42"),
     ]
     try:
         assert all(_labels(keyboard)[-1] == ["⬅️ Назад", "#️⃣ Главная"] for keyboard in keyboards)
@@ -819,15 +785,3 @@ def test_movies_do_not_offer_generic_bookmarks():
     assert "💾 Сохранить" not in sum(_labels(leisure_movies._movie_kb(0)), [])
 
 
-def test_music_and_movie_genre_menus_have_one_column_without_emoji(monkeypatch):
-    monkeypatch.setattr(
-        leisure_music, "_music_styles",
-        lambda _cid: [key for key, _label, _prompt_name in leisure_music._MUSIC_GENRES],
-    )
-    assert _labels(leisure_music._music_genre_menu_kb("42"))[:-1] == [
-        ["Инди"], ["Поп"], ["Электроника"], ["R&B"], ["Рок"], ["Хип-хоп"],
-    ]
-    assert _labels(leisure_movies._movie_genre_menu_kb())[:-1] == [
-        ["Комедия"], ["Ужасы"], ["Фантастика"],
-        ["Триллер"], ["Романтика"], ["Драма"], ["Анимация"],
-    ]

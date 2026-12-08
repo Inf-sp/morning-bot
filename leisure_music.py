@@ -2,19 +2,12 @@
 
 import asyncio
 import logging
-from datetime import datetime
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-import ai
 import config
-import recommendation_stoplist
-import recommendation_rotation as rotation
-import secure
 import settings
 import store
-import util
-import youtube_tracks
 from ui import leisure as leisure_ui
 from leisure_collection import plain_label
 from ui.navigation import nav_row
@@ -23,9 +16,6 @@ import rich_delivery
 _log = logging.getLogger(__name__)
 _BACKGROUND_TASKS = set()
 
-
-def _music_home_only_kb():
-    return InlineKeyboardMarkup([[InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")]])
 
 _MUSIC_GENRES = [
     ("indie", "Инди", "инди-поп или инди-рок"),
@@ -36,18 +26,11 @@ _MUSIC_GENRES = [
     ("hiphop", "Хип-хоп", "хип-хоп"),
 ]
 _MUSIC_STYLE_KEY = "music_styles"
-_RECENT_ARTISTS_LIMIT = 40
 
 
 def favorite_artist_genre(cid, artist):
     """Возвращает подтверждённый локальный жанр без выдуманного «Без жанра»."""
     normalized = str(artist or "").strip().casefold()
-    cached = _cached_artist(cid)
-    if normalized and str((cached or {}).get("artist") or "").strip().casefold() == normalized:
-        key = str((cached or {}).get("genre") or "").strip().casefold()
-        label = next((label for genre, label, _prompt in _MUSIC_GENRES if genre == key), "")
-        if label:
-            return label
     for key, candidates in _LOCAL_ARTIST_FALLBACKS.items():
         if any(str(item.get("artist") or "").strip().casefold() == normalized for item in candidates):
             return next((label for genre, label, _prompt in _MUSIC_GENRES if genre == key), "Другие артисты")
@@ -66,40 +49,6 @@ def group_favorite_artist_items(cid, items):
         ),
     )
 
-_MUSIC_TASKS = {
-    "focus": (
-        {"title": "Грузить мозг (фокус)", "track": "Introvert", "artist": "Little Simz",
-         "tag": "Чёткий ритм и много деталей без лишней суеты.",
-         "note": "Подойдёт для работы, где нужно держать мысль."},
-        {"title": "Грузить мозг (фокус)", "track": "Simulation Swarm", "artist": "Big Thief",
-         "tag": "Живой гитарный поток для длинной задачи.",
-         "note": "Лучше включить, когда хочется сосредоточиться без жёсткого бита."},
-    ),
-    "workout": (
-        {"title": "Тренировка", "track": "Delilah (pull me out of this)", "artist": "Fred again..",
-         "tag": "Бит, который не даёт сбавить темп.", "note": "Для разминки или последнего подхода."},
-        {"title": "Тренировка", "track": "Gorilla", "artist": "Little Simz",
-         "tag": "Уверенный грув без лишнего пафоса.", "note": "Когда нужен темп, но не агрессия."},
-    ),
-    "commute": (
-        {"title": "Дорога домой", "track": "Friday Morning", "artist": "Khruangbin",
-         "tag": "Тёплый грув для медленного переключения.", "note": "Чтобы оставить рабочий день позади."},
-        {"title": "Дорога домой", "track": "cellophane", "artist": "FKA twigs",
-         "tag": "Тихая пауза без фонового шума.", "note": "Если хочется посмотреть в окно и никуда не спешить."},
-    ),
-    "conversation": (
-        {"title": "Фон для разговора", "track": "Texas Sun", "artist": "Khruangbin & Leon Bridges",
-         "tag": "Мягко поддерживает разговор, не перетягивая внимание.", "note": "Хорошо работает за ужином или в гостях."},
-        {"title": "Фон для разговора", "track": "Two Weeks", "artist": "FKA twigs",
-         "tag": "Воздушный поп с аккуратным ритмом.", "note": "Для тихой беседы без тишины между фразами."},
-    ),
-    "archive": (
-        {"title": "Архивная находка", "track": "Heaven or Las Vegas", "artist": "Cocteau Twins",
-         "tag": "Скрытый поп-шедевр 1990 года.", "note": "Мечтательная гитара и голос, который звучит как отдельный инструмент."},
-        {"title": "Архивная находка", "track": "Tinseltown in the Rain", "artist": "The Blue Nile",
-         "tag": "Ночной синт-поп из 80-х.", "note": "Редкий случай, когда городская меланхолия звучит очень тепло."},
-    ),
-}
 
 # Последний резерв, когда все AI-провайдеры временно недоступны. Это реальные,
 # достаточно известные артисты с существующими треками; выбор всё равно исключает
@@ -230,91 +179,6 @@ _LOCAL_ARTIST_FALLBACKS = {
 }
 
 
-def _local_artist_fallback(known, category=None, *, recent=None):
-    """Возвращает артиста без сети; после полного круга начинает новый цикл."""
-    key = category.get("value") if isinstance(category, dict) else "default"
-    candidates = list(
-        _LOCAL_ARTIST_FALLBACKS.get(key) or _LOCAL_ARTIST_FALLBACKS["default"]
-    )
-    blocked = {str(value or "").casefold() for value in known}
-    candidates = [
-        item for item in candidates
-        if str(item.get("artist") or "").casefold() not in blocked
-    ]
-    recent = list(recent or [])
-    available = rotation.candidates_for_cycle(
-        candidates, recent,
-        current=recent[-1] if recent else None,
-        key=lambda item: str(
-            item.get("artist") if isinstance(item, dict) else item or ""
-        ).casefold(),
-    )
-    return {**available[0], "source": "local"} if available else None
-
-
-def _cached_artist(cid, stale=False):
-    """Артист дня; stale — резерв до недели, пока нового не подобрать."""
-    entry = (store._load(config.MUSIC_RECO_CACHE_KEY) or {}).get(str(cid)) or {}
-    item = entry.get("item")
-    styles = sorted(_music_styles(cid))
-    if (not util.reco_date_ok(entry.get("date"), stale) or entry.get("styles") != styles
-            or not isinstance(item, dict) or not str(item.get("desc") or "").strip()):
-        return None  # карточка без описания (старый резерв из свежих релизов) — сжатая, подбираем заново
-    return dict(item)
-
-
-def _cache_artist(cid, item):
-    def mutate(data):
-        data = data if isinstance(data, dict) else {}
-        data[str(cid)] = {
-            "date": datetime.now(config.TZ).date().isoformat(),
-            "styles": sorted(_music_styles(cid)),
-            "item": dict(item or {}),
-        }
-        return data, None
-    store.mutate_kv(config.MUSIC_RECO_CACHE_KEY, mutate)
-    _warm_latest_album(str((item or {}).get("artist") or ""))
-
-
-def _warm_latest_album(artist):
-    """Последний альбом артиста дня для строки «Досуга на сегодня» — в фоне: карточка не ждёт MusicBrainz."""
-    if not artist or not util.on_event_loop():
-        return
-    import countries
-    util.background(asyncio.to_thread(countries.artist_latest_album, artist), "artist album")
-
-
-def _invalidate_artist(cid):
-    def mutate(data):
-        data = data if isinstance(data, dict) else {}
-        data.pop(str(cid), None)
-        return data, None
-    store.mutate_kv(config.MUSIC_RECO_CACHE_KEY, mutate)
-
-
-def _recent_artists(cid):
-    profile = store.get_profile(cid)
-    values = profile.get("music_recent_artists", []) if isinstance(profile, dict) else []
-    return rotation.recent(
-        values if isinstance(values, list) else [], limit=_RECENT_ARTISTS_LIMIT,
-    )
-
-
-def _remember_artist(cid, artist):
-    artist = str(artist or "").strip()
-    if not artist:
-        return
-    def change(profile):
-        values = profile.get("music_recent_artists", [])
-        profile["music_recent_artists"] = rotation.remember(
-            values if isinstance(values, list) else [], artist,
-            limit=_RECENT_ARTISTS_LIMIT,
-        )
-        return profile, None
-
-    store.mutate_profile(cid, change)
-
-
 def _add_unique(key, cid, value):
     value = plain_label(value)
     items = store.get_list(key, cid)
@@ -342,18 +206,6 @@ def _kick_off_new_artist_concert_check(cid, artist_names):
     task.add_done_callback(_BACKGROUND_TASKS.discard)
 
 
-async def listen_love(bot, cid, q=None):
-    """Добавляет артиста в любимые без дублей."""
-    rec = store.last_recos.get(str(cid))
-    if rec and rec.get("kind") == "listen" and rec["items"]:
-        artist = rec["items"][0]
-        category = rec.get("category") if isinstance(rec.get("category"), dict) else None
-        _add_unique(config.FAVORITE_ARTISTS_KEY, cid, artist)
-        _invalidate_artist(cid)
-        _kick_off_new_artist_concert_check(cid, [artist])
-        await send_listen(bot, cid, category=category, force=True)
-
-
 def _favorite_artist_style_labels(cid):
     selected = set(_music_styles(cid))
     return [label for key, label, _prompt_name in _MUSIC_GENRES if key in selected]
@@ -372,141 +224,12 @@ async def send_favorite_artists_added_card(bot, cid, artists):
     artists = [str(artist or "").strip() for artist in artists or [] if str(artist or "").strip()]
     if not artists:
         return
-    cached = _cached_artist(cid)
-    cached_artist = str((cached or {}).get("artist") or "").strip()
     if len(artists) == 1:
-        data = cached if cached_artist.casefold() == artists[0].casefold() else None
-        msg = leisure_ui.favorite_artist_added_card(
-            artists[0], _favorite_artist_style_labels(cid), data=data)
+        msg = leisure_ui.favorite_artist_added_card(artists[0], _favorite_artist_style_labels(cid))
     else:
         msg = leisure_ui.favorite_artists_added_card(artists, _favorite_artist_style_labels(cid))
     await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities,
                            reply_markup=_favorite_artist_added_kb())
-
-
-def _listen_skip_kb():
-    """После «Пропустить» под артистом: зелёная «Добавить в мою музыку», красная «Не рекомендовать» — сразу следующий."""
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("✅ Добавить в мою музыку", callback_data="listen_love")],
-        [InlineKeyboardButton("Не рекомендовать", callback_data="listen_seen", api_kwargs={"style": "danger"})],
-        [InlineKeyboardButton("⬅️ Назад", callback_data="listen_card")],
-    ])
-
-
-async def listen_seen(bot, cid, *, status=None):
-    """«Не рекомендовать»: артист — в стоп-лист, сразу следующий (как прежнее «Пропустить»)."""
-    await listen_dislike(bot, cid, status=status)
-
-
-def _listen_kb():
-    return InlineKeyboardMarkup([
-        # «Пропустить» — стандартного цвета: меняет кнопки на «Добавить в мою музыку / Не рекомендовать».
-        [InlineKeyboardButton("Отметить", callback_data="listen_skip")],
-        [InlineKeyboardButton("Выбрать жанр", callback_data="music_pick")],
-        nav_row("lz_prem_music"),  # «Назад» — в Музыку
-    ])
-
-
-def _track_parts(track):
-    if isinstance(track, dict):
-        title = str(track.get("title") or track.get("track") or track.get("name") or "").strip()
-        return title, str(track.get("note") or "").strip(), str(track.get("url") or "").strip()
-    title, separator, note = str(track or "").partition(" - ")
-    return title.strip(), note.strip() if separator else "", ""
-
-
-_TRACK_FALLBACK_NOTES = ("знаковый хит", "другая грань звучания", "для следующего шага")
-
-
-async def _attach_track_links(data):
-    """Добавляет к трекам карточки проверенную ссылку или точный поиск YouTube Music."""
-    data = dict(data or {})
-    artist = str(data.get("artist") or "").strip()
-    tracks = list(data.get("tracks") or [])[:3]
-    if not artist or not tracks:
-        return data
-
-    async def link_track(track, index):
-        title, note, url = _track_parts(track)
-        if not title:
-            return None
-        if not url:
-            try:
-                url = await asyncio.to_thread(youtube_tracks.find_track_url, title, artist)
-            except Exception:
-                url = ""
-        return {
-            "title": title,
-            "note": note or _TRACK_FALLBACK_NOTES[min(index, len(_TRACK_FALLBACK_NOTES) - 1)],
-            "url": url or leisure_ui.youtube_music_link(title, artist),
-        }
-
-    linked = await asyncio.gather(*(link_track(track, index) for index, track in enumerate(tracks)))
-    data["tracks"] = [track for track in linked if track]
-    return data
-
-
-def _task_for_today(key):
-    choices = _MUSIC_TASKS.get(key) or ()
-    if not choices:
-        return None
-    index = datetime.now(config.TZ).date().timetuple().tm_yday % len(choices)
-    return dict(choices[index])
-
-
-def _music_task_keyboard():
-    return InlineKeyboardMarkup([
-        nav_row("m_leisure"),
-    ])
-
-
-async def send_music_task(bot, cid, key, *, status=None):
-    task = _task_for_today(key)
-    if not task:
-        return
-    msg = leisure_ui.music_activity_screen(task)
-    if status is not None:
-        await status.replace(msg.text, entities=msg.entities, reply_markup=_music_task_keyboard())
-        return
-    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=_music_task_keyboard())
-
-
-def _music_genre(key):
-    for genre_key, label, prompt_name in _MUSIC_GENRES:
-        if genre_key == key:
-            return label, prompt_name
-    return "", ""
-
-
-def _music_genre_menu_kb(cid, back="m_leisure"):
-    """Выбор после «Выбрать жанр»: стили (стандартные, без цвета)."""
-    selected = set(_music_styles(cid))
-    rows = [[InlineKeyboardButton(label, callback_data=f"music_g_{key}")]
-            for key, label, _prompt_name in _MUSIC_GENRES if key in selected]
-    rows.append(nav_row(back))
-    return InlineKeyboardMarkup(rows)
-
-
-async def send_music_genre_menu(bot, cid, q=None):
-    if not _music_styles(cid):
-        await send_music_preferences(bot, cid, q)
-        return
-    text = "Выбери один из отмеченных стилей — подберу нового артиста в этом звучании."
-    kb = _music_genre_menu_kb(cid)
-    await rich_delivery.show(bot, cid, text, reply_markup=kb, query=q)
-
-
-async def send_music_by_genre(bot, cid, genre_key, *, status=None):
-    label, prompt_name = _music_genre(genre_key)
-    if not prompt_name or genre_key not in _music_styles(cid):
-        await _prompt_for_music_styles(bot, cid, status=status)
-        return
-    await send_listen(
-        bot, cid,
-        category={"kind": "genre", "value": genre_key, "label": label, "prompt_name": prompt_name},
-        force=True,
-        status=status,
-    )
 
 
 def _music_styles(cid):
@@ -515,14 +238,6 @@ def _music_styles(cid):
         return []
     valid = {key for key, _label, _prompt_name in _MUSIC_GENRES}
     return [key for key in selected if key in valid]
-
-
-def _music_style_context(cid):
-    selected = set(_music_styles(cid))
-    labels = [prompt_name for key, _label, prompt_name in _MUSIC_GENRES if key in selected]
-    if not labels:
-        return ""
-    return "Любимые стили пользователя: " + ", ".join(labels) + "."
 
 
 def _music_preferences_kb(cid):
@@ -543,22 +258,6 @@ async def send_music_preferences(bot, cid, q=None):
     await rich_delivery.show(bot, cid, text, reply_markup=kb, query=q)
 
 
-def _music_preferences_required_kb():
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="music_prefs")],
-        nav_row("m_leisure"),
-    ])
-
-
-async def _prompt_for_music_styles(bot, cid, *, status=None):
-    text = "Сначала выбери хотя бы один музыкальный жанр."
-    kb = _music_preferences_required_kb()
-    if status is not None:
-        await status.replace(text, reply_markup=kb)
-        return
-    await bot.send_message(chat_id=cid, text=text, reply_markup=kb)
-
-
 async def toggle_music_style(bot, cid, style_key, q=None):
     valid = {key for key, _label, _prompt_name in _MUSIC_GENRES}
     if style_key not in valid:
@@ -569,28 +268,7 @@ async def toggle_music_style(bot, cid, style_key, q=None):
     else:
         selected.append(style_key)
     settings.set_(cid, _MUSIC_STYLE_KEY, selected)
-    _invalidate_artist(cid)
     await send_music_preferences(bot, cid, q)
-
-async def listen_dislike(bot, cid, *, status=None):
-    """Скрывает текущего артиста и заменяет его карточку следующим."""
-    rec = store.last_recos.get(str(cid))
-    category = rec.get("category") if isinstance(rec, dict) else None
-    # store.last_recos живёт в памяти и пустеет после перезапуска (автообновление каждые 5 минут) —
-    # текущий артист берётся и из сохранённой карточки дня, иначе «Пропустить» ничего не скрывало.
-    artist = (rec["items"][0] if isinstance(rec, dict) and rec.get("kind") == "listen" and rec.get("items")
-              else str((_cached_artist(cid) or {}).get("artist") or ""))
-    if artist:
-        recommendation_stoplist.add(cid, "artist", artist, "hidden")
-    _invalidate_artist(cid)
-    await send_listen(bot, cid, category=category, force=bool(category), status=status)
-
-async def listen_next(bot, cid, *, status=None):
-    """music_next (старые кнопки из истории чата): новый живой подбор без скрытия текущего артиста."""
-    rec = store.last_recos.get(str(cid))
-    category = rec.get("category") if isinstance(rec, dict) else None
-    await send_listen(bot, cid, category=category, force=True, status=status)
-
 
 def _item_text(item):
     """Текст элемента списка: элемент может быть строкой или {"id":..., "value": строка}
@@ -606,232 +284,14 @@ def _ensure_artists(cid):
             if _item_text(item)]
 
 
-async def send_listen(bot, cid, *, preview=False, category=None, force=False, status=None):
-    _log.info("send_listen: start cid=%s", cid)
-    category = category if isinstance(category, dict) and category.get("kind") == "genre" else None
-    selected_styles = _music_styles(cid)
-    if not selected_styles or (category and category.get("value") not in selected_styles):
-        if preview:
-            return None
-        await _prompt_for_music_styles(bot, cid, status=status)
-        return
-    cached = None if category or force else _cached_artist(cid)
-    if cached:
-        artist = str(cached.get("artist") or "")
-        if artist:
-            if preview:
-                return cached
-            cached = await _attach_track_links(cached)
-            cached = await _with_country(cached)
-            _cache_artist(cid, cached)
-            store.last_recos[str(cid)] = {"kind": "listen", "items": [artist]}
-            store.last_source[str(cid)] = "Музыка"
-            msg = leisure_ui.artist_card(cached)
-            await _deliver_artist_card(
-                bot, cid, msg, _listen_kb(), status=status, photo=cached.get("photo"))
-            return
-    arts = _ensure_artists(cid)
-    anchors = ", ".join(arts[:25])
-    if category:
-        genre_context = (
-            f"Подбор строго в жанре «{category.get('prompt_name') or category.get('label') or ''}». "
-            "Не предлагай артиста из другого основного жанра."
-        )
-    else:
-        allowed = [prompt_name for key, _label, prompt_name in _MUSIC_GENRES if key in selected_styles]
-        genre_context = (
-            "Подбор строго только в выбранных жанрах: " + ", ".join(allowed) + ". "
-            "Не предлагай артиста из другого основного жанра."
-        )
-    import vacation
-    style_context = _music_style_context(cid) if not category else ""
-    trip_rule = vacation.trip_priority_rule(cid, "исполнителей")
-    fallback_category = category or {
-        "value": selected_styles[datetime.now(config.TZ).date().timetuple().tm_yday % len(selected_styles)],
-    }
-    blocked = recommendation_stoplist.values(cid, "artist")
-    recent = _recent_artists(cid)
-    hard_blocked = (
-        set(a.lower() for a in arts) | set(value.lower() for value in blocked)
-    )
-    known = hard_blocked | set(value.lower() for value in recent)
-    avoid_all = ", ".join(list(arts) + blocked + recent)[:600]
-    safe_anchors = secure.wrap_untrusted(anchors or "список пуст", "любимые артисты")
-    safe_avoid = secure.wrap_untrusted(avoid_all or "список пуст", "исключённые артисты")
-    data = None
-    allowed_genres = {category["value"]} if category else set(selected_styles)
-    try:
-        generated = await ai.allm_json(
-                "Ты — меломан и музыкальный критик. Советуй исполнителя так, как советует друг, который хорошо "
-                "разбирается в музыке, а не как энциклопедическая справка: живо, образно, с конкретными деталями.\n"
-                f"Любимые исполнители пользователя (его вкус): {safe_anchors}.\n"
-                f"{genre_context}\n"
-                f"{style_context}\n"
-                + (f"{trip_rule}\n" if trip_rule else "") +
-                f"НЕ предлагай никого из этого списка (уже в любимых, отклонены или недавно показаны): {safe_avoid}.\n"
-                "Предложи ТРЁХ РАЗНЫХ новых исполнителей, максимально близких по вкусу "
-                "пользователя. Предпочитай современных активных артистов с выразительной, мелодичной, "
-                "качественно спродюсированной музыкой. Исполнитель должен быть заметным, популярным или "
-                "признанным в своей сцене — не выбирай чрезмерно малоизвестного артиста без сильного совпадения.\n"
-                "Правила карточки:\n"
-                "- style — точный жанр по-русски, 1–3 слова со строчной буквы: дрим-поп, пост-панк, "
-                "альтернативный R&B.\n"
-                "- desc — 2–3 предложения о том, как звучит музыка: характер звучания, настроение, вокал, "
-                "аранжировки, конкретные детали. Без штампов вроде «уникальный талант», «неповторимый стиль», "
-                "«никого не оставит равнодушным»; без биографии и цифр.\n"
-                "- tracks — ровно 3 реально существующих трека для первого знакомства, по возможности с разными "
-                "сторонами звучания, а не три похожих. Формат «Название - пометка»: у первого — коротко о звучании "
-                "или настроении, у второго — чем он отличается от первого, у третьего — ещё одна сторона "
-                "творчества. Пометка со строчной буквы, до 8 слов, не повторяет desc.\n"
-                "- fact — одно короткое предложение с проверяемым фактом о карьере: прежняя группа, прорывной "
-                "альбом, значимая награда, сотрудничество или важный поворот. Не повторяй жанр, страну и "
-                "описание звучания. Не выдумывай даты, награды и подробности: если не уверен — пустая строка.\n"
-                "Используй только проверяемые факты. Пиши по-русски естественно и выразительно; имена "
-                "исполнителей, названия альбомов и песен — в оригинальном написании.\n"
-                "Верни строго такой JSON:\n"
-                '{"candidates": [{"artist": "имя исполнителя", '
-                f'"genre": "один ключ из {", ".join(sorted(allowed_genres))}", '
-                '"style": "точный жанр", '
-                '"desc": "2–3 предложения о звучании", '
-                '"tracks": ["Название - пометка", "Название - пометка", "Название - пометка"], '
-                '"fact": "проверяемый факт или пустая строка"}]}',
-                2200, tier="leisure", module="leisure")
-    except Exception as e:
-        _log.warning("send_listen: allm_json failed cid=%s: %r", cid, e, exc_info=True)
-        generated = {}
-    candidates = generated.get("candidates") if isinstance(generated, dict) else []
-    if not isinstance(candidates, list):
-        candidates = []
-    # Совместимость с валидным одиночным ответом старого кэша/резерва.
-    if not candidates and isinstance(generated, dict) and generated.get("artist"):
-        candidates = [generated]
-    valid = []
-    for cand in candidates[:3]:
-        cand_artist = str(cand.get("artist") or "").strip() if isinstance(cand, dict) else ""
-        cand_genre = str(cand.get("genre") or "").strip().casefold() if isinstance(cand, dict) else ""
-        _log.info("send_listen: candidate cid=%s cand_type=%s cand_artist=%r",
-                  cid, type(cand).__name__, cand_artist)
-        if cand_artist and cand_genre in allowed_genres and cand_artist.lower() not in known:
-            valid.append(cand)
-    data = await _most_popular(valid) or data
-    if not data or not data.get("artist"):
-        data = _local_artist_fallback(
-            hard_blocked, fallback_category, recent=recent,
-        )
-    if (not data or not data.get("artist")) and not category:  # свой список жанра кончился — списки других
-        data = next((found for style in selected_styles
-                     if (found := _local_artist_fallback(hard_blocked, {"value": style}, recent=recent))), None)
-    if not data or not data.get("artist"):
-        data = await _related_artist(sorted(allowed_genres), known)
-    if (not data or not data.get("artist")) and not category:
-        stale = _cached_artist(cid, stale=True)  # AI и резерв не дали нового — последний артист недели
-        if stale and str(stale.get("artist") or "").lower() not in hard_blocked:
-            data = stale
-    if not data or not data.get("artist"):
-        _log.info("send_listen: no data after retries cid=%s data=%r", cid, data)
-        if preview:
-            return None
-        text = "Не удалось подобрать. Попробуй ещё раз."
-        kb = _music_home_only_kb()
-        if status is not None:
-            await status.replace(text, reply_markup=kb)
-        else:
-            await bot.send_message(chat_id=cid, text=text, reply_markup=kb)
-        return
-    artist = data.get("artist", "")
-    data = await _attach_track_links(data)
-    data = await _with_country(data)
-    _cache_artist(cid, data)
-    if preview:
-        return data
-    _remember_artist(cid, artist)
-    rec = {"kind": "listen", "items": [artist]}
-    if category:
-        rec["category"] = category
-    store.last_recos[str(cid)] = rec
-    store.last_source[str(cid)] = "Музыка"
-    try:
-        msg = leisure_ui.artist_card(data)
-    except Exception as e:
-        _log.error("send_listen: artist_card render failed cid=%s data=%r: %r", cid, data, e, exc_info=True)
-        raise
-    store.last_answer[str(cid)] = leisure_ui.plain_from_html(msg.text)
-    _log.info("send_listen: sending card cid=%s artist=%r", cid, artist)
-    await _deliver_artist_card(
-        bot, cid, msg, _listen_kb(), status=status, photo=data.get("photo"))
-
-
 # Совсем безвестных отсеиваем, остальных ранжируем: жёсткий порог в 30 тыс. отсекал Overmono, Kelela, Alvvays —
 # у британской и европейской сцены на Deezer (аудитория — Франция, Бразилия) поклонников немного.
-_MIN_DEEZER_FANS = 1_000
-
-
-async def _most_popular(candidates):
-    """Самый известный из подходящих кандидатов AI — по поклонникам на Deezer (артист дня — «топовый», но с
-    полной карточкой AI). Меньше _MIN_DEEZER_FANS — отсеивается; Deezer недоступен — порядок AI."""
-    import countries
-
-    async def fans(cand):
-        try:
-            return await asyncio.wait_for(asyncio.to_thread(countries.artist_fans, cand["artist"]), 4)
-        except Exception:
-            return None
-
-    counts = await asyncio.gather(*(fans(cand) for cand in candidates))
-    ranked = []
-    for index, (cand, count) in enumerate(zip(candidates, counts)):
-        if count is not None and count < _MIN_DEEZER_FANS:
-            _log.info("send_listen: %r skipped — %s fans on Deezer", cand["artist"], count)
-            continue
-        ranked.append(((-1 if count is None else count), -index, cand))  # неизвестно — после известных
-    return max(ranked, key=lambda row: row[:2])[2] if ranked else None
 
 
 # Описание из Википедии — до 4 запросов с паузами MusicBrainz и Wikidata; не дождались — берём следующего
 # кандидата, а поток дописывает кэш, и в следующий раз описание есть сразу.
-_SUMMARY_WAIT_SECONDS = 8
 
 
-async def _bounded(coro, default, seconds):
-    try:
-        return await asyncio.wait_for(coro, seconds)
-    except Exception:
-        _log.debug("send_listen: reserve card detail unavailable", exc_info=True)
-        return default
-
-
-_POPULAR_FANS = 50_000  # «популярные группы»: похожий артист без заметной аудитории на Deezer в резерв не идёт
-_RELATED_SEEDS = 4  # проверенных артистов жанра, чьих «похожих» смотрим (2 запроса к Deezer на каждого)
-_CARD_TRACKS = 3
-_RELATED_TRIES = 3  # самых популярных кандидатов, для которых ищем описание (до _SUMMARY_WAIT_SECONDS каждый)
-
-
-async def _related_artist(genres, known):
-    """Резерв без AI: популярный артист, похожий (Deezer related) на проверенных артистов выбранных жанров, — не из
-    любимых, не скрытый и не показанный недавно. Только с описанием из Википедии и треками: сжатой карточки нет.
-    Новые релизы сюда не попадают — они в «Премьерах»."""
-    import apple_music
-    import countries
-    seeds = [(item["artist"], genre) for genre in genres for item in _LOCAL_ARTIST_FALLBACKS.get(genre, [])]
-    if not seeds:
-        return None
-    shift = datetime.now(config.TZ).timetuple().tm_yday % len(seeds)  # каждый день — другие «соседи»
-    pool = {}
-    for seed, genre in (seeds[shift:] + seeds[:shift])[:_RELATED_SEEDS]:
-        related = await _bounded(asyncio.to_thread(apple_music.related_artists, seed), [], 8)
-        for row in related:
-            key = row["name"].lower()
-            if key not in known and key not in pool and row["fans"] >= _POPULAR_FANS:
-                pool[key] = {**row, "genre": genre}
-    for row in sorted(pool.values(), key=lambda row: -row["fans"])[:_RELATED_TRIES]:
-        tracks, desc = await asyncio.gather(
-            _bounded(asyncio.to_thread(apple_music.top_tracks, row["name"]), [], 6),
-            _bounded(asyncio.to_thread(countries.artist_summary, row["name"]), "", _SUMMARY_WAIT_SECONDS),
-        )
-        if desc and len(tracks) >= _CARD_TRACKS:  # «С чего начать» — три трека, иначе карточка сжатая
-            return {"artist": row["name"], "genre": row["genre"], "tracks": tracks, "desc": desc,
-                    "source": "related"}
-    return None
 
 
 async def _with_country(data):

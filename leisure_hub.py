@@ -491,7 +491,6 @@ def _keep_premiere(cid, kind, item, how):
         if how == "love" and artist:
             import leisure_music
             leisure_music._add_unique(config.FAVORITE_ARTISTS_KEY, cid, artist)
-            leisure_music._invalidate_artist(cid)
         return
     title = " ".join(str((item.get("name") if kind == "series" else item.get("title")) or item.get("name") or "")
                      .split())
@@ -617,7 +616,7 @@ def _home_country(cid) -> str:
 
 # ---------- «Досуг»: план из персональных карточек дня ----------
 
-_TODAY_KINDS = ("movie", "tv", "music")  # главное — фильм, ещё одна карточка — вариантом строкой
+_TODAY_KINDS = ("movie", "tv")  # фильм и сериал дня — к кнопкам «Фильм» и «Сериал»
 _USUAL_COUNTRIES = {"US", "USA", "GB", "UK"}  # страна в строке — только неожиданная: «DE», а не «USA»
 
 
@@ -639,18 +638,6 @@ def _movie_pick(kind, cached):
     meta = [year if year.isdigit() else "", genre, _unusual(countries.short_label(codes[0]) if codes else "")]
     return {"kind": kind, "name": tm.get("name") or it.get("title") or "", "url": url, "meta": meta,
             "runtime": leisure_ui.runtime_label(minutes) if kind == "movie" else "", "about": tm.get("overview") or ""}
-
-
-def _music_pick(artist):
-    import countries
-    album = countries.artist_latest_album(artist.get("artist"), fetch=False)  # ищется в фоне при подборе
-    genre = next((label for key, label, _p in leisure_music._MUSIC_GENRES
-                  if key == str(artist.get("genre") or "").casefold()), "")
-    released = leisure_ui.album_meta(album)  # [«Альбом», дата или год]
-    # Без биографии: имя, релиз, жанр и дата — «Kesha» · «Gag Order» · Поп · 2025.
-    return {"kind": "music", "name": artist.get("artist") or "",
-            "url": leisure_ui.youtube_music_link(artist.get("artist")),
-            "meta": [*released[:1], genre, *released[1:]], "about": ""}
 
 
 # «Досуг» — одна карточка, по кругу при каждом открытии (даже в течение дня), только свежее: ближайший
@@ -826,17 +813,13 @@ def today_lineup(data, options, today=None) -> dict:
 
 
 def today_data(cid, day=None) -> dict:
-    """Досуг: персональные карточки дня (фильм, сериал, артист) из кэшей и статистика библиотеки; статью,
+    """Досуг: персональные карточки дня (фильм, сериал) из кэшей и статистика библиотеки; статью,
     премьеру и концерт для ротации добавляет today_options. Без AI и сети."""
     today = day or _today_and_cc(cid)[0]
     picks = []
     for kind in _TODAY_KINDS:
-        if kind in ("movie", "tv"):
-            cached = leisure_movies._cached_movie(cid, kind, stale=True)
-            pick = _movie_pick(kind, cached) if cached else None
-        else:
-            artist = leisure_music._cached_artist(cid, stale=True)
-            pick = _music_pick(artist) if artist else None
+        cached = leisure_movies._cached_movie(cid, kind, stale=True)
+        pick = _movie_pick(kind, cached) if cached else None
         if pick and pick["name"]:
             picks.append(pick)
     import leisure_reads
@@ -929,7 +912,7 @@ def _edits(message):
 async def _hub_screen(cid):
     """Хаб из готовых кэшей: (экран, недостающие виды премьер)."""
     data = await asyncio.to_thread(today_data, cid)
-    if len(data["picks"]) < len(_TODAY_KINDS):  # карточки «Фильм / Сериал / Музыка» стёрты — фоном, к их кнопкам
+    if len(data["picks"]) < len(_TODAY_KINDS):  # карточки «Фильм / Сериал» стёрты — фоном, к их кнопкам
         refresh_cards(cid)
     if not (data.get("read") or {}).get("about"):  # статьи или её анонса ещё нет — фоном, к следующему открытию
         import leisure_reads  # (не чаще раза в 10 минут: build_off_loop)
@@ -1062,7 +1045,7 @@ _CARDS_TASKS = {}  # сборка карточек чата уже идёт
 
 
 def retire_day_cards(cid):
-    """«Запустить сборку» в админке: текущие фильм, сериал и артист дня — в показанные, затем кэш карточек сброшен.
+    """«Запустить сборку» в админке: текущие фильм и сериал дня — в показанные, затем кэш карточек сброшен.
     Подбор детерминированный: без этого после сброса возвращались те же карточки. Попытки дня тоже не в счёт."""
     import movie_engine
     import vacation
@@ -1071,19 +1054,16 @@ def retire_day_cards(cid):
         if cached:
             item, tm = cached
             movie_engine.mark_shown(cid, (tm or {}).get("name") or item.get("title"))
-    artist = (leisure_music._cached_artist(cid, stale=True) or {}).get("artist")
-    if artist:
-        leisure_music._remember_artist(cid, artist)
     vacation._clear_leisure_cards(cid)
-    for kind in ("movie", "tv", "music"):
+    for kind in ("movie", "tv"):
         _CARDS_TRIED.pop((str(cid), kind), None)
 
 
 def refresh_cards(cid, force=False):
-    """Собрать фоном недостающие карточки дня (фильм, сериал, артист) — одна сборка на чат; задача — для ожидания.
+    """Собрать фоном недостающие карточки дня (фильм, сериал) — одна сборка на чат; задача — для ожидания.
     force — карточки только что сброшены (отпуск): сегодняшние попытки не в счёт."""
     if force:
-        for kind in ("movie", "tv", "music"):
+        for kind in ("movie", "tv"):
             _CARDS_TRIED.pop((str(cid), kind), None)
     task = _CARDS_TASKS.get(str(cid))
     if task is None or task.done():
@@ -1095,18 +1075,15 @@ _CARDS_TRIED = {}  # (чат, вид) → день последней попыт
 
 
 def _missing_cards(cid, today) -> list:
-    """Виды карточек дня без кэша, которые сегодня ещё не пробовали; артист — только при выбранных стилях музыки."""
+    """Виды карточек дня (фильм, сериал) без кэша, которые сегодня ещё не пробовали."""
     missing = [kind for kind in ("movie", "tv") if not leisure_movies._cached_movie(cid, kind, stale=True)]
-    if leisure_music._music_styles(cid) and not leisure_music._cached_artist(cid, stale=True):
-        missing.append("music")
     return [kind for kind in missing if _CARDS_TRIED.get((str(cid), kind)) != today]
 
 
 async def _build_cards(cid):
     today = _today_and_cc(cid)[0]
     calls = {"movie": lambda: leisure_movies.get_current_movie(cid),
-             "tv": lambda: leisure_movies.get_current_movie(cid, "tv"),
-             "music": lambda: leisure_music.send_listen(None, cid, preview=True)}
+             "tv": lambda: leisure_movies.get_current_movie(cid, "tv")}
     for kind in _missing_cards(cid, today):  # только недостающие виды, а не все три заново
         _CARDS_TRIED[(str(cid), kind)] = today
         try:
@@ -1431,12 +1408,12 @@ async def _warm_movie_premieres(cid):
 
 _WARM_STEP_LABELS = {
     "concerts": "концерты", "movie_premieres": "премьеры кино", "new_music": "новая музыка",
-    "movie_reco": "фильм дня", "tv_reco": "сериал дня", "artist_reco": "артист дня",
+    "movie_reco": "фильм дня", "tv_reco": "сериал дня",
     "series": "сериалы недели", "favorite_releases": "релизы любимых", "album_notes": "описания альбомов",
     "details": "страны", "trip_afisha": "афиша поездки", "premiere_notes": "описания премьер",
     "reads": "статья дня", "city_events": "события города", "agenda": "праздники и афиша", "event_images": "картинки событий",
 }
-# Шаги последнего прогрева, которые не собрались, — для админки («не обновились — концерты, артист дня»).
+# Шаги последнего прогрева, которые не собрались, — для админки («не обновились — концерты, фильм дня»).
 failed_steps = {}
 
 
@@ -1444,7 +1421,7 @@ failed_steps = {}
 PART_KINDS = {"prem_movie": ("movie",), "prem_series": ("series",), "prem_music": ("music",)}
 # Части Досуга для «Запустить сборку → Досуг» в админке: шаги прогрева каждой части.
 WARM_PARTS = {
-    "cards": ("movie_reco", "tv_reco", "artist_reco"),
+    "cards": ("movie_reco", "tv_reco"),
     "reads": ("reads",),
     "premieres": ("movie_premieres", "series", "new_music", "favorite_releases", "hub_movie", "album_notes",
                   "details", "premiere_notes"),
@@ -1512,7 +1489,6 @@ async def warm_hub_cache(cid, only=None, *, kinds=None, progress=None, force=Fal
         ("new_music", lambda: asyncio.to_thread(apple_music._feed, _today_and_cc(cid)[1].lower())),
         ("movie_reco", lambda: leisure_movies.get_current_movie(cid)),
         ("tv_reco", lambda: leisure_movies.get_current_movie(cid, "tv")),
-        ("artist_reco", lambda: leisure_music.send_listen(None, cid, preview=True)),
         ("series", lambda: _warm_series(cid)),
         ("favorite_releases", lambda: _warm_favorite_releases(cid)),  # до описаний: им тоже нужна фраза
         ("hub_movie", lambda: _warm_hub_movie(cid)),  # «Премьеры» хаба: фильм по вкусу на два месяца

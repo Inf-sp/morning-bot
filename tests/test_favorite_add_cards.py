@@ -94,7 +94,6 @@ def test_artist_add_prompt_names_its_collection():
 
 
 def test_manual_artist_add_shows_a_card_and_collection_link(monkeypatch):
-    monkeypatch.setattr(leisure_music, "_cached_artist", lambda _cid: None)
     monkeypatch.setattr(leisure_music, "_music_styles", lambda _cid: ["indie", "rock"])
     bot = _Bot()
 
