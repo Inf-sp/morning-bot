@@ -512,6 +512,21 @@ def human_last_seen(cid) -> str:
     return f"Не заходил: {days} дн"
 
 
+def last_seen_short(cid, now=None) -> str:
+    """Коротко, одним видом для списка в админке: «сейчас», «12 мин назад», «3 ч назад», «2 дн назад», «не заходил»."""
+    ts = get_activity(cid).get("last_ts", 0)
+    if not ts:
+        return "не заходил"
+    delta = (now or time.time()) - ts
+    if delta < 300:
+        return "сейчас"
+    if delta < 3600:
+        return f"{int(delta // 60)} мин назад"
+    if delta < DAY:
+        return f"{int(delta // 3600)} ч назад"
+    return f"{int(delta // DAY)} дн назад"
+
+
 def churn_dot(cid) -> str:
     """🟢/🟡/🔴 по свежести активности (для сигнала оттока)."""
     ts = get_activity(cid).get("last_ts", 0)
