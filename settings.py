@@ -1581,10 +1581,10 @@ async def handle_callback(bot, cid, data, q=None):
         target = data[len("adm_user_delok_"):]
         import admin as _adm
         await _admin_guard(bot, cid, lambda b, c, t=target: _adm.do_user_delete(b, c, t, q))
-    elif data == "adm_invite":
+    elif data == "adm_invite_del":
         import admin as _adm
-        await _admin_guard(bot, cid, lambda b, c: _adm.send_invite(b, c, q))
-    elif data == "adm_invite_create":
+        await _admin_guard(bot, cid, lambda b, c: _adm.delete_invites(b, c, q))
+    elif data in ("adm_invite", "adm_invite_create"):  # adm_invite — старая кнопка экрана-описания
         import admin as _adm
         await _admin_guard(bot, cid, lambda b, c: _adm.create_invite(b, c, q))
     elif data in ("adm_welcome_preview", "adm_welcome_edit"):

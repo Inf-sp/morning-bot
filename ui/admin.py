@@ -140,34 +140,40 @@ def card_refresh_menu(status="", *, title="🔄 Запуск сборки",
 
 # ================= ПОЛЬЗОВАТЕЛИ =================
 
-def users(stats, users_list, users_total, updated_at):
+def users(stats, users_list, users_total, invites=()):
+    """«👨🏻‍💻 Пользователи · 4»; список «🟢 Vladimir · 2 дн назад»; неиспользованные инвайты — ссылкой со сроком;
+    внизу курсивом сводка «2 активны за неделю · 0 новых · уведомления у всех»."""
     b = MessageBuilder()
-    b.bold(ui_label("users", "Пользователи"))
+    total = stats.get("total", 0)
+    b.bold(f"{ui_label('users', 'Пользователи')} · {total}")
     b.newline()
-    b.spacer()
-    b.labeled_line("Всего", stats.get("total", 0), lowercase=False)
-    b.labeled_line("Активны за 7 дней", stats.get("active_7d", 0), lowercase=False)
-    b.labeled_line("Новых за 7 дней", stats.get("new_7d", 0), lowercase=False)
-    b.labeled_line("С уведомлениями", stats.get("with_notifications", 0), lowercase=False)
-    b.labeled_line("Админов", stats.get("admins", 0), lowercase=False)
-    b.spacer()
-    b.labeled_line("Инвайты")
-    b.labeled_line("Активных", stats.get("active_invites", 0), lowercase=False)
-
     if users_list:
         b.spacer()
-        b.section("Список")
         for dot, name, last_seen in users_list:
             b.text_line(f"{dot} ")
             b.bold(name)
-            b.text_line(f" · {last_seen}")
-            b.newline()
+            b.line(f" · {last_seen}")
         if users_total > len(users_list):
-            b.spacer()
             b.line(f"…и ещё {users_total - len(users_list)}")
-
+    invites = list(invites or ())
+    if invites:
+        b.spacer()
+        if len(invites) == 1:
+            link, left = invites[0]
+            b.bold("Инвайт")
+            b.line(f" · {left}")
+            b.line(link)
+        else:
+            b.bold("Инвайты:")
+            b.newline()
+            for link, left in invites:
+                b.line(f"• {link} · {left}")
+    notified = stats.get("with_notifications", 0)
+    notes = (f"{stats.get('active_7d', 0)} активны за неделю · {stats.get('new_7d', 0)} новых · "
+             + ("уведомления у всех" if total and notified >= total else f"уведомления у {notified} из {total}"))
     b.spacer()
-    b.labeled_line("Обновлено", updated_at, lowercase=False)
+    b.italic(notes)
+    b.newline()
     return b.build_stripped()
 
 
@@ -192,34 +198,6 @@ def user_delete_confirm(name):
     b.bold(name)
     b.text_line("? Доступ к боту закроется, а все данные — шкаф, словарь, настройки, история — удалятся. "
                 "Новый инвайт начнёт с чистого листа.")
-    return b.build_stripped()
-
-
-def invite_prompt():
-    b = MessageBuilder()
-    b.bold(ui_label("invite", "Инвайт"))
-    b.newline()
-    b.spacer()
-    b.line("Создать ссылку для нового пользователя.")
-    b.spacer()
-    b.labeled_line("Срок", "7 дней", lowercase=False)
-    b.labeled_line("Лимит", "1 пользователь", lowercase=False)
-    b.spacer()
-    b.line("После входа пользователь получит приветствие.")
-    return b.build_stripped()
-
-
-def invite_created(link):
-    b = MessageBuilder()
-    b.bold("✅ Инвайт создан")
-    b.newline()
-    b.spacer()
-    b.labeled_line("Срок", "7 дней", lowercase=False)
-    b.labeled_line("Лимит", "1 пользователь", lowercase=False)
-    b.spacer()
-    b.labeled_line("Ссылка", link, lowercase=False)
-    b.spacer()
-    b.line("Новый пользователь получит приветствие после входа.")
     return b.build_stripped()
 
 

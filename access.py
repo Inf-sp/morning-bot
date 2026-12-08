@@ -8,7 +8,7 @@ import time
 import config
 import store
 
-_INVITE_TTL = 48 * 3600  # 48 часов
+_INVITE_TTL = 7 * 24 * 3600  # 7 дней — так обещает экран «Пользователи»
 
 
 def _load_allowed() -> list:
@@ -98,6 +98,25 @@ def use_invite(code: str, cid) -> bool:
         return False
     allow_user(cid)
     return True
+
+
+def revoke_invites() -> int:
+    """«Удалить инвайт» в админке: все неиспользованные ссылки перестают работать. Возвращает, сколько удалено."""
+    def change(data):
+        data = data if isinstance(data, dict) else {}
+        count = len(_purge_expired(dict(data.get("invites") or {})))
+        data["invites"] = {}
+        return data, count
+
+    return store.mutate_kv(config.PENDING_INVITES_KEY, change)
+
+
+def invite_left(ts, now=None) -> str:
+    """Сколько ещё действует инвайт: «ещё 5 дн», «ещё 3 ч», «меньше часа»."""
+    left = float(ts) + _INVITE_TTL - (now or time.time())
+    if left >= 86400:
+        return f"ещё {int(left // 86400)} дн"
+    return f"ещё {int(left // 3600)} ч" if left >= 3600 else "меньше часа"
 
 
 def pending_invites() -> dict:

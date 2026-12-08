@@ -21,7 +21,7 @@ import deploy_report
 import provider_runtime
 import rich_delivery
 import service_monitor
-from ui.constants import delete_label, ui_label
+from ui.constants import delete_label
 import store
 import tracking
 from ui import admin as ui
@@ -511,38 +511,26 @@ def _user_stats():
     from settings import notif_on, NOTIF_TYPES
     cids = access.get_allowed_cids()
     with_notifications = sum(1 for c in cids if any(notif_on(c, k) for k, _ in NOTIF_TYPES))
-    now = datetime.now(config.TZ)
-    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
     activities = tracking._all()
-    allowed = {str(cid) for cid in cids}
-    new_today = sum(
-        1 for user_cid, record in activities.items()
-        if str(user_cid) in allowed and float(record.get("first_ts") or 0) >= today_start
-    )
     return {
         "total": len(cids),
-        "new_today": new_today,
-        "active_today": tracking.active_today_count(cids),
         "new_7d": sum(1 for r in activities.values() if r.get("first_ts", 0) >= time.time() - 7 * DAY),
         "active_7d": tracking.active_count(7),
         "with_notifications": with_notifications,
-        "admins": sum(1 for c in cids if access.is_owner(c)),
-        "active_invites": len(access.pending_invites()),
     }
 
 
 _USERS_LIST_LIMIT = 15
 
 
-def _users_list():
-    """Все пользователи, отсортированные по свежести активности -> [(dot, name, last_seen)]."""
-    cids = access.get_allowed_cids()
+def _users_list(viewer=None):
+    """Все пользователи по свежести активности -> [(dot, name, last_seen)]; смотрящий — «Ты»."""
     rows = []
-    for c in cids:
+    for c in access.get_allowed_cids():
         ts = tracking.get_activity(c).get("last_ts", 0)
-        prof = store.get_profile(c)
-        name = prof.get("name") or f"ID {str(c)[:4]}…"
-        rows.append((ts, tracking.churn_dot(c), name, tracking.human_last_seen(c)))
+        name = "Ты" if viewer is not None and str(c) == str(viewer) else (
+            store.get_profile(c).get("name") or f"ID {str(c)[:4]}…")
+        rows.append((ts, tracking.churn_dot(c), name, tracking.last_seen_short(c)))
     rows.sort(key=lambda r: r[0], reverse=True)
     return [(dot, name, last_seen) for _ts, dot, name, last_seen in rows]
 
@@ -561,15 +549,25 @@ def _removable_users():
 
 
 async def send_users(bot, cid, q=None):
-    stats = _user_stats()
-    users_list = _users_list()
-    rows = [
-        [InlineKeyboardButton(ui_label("invite", "Инвайт"), callback_data="adm_invite", api_kwargs=_GREEN)],
-    ]
+    """«Пользователи»: список по свежести, неиспользованные инвайты ссылками со сроком, сводка курсивом внизу;
+    «Создать инвайт» — сразу ссылка на этом же экране, «Удалить инвайт» — все неиспользованные."""
+    invites = access.pending_invites()
+    username = ""
+    if invites:
+        try:
+            username = (await bot.get_me()).username
+        except Exception:
+            _log.debug("send_users: bot username unavailable", exc_info=True)
+    links = [(f"https://t.me/{username}?start={code}" if username else code, access.invite_left(ts))
+             for code, ts in sorted(invites.items(), key=lambda pair: -pair[1])]
+    users_list = _users_list(cid)
+    rows = [[InlineKeyboardButton("✅ Создать инвайт", callback_data="adm_invite_create", api_kwargs=_GREEN)]]
+    if invites:
+        rows.append([InlineKeyboardButton(delete_label("Удалить инвайт"), callback_data="adm_invite_del")])
     if _removable_users():
         rows.append([InlineKeyboardButton(delete_label("Удалить пользователя"), callback_data="adm_user_del")])
     rows.append(nav_row("adm_home"))
-    msg = ui.users(stats, users_list[:_USERS_LIST_LIMIT], len(users_list), _updated_at())
+    msg = ui.users(_user_stats(), users_list[:_USERS_LIST_LIMIT], len(users_list), links)
     await _show(bot, cid, msg, InlineKeyboardMarkup(rows), q)
 
 
@@ -604,41 +602,15 @@ async def do_user_delete(bot, cid, target_cid, q=None):
     await send_user_delete_list(bot, cid, q)
 
 
-async def send_invite(bot, cid, q=None):
-    kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("✅ Создать инвайт", callback_data="adm_invite_create")],
-        nav_row("adm_users"),
-    ])
-    msg = ui.invite_prompt()
-    await _show(bot, cid, msg, kb, q)
-
-
 async def create_invite(bot, cid, q=None):
-    code = access.create_invite()
-    me = await bot.get_me()
-    link = f"https://t.me/{me.username}?start={code}"
-    kb = _one_column(InlineKeyboardMarkup([
-        nav_row("adm_users"),
-    ]))
-    msg = ui.invite_created(link)
-    if q is not None and getattr(q, "message", None) is not None:
-        try:
-            await q.message.edit_text(
-                text=msg.text,
-                entities=msg.entities,
-                disable_web_page_preview=True,
-                reply_markup=kb,
-            )
-            return
-        except Exception:
-            _log.debug("create_invite: ignored error", exc_info=True)
-    await bot.send_message(
-        chat_id=cid,
-        text=msg.text,
-        entities=msg.entities,
-        disable_web_page_preview=True,
-        reply_markup=kb,
-    )
+    """«Создать инвайт»: новая ссылка — сразу в блоке «Инвайт» экрана «Пользователи»."""
+    access.create_invite()
+    await send_users(bot, cid, q)
+
+
+async def delete_invites(bot, cid, q=None):
+    access.revoke_invites()
+    await send_users(bot, cid, q)
 
 
 async def send_welcome(bot, cid, q=None):
