@@ -211,12 +211,10 @@ _NIGHT_SECTIONS = (
     ("wardrobe", "Гардероб"), ("cooking", "Кухня"), ("learning", "Обучение"),
     ("leisure", "Досуг"), ("myday", "Мой день"),
 )
-_ARTIST_SOURCES = {"local": "артист дня — из запасного списка",
-                   "related": "артист дня — похожий на артистов твоих жанров, без AI"}
 
 
 def night_line(cid):
-    """🌙 Ночь: всё собралось / не собралось — Досуг (концерты), Кухня; артист дня из резерва — отдельно."""
+    """🌙 Ночь: всё собралось / не собралось — Досуг (концерты), Кухня."""
     night = store._load(config.NIGHT_WARM_KEY) or {}
     cutoff = time.time() - DAY
     fresh = {name: entry for name, entry in night.items()
@@ -226,9 +224,6 @@ def night_line(cid):
     parts = []
     if fresh:
         parts.append(f"не собралось — {', '.join(failed)}" if failed else "всё собралось")
-    artist = ((store._load(config.MUSIC_RECO_CACHE_KEY) or {}).get(str(cid)) or {}).get("item") or {}
-    if source := _ARTIST_SOURCES.get(str(artist.get("source") or "")):
-        parts.append(source)
     return "🌙 Ночь: " + " · ".join(parts) if parts else None
 
 
@@ -266,7 +261,7 @@ _REFRESH_CARDS = (
 _LEISURE_PARTS = (
     ("hub", "Главный экран Досуга"),
     ("premieres", "Премьеры"),
-    ("cards", "Фильм, сериал и артист дня"),
+    ("cards", "Фильм и сериал дня"),
     ("reads", "Статьи"),
     ("concerts", "Концерты"),
     ("events", "События города"),
@@ -305,7 +300,7 @@ async def _refresh_leisure_part(cid, part, progress=None):
     if part == "hub":
         return await _refresh_leisure_hub(cid, progress)
     if part == "cards":
-        leisure_hub.retire_day_cards(cid)  # фильм, сериал и артист дня — по-настоящему новые, не те же
+        leisure_hub.retire_day_cards(cid)  # фильм и сериал дня — по-настоящему новые, не те же
     elif part == "concerts":
         import leisure_concerts
         leisure_concerts.invalidate_user_concerts_cache(cid)
@@ -438,7 +433,7 @@ async def _refresh_card_cache(cid, key, bot=None, progress=None):
         import leisure_hub
         import leisure_movies
         leisure_concerts.invalidate_user_concerts_cache(cid)
-        leisure_hub.retire_day_cards(cid)  # фильм, сериал и артист дня — по-настоящему новые, не те же
+        leisure_hub.retire_day_cards(cid)  # фильм и сериал дня — по-настоящему новые, не те же
         await _step(progress, "премьеры кино", lambda: leisure_movies.warm_movie_premieres_cache(cid))
         import leisure_reads  # статьи дня — заново (набор без переводов иначе стоял бы до завтра)
         await _step(progress, "статьи дня", lambda: asyncio.to_thread(leisure_reads.build, cid, None, True))

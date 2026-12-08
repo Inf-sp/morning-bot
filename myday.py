@@ -804,7 +804,6 @@ async def send_plany(bot, cid, force=False, show_loading=True, status=None, repl
     """Собирает и отправляет сводку «Мой день». При inline-действии статус
     остаётся кнопкой под исходным экраном, а готовая сводка приходит отдельно.
     reply_markup — свои кнопки (утренняя рассылка в отпуске: «Настроить уведомления | Главная»)."""
-    import time as _time
     today = datetime.now(TZ).strftime("%Y-%m-%d")
     cache = None if force else _load_day_cache(cid, today, fresh_weather=True)
     if cache is not None and _cache_misses_ready_sections(cache, cid):

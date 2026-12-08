@@ -578,24 +578,6 @@ def combined_premiere_screen(item):
     return b.build_stripped()
 
 
-def music_activity_screen(task):
-    """Небольшая карточка одного трека под выбранное занятие."""
-    task = task or {}
-    b = MessageBuilder()
-    b.text_line("🎧 ")
-    b.bold(str(task.get("title") or "Музыка под занятие"))
-    b.newline()
-    b.spacer()
-    b.bold(f"{str(task.get('track') or '')} — {str(task.get('artist') or '')}".strip(" —"))
-    if task.get("tag"):
-        b.spacer()
-        b.line(str(task["tag"]))
-    if task.get("note"):
-        b.spacer()
-        b.line(str(task["note"]))
-    return b.build_stripped()
-
-
 def _concert_context_text(event) -> str:
     return str(event.get("context") if isinstance(event, dict) else event or "").strip()
 
@@ -1057,7 +1039,7 @@ def leisure_section_kb(section):
     снова кнопки хаба (lz_kb)."""
     rows = {
         "kino": [("Премьеры", "lz_prem_movie"), ("Фильм", "movie_reco"), ("Сериал", "tv_reco")],
-        "music": [("Релизы", "lz_prem_music"), ("Подобрать исполнителя", "music_reco"), ("Найти концерты", "lz_concerts")],
+        "music": [("Релизы", "lz_prem_music"), ("Найти концерты", "lz_concerts")],
     }.get(section, [])
     return InlineKeyboardMarkup([*([InlineKeyboardButton(text, callback_data=data)] for text, data in rows),
                                  [InlineKeyboardButton("⬅️ Назад", callback_data="lz_kb"),
@@ -1271,9 +1253,9 @@ def premiere_date(kind, item) -> str:
 _RELEASE_TYPES = {"сингл": "Сингл", "EP": "EP"}
 
 
-# Под листанием в премьерах — разделы: Кино — фильм и сериал дня, Музыка — артист дня, ниже концерты.
+# Под листанием в премьерах — разделы: Кино — фильм и сериал дня, Музыка — концерты.
 _SECTION_BUTTONS = {"k": (("Найти другой фильм", "movie_reco"),), "s": (("Найти другой сериал", "tv_reco"),),
-                    "m": (("Подобрать исполнителя", "music_reco"), ("Найти концерты", "lz_concerts"))}
+                    "m": (("Найти концерты", "lz_concerts"),)}
 # Настройки раздела — бывшая «Моя библиотека»: над «Назад | Главная» в премьерах Кино и Музыки.
 _SECTION_SETTINGS = {"k": ("🎚️ Настроить досуг", "movie_favorites"),
                      "s": ("🎚️ Настроить досуг", "movie_favorites"),

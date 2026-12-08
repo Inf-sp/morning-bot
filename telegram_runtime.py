@@ -109,8 +109,8 @@ _GREEN_RE = re.compile(
 # внизу прямо над «Назад | Главная».
 _CHECK_RE = re.compile(r"^(?:Надо ли оно мне\?)$")  # действие шкафа
 _PREFS_RE = re.compile(r"^(?:Выбрать (?:предпочтения|язык)|Темы обучения)$")  # настройки
-_DISLIKE_TOP = ("movie_skip_", "tv_skip_", "lz_prem_skip_", "listen_skip", "lz_cskip_",
-                "movie_no_", "tv_no_", "book_no_", "listen_no", "lz_prem_x_", "lz_conc_x_", "w_look", "food_skip",
+_DISLIKE_TOP = ("movie_skip_", "tv_skip_", "lz_prem_skip_", "lz_cskip_",
+                "movie_no_", "tv_no_", "book_no_", "lz_prem_x_", "lz_conc_x_", "w_look", "food_skip",
                 "a_learn_skip")  # «Пропустить» (a_learn_skip — только старые сообщения)
 _PAGE_COUNTER_RE = re.compile(r"^\s*\d+\s*(?:/|из)\s*\d+\s*$")  # «3/7», «3 / 7», «8 из 16» — счётчик страниц
 _BACK_HOME_RE = re.compile(r"^(?:Главная|Назад)$")

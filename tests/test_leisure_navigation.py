@@ -32,7 +32,6 @@ def _screens():
         "music_empty": leisure_ui.premiere_card([], 0, "m").reply_markup,
         "movie_card": leisure_movies._movie_kb(0),
         "tv_card": leisure_movies._movie_kb(0, kind="tv"),
-        "artist_card": leisure_music._listen_kb(),
         "artists_added": leisure_music._favorite_artist_added_kb(),
         "concerts": leisure_ui.event_card([{"kind": "concert", "name": "U2", "date": "2027-06-05"}] * 2, 0,
                                           prefix="lz_conc_", skip=True, back="lz_prem_music",
@@ -52,7 +51,7 @@ def test_every_leisure_button_has_a_handler_and_no_stale_screens():
 def test_back_returns_to_the_section_the_screen_was_opened_from():
     screens = _screens()
     expected = {"films": "m_leisure", "series": "m_leisure", "music": "m_leisure", "reads": "m_leisure",
-                "movie_card": "lz_prem_movie", "tv_card": "lz_prem_series", "artist_card": "lz_prem_music",
+                "movie_card": "lz_prem_movie", "tv_card": "lz_prem_series",
                 "concerts": "lz_prem_music", "artists_added": "lz_prem_music"}
     for name, back in expected.items():
         assert _back(screens[name]) == back, name

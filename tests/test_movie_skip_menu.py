@@ -63,10 +63,6 @@ def test_premiere_love_and_seen_go_to_lists_without_duplicates(monkeypatch):
 def test_skip_menus_everywhere_are_plain_skip_then_green_add_and_red_seen():
     import leisure_music
     from ui import leisure as leisure_ui
-    assert _rows(leisure_music._listen_kb())[0] == [("Отметить", None, "listen_skip")]
-    assert [row[0] for row in _rows(leisure_music._listen_skip_kb())] == [
-        ("Добавить в мою музыку", "success", "listen_love"), ("Не рекомендовать", "danger", "listen_seen"),
-        ("Назад", "primary", "listen_card")]
     assert [row[0] for row in _rows(leisure_ui.concert_skip_kb("g2_3"))] == [
         ("Не рекомендовать", "danger", "lz_conc_x_g2_3"), ("Назад", "primary", "lz_conc_g2_3")]
 
@@ -76,7 +72,6 @@ def test_music_release_love_adds_artist_to_my_music(monkeypatch):
     import leisure_music
     added = []
     monkeypatch.setattr(leisure_music, "_add_unique", lambda key, cid, value: added.append((key, value)))
-    monkeypatch.setattr(leisure_music, "_invalidate_artist", lambda cid: None)
     leisure_hub._keep_premiere("42", "music", {"artist": "Kehlani", "title": "Album"}, "love")
     leisure_hub._keep_premiere("42", "music", {"artist": "Muse", "title": "X"}, "seen")
     assert added == [(config.FAVORITE_ARTISTS_KEY, "Kehlani")]

@@ -10,22 +10,6 @@ def _italic(msg):
     return [raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le") for e in msg.entities if e.type == "italic"]
 
 
-def test_music_dislike_hides_artist_from_saved_card_after_restart(monkeypatch):
-    hidden, sent = [], []
-    monkeypatch.setattr(leisure_music.store, "last_recos", {})  # память процесса пуста после перезапуска
-    monkeypatch.setattr(leisure_music, "_cached_artist", lambda _cid: {"artist": "Wolf Alice"})
-    monkeypatch.setattr(leisure_music, "_invalidate_artist", lambda _cid: None)
-    monkeypatch.setattr(leisure_music.recommendation_stoplist, "add", lambda *args: hidden.append(args))
-
-    async def send_listen(_bot, _cid, **kwargs):
-        sent.append(kwargs)
-
-    monkeypatch.setattr(leisure_music, "send_listen", send_listen)
-    asyncio.run(leisure_music.listen_dislike(None, "42", status="s"))
-
-    assert hidden == [("42", "artist", "Wolf Alice", "hidden")] and sent[0]["status"] == "s"
-
-
 def test_artist_fact_is_italic_with_period():
     msg = leisure_ui.artist_card({"artist": "Wolf Alice",
                                   "fact": "Wolf Alice получила премию Mercury Prize в 2015 за альбом ‘My Love Is Cool’"})

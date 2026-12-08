@@ -654,21 +654,15 @@ ROUTES = (
     # Старые кнопки «Топ-5» кино и сериалов из истории чата.
     R("yt:*", _yearly_tops),
     # Музыка.
-    R("music_reco", lambda c: c.status(lambda _s: leisure_music.send_listen(c.bot, c.cid))),
-    R("music_next", _picked(lambda c: c.status(
-        lambda status: leisure_music.listen_next(c.bot, c.cid, status=status)))),
-    R("music_pick", _swap_kb(lambda c: leisure_music._music_genre_menu_kb(c.cid, back="music_card"))),
-    R("music_card", _swap_kb(lambda c: leisure_music._listen_kb())),
-    R("music_archive", lambda c: c.status(
-        lambda status: leisure_music.send_music_task(c.bot, c.cid, "archive", status=status))),
-    R("music_task_*", lambda c: c.status(lambda status: leisure_music.send_music_task(
-        c.bot, c.cid, c.data[len("music_task_"):], status=status))),
-    R("music_genre_menu", _acked(lambda c: leisure_music.send_music_genre_menu(c.bot, c.cid, c.q))),
+    # Старые кнопки подбора артиста дня из истории чата — на экран «Музыка».
+    R(("music_reco", "music_next", "music_pick", "music_card", "music_archive", "music_genre_menu",
+       "listen_love", "listen_skip", "listen_card", "listen_seen", "listen_no"),
+      lambda c: leisure_hub.send_week_premieres(c.bot, c.cid, "music", q=c.q)),
+    R("music_task_*", lambda c: leisure_hub.send_week_premieres(c.bot, c.cid, "music", q=c.q)),
     # «Настроить» под карточкой Досуга: настройки раздела новым сообщением, карточка остаётся.
     R("lz_cfg_movie", lambda c: leisure_movies.send_favorite_movies(c.bot, c.cid)),
     R("lz_cfg_music", lambda c: cleanup.open_collection(c.bot, c.cid, "music_favorite_artists", back="lz_prem_music")),
-    R("music_g_*", _picked(lambda c: c.status(lambda status: leisure_music.send_music_by_genre(
-        c.bot, c.cid, c.data[len("music_g_"):], status=status)))),
+    R("music_g_*", lambda c: leisure_hub.send_week_premieres(c.bot, c.cid, "music", q=c.q)),
     # Избранное кино.
     R("movie_favorites", lambda c: leisure_movies.send_favorite_movies(c.bot, c.cid, q=c.q)),
     R("movie_seasons", lambda c: leisure_hub.send_hub(c.bot, c.cid, q=c.q)),  # старая «Новые сезоны» — теперь в хабе
@@ -732,15 +726,6 @@ ROUTES = (
     R("movie_skip_*", _swap_kb(lambda c: leisure_movies._movie_skip_kb(_tail_int(c)))),
     R("movie_seen_*", _replaced(lambda c: c.status(
         lambda _s: leisure_movies.movie_seen(c.bot, c.cid, _tail_int(c))))),
-    R("listen_love", _replaced(lambda c: leisure_music.listen_love(c.bot, c.cid, c.q))),
-    R("listen_skip", _swap_kb(lambda c: leisure_music._listen_skip_kb())),
-    R("listen_card", _swap_kb(lambda c: leisure_music._listen_kb())),
-    R("listen_seen", _replaced(lambda c: c.status(
-        lambda status: leisure_music.listen_seen(c.bot, c.cid, status=status), preserve_message=False))),
-    # «Пропустить» заменяет карточку артиста: текстовую статус правит на месте, новая карточка с фото приходит
-    # отдельным сообщением — прежняя удаляется (_replaced).
-    R("listen_no", _replaced(lambda c: c.status(
-        lambda status: leisure_music.listen_dislike(c.bot, c.cid, status=status), preserve_message=False))),
     R("movie_no_*", _replaced(lambda c: c.status(
         lambda _s: leisure_movies.movie_dislike(c.bot, c.cid, _tail_int(c))))),
     # «Продолжить / ещё раз» и «Короче / Глубже» для последнего ответа.
@@ -765,7 +750,7 @@ LEGACY_ALIASES = (
 
 
 # В отпуске у Досуга один экран — досуг страны: старые кнопки премьер, рекомендаций и концертов ведут в него.
-TRIP_LEISURE_KEYS = ("lz_prem*", "movie_reco", "tv_reco", "music_reco", "lz_concerts", "lz_conc_*", "lz_reads*", "lz_rdone*", "lz_read_next", "lz_ev*",
+TRIP_LEISURE_KEYS = ("lz_prem*", "movie_reco", "tv_reco", "lz_concerts", "lz_conc_*", "lz_reads*", "lz_rdone*", "lz_read_next", "lz_ev*",
                      "lz_lib", "lz_settings")
 
 

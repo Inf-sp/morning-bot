@@ -431,7 +431,6 @@ def test_admin_refresh_leisure_resets_cards_of_the_day(monkeypatch):
     import leisure_movies
 
     _put(admin.config.MOVIE_RECO_CACHE_KEY, {"42": {"item": "film"}, "42|tv": {"item": "show"}, "7": {"item": "x"}})
-    _put(admin.config.MUSIC_RECO_CACHE_KEY, {"42": {"item": "artist"}})
     monkeypatch.setattr(leisure_concerts, "invalidate_user_concerts_cache", lambda _cid: None)
     monkeypatch.setattr(leisure_movies, "warm_movie_premieres_cache", lambda _cid: asyncio.sleep(0))
     monkeypatch.setattr(leisure_hub, "warm_hub_cache", lambda _cid, **_k: asyncio.sleep(0, result=True))
@@ -442,14 +441,13 @@ def test_admin_refresh_leisure_resets_cards_of_the_day(monkeypatch):
     assert asyncio.run(admin._refresh_card_cache("42", "leisure")) is True
     assert concerts == [True]  # Досуг целиком — и концерты заново
     assert admin.store._load(admin.config.MOVIE_RECO_CACHE_KEY) == {"7": {"item": "x"}}
-    assert admin.store._load(admin.config.MUSIC_RECO_CACHE_KEY) == {}
 
 
 def test_admin_refresh_card_names_failed_leisure_steps(monkeypatch):
     import leisure_hub
 
     async def refresh(cid, key, bot=None, progress=None):
-        leisure_hub.failed_steps[cid] = ["концерты", "артист дня"]
+        leisure_hub.failed_steps[cid] = ["концерты", "статьи дня"]
         return False
 
     monkeypatch.setattr(admin, "_refresh_card_cache", refresh)
@@ -457,15 +455,14 @@ def test_admin_refresh_card_names_failed_leisure_steps(monkeypatch):
 
     asyncio.run(admin.refresh_card(bot, "42", "leisure"))
 
-    assert "⚠️ 🍿 Досуг: не собралось — концерты, артист дня" in bot.sent[0]["text"]
+    assert "⚠️ 🍿 Досуг: не собралось — концерты, статьи дня" in bot.sent[0]["text"]
 
 
-def test_night_line_lists_failed_sections_and_reserve_artist(monkeypatch):
+def test_night_line_lists_failed_sections(monkeypatch):
     import bot_maintenance
     import leisure_hub
 
     _put(admin.config.NIGHT_WARM_KEY, {})
-    _put(admin.config.MUSIC_RECO_CACHE_KEY, {})
     assert admin.night_line("42") is None
 
     bot_maintenance._save_night({"wardrobe": None, "cooking": None})
@@ -476,11 +473,8 @@ def test_night_line_lists_failed_sections_and_reserve_artist(monkeypatch):
     bot_maintenance._night_failed(night, "leisure", "42")
     bot_maintenance._night_failed(night, "cooking", "42")
     bot_maintenance._save_night(night)
-    _put(admin.config.MUSIC_RECO_CACHE_KEY, {"42": {"item": {"artist": "Kehlani", "source": "related"}}})
 
-    assert admin.night_line("42") == (
-        "🌙 Ночь: не собралось — Кухня, Досуг (концерты) · артист дня — похожий на артистов твоих жанров, без AI"
-    )
+    assert admin.night_line("42") == "🌙 Ночь: не собралось — Кухня, Досуг (концерты)"
 
 
 def test_server_line_shows_database_backup_and_uptime_and_skips_missing(monkeypatch, tmp_path):
@@ -740,12 +734,10 @@ def test_admin_build_retires_current_day_cards_so_new_ones_are_picked(monkeypatc
     import leisure_movies
     import leisure_music
     import movie_engine
-    shown, remembered, cleared = [], [], []
+    shown, cleared = [], []
     monkeypatch.setattr(leisure_movies, "_cached_movie",
                         lambda _cid, kind="movie", stale=False: ({"title": f"Карточка {kind}"}, {"name": f"Карточка {kind}"}))
-    monkeypatch.setattr(leisure_music, "_cached_artist", lambda _cid, stale=False: {"artist": "Muse"})
     monkeypatch.setattr(movie_engine, "mark_shown", lambda _cid, name: shown.append(name))
-    monkeypatch.setattr(leisure_music, "_remember_artist", lambda _cid, artist: remembered.append(artist))
     import vacation
     monkeypatch.setattr(vacation, "_clear_leisure_cards", lambda cid: cleared.append(cid))
     leisure_hub._CARDS_TRIED[("42", "movie")] = "сегодня"
@@ -753,7 +745,7 @@ def test_admin_build_retires_current_day_cards_so_new_ones_are_picked(monkeypatc
     leisure_hub.retire_day_cards("42")
 
     # Текущие фильм и сериал — в показанные, артист — в недавние: подбор после сброса не вернёт их же.
-    assert shown == ["Карточка movie", "Карточка tv"] and remembered == ["Muse"] and cleared == ["42"]
+    assert shown == ["Карточка movie", "Карточка tv"] and cleared == ["42"]
     assert ("42", "movie") not in leisure_hub._CARDS_TRIED
 
 

@@ -120,8 +120,8 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     shown = telegram_runtime._enhance_markup(card.reply_markup)["inline_keyboard"]
     assert [b["text"] for b in shown[1]] == ["←", "→"] and "style" not in shown[0][0]
     music = leisure_ui.premiere_card([("music", {"title": "SUIATSU", "artist": "Stray Kids"})], 0, "m")
-    assert _labels(music.reply_markup)[:2] == [["Отметить"], ["Подобрать исполнителя"]]
-    assert _labels(leisure_ui.premiere_card([], 0, "m").reply_markup)[:2] == [["Подобрать исполнителя"], ["Найти концерты"]]
+    assert _labels(music.reply_markup)[:2] == [["Отметить"], ["Найти концерты"]]
+    assert _labels(leisure_ui.premiere_card([], 0, "m").reply_markup)[:1] == [["Найти концерты"]]
     assert not card.reply_markup.inline_keyboard[1][0].api_kwargs  # стандартного цвета
     raw = card.text.encode("utf-16-le")
     marked = [(e.type, raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")) for e in card.entities]
@@ -298,7 +298,6 @@ def test_warm_runs_every_step_and_reports_a_failed_one(monkeypatch):
         calls.append("movie_reco" if kind == "movie" else "tv_reco")
 
     monkeypatch.setattr(leisure_movies, "get_current_movie", current)
-    monkeypatch.setattr(leisure_hub.leisure_music, "send_listen", step("artist_reco"))
     monkeypatch.setattr(leisure_hub.apple_music, "_feed", lambda _cc: calls.append("music") or [])
     monkeypatch.setattr(leisure_hub, "_warm_series", step("series"))
     monkeypatch.setattr(leisure_hub, "_warm_album_notes", step("album_notes"))
@@ -308,7 +307,7 @@ def test_warm_runs_every_step_and_reports_a_failed_one(monkeypatch):
 
     assert asyncio.run(leisure_hub.warm_hub_cache("42")) is False
     assert leisure_hub.failed_steps["42"] == ["концерты"]
-    assert calls == ["concerts", "movies", "music", "movie_reco", "tv_reco", "artist_reco",
+    assert calls == ["concerts", "movies", "music", "movie_reco", "tv_reco",
                      "series", "album_notes", "details", "premiere_notes", "event_images"]
 
 
@@ -380,8 +379,12 @@ def _dispatch(monkeypatch, data, module, name):
     ("lz_lib", leisure_hub, "send_library_menu"),
     ("movie_reco", leisure_movies, "send_current_movie"),
     ("movie_next", leisure_movies, "send_recos"),
-    ("music_reco", bot_callbacks.leisure_music, "send_listen"),
-    ("music_next", bot_callbacks.leisure_music, "listen_next"),
+    # Старые кнопки подбора артиста дня из истории чата — экран «Музыка».
+    ("music_reco", leisure_hub, "send_week_premieres"),
+    ("music_next", leisure_hub, "send_week_premieres"),
+    ("listen_skip", leisure_hub, "send_week_premieres"),
+    ("music_g_indie", leisure_hub, "send_week_premieres"),
+    ("music_task_x", leisure_hub, "send_week_premieres"),
     # Старые кнопки игр из истории чата открывают хаб.
     ("vg_reco", leisure_hub, "send_hub"),
     ("vg_premieres", leisure_hub, "send_hub"),
@@ -556,9 +559,6 @@ def _today_picks(monkeypatch):
                                  "episode_runtime": 45, "url": "https://tmdb.example/tv/2"})
     monkeypatch.setattr(leisure_hub.leisure_movies, "_cached_movie",
                         lambda _cid, kind="movie", stale=False: film if kind == "movie" else series)
-    monkeypatch.setattr(leisure_hub.leisure_music, "_cached_artist",
-                        lambda _cid, stale=False: {"artist": "Focus Group", "genre": "indie", "country_label": "🇬🇧 UK",
-                                                   "why": ["Как Bonobo, но теплее"]})
     monkeypatch.setattr(leisure_hub.store, "get_settings", lambda _cid: {"city": "Alkmaar", "cc": "NL"})
     monkeypatch.setattr(leisure_hub.store, "get_list", lambda key, _cid: ["a"] * {
         leisure_hub.config.FAVORITE_MOVIES_KEY: 55}.get(key, 42))
@@ -582,7 +582,7 @@ def test_today_screen_has_fact_premieres_and_library(monkeypatch):
         "• Билли и мир магии (фильм · приключения · анимация · 🇺🇸 USA · 25 ноября)\n\n"
         "Твоя библиотека · 55 фильмов · 42 артиста"
     )  # без «Выбора дня» и «Статей дня»
-    assert [pick["name"] for pick in data["picks"]] == ["Восставший", "Нили", "Focus Group"]  # для кнопок разделов
+    assert [pick["name"] for pick in data["picks"]] == ["Восставший", "Нили"]  # для кнопок разделов
     raw = msg.text.encode("utf-16-le")
     marked = [(e.type, raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")) for e in msg.entities]
     assert ("text_link", "Билли и мир магии") in marked
@@ -598,7 +598,7 @@ def test_without_film_series_is_main_and_premieres_button_is_first(monkeypatch):
     assert _labels(kb)[:4] == [["🎬 Фильмы"], ["📺 Сериалы"], ["🎧 Музыка"], ["📰 Статьи"]]  # в один столбец
     assert [len(row) for row in leisure_ui.leisure_section_kb("kino").inline_keyboard][:3] == [1, 1, 1]
     assert _callbacks(leisure_ui.leisure_section_kb("kino"))[:3] == ["lz_prem_movie", "movie_reco", "tv_reco"]
-    assert _callbacks(leisure_ui.leisure_section_kb("music"))[:3] == ["lz_prem_music", "music_reco", "lz_concerts"]
+    assert _callbacks(leisure_ui.leisure_section_kb("music"))[:2] == ["lz_prem_music", "lz_concerts"]
     for old in ("lz_kb", "lz_kb_kino", "lz_kb_music", "lz_prem", "lz_concerts", "lz_holidays", "lz_ev_3",
                 "movie_reco", "tv_reco", "music_reco"):  # новые и старые кнопки — с обработчиком
         assert routing.resolve_callback_handler(old)["handled"]
@@ -637,32 +637,6 @@ def test_runtime_label_and_weekday_limit():
     assert movie_recommendation.runtime_limit("tv", date(2026, 10, 16)) is None  # пятница — без ограничения
     assert movie_recommendation.fits_runtime({"runtime": 150}, 130) is False
     assert movie_recommendation.fits_runtime({}, 130) is True  # неизвестная длительность не отсекает
-
-
-def test_day_cards_stay_a_week_as_reserve_when_refresh_fails(monkeypatch):
-    memory = _memory_store(monkeypatch)
-    today = datetime.now(config.TZ).date()
-    monkeypatch.setattr(leisure_hub.leisure_music, "_music_styles", lambda _cid: ["indie"])
-    for age, expected in ((3, "Wolf Alice"), (config.RECO_STALE_DAYS, None)):
-        memory[config.MUSIC_RECO_CACHE_KEY] = {"42": {
-            "date": (today - timedelta(days=age)).isoformat(), "styles": ["indie"], "item": {"artist": "Wolf Alice",
-                                                                   "desc": "Британская альт-рок-группа."}}}
-        assert leisure_hub.leisure_music._cached_artist("42") is None  # не сегодняшний — прогрев соберёт новый
-        assert (leisure_hub.leisure_music._cached_artist("42", stale=True) or {}).get("artist") == expected
-
-
-def test_music_line_shows_the_latest_album_and_its_date(monkeypatch):
-    import countries
-    from datetime import date
-    albums = {"Focus Group": {"title": "Blue Rev", "date": "2022-10-07"}}
-    monkeypatch.setattr(countries, "artist_latest_album", lambda name, fetch=True: albums.get(name, {}))
-    data = _today_picks(monkeypatch)
-
-    assert data["picks"][2]["meta"] == ["«Blue Rev»", "Инди", "2022"]  # без биографии: релиз, жанр, год
-    this_year = date.today().replace(month=1, day=9).isoformat()
-    albums["Focus Group"] = {"title": "Signal", "date": this_year}
-    data = _today_picks(monkeypatch)
-    assert data["picks"][2]["meta"][-1] == "9 января"  # в этом году — дата
 
 
 def test_premiere_of_day_picks_one_todays_premiere_by_personal_priority(monkeypatch):
