@@ -218,3 +218,68 @@ def test_event_of_day_shows_only_my_artists_concerts(monkeypatch):
     assert myday._event_of_day("42", _d(2026, 12, 6)) is None
     monkeypatch.setattr(leisure_events, "feed", lambda cid, parts=(): [{**concert, "mine": True}, fair])
     assert myday._event_of_day("42", _d(2026, 12, 6))["name"] == "Kehlani"  # свой — первым
+
+
+def _day_profile(monkeypatch, text="Утренняя сводка.", ts=0):
+    from datetime import datetime
+    profile = {"myday_home_cache": {"date": datetime.now(config.TZ).strftime("%Y-%m-%d"),
+                                    "version": myday._DAY_CACHE_VERSION, "period": "Ночью",
+                                    "text": text, "entities": [], "ts": ts}}
+
+    def mutate(_cid, change):
+        updated = change(dict(profile))[0]
+        profile.clear()
+        profile.update(updated)
+
+    monkeypatch.setattr(myday.store, "get_profile", lambda _cid: profile)
+    monkeypatch.setattr(myday.store, "mutate_profile", mutate)
+    return profile
+
+
+def test_slow_rebuild_shows_saved_summary_at_once_and_refreshes_cache(monkeypatch):
+    import time
+    cid = "myday-slow"
+    myday._day_cache.pop(cid, None)
+    profile = _day_profile(monkeypatch)
+    monkeypatch.setattr(myday, "_REBUILD_WAIT", 0.05)
+
+    def slow(*_a, **_k):
+        time.sleep(0.3)
+        return "Свежая сводка.", []
+
+    monkeypatch.setattr(myday, "_build_day_text", slow)
+
+    class Status:
+        async def replace(self, text, **_kwargs):
+            self.text = text
+
+    status = Status()
+
+    async def run():
+        started = time.monotonic()
+        await myday.send_plany(object(), cid, status=status)
+        assert time.monotonic() - started < 0.25  # не ждём медленную сборку
+        await asyncio.gather(*myday._PENDING_REBUILDS)
+
+    asyncio.run(run())
+    assert status.text == "Утренняя сводка."
+    assert profile["myday_home_cache"]["text"] == "Свежая сводка."  # фоном — к следующему открытию
+    myday._day_cache.pop(cid, None)
+
+
+def test_daytime_refresh_rebuilds_only_old_summary_and_sleeps_at_night(monkeypatch):
+    import time
+    from datetime import datetime
+    cid = "myday-refresh"
+    myday._day_cache.pop(cid, None)
+    built = []
+    monkeypatch.setattr(myday, "_build_day_text", lambda *_a, **_k: built.append(1) or ("Сводка.", []))
+    monkeypatch.setattr(myday, "_weather_period", lambda: "Ночью")
+    now = datetime.now(config.TZ)
+    _day_profile(monkeypatch, ts=time.time())
+    assert not asyncio.run(myday.refresh_day_cache(cid, now.replace(hour=9, minute=0)))  # свежая — не трогаем
+    myday._day_cache.pop(cid, None)
+    _day_profile(monkeypatch, ts=0)
+    assert not asyncio.run(myday.refresh_day_cache(cid, now.replace(hour=3, minute=0)))  # ночью — нет
+    assert asyncio.run(myday.refresh_day_cache(cid, now.replace(hour=9, minute=0))) and built == [1]
+    myday._day_cache.pop(cid, None)
