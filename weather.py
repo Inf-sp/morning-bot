@@ -566,6 +566,7 @@ def forecast_periods(data, now, day=0):
         if not temps:
             continue
         winds = column("windspeed_10m", rows)
+        feels = column("apparent_temperature", rows)  # «ощущается» — для строки света полного прогноза
         rain = max(column("precipitation_probability", rows), default=0)
         rain_mm = sum(float(value) for value in column("precipitation", rows))
         clouds = _mean(column("cloudcover", rows))
@@ -579,7 +580,7 @@ def forecast_periods(data, now, day=0):
             icon = FOG_ICON  # туман — тучей, «туман N%» — словами; осадки главнее
         periods.append({
             "label": label, "tmax": tmax, "tmin": min(temps), "rain": rain, "rain_mm": rain_mm,
-            "winds": winds, "clouds": clouds, "code": code, "fog": fog, "fog_pct": fog_share, "icon": icon,
+            "winds": winds, "clouds": clouds, "code": code, "fog": fog, "fog_pct": fog_share, "icon": icon, "feels": feels,
         })
     return periods
 
@@ -660,6 +661,18 @@ def current_period_label(now):
     return parts[0][0] if parts else "Ночью"
 
 
+def feels_text(periods) -> str:
+    """Будет ли холодно — по «ощущается» оставшихся частей дня (без ночи): «🧣 Ощущается +3…+5°». Значок — по самому
+    холодному часу (🥶 до +5°, 🧣 до +12°, 🙂 комфортно), жара — по самому тёплому (😎 от +23°, 🥵 от +28°); данных нет — ""."""
+    values = [float(v) for p in periods or () if p.get("label") != "Ночью" for v in p.get("feels") or ()]
+    if not values:
+        return ""
+    low, high = round(min(values)), round(max(values))
+    icon = ("🥵" if high >= 28 else "🥶" if low <= 5 else "🧣" if low <= 12 else "😎" if high >= 23 else "🙂")
+    span = degrees(low) if low == high else f"{degrees(low)[:-1]}…{degrees(high)}"
+    return f"{icon} Ощущается {span}"
+
+
 def _daylight_line(sunrise, sunset) -> str:
     """«Восход 08:34 · закат 16:28 · светло 7 ч 54 мин»; одного времени нет — только то, что есть."""
     if not (sunrise and sunset):
@@ -729,6 +742,9 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
         sunrise = _clock((d.get("sunrise") or [""])[0], local)
         sunset = _clock((d.get("sunset") or [""])[0], local)
         sunrise_line = _daylight_line(sunrise, sunset)  # «Восход 08:34 · закат 16:28 · светло 7 ч 54 мин»
+        feels = feels_text(raw_periods)  # будет ли холодно — первым в той же строке: «🧣 Ощущается +3…+5° · восход …»
+        if feels:
+            sunrise_line = f"{feels} · {sunrise_line[:1].lower()}{sunrise_line[1:]}" if sunrise_line else feels
         # Вечерний золотой час — по координатам города, без внешних API; идёт в «Полезно».
         # Золотой час — отдельной строкой под частями суток, если он ещё впереди; совет — курсивом в самом низу.
         today_local = datetime.now(local)
