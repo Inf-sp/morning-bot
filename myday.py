@@ -372,29 +372,35 @@ def _weather_period():
 _WEATHER_FRESH = 30 * 60  # открытие «Моего дня»: погода в сводке не старше получаса — туман и дождь меняются быстро
 
 
-def _load_day_cache(cid, today, fresh_weather=False):
-    """Сводка дня из кэша; fresh_weather — открытие экрана: сводка старше _WEATHER_FRESH собирается заново."""
+def _load_day_cache(cid, today, fresh_weather=False, any_age=False):
+    """Сводка дня из кэша; fresh_weather — открытие экрана: сводка старше _WEATHER_FRESH собирается заново.
+    any_age — запасная сводка за сегодня без проверки части дня и возраста (пересборка не успела)."""
     import time as _time
     period = _weather_period()
     cached = _day_cache.get(str(cid))
     if (cached and cached.get("date") == today and cached.get("version") == _DAY_CACHE_VERSION
-            and cached.get("period") == period):
+            and (any_age or cached.get("period") == period)):
+        if any_age:
+            return cached
         return cached if not fresh_weather or _time.time() - float(cached.get("ts") or 0) < _WEATHER_FRESH else None
     prof = store.get_profile(cid)
     saved = prof.get("myday_home_cache")
     if (not isinstance(saved, dict) or saved.get("date") != today
             or saved.get("version") != _DAY_CACHE_VERSION or not saved.get("text")
-            or saved.get("period") != period):
+            or (saved.get("period") != period and not any_age)):
         return None
     cached = {
         "date": today,
         "version": _DAY_CACHE_VERSION,
-        "period": period,
+        "period": saved.get("period"),
         "text": saved["text"],
         "entities": util.entities_from_json(saved.get("entities")),
         "ts": saved.get("ts", 0),
     }
-    _day_cache[str(cid)] = cached
+    if cached["period"] == period:
+        _day_cache[str(cid)] = cached
+    if any_age:
+        return cached
     return cached if not fresh_weather or _time.time() - float(cached.get("ts") or 0) < _WEATHER_FRESH else None
 
 
@@ -810,13 +816,24 @@ async def send_plany(bot, cid, force=False, show_loading=True, status=None, repl
                 await bot.send_chat_action(chat_id=cid, action="typing")
             except Exception:
                 _log.debug("send_plany: ignored error", exc_info=True)
+        # Сводка за сегодня уже есть, но погода в ней старая: ждём пересборку не дольше _REBUILD_WAIT, иначе —
+        # сохранённая сводка сразу, а пересборка доделывается фоном и сама обновляет кэш.
+        fallback = None if force else _load_day_cache(cid, today, any_age=True)
+        build = asyncio.ensure_future(_rebuild_day_cache(cid, today, force))
         try:
-            text, entities = await asyncio.to_thread(
-                _build_day_text, cid, refresh_current=force,
-            )
+            if fallback is not None:
+                cache = await asyncio.wait_for(asyncio.shield(build), _REBUILD_WAIT)
+            else:
+                cache = await build
+        except asyncio.TimeoutError:
+            _log.info("myday: rebuild slower than %ss, showing saved summary cid=%s", _REBUILD_WAIT, cid)
+            _PENDING_REBUILDS.add(build)
+            build.add_done_callback(_rebuild_done)
+            cache = fallback
         except Exception as e:
-            await verify.safe_error(bot, cid, e, back="m_myday"); return
-        cache = _save_day_cache(cid, today, text, entities, _time.time())
+            if fallback is None:
+                await verify.safe_error(bot, cid, e, back="m_myday"); return
+            cache = fallback
     cached = cache
     if status is not None:
         await status.replace(
@@ -827,6 +844,45 @@ async def send_plany(bot, cid, force=False, show_loading=True, status=None, repl
         chat_id=cid, text=cached["text"], entities=cached.get("entities"),
         reply_markup=reply_markup or _day_menu_kb(cid),
     )
+
+
+_REBUILD_WAIT = 4  # сек: открытие «Моего дня» со старой сводкой — пересборку ждём не дольше, потом показываем сохранённую
+_PENDING_REBUILDS = set()  # пересборки, доделывающиеся фоном (ссылка, чтобы задачу не собрал сборщик)
+_REFRESH_AGE = 20 * 60  # фоновый подогрев днём: сводка старше — пересобрать
+_REFRESH_HOURS = ((6, 30), (23, 0))  # подогрев только днём
+
+
+async def _rebuild_day_cache(cid, today, force=False):
+    import time as _time
+    text, entities = await asyncio.to_thread(_build_day_text, cid, refresh_current=force)
+    return _save_day_cache(cid, today, text, entities, _time.time())
+
+
+def _rebuild_done(task):
+    _PENDING_REBUILDS.discard(task)
+    if not task.cancelled() and task.exception() is not None:
+        _log.warning("myday: background rebuild failed", exc_info=task.exception())
+
+
+async def refresh_day_cache(cid, now=None):
+    """Подогрев днём (каждые 20 минут, bot.job_warm_myday): только сводка, без событий и статистики города —
+    открытие «Моего дня» берёт свежий кэш сразу. Свежая — ничего; сбой — прежний кэш остаётся."""
+    import time as _time
+    now = now or datetime.now(TZ)
+    if not _REFRESH_HOURS[0] <= (now.hour, now.minute) < _REFRESH_HOURS[1]:
+        return False
+    today = now.strftime("%Y-%m-%d")
+    cached = _load_day_cache(cid, today)
+    if cached is not None and _time.time() - float(cached.get("ts") or 0) < _REFRESH_AGE:
+        return False
+    started = _time.monotonic()
+    try:
+        await _rebuild_day_cache(cid, today)
+    except Exception:
+        _log.warning("myday warm: refresh failed cid=%s", cid, exc_info=True)
+        return False
+    _log.info("myday warm: built in %.1fs cid=%s", _time.monotonic() - started, cid)
+    return True
 
 
 _SOURCE_WAIT = 20  # сек: источник сводки (события, город в цифрах) при сборке ждём не дольше

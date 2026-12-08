@@ -334,6 +334,19 @@ async def job_weather_warn(context: ContextTypes.DEFAULT_TYPE):
 
 
 @ai.background_job
+async def job_warm_myday(context: ContextTypes.DEFAULT_TYPE):
+    """Днём каждые 20 минут: «Мой день» со свежей погодой в кэше — открывается сразу, а не собирается по нажатию."""
+    import myday
+    for cid in access.get_allowed_cids():
+        if tracking.has_active_actions():
+            return
+        try:
+            await myday.refresh_day_cache(cid)
+        except Exception:
+            logging.exception("job_warm_myday failed for cid=%s", cid)
+
+
+@ai.background_job
 async def job_warm_weather_cache(context: ContextTypes.DEFAULT_TYPE):
     seen = set()
     for cid in access.get_allowed_cids():
@@ -713,6 +726,7 @@ def _build_application():
         first=310,
         **_job_options("monitoring_repeating"),
     )
+    jq.run_repeating(job_warm_myday, interval=1200, first=240, **_job_options("warm_myday_repeating"))
     jq.run_repeating(
         job_ns_disruptions,
         interval=600,
