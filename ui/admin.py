@@ -60,12 +60,7 @@ def home(status_dot=None, status_text=None, updated_at=None, stale=False,
         b.labeled_line(title, value, lowercase=False)
     if head:
         b.spacer()
-    if attention:  # что сделать руками — над списком сервисов
-        b.bold("⚠️ Нужно внимание:")
-        b.newline()
-        for item in attention:
-            b.line(f"• {item}")
-        b.spacer()
+    # attention — только вердикт в заголовке: списком он повторял 🔴-строки сервисов ниже.
     if system_rows is not None:
         # Порядок: версия → AI → Данные. У каждой строки сервиса — точка статуса,
         # чтобы столбец читался ровно. Ошибки на главный экран не выводятся (/admin_logs).
