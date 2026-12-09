@@ -466,7 +466,7 @@ def test_night_line_lists_failed_sections(monkeypatch):
     assert admin.night_line("42") is None
 
     bot_maintenance._save_night({"wardrobe": None, "cooking": None})
-    assert admin.night_line("42") == "🌙 Ночь: всё собралось"
+    assert admin.night_line("42") == "Ночь: всё собралось"
 
     monkeypatch.setitem(leisure_hub.failed_steps, "42", ["концерты"])
     night = {"wardrobe": None}
@@ -474,7 +474,7 @@ def test_night_line_lists_failed_sections(monkeypatch):
     bot_maintenance._night_failed(night, "cooking", "42")
     bot_maintenance._save_night(night)
 
-    assert admin.night_line("42") == "🌙 Ночь: не собралось — Кухня, Досуг (концерты)"
+    assert admin.night_line("42") == "Ночь: не собралось — Кухня, Досуг (концерты)"
 
 
 def test_server_line_shows_database_backup_and_uptime_and_skips_missing(monkeypatch, tmp_path):
@@ -491,7 +491,7 @@ def test_server_line_shows_database_backup_and_uptime_and_skips_missing(monkeypa
 
     line = admin.server_line()
 
-    assert line.startswith("🖥 Диск ")
+    assert line.startswith("Диск ")
     assert "память" not in line
     assert " · база 3 МБ · копия базы сегодня " in line
     assert line.endswith(" · работает 2 дн. 4 ч")
@@ -549,11 +549,11 @@ def test_admin_home_says_what_to_fix_and_folds_quiet_services(monkeypatch):
     states["groq"] = {"status": "down", "error_type": "auth", "last_error": "ошибка авторизации"}
     monkeypatch.setattr(admin.service_monitor, "rows", lambda compact=False: ["AI", "🔴 Groq · Резерв 2 · ошибка"])
     monkeypatch.setattr(admin, "_active_error_rows", lambda limit=5, include_hidden=True, summaries=True: ["x", "y"])
-    monkeypatch.setattr(admin, "activity_line", lambda: "👥 Сегодня 1 из 2 · ИИ 12 запросов")
+    monkeypatch.setattr(admin, "activity_line", lambda: "Сегодня 1 из 2 · ИИ 12 запросов")
     bot = RecordingBot()
     asyncio.run(admin.send_home(bot, "42"))
     text = bot.sent[0]["text"]
-    assert "👥 Сегодня 1 из 2 · ИИ 12 запросов\n\n⚠️ Нужно внимание:\n• Groq — ключ не принимается: обнови GROQ_API_KEY" in text
+    assert "Сегодня 1 из 2 · ИИ 12 запросов\n\n⚠️ Нужно внимание:\n• Groq — ключ не принимается: обнови GROQ_API_KEY" in text
     assert bot.sent[0]["reply_markup"].inline_keyboard[0][0].text == "⚠️ Ошибки · 2"
 
 
