@@ -55,7 +55,7 @@ def home(status_dot=None, status_text=None, updated_at=None, stale=False,
     b.bold(title)
     b.newline()
     b.spacer()
-    head = [(title, value) for title, value in (("Сервер", server_line), ("Ночная сборка", night_line)) if value]
+    head = [(title, value) for title, value in (("Сервер и данные", server_line), ("Ночная сборка", night_line)) if value]
     for title, value in head:  # «Сервер: …», «Ночная сборка: не собралось — …» (только при сбоях)
         b.labeled_line(title, value, lowercase=False)
     if head:

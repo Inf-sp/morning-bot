@@ -6,6 +6,7 @@ Authoritative catalog, health transitions and fallback state live in
 from __future__ import annotations
 
 import logging
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
@@ -340,9 +341,22 @@ def attention(critical_only=False) -> list[str]:
 _GROUPS = (("🟢", "Работают"), ("🟡", "С перебоями"), ("🔴", "Не работают"), ("⚪", "Нет данных"))
 
 
+_LOW_QUOTA_SHARE = 0.1  # у работающего сервиса остаток лимита виден, только когда он почти кончился
+
+
+def _quota_low(left) -> bool:
+    """«80/1 000» — осталось не больше десятой части лимита."""
+    match = re.fullmatch(r"([\d ]+)/([\d ]+)", str(left or "").strip())
+    if not match:
+        return False
+    remaining, total = (int(part.replace(" ", "")) for part in match.groups())
+    return total > 0 and remaining <= total * _LOW_QUOTA_SHARE
+
+
 def _group_rows(section_rows) -> list[str]:
-    """Компактно: по строке на статус, сервисы через запятую, в порядке ролей. У работающих — только остаток лимита
-    («Tavily 918/1 000»), у остальных — причина в скобках: «🔴 Не работают: NS (сервис не ответил)»."""
+    """Компактно: по строке на статус, сервисы через запятую, в порядке ролей. У работающих — только названия, остаток
+    лимита — лишь когда он почти кончился («Tavily 80/1 000»); у остальных — причина в скобках:
+    «🔴 Не работают: NS (сервис не ответил)»."""
     groups = {dot: [] for dot, _title in _GROUPS}
     for row in section_rows:
         dot = next((dot for dot, _title in _GROUPS if row.startswith(dot)), "⚪")
@@ -352,7 +366,7 @@ def _group_rows(section_rows) -> list[str]:
         label = parts[0]
         if dot == "🟢":
             left = next((part.removesuffix(" осталось") for part in parts[1:] if part.endswith(" осталось")), "")
-            groups[dot].append(f"{label} {left}" if left else label)
+            groups[dot].append(f"{label} {left}" if _quota_low(left) else label)
         else:
             reason = parts[-1] if len(parts) > 1 else ""
             groups[dot].append(f"{label} ({reason})" if reason else label)

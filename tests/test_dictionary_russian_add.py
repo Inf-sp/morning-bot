@@ -1260,3 +1260,11 @@ def test_word_suggested_from_chat_has_no_back_button():
     kb = dictionary_import._dict_word_suggestion_kb("nl", "instructies")
     labels = [[button.text for button in row] for row in kb.inline_keyboard]
     assert labels == [["✅ Добавить Instructies"], ["❌ Не добавлять"], ["#️⃣ Главная"]]
+
+
+def test_foreign_word_goes_to_its_detected_language_not_the_screen_language():
+    detect = dictionary_import._analysis_lang
+    assert detect({"lang": "en"}, "drew", "nl") == "en"  # английское слово с нидерландского экрана
+    assert detect({"lang": "nl"}, "hand", "nl") == "nl"
+    assert detect({"lang": "nl"}, "мозг", "en") == "en"  # русский ввод — перевод на язык экрана
+    assert detect({}, "drew", "nl") == "nl"  # модель язык не назвала — язык экрана
