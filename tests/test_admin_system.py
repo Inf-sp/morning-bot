@@ -567,9 +567,24 @@ def test_compact_rows_fold_green_data_services_but_keep_limits_and_problems(monk
     monkeypatch.setattr(service_monitor.provider_runtime, "get_state", lambda _service: {"status": "ok"})
     monkeypatch.setattr(service_monitor, "_safe_row", lambda service, _state: rows[service])
     assert service_monitor.rows(compact=True) == [
-        "AI", "Данные", "🟢 Tavily · Поиск · 983/1 000 осталось", "🟡 NS · Поезда · сервис не ответил",
-        "🟢 Ещё работают: OpenWeather, TMDB"]
+        "AI", "Данные", "🟢 Работают: OpenWeather, Tavily 983/1 000, TMDB",
+        "🟡 С перебоями: NS (сервис не ответил)"]
     assert len(service_monitor.rows()) == 6  # полный вид — как раньше
+
+
+def test_compact_rows_group_ai_by_status_in_role_order(monkeypatch):
+    import service_monitor
+    rows = {"gemini": "🟢 Gemini · Основной · 5 сегодня", "groq": "🔴 Groq · Резерв 1 · ключ не принимается",
+            "cloudflare": "🟢 Cloudflare AI · Резерв 2 · 128 нейронов сегодня",
+            "openrouter": "🔴 OpenRouter · Резерв 4 · дневной лимит исчерпан"}
+    monkeypatch.setattr(service_monitor, "_AI_SERVICES", tuple(rows))
+    monkeypatch.setattr(service_monitor, "_DATA_SERVICES", ())
+    monkeypatch.setattr(service_monitor, "_load", lambda: {"services": {}})
+    monkeypatch.setattr(service_monitor.provider_runtime, "get_state", lambda _service: {"status": "ok"})
+    monkeypatch.setattr(service_monitor, "_safe_row", lambda service, _state: rows[service])
+    assert service_monitor.rows(compact=True)[:3] == [
+        "AI", "🟢 Работают: Gemini, Cloudflare AI",
+        "🔴 Не работают: Groq (ключ не принимается), OpenRouter (дневной лимит исчерпан)"]
 
 
 def test_errors_fold_rate_limits_and_export_details(monkeypatch):

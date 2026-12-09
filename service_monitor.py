@@ -337,25 +337,41 @@ def attention(critical_only=False) -> list[str]:
     return out
 
 
-def rows(compact=False) -> list[str]:
-    """Строки «AI» и «Данные». compact — у данных только то, что требует взгляда (не 🟢 или с лимитом «осталось»),
-    остальные работающие — одной строкой «🟢 Ещё работают: OpenWeather, TMDB, …»."""
-    current = _load().get("services") or {}
-    out = ["AI"]
-    for service in _AI_SERVICES:
-        state = current.get(service) or provider_runtime.get_state(service)
-        out.append(_safe_row(service, state))
-    out.append("Данные")
-    quiet = []
-    for service in _DATA_SERVICES:
-        state = current.get(service) or provider_runtime.get_state(service)
-        row = _safe_row(service, state)
-        if compact and row.startswith(_DOT[OK]) and "осталось" not in row:
-            quiet.append(SPEC_BY_KEY[service].label if service in SPEC_BY_KEY else service)
+_GROUPS = (("🟢", "Работают"), ("🟡", "С перебоями"), ("🔴", "Не работают"), ("⚪", "Нет данных"))
+
+
+def _group_rows(section_rows) -> list[str]:
+    """Компактно: по строке на статус, сервисы через запятую, в порядке ролей. У работающих — только остаток лимита
+    («Tavily 918/1 000»), у остальных — причина в скобках: «🔴 Не работают: NS (сервис не ответил)»."""
+    groups = {dot: [] for dot, _title in _GROUPS}
+    for row in section_rows:
+        dot = next((dot for dot, _title in _GROUPS if row.startswith(dot)), "⚪")
+        parts = [part.strip() for part in row.removeprefix(dot).split(" · ") if part.strip()]
+        if not parts:
             continue
-        out.append(row)
-    if quiet:
-        out.append(f"{_DOT[OK]} Ещё работают: {', '.join(quiet)}")
+        label = parts[0]
+        if dot == "🟢":
+            left = next((part.removesuffix(" осталось") for part in parts[1:] if part.endswith(" осталось")), "")
+            groups[dot].append(f"{label} {left}" if left else label)
+        else:
+            reason = parts[-1] if len(parts) > 1 else ""
+            groups[dot].append(f"{label} ({reason})" if reason else label)
+    return [f"{dot} {title}: {', '.join(groups[dot])}" for dot, title in _GROUPS if groups[dot]]
+
+
+def rows(compact=False) -> list[str]:
+    """Строки «AI» и «Данные». compact — по строке на статус, сервисы через запятую (`_group_rows`):
+    «🟢 Работают: Gemini, Groq 999/1 000, …», «🔴 Не работают: NS (сервис не ответил)». Полные строки — без compact
+    и в «Проверить API»."""
+    current = _load().get("services") or {}
+
+    def section(services):
+        return [_safe_row(service, current.get(service) or provider_runtime.get_state(service)) for service in services]
+
+    ai_rows, data_rows = section(_AI_SERVICES), section(_DATA_SERVICES)
+    if compact:
+        ai_rows, data_rows = _group_rows(ai_rows), _group_rows(data_rows)
+    out = ["AI", *ai_rows, "Данные", *data_rows]
     telegram = telegram_row(current.get("telegram") or provider_runtime.get_state("telegram"))
     if telegram:
         out.append(telegram)
