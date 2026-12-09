@@ -48,12 +48,12 @@ _STARTED_AT = datetime.now(config.TZ)
 
 
 def version_line() -> str:
-    """🚀 v1.16.243 · a1b2c3d · коммит 06.10 15:42 · запущен 06.10 15:45"""
+    """v1.16.243 · a1b2c3d · коммит 06.10 15:42 · запущен 06.10 15:45"""
     parts = [f"v{version}"] if (version := get_app_version()) else []
     if _COMMIT:
         parts += [_COMMIT["sha"], f"коммит {_COMMIT['committed_at']:%d.%m %H:%M}"]
     parts.append(f"запущен {_STARTED_AT:%d.%m %H:%M}")
-    return "🚀 " + " · ".join(parts)
+    return " · ".join(parts)
 
 
 def _clean_release_note_line(line: str) -> str:

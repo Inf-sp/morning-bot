@@ -94,11 +94,11 @@ _GREEN = {"style": "success"}
 
 
 def activity_line() -> str:
-    """«👥 Сегодня 2 из 3 · ИИ 146 запросов · 210 тыс. токенов» — кто был в боте и сколько ушло на ИИ за день."""
+    """«Сегодня 2 из 3 · ИИ 146 запросов · 210 тыс. токенов» — кто был в боте и сколько ушло на ИИ за день."""
     import api_usage
     from ui.admin import _tokens_label
     cids = access.get_allowed_cids()
-    parts = [f"👥 Сегодня {tracking.active_today_count(cids)} из {len(cids)}"]
+    parts = [f"Сегодня {tracking.active_today_count(cids)} из {len(cids)}"]
     usage = api_usage.ai_module_usage(1)
     requests_today = sum(int(row.get("req") or 0) for row in usage.values())
     tokens_today = sum(int(row.get("in") or 0) + int(row.get("out") or 0) for row in usage.values())
@@ -195,7 +195,7 @@ def _uptime_part():
 
 
 def server_line():
-    """🖥 Диск 41% · память 63% · база 18 МБ · копия базы сегодня 03:00 · работает 2 дн. 4 ч.
+    """Диск 41% · память 63% · база 18 МБ · копия базы сегодня 03:00 · работает 2 дн. 4 ч.
 
     Недоступный показатель (не Linux, нет базы или копий) пропускается."""
     parts = []
@@ -204,7 +204,7 @@ def server_line():
             parts.append(part())
         except Exception:
             _log.debug("server line: %s unavailable", part.__name__, exc_info=True)
-    return "🖥 " + " · ".join(parts) if parts else None
+    return " · ".join(parts) if parts else None
 
 
 _NIGHT_SECTIONS = (
@@ -214,7 +214,7 @@ _NIGHT_SECTIONS = (
 
 
 def night_line(cid):
-    """🌙 Ночь: всё собралось / не собралось — Досуг (концерты), Кухня."""
+    """Ночь: всё собралось / не собралось — Досуг (концерты), Кухня."""
     night = store._load(config.NIGHT_WARM_KEY) or {}
     cutoff = time.time() - DAY
     fresh = {name: entry for name, entry in night.items()
@@ -224,7 +224,7 @@ def night_line(cid):
     parts = []
     if fresh:
         parts.append(f"не собралось — {', '.join(failed)}" if failed else "всё собралось")
-    return "🌙 Ночь: " + " · ".join(parts) if parts else None
+    return "Ночь: " + " · ".join(parts) if parts else None
 
 
 async def send_api_check(bot, cid, q=None):
