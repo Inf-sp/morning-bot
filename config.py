@@ -30,6 +30,9 @@ def _env_first(*names, default=""):
     return default
 
 
+# Потоки для блокирующих задач (to_thread: сеть, ИИ, SQLite). По умолчанию Python берёт CPU + 4 — на VM это 5–6,
+# и фоновые разборы премьер занимали их все: кнопки ждали очереди.
+THREAD_POOL_SIZE = _env_int("THREAD_POOL_SIZE", 32)
 WEATHER_FREE_DAILY_LIMIT = _env_int("WEATHER_FREE_DAILY_LIMIT", 1000)
 WEATHER_HARD_DAILY_LIMIT = _env_int("WEATHER_HARD_DAILY_LIMIT", WEATHER_FREE_DAILY_LIMIT)
 # Бесплатные лимиты внешних API: (период, единица, лимит). При 80% — предупреждение в админке, с 95% бот сам

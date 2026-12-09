@@ -271,6 +271,9 @@ async def toggle_music_style(bot, cid, style_key, q=None):
         selected.append(style_key)
     settings.set_(cid, _MUSIC_STYLE_KEY, selected)
     await send_music_preferences(bot, cid, q)
+    import leisure_hub  # выпуск «Новой музыки» под новые стили — фоном сразу, экраны Досуга в сеть не ходят
+    import util
+    util.background(asyncio.to_thread(leisure_hub.rebuild_weekly_music, cid), "weekly music")
 
 def _item_text(item):
     """Текст элемента списка: элемент может быть строкой или {"id":..., "value": строка}

@@ -106,15 +106,28 @@ def db():
         return _connection
 
 
+_LOCKED_RETRY_PAUSES = (0.2, 0.5, 1.0)  # файл занят другим процессом (ручной скрипт, бэкап) дольше busy-timeout
+
+
+def _locked(error) -> bool:
+    text = str(error).lower()
+    return isinstance(error, sqlite3.OperationalError) and ("locked" in text or "busy" in text)
+
+
 def _run(operation, action):
     with _connection_lock:
-        try:
-            return operation(db())
-        except StorageUnavailableError:
-            raise
-        except sqlite3.Error as error:
-            _log.warning("storage: %s DB error: %s", action, error)
-            raise StorageUnavailableError(f"SQLite {action} failed") from error
+        for pause in (*_LOCKED_RETRY_PAUSES, None):
+            try:
+                return operation(db())
+            except StorageUnavailableError:
+                raise
+            except sqlite3.Error as error:
+                if pause is not None and _locked(error):
+                    _log.info("storage: %s busy, retry in %ss", action, pause)
+                    time.sleep(pause)
+                    continue
+                _log.warning("storage: %s DB error: %s", action, error)
+                raise StorageUnavailableError(f"SQLite {action} failed") from error
 
 
 def _dumps(value):

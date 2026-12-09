@@ -601,6 +601,10 @@ from bot_maintenance import (  # noqa: E402 — after definitions bot_maintenanc
 
 
 async def post_init(app):
+    from concurrent.futures import ThreadPoolExecutor
+    # Свой пул вместо CPU + 4 потоков: фоновые разборы не держат очередь кнопок.
+    asyncio.get_running_loop().set_default_executor(
+        ThreadPoolExecutor(max_workers=config.THREAD_POOL_SIZE, thread_name_prefix="bot"))
     try:
         loaded = await asyncio.to_thread(storage_driver.preload)
         logging.info("Storage preload: %s keys cached", loaded)

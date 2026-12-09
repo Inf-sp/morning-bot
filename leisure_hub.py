@@ -196,11 +196,20 @@ def _lively(about, genre="") -> str:
     return about if about[-1:] in ".!?…" else about + "."
 
 
+_FACTS_PARALLEL = 4
+
+
 async def _facts_for(entries):
-    """Факты о премьерах (premiere_facts) параллельно, в потоках; сбой — пусто."""
+    """Факты о премьерах (premiere_facts) параллельно, в потоках, но не больше _FACTS_PARALLEL сразу: десяток
+    веб-разборов не занимает весь пул потоков, кнопки не ждут; сбой — пусто."""
     import premiere_facts
-    found = await asyncio.gather(*(asyncio.to_thread(premiere_facts.facts, kind, key, item)
-                                   for kind, key, item in entries), return_exceptions=True)
+    gate = asyncio.Semaphore(_FACTS_PARALLEL)
+
+    async def one(kind, key, item):
+        async with gate:
+            return await asyncio.to_thread(premiere_facts.facts, kind, key, item)
+
+    found = await asyncio.gather(*(one(kind, key, item) for kind, key, item in entries), return_exceptions=True)
     return [text if isinstance(text, str) else "" for text in found]
 
 
@@ -298,12 +307,20 @@ async def _warm_details(cid, kinds=None):
         await asyncio.to_thread(week_data, cid, kind, None, True)
 
 
-def weekly_music(cid, cc, day) -> list[dict]:
+def rebuild_weekly_music(cid):
+    """Выпуск «Новой музыки» заново из сети (после смены стилей, фоном)."""
+    today, cc = _today_and_cc(cid)
+    return weekly_music(cid, cc, today, fetch=True)
+
+
+def weekly_music(cid, cc, day, fetch=True) -> list[dict]:
     """Выпуск «Новой музыки» на неделю с пятницы: до _FEED_PER_KIND новых альбомов (новинки Deezer, затем чарт Apple),
     до следующей пятницы не меняется.
 
     Другие стили или страна — выпуск собирается заново сразу; чарт недоступен — остаётся прошлый.
     Сохраняется только выпуск текущей недели (прогрев «на завтра» в четверг не затирает сегодняшний).
+    fetch=False (экраны) — без сети: устаревший выпуск отдаётся сразу, новый собирается фоном; сеть сразу — только
+    когда сохранённого выпуска нет совсем.
     """
     friday = _week_start(day, _FRIDAY)
     key = {"week": friday.isoformat(), "cc": cc, "styles": sorted(leisure_music._music_styles(cid) or []),
@@ -312,6 +329,9 @@ def weekly_music(cid, cc, day) -> list[dict]:
     kept = [item for item in saved.get("items") or [] if apple_music.is_fresh_album(item)]
     if kept and len(kept) == len(saved["items"]) and all(saved.get(name) == value for name, value in key.items()):
         return kept  # выпуск с отсеянным альбомом (детский, переиздание…) собирается заново
+    if not fetch and saved.get("items"):
+        util.build_off_loop(("hub_music", str(cid), friday.isoformat()), weekly_music, cid, cc, day, True)
+        return _with_favorites(cid, kept, day)
     items = new_music(cid, cc, day)[:_FEED_PER_KIND]
     if not items:
         return _with_favorites(cid, kept, day)
@@ -463,7 +483,7 @@ def _pools(cid, today, fetch=False, *, music=False) -> dict:
     if music:
         notes, hidden_albums = _album_notes(), _hidden(cid, "album")
         pools["music"] = ([{**item, "about": notes.get(_album_key(item), "")}
-                           for item in this_week(weekly_music(cid, cc, today), today)
+                           for item in this_week(weekly_music(cid, cc, today, fetch), today)
                            if _identity(item.get("title")) not in hidden_albums], None, _FRIDAY)
     return pools
 
@@ -542,7 +562,7 @@ def week_data(cid, kind, day=None, fetch=False) -> list[tuple[str, dict]]:
     """
     today = day or _today_and_cc(cid)[0]
     pool_key, field = _WEEK_POOLS[kind]
-    pool, popularity, _first = _pools(cid, today, music=kind == "music")[pool_key]
+    pool, popularity, _first = _pools(cid, today, fetch, music=kind == "music")[pool_key]
     # Все премьеры недели, самые популярные первыми (у музыки — порядок выпуска), до _FEED_PER_KIND —
     # а не «одна в день»: в среду выходит девять фильмов, и показать надо их все.
     items = sorted(pool, key=lambda item: -float(popularity(item) or 0)) if popularity else list(pool)
