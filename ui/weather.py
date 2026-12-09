@@ -254,9 +254,9 @@ def _news_month(value, year):
         return ""
 
 
-def city_news(city, flag, year, opened, soon):
+def city_news(city, flag, year, opened, soon, personal=False):
     """«🆕 Новое в Maastricht · 2026 🇳🇱», «**Открылось:**» и «**Скоро откроется:**» пунктами «• Name — что это ·
-    месяц» (название — ссылка на источник), внизу курсивом подсказка."""
+    месяц» (название — ссылка на источник), внизу курсивом подсказка; personal — первыми места по интересам."""
     from ui.builder import MessageBuilder
 
     b = MessageBuilder()
@@ -275,5 +275,6 @@ def city_news(city, flag, year, opened, soon):
             b.add(f" — {tail}" if place.get("about") else (f" · {tail}" if tail else ""))
             b.newline()
     b.spacer()
-    b.italic("Нашёл в новостях города — даты лучше проверить перед походом")
+    b.italic("Сначала — по твоим кухням и интересам · даты лучше проверить перед походом" if personal
+             else "Нашёл в новостях города — даты лучше проверить перед походом")
     return b.build_stripped()
