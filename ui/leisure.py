@@ -961,10 +961,25 @@ def trip_country_screen(place, about=(), useful="", flag="") -> MessageSpec:
     return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("m_leisure")]))
 
 
+def card_ref(value) -> str:
+    """Короткий ключ карточки ленты в callback («r1a2b3c4d»): позиция в ленте меняется, ключ — нет. Кнопка
+    «Следующая статья / Не рекомендовать» со старой карточки не действует на соседнюю."""
+    import zlib
+    return f"r{zlib.crc32(str(value or '').encode()):08x}"
+
+
+def split_ref(tail) -> tuple:
+    """«g2_3_r1a2b3c4d» → («g2_3», «r1a2b3c4d»); старая кнопка без ключа — (tail, "")."""
+    head, sep, last = str(tail).rpartition("_")
+    if sep and re.fullmatch(r"r[0-9a-f]{8}", last):
+        return head, last
+    return str(tail), ""
+
+
 def reads_card(items, index=0, done=False) -> MessageSpec:
     """«📰 Статьи» лентой, как «Премьеры»: «📰 **Заголовок**» ссылкой на статью, «Quanta · 21 ноября · EN · 8 мин»
     (дата публикации, год — если не текущий), краткое содержание по-русски;
-    «Следующая статья» (lz_rdone_<n>) — текущая прочитана, на её месте следующая; всё прочитано (done) — так и пишем; «Назад» — в хаб. Картинку-превью прикладывает обработчик."""
+    «Следующая статья» (lz_rdone_<n>_<ключ>) — текущая прочитана, на её месте следующая; всё прочитано (done) — так и пишем; «Назад» — в хаб. Картинку-превью прикладывает обработчик."""
     b = MessageBuilder()
     items = [item for item in items or () if str(item.get("title") or "").strip()
              and str(item.get("link") or "").startswith("http")]
@@ -988,7 +1003,8 @@ def reads_card(items, index=0, done=False) -> MessageSpec:
         b.spacer()
         b.line(_finish_sentence(about))
     rows = []
-    rows.append([InlineKeyboardButton("Следующая статья", callback_data=f"lz_rdone_{index}")])  # текущая — прочитана
+    rows.append([InlineKeyboardButton("Следующая статья",  # текущая — прочитана; ключ — именно эта статья
+                                      callback_data=f"lz_rdone_{index}_{card_ref(item['link'])}")])
     rows.append([InlineKeyboardButton("🎚️ Настроить досуг", callback_data="lz_rt")])  # темы статей
     rows.append(nav_row("m_leisure"))
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
@@ -1068,7 +1084,7 @@ def event_pick(card) -> dict:
 
 def event_card(cards, index=0, prefix="lz_ev_", empty=("🎟️ События",
                                                        "На этой неделе событий пока нет — загляни чуть позже."),
-               skip=False, skip_prefix="", extra=(), back="m_leisure") -> MessageSpec:
+               skip=False, skip_prefix="", extra=(), back="m_leisure", skip_ref="") -> MessageSpec:
     """Карточка журнала недели «🎟️ События»: «🎫 **Muse**» ссылкой, «Концерт · 4 декабря 2026 · Ziggo Dome,
     Amsterdam · твой артист» (дата — всегда), описание; ← n/N → по кругу (lz_ev_<n>), «Назад» — в хаб. Картинку
     прикладывает обработчик."""
@@ -1095,7 +1111,7 @@ def event_card(cards, index=0, prefix="lz_ev_", empty=("🎟️ События",
         b.line(_finish_sentence(about))
     # «Пропустить» у концертов (skip) — первой строкой, стандартного цвета: меняет кнопки на красную «Не рекомендовать»
     # (lz_conc_x_…: концерт уходит, на его месте — следующий).
-    skip_data = f"{skip_prefix or prefix + 'x_'}{index}"
+    skip_data = f"{skip_prefix or prefix + 'x_'}{index}" + (f"_{skip_ref}" if skip_ref else "")  # ключ концерта
     rows = [[InlineKeyboardButton("Пропустить", callback_data="lz_cskip_" + skip_data.removeprefix("lz_conc_x_"))]] \
         if skip and skip_data.startswith("lz_conc_x_") else \
         [[InlineKeyboardButton("Пропустить", callback_data=skip_data)]] if skip else []
@@ -1237,10 +1253,11 @@ _SECTION_SETTINGS = {"k": ("🎚️ Настроить досуг", "movie_favor
 
 
 def concert_skip_kb(tail) -> InlineKeyboardMarkup:
-    """После «Пропустить» под концертом (tail — «3» или «g2_3»): красная «Не рекомендовать» — концерт уходит."""
+    """После «Пропустить» под концертом (tail — «3» или «g2_3», с ключом концерта «3_r1a2b3c4d»): красная
+    «Не рекомендовать» — концерт уходит; «Назад» — та же карточка."""
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("Не рекомендовать", callback_data=f"lz_conc_x_{tail}", api_kwargs={"style": "danger"})],
-        [InlineKeyboardButton("⬅️ Назад", callback_data=f"lz_conc_{tail}")],
+        [InlineKeyboardButton("⬅️ Назад", callback_data=f"lz_conc_{split_ref(tail)[0]}")],
     ])
 
 
@@ -1248,18 +1265,19 @@ _PREMIERE_SKIP = {"k": "Отметить", "s": "Отметить", "m": "Отм
 _PREMIERE_LOVE = {"m": "✅ Добавить в мою музыку"}  # артист релиза — в «Мою музыку»; кино — в фильмотеку
 
 
-def premiere_skip_kb(section, index) -> InlineKeyboardMarkup:
+def premiere_skip_kb(section, index, ref="") -> InlineKeyboardMarkup:
     """После «Отметить …» под премьерой: зелёная «Добавить в фильмотеку / мою музыку» и красная «Не рекомендовать» —
-    премьера уходит, на её месте следующая; «Назад» — прежняя карточка."""
+    премьера уходит, на её месте следующая; «Назад» — прежняя карточка. ref — ключ премьеры (card_ref)."""
+    tail = f"{section}_{index}_{ref}" if ref else f"{section}_{index}"
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton(_PREMIERE_LOVE.get(section, "✅ Добавить в фильмотеку"), callback_data=f"lz_prem_love_{section}_{index}")],
-        [InlineKeyboardButton("Не рекомендовать", callback_data=f"lz_prem_seen_{section}_{index}",
+        [InlineKeyboardButton(_PREMIERE_LOVE.get(section, "✅ Добавить в фильмотеку"), callback_data=f"lz_prem_love_{tail}")],
+        [InlineKeyboardButton("Не рекомендовать", callback_data=f"lz_prem_seen_{tail}",
                               api_kwargs={"style": "danger"})],
         [InlineKeyboardButton("⬅️ Назад", callback_data=f"lz_prem_{section}_{index}")],
     ])
 
 
-def premiere_card(feed, index=0, section="k") -> MessageSpec:
+def premiere_card(feed, index=0, section="k", ref="") -> MessageSpec:
     """Карточка премьер раздела (feed — [(вид, пункт)]): Кино (section «k» — фильмы и сериалы) или Музыка («m» —
     релизы). «🎬 **Имя**» ссылкой, первой в метаданных — что это (Фильм, Сериал, Музыкальный альбом), описание в
     одно-два предложения; сверху «Пропустить» (lz_prem_x_<раздел>_<n>), ← n/N → по кругу внутри раздела
@@ -1303,7 +1321,8 @@ def premiere_card(feed, index=0, section="k") -> MessageSpec:
     # фильмотеку / Не рекомендовать» (как у карточки фильма); дальше листание и кнопки раздела. Старые lz_prem_x_* из истории работают.
     rows = []
     if section in _PREMIERE_SKIP and feed:
-        rows.append([InlineKeyboardButton(_PREMIERE_SKIP[section], callback_data=f"lz_prem_skip_{section}_{index}")])
+        rows.append([InlineKeyboardButton(_PREMIERE_SKIP[section], callback_data=f"lz_prem_skip_{section}_{index}"
+                                                                             + (f"_{ref}" if ref else ""))])
     if len(feed) > 1:
         rows.append([
             InlineKeyboardButton("◀️", callback_data=f"lz_prem_{section}_{(index - 1) % len(feed)}"),

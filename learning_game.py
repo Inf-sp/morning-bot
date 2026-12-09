@@ -669,9 +669,10 @@ def _game_play_kb(ui, *, hint_available):
     return InlineKeyboardMarkup(rows)
 
 
-def _game_hint_kb(ui, options, hidden=()):
-    """Варианты кнопками — для сообщений до викторины (старые подсказки в истории чата), без «Сдаюсь»."""
-    rows = [[InlineKeyboardButton(option, callback_data=f"game_opt_{index}")]
+def _game_hint_kb(ui, options, hidden=(), rid=""):
+    """Варианты кнопками — для сообщений до викторины (старые подсказки в истории чата), без «Сдаюсь».
+    rid — номер раунда: ответ со старой загадки не засчитывается новой."""
+    rows = [[InlineKeyboardButton(option, callback_data=f"game_opt_{rid}_{index}" if rid else f"game_opt_{index}")]
             for index, option in enumerate(options) if index not in hidden]
     rows.append([
         InlineKeyboardButton(ui["back"], callback_data="m_learn"),
@@ -796,7 +797,9 @@ async def send_game(bot, cid, status=None):
                                   # У запасных карточек explain — описание, а не факт: факт в разгадке — от AI.
                                   "local": bool(d.get("_local")) and not d.get("_fact")}
     options, correct = _game_options(d, lang)
-    store.game_state[str(cid)].update(options=options, correct=correct, wrong_picked=[], lang=lang)
+    import secrets
+    store.game_state[str(cid)].update(options=options, correct=correct, wrong_picked=[], lang=lang,
+                                      rid=secrets.token_hex(2))  # номер раунда — в кнопках вариантов
     _save_round(cid)
     msg = learning_ui.game_card(ui, d.get("description", ""), category=category)
     kb = _game_play_kb(ui, hint_available=True)
@@ -993,8 +996,12 @@ async def game_hint(bot, cid, q):
             st["poll_id"] = str(message.poll.id)
         _save_round(cid)
     elif not st:
-        # Загадка уже закончилась (или забыта) — не голое «💡 Hint», а предложение новой.
-        await q.message.reply_text(ui.get("ended", GAME_UI["русский"]["ended"]), reply_markup=_game_result_kb(ui))
+        await _round_ended(q, ui)
+
+
+async def _round_ended(q, ui):
+    """Загадка уже закончилась (или забыта) — не тишина и не чужой раунд, а предложение новой."""
+    await q.message.reply_text(ui.get("ended", GAME_UI["русский"]["ended"]), reply_markup=_game_result_kb(ui))
 
 
 _GAME_POLLS: dict = {}  # id викторины-подсказки → чат; после перезапуска старая викторина просто молчит
@@ -1021,19 +1028,23 @@ async def game_poll_answer(bot, poll_answer) -> bool:
     return True
 
 
-async def game_option(bot, cid, q, index):
-    """Выбран вариант ответа: верный — разгадка; неверный — вариант убирается, вторая ошибка — разгадка.
-    Загадка остаётся в чате, результат приходит под ней."""
+async def game_option(bot, cid, q, ref):
+    """Выбран вариант ответа (game_opt_<раунд>_<вариант>): верный — разгадка; неверный — вариант убирается, вторая
+    ошибка — разгадка. Загадка остаётся в чате, результат приходит под ней. Кнопка другого раунда (или старая, без
+    номера) — «загадка закончилась»."""
     st = _round(cid)
     ui = _round_ui(cid, st)
-    if not st or not 0 <= index < len(st.get("options") or ()):
+    rid, _sep, index = str(ref).rpartition("_")
+    index = int(index) if index.isdigit() else -1
+    if not st or not rid or rid != st.get("rid") or not 0 <= index < len(st.get("options") or ()):
+        await _round_ended(q, ui)
         return
     if index != st.get("correct"):
         st["tries"] = st.get("tries", 0) + 1
         st["wrong_picked"] = [*(st.get("wrong_picked") or []), index]
         _save_round(cid)
         if st["tries"] < 2:
-            kb = _game_hint_kb(ui, st["options"], st["wrong_picked"])
+            kb = _game_hint_kb(ui, st["options"], st["wrong_picked"], st["rid"])
             try:
                 await q.message.edit_reply_markup(reply_markup=kb)
             except Exception:
@@ -1051,6 +1062,7 @@ async def game_reveal(bot, cid, q):
     st = _round(cid)
     ui = _round_ui(cid, st)
     if not st:
+        await _round_ended(q, ui)
         return
     try:
         await q.message.edit_reply_markup(reply_markup=None)

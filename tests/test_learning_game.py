@@ -442,6 +442,7 @@ def test_second_wrong_answer_uses_common_round_completion(monkeypatch):
         {"42": {
             "answer": "De kat", "aliases": ["cat"], "tries": 1,
             "hint_used": False, "options": ["Кошка", "Собака", "Кролик"], "correct": 0, "wrong_picked": [2],
+            "rid": "ab12",
         }},
     )
     monkeypatch.setattr(
@@ -453,10 +454,34 @@ def test_second_wrong_answer_uses_common_round_completion(monkeypatch):
         async def edit_reply_markup(self, **_k):
             return None
 
-    asyncio.run(learning_game.game_option(object(), "42", type("Q", (), {"message": Message()})(), 1))
+    asyncio.run(learning_game.game_option(object(), "42", type("Q", (), {"message": Message()})(), "ab12_1"))
 
     assert len(calls) == 1
     assert calls[0][2]["tries"] == 2
+
+
+def test_option_from_another_riddle_is_not_counted(monkeypatch):
+    finished, replies = [], []
+
+    async def finish(*args):
+        finished.append(args)
+    monkeypatch.setattr(learning_game, "_finish_game_round", finish)
+    state = {"answer": "De kat", "tries": 0, "options": ["Кошка", "Собака"], "correct": 0, "rid": "new1"}
+    monkeypatch.setattr(learning_game.store, "game_state", {"42": state})
+    monkeypatch.setattr(learning_game.store, "game_config", {"42": {"lang": "нидерландский"}})
+
+    class Message:
+        async def reply_text(self, text, **_k):
+            replies.append(text)
+
+    q = type("Q", (), {"message": Message()})()
+    for ref in ("old9_0", "0"):  # другой раунд и старая кнопка без номера
+        asyncio.run(learning_game.game_option(object(), "42", q, ref))
+    monkeypatch.setattr(learning_game.store, "game_state", {})
+    monkeypatch.setattr(learning_game.store, "get_profile", lambda _cid: {})
+    asyncio.run(learning_game.game_reveal(object(), "42", q))
+    assert finished == [] and state["tries"] == 0
+    assert replies == [learning_game.GAME_UI["нидерландский"]["ended"]] * 3  # не тишина, а новая загадка
 
 
 def test_detective_rejects_portrait_photo(monkeypatch):
@@ -538,9 +563,10 @@ def test_hint_offers_three_options_in_the_riddle_language():
 
     assert len(options) == 3 and options[correct] == "de kat" and "de vos" in options  # дубль ответа не берётся
     assert all(not any("а" <= ch <= "я" for ch in option.casefold()) for option in options)
-    kb = learning_game._game_hint_kb(ui, options, hidden=[(correct + 1) % 3])
+    kb = learning_game._game_hint_kb(ui, options, hidden=[(correct + 1) % 3], rid="ab12")
     datas = [b.callback_data for row in kb.inline_keyboard for b in row]
-    assert f"game_opt_{correct}" in datas and f"game_opt_{(correct + 1) % 3}" not in datas and "game_reveal" not in datas
+    assert (f"game_opt_ab12_{correct}" in datas and f"game_opt_ab12_{(correct + 1) % 3}" not in datas
+            and "game_reveal" not in datas)
 
 
 def test_leaving_the_game_stops_waiting_for_a_text_answer(monkeypatch):

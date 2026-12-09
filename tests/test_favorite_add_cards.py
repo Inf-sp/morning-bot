@@ -57,9 +57,7 @@ def test_movie_recommendation_add_does_not_fail_when_markup_is_unchanged(monkeyp
 
         message = Message()
 
-    monkeypatch.setattr(leisure_movies.store, "last_recos", {
-        "42": {"kind": "movie", "items": ["Патерсон (фильм, 2016)"]},
-    })
+    leisure_movies._remember_ref("42", "k370755", "Патерсон (фильм, 2016)")
     monkeypatch.setattr(leisure_movies.store, "get_list", lambda *_args: [])
     added = []
     monkeypatch.setattr(
@@ -77,7 +75,7 @@ def test_movie_recommendation_add_does_not_fail_when_markup_is_unchanged(monkeyp
     monkeypatch.setattr(leisure_movies, "_advance_movie", advance)
     monkeypatch.setattr(movie_recommendation, "_advance_movie", advance)
 
-    asyncio.run(leisure_movies.movie_love(object(), "42", 0, Query()))
+    asyncio.run(leisure_movies.movie_love(object(), "42", "k370755", Query()))
 
     assert added == [(config.FAVORITE_MOVIES_KEY, "42", "Патерсон (фильм, 2016)")]
     assert advanced and advanced[0][1] == "42"

@@ -533,10 +533,19 @@ async def send_return_ask(bot, cid):
     ]))
 
 
+async def notice_over(bot, cid):
+    """Кнопка отпуска, который уже закончился (старый вопрос в истории чата), — подсказка, а не тишина."""
+    import ack
+    await ack.notice(bot, cid, "Отпуск уже закончился.")
+
+
 async def extend(bot, cid, value, q=None):
     """«+3 дня» / «+неделя»: дата возвращения позже; вопрос заменяется ответом «Отпуск продлён до …»."""
     current = state(cid)
-    if not current or not str(value).isdigit() or not current.get("until"):
+    if not current or not current.get("until"):
+        await notice_over(bot, cid)
+        return
+    if not str(value).isdigit():
         return
     until = date.fromisoformat(current["until"]) + timedelta(days=int(value))
     _save_merge(cid, current, {"until": until.isoformat()})
@@ -667,7 +676,10 @@ async def until_entered(bot, cid, text):
 
 async def set_days(bot, cid, value, q=None):
     current = state(cid)
-    if not current or not str(value).isdigit():
+    if not current:
+        await notice_over(bot, cid)
+        return
+    if not str(value).isdigit():
         return
     days = int(value)
     today = datetime.now(config.TZ).date()

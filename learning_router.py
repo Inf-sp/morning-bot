@@ -115,22 +115,21 @@ async def handle_action(bot, cid, q, act, run_with_status):
         if store.last_inline_message.get(str(cid)) == message_id:
             store.last_inline_message.pop(str(cid), None)
     elif act == "dictbatch_add":
-        await util.ack_loading(q)
+        # Кнопки снимаем до ответа: ответ встаёт на место этого сообщения, и его кнопки снимать нельзя.
+        await util.clear_loading(q)
         await dictionary_import.confirm_dict_batch(bot, cid)
-        await util.clear_loading(q)
     elif act == "dictbatch_cancel":
-        await util.ack_loading(q)
-        await dictionary_import.cancel_dict_batch(bot, cid)
         await util.clear_loading(q)
+        await dictionary_import.cancel_dict_batch(bot, cid)
     elif act.startswith("dictseed_start_"):
         await dictionary_seed.seed_start(bot, cid, act.split("_")[-1], q=q)
     elif act.startswith("dictseed_phrases_"):
         # Совместимость со старыми сообщениями: подбор фраз удалён.
         await dictionary_seed.seed_start(bot, cid, act.split("_")[-1], kind="word", q=q)
     elif act.startswith("dictseed_toggle_"):
-        await dictionary_seed.seed_toggle(bot, cid, int(act.split("_")[-1]), q=q)
+        await dictionary_seed.seed_toggle(bot, cid, act[len("dictseed_toggle_"):], q=q)
     elif act.startswith("dictseed_page_"):
-        await dictionary_seed.seed_page(bot, cid, int(act.split("_")[-1]), q=q)
+        await dictionary_seed.seed_page(bot, cid, act[len("dictseed_page_"):], q=q)
     elif act == "dictseed_add":
         await dictionary_seed.seed_add_selected(bot, cid, q=q)
     elif act == "dictseed_later":

@@ -2,6 +2,7 @@
 
 import ack
 import logging
+import secrets
 from datetime import datetime
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -147,6 +148,7 @@ async def seed_start(bot, cid, lang=None, kind="word", q=None):
         "page": 0,
         "created_at": datetime.now(config.TZ).isoformat(),
         "confirmed": False,
+        "sid": secrets.token_hex(2),
     }
     _seed_state_set(cid, st)
     text = _seed_render_text(st)
@@ -154,8 +156,27 @@ async def seed_start(bot, cid, lang=None, kind="word", q=None):
     await rich_delivery.show(bot, cid, text, reply_markup=kb, query=q)
 
 
-async def seed_toggle(bot, cid, idx, q=None):
+def _parse_ref(ref):
+    """«<подборка>_<число>» → (подборка, число); старая кнопка без номера — ("", число)."""
+    sid, _sep, number = str(ref).rpartition("_")
+    return sid, int(number) if number.lstrip("-").isdigit() else -1
+
+
+async def _seed_live(bot, cid, sid):
+    """Подборка этой кнопки ещё открыта; иначе — подсказка, а не тишина и не правка чужой подборки."""
     st = _seed_state_get(cid)
+    if st and not st.get("confirmed") and (st.get("sid") or "") == sid:
+        return st
+    await ack.notice(bot, cid, "Подборка устарела. Открой словарь заново.",
+                     reply_markup=back_menu_keyboard("m_learn"))
+    return None
+
+
+async def seed_toggle(bot, cid, ref, q=None):
+    sid, idx = _parse_ref(ref)
+    st = await _seed_live(bot, cid, sid)
+    if st is None:
+        return
     items = st.get("items") or []
     if not (0 <= idx < len(items)):
         return
@@ -173,11 +194,12 @@ async def seed_toggle(bot, cid, idx, q=None):
             await bot.send_message(chat_id=cid, text=_seed_render_text(st), reply_markup=_seed_render_kb(st))
 
 
-async def seed_page(bot, cid, page, q=None):
-    st = _seed_state_get(cid)
-    if not st:
+async def seed_page(bot, cid, ref, q=None):
+    sid, page = _parse_ref(ref)
+    st = await _seed_live(bot, cid, sid)
+    if st is None:
         return
-    st["page"] = max(0, int(page))
+    st["page"] = max(0, page)
     _seed_state_set(cid, st)
     if q is not None:
         try:

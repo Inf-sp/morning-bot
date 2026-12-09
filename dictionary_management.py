@@ -7,7 +7,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 import config
 import store
-from dictionary_model import display_term, normalize_term_case
+from dictionary_model import display_term
 from ui.constants import delete_label
 from ui.navigation import back_menu_keyboard, nav_row
 from ui import dictionary as dict_ui
@@ -155,25 +155,6 @@ async def del_dict_entry_by_term(bot, cid, lang, term_key, page=None, q=None):
             bot, cid, msg.text, msg.entities, back_menu_keyboard(f"a_dictedit_{lang}_{page}"), q=q)
         return
     await dictionary._show_screen(bot, cid, msg.text, msg.entities, dictionary._dict_manage_kb(lang), q=q)
-
-
-async def del_word(bot, cid, index):
-    dictionary = _dictionary()
-    words = dictionary.normalize_user_dictionary(cid)
-    removed = ""
-    removed_lang = None
-    if index < len(words):
-        removed_item = words.pop(index)
-        removed = normalize_term_case(
-            dictionary._entry_term(removed_item), dictionary._kind_of(dictionary._entry_term(removed_item)))
-        removed_lang = dictionary._dict_lang(removed_item)
-        store.set_list(config.DICT_KEY, cid, words)
-    lang = removed_lang or dictionary._active_language_code(cid)
-    msg = dict_ui.dict_deleted(removed or "")
-    await bot.send_message(
-        chat_id=cid, text=msg.text, entities=msg.entities,
-        reply_markup=dictionary._dict_manage_kb(lang),
-    )
 
 
 def dict_entry_view_kb(entry, page, term_key):

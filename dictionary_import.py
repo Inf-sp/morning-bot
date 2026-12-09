@@ -1711,8 +1711,14 @@ async def retry_pending_dict_add(bot, cid):
         return
     if not new_entry or new_entry["translation"] in seen:
         term_key = _dict_item_key(entry["lang"], "", _entry_term(entry))[2]
+        # Удаление — по id записи: длинная фраза в callback не влезает в 64 байта, и Telegram отклонил бы сообщение.
+        saved = next((item for item in dictionary.normalize_user_dictionary(cid)
+                      if dictionary._dict_lang(item) == entry["lang"]
+                      and _dict_entry_matches_key(item, entry["lang"], term_key)), None)
+        word_id = str((saved or {}).get("id") or "")
         kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton(delete_label("Удалить"), callback_data=f"a_dictdelok_{entry['lang']}_{term_key}")],
+            *([[InlineKeyboardButton(delete_label("Удалить"), callback_data=f"a_dictdelid_{word_id}")]]
+              if word_id else []),
             nav_row(f"a_dictlang_{entry['lang']}"),
         ])
         await bot.send_message(chat_id=cid, text="Больше вариантов перевода не нашлось.", reply_markup=kb)

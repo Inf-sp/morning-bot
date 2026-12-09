@@ -148,6 +148,7 @@ FAVORITE_GAMES_KEY = "favorite_games.json"
 BOOK_RECO_CACHE_KEY = "book_reco_cache.json"  # {cid: {date, item}} — текущая карточка книги на день
 READS_RU_KEY = "reads_ru_cache.json"  # {ссылка статьи: {title, about, ad, ts}} — общий перевод статей для всех
 MOVIE_RECO_CACHE_KEY = "movie_reco_cache.json"  # {cid: {date, signature, item, tm}} — персональная карточка кино на день
+MOVIE_CARD_REFS_KEY = "movie_card_refs.json"  # {cid: {ключ карточки: название}} — кнопки карточек кино после рестарта
 MOVIE_PREMIERES_CACHE_KEY = "movie_premieres_cache.json"  # {country: {expires, items}} — новые региональные релизы на неделю
 WARDROBE_TRENDS_CACHE_KEY = "wardrobe_trends_cache.json"  # {version, styles: {стили: {expires, items}}} — тренды сезона на неделю
 NIGHT_WARM_KEY = "night_warm.json"  # {section: {ts, ok, steps}} — итог ночного прогрева для админки

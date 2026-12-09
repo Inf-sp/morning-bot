@@ -1545,7 +1545,8 @@ async def handle_callback(bot, cid, data, q=None):
         await send_pollen_allergy(bot, cid, data[len("set_pollen_"):], q)
     elif data == "set_vachome":
         import vacation
-        await vacation.return_home(bot, cid)
+        if not await vacation.return_home(bot, cid):
+            await vacation.notice_over(bot, cid)
     elif data == "set_city":
         store.pending_input[cid] = "setcity"
         msg = settings_ui.city_input()
@@ -1612,6 +1613,11 @@ async def handle_callback(bot, cid, data, q=None):
     elif data in ("adm_welcome_preview", "adm_welcome_edit"):
         import admin as _adm
         await _admin_guard(bot, cid, lambda b, c: _adm.send_welcome(b, c, q))
+    elif data.startswith("adm_"):  # старая кнопка админки без ветки — экран админки, а не тишина
+        import admin as _adm
+        await _admin_guard(bot, cid, lambda b, c: _adm.send_home(b, c, q))
+    else:  # старая кнопка настроек без ветки (setadd_*, setdel_*, …) — экран Настроек
+        await send_home(bot, cid, q)
 
 
 # ===== АДМИНИСТРАТОР =====
