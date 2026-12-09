@@ -230,3 +230,59 @@ def test_recipe_prompt_sends_only_three_short_sources():
     assert block.count('"source_recipe_id"') == recipe_generation.PROMPT_SOURCES == 3
     assert "x" * (recipe_generation.PROMPT_INSTRUCTIONS_CHARS + 1) not in block
     assert recipe_generation._recipe_source_prompt_block(sources, limit=5).count('"source_recipe_id"') == 5
+
+
+def _soup_env(monkeypatch, answer, pool=()):
+    context = {"meal": "soup", "month": "2026-12", "pool_signature": "p", "signature": "s"}
+    profile = {"cooking_home_month_pools": {"soup": {"month": "2026-12", "signature": "p", "ideas": list(pool)}}}
+    monkeypatch.setattr(recipe_generation, "_home_idea_context", lambda _cid, now=None, cuisine=None, meal=None: context)
+    monkeypatch.setattr(recipe_generation.store, "get_profile", lambda _cid: profile)
+    monkeypatch.setattr(recipe_generation.store, "mutate_profile", lambda *_args: None)
+    monkeypatch.setattr(recipe_generation, "get_cached_cooking_home_idea", lambda *_a, **_k: None)
+    monkeypatch.setattr(recipe_generation, "_recipe_sources_for_cuisine", lambda *_a, **_k: [])
+    monkeypatch.setattr(recipe_generation, "_recipe_sources", lambda *_a, **_k: [])
+    monkeypatch.setattr(recipe_generation, "_home_idea_prompt", lambda _ctx, sources=None: "prompt")
+    monkeypatch.setattr(recipe_generation, "_normalize_home_idea", lambda data, _ctx: dict(data))
+    monkeypatch.setattr(recipe_generation, "_with_recipe_source", lambda idea, _sources: idea)
+    monkeypatch.setattr(recipe_generation, "_home_local_idea",
+                        lambda _ctx, avoid=(): {**_recipe("Овощной суп"), "cuisine": "international"})
+
+    def llm(*_a, **_k):
+        if answer is None:
+            raise RuntimeError("down")
+        return answer
+
+    monkeypatch.setattr(recipe_generation.ai, "llm_json", llm)
+
+
+def test_chosen_cuisine_never_falls_back_to_international_template(monkeypatch):
+    import pytest
+    _soup_env(monkeypatch, answer=None)
+    with pytest.raises(recipe_generation.CuisineUnavailable):
+        recipe_generation.get_cooking_home_idea("42", cuisine="french", meal="soup")
+    _soup_env(monkeypatch, answer={**_recipe("Суп с лапшой"), "cuisine": "international"})
+    with pytest.raises(recipe_generation.CuisineUnavailable):
+        recipe_generation.get_cooking_home_idea("42", cuisine="french", meal="soup")
+
+
+def test_chosen_cuisine_falls_back_to_month_recipe_of_that_cuisine(monkeypatch):
+    onion = {**_recipe("Луковый суп"), "cuisine": "french"}
+    _soup_env(monkeypatch, answer=None, pool=[{**_recipe("Борщ"), "cuisine": "russian"}, onion])
+    assert recipe_generation.get_cooking_home_idea("42", cuisine="french", meal="soup")["name"] == "Луковый суп"
+
+
+def test_without_cuisine_template_still_works(monkeypatch):
+    _soup_env(monkeypatch, answer=None)
+    assert recipe_generation.get_cooking_home_idea("42", meal="soup")["name"] == "Овощной суп"
+
+
+def test_french_soup_examples_reach_the_prompt():
+    assert "Soupe à l'oignon" in recipe_generation._typical_dish_rule("french", "soup")
+
+
+def test_mine_unavailable_screen_offers_retry_and_back():
+    from ui import menu as menu_ui
+    msg = menu_ui.mine_cuisine_unavailable("soup", "french")
+    assert "французская кухня" in msg.text and "Международная" not in msg.text
+    data = [b.callback_data for row in msg.reply_markup.inline_keyboard for b in row]
+    assert data[0] == "food_mine_c_soup_french" and "food_mine_k_soup" in data

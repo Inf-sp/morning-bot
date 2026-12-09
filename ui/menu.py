@@ -685,6 +685,21 @@ def mine_cuisine_screen(meal, cuisines):
                                                          fridge=True))
 
 
+def mine_cuisine_unavailable(meal, cuisine):
+    """Рецепт выбранной кухни не собрался: честно, без чужой кухни. «Другой рецепт» — та же кухня ещё раз,
+    «Назад» — выбор кухни (food_mine_k_<вид>)."""
+    kind = dict(MINE_KINDS).get(meal, "Рецепт")
+    b = MessageBuilder()
+    b.title(f"🥕 Из моих продуктов · {kind}")
+    b.line(f"{kind} · {CUISINE_RU.get(cuisine, 'выбранная кухня').lower()} — рецепт сейчас не собрался. "
+           "Нажми «Другой рецепт» или выбери другую кухню.")
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup([
+        [InlineKeyboardButton("✨ Другой рецепт", callback_data=f"food_mine_c_{meal}_{cuisine}")],
+        _fridge_row(),
+        nav_row(f"food_mine_k_{meal}"),
+    ]))
+
+
 def fridge_empty_for_mine():
     """«Из моих продуктов», а любимых ещё нет: отметить их в базовом наборе."""
     b = MessageBuilder()

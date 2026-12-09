@@ -292,11 +292,40 @@ _MORE_TYPICAL_DISHES = {
                    ("Чашушули с телятиной", "телятина в остром томатном соусе")),
     },
 }
+# Супы кухонь — только ориентир модели для «Из моих продуктов → Суп» (не запасное меню дня): без примеров модель чаще ошибалась кухней, и выходил «Овощной суп».
+_TYPICAL_SOUPS = {
+    "italian": (("Minestrone", "густой овощной суп с пастой"), ("Pasta e fagioli", "суп с фасолью и пастой"),
+                ("Stracciatella", "бульон с яйцом и пармезаном"), ("Ribollita", "тосканский суп с хлебом и капустой")),
+    "japanese": (("Мисо-суп", "суп на пасте мисо с тофу и вакаме"), ("Тондзиру", "мисо-суп со свининой и овощами"),
+                 ("Рамен", "лапша в насыщенном бульоне"), ("Удон-суп", "толстая лапша в бульоне даси")),
+    "thai": (("Том ям", "кисло-острый суп с креветками"), ("Том кха гай", "курица в кокосовом бульоне"),
+             ("Кенг джут", "прозрачный суп с тофу и фаршем")),
+    "mexican": (("Sopa de tortilla", "томатный суп с хрустящей тортильей"), ("Pozole", "суп с кукурузой и свининой"),
+                ("Caldo de pollo", "куриный бульон с овощами")),
+    "indian": (("Дал", "густой суп из чечевицы со специями"), ("Расам", "кисло-пряный томатный суп"),
+               ("Муллигатони", "чечевичный суп с карри")),
+    "chinese": (("Суп с яичными хлопьями", "бульон с яйцом и кукурузой"), ("Кисло-острый суп", "суп с тофу и грибами"),
+                ("Суп с вонтонами", "бульон с пельменями")),
+    "turkish": (("Мерджимек чорбасы", "чечевичный суп"), ("Эзогелин", "суп из чечевицы с булгуром"),
+                ("Яйла чорбасы", "йогуртовый суп с рисом и мятой")),
+    "french": (("Soupe à l'oignon", "луковый суп с сырной гренкой"), ("Potage Parmentier", "суп-пюре из картофеля и лука-порея"),
+               ("Velouté de potiron", "тыквенный крем-суп"), ("Bouillabaisse", "марсельский рыбный суп"),
+               ("Vichyssoise", "холодный суп из лука-порея и картофеля")),
+    "russian": (("Борщ", "свекольный суп со сметаной"), ("Щи", "капустный суп"), ("Солянка", "суп с копчёностями и оливками"),
+                ("Рассольник", "суп с солёными огурцами и перловкой")),
+    "georgian": (("Харчо", "говяжий суп с рисом и ткемали"), ("Чихиртма", "куриный суп с яйцом"),
+                 ("Шечамандви", "кисломолочный суп с зеленью")),
+}
 TYPICAL_DISHES = {
     cuisine: {meal: (*dishes, *_MORE_TYPICAL_DISHES.get(cuisine, {}).get(meal, ()))
               for meal, dishes in by_meal.items()}
     for cuisine, by_meal in TYPICAL_DISHES.items()
 }
+
+
+class CuisineUnavailable(ValueError):
+    """Рецепт выбранной кухни не собрался (ИИ недоступен или ошибся кухней), а рецепта этой кухни в месяце нет:
+    чужую кухню («Овощной суп · Международная кухня») вместо выбранной не показываем."""
 FOOD_AI_BUDGET = 14  # рецепт и меню дня: ИИ ждём до 14 с (действие Кухни — 15 с), а не 8 с живого окна
 BREAKFAST_MINUTES = 10  # завтрак — максимально лёгкий: не дольше 10 минут
 # Завтраки — только быстрые (до BREAKFAST_MINUTES): без теста, выпечки и долгой варки; выпечку из списков выше
@@ -340,7 +369,8 @@ for _cuisine, _dishes in QUICK_BREAKFASTS.items():
 
 def typical_dish_line(cuisine, meal) -> str:
     """«Crostata (песочный пирог с джемом), …» для подсказки модели."""
-    return ", ".join(f"{name} ({note})" for name, note in (TYPICAL_DISHES.get(cuisine) or {}).get(meal, ()))
+    dishes = _TYPICAL_SOUPS.get(cuisine, ()) if meal == "soup" else (TYPICAL_DISHES.get(cuisine) or {}).get(meal, ())
+    return ", ".join(f"{name} ({note})" for name, note in dishes)
 
 
 def _typical_dish_rule(cuisine, meal) -> str:
@@ -1590,9 +1620,16 @@ def get_cooking_home_idea(cid, now=None, refresh=False, cuisine=None, dish=None,
     if not is_new(idea):
         idea = next((card for card in map(lambda source: _source_home_idea(source, context), sources)
                      if is_new(card)), {})
-    if not is_new(idea):
+    if not is_new(idea) and cuisine and not dish:
+        # Выбрана кухня — шаблон без кухни не подходит: рецепт этой кухни и этого блюда из месяца, иначе честно.
+        idea = next((item for item in month_pool if _home_idea_complete(item)
+                     and cuisine_matches(item.get("cuisine"), cuisine) and fits_meal(item, context["meal"])
+                     and not (refresh and str(item.get("name") or "").casefold() == previous_name.casefold())), None)
+        if idea is None:
+            raise CuisineUnavailable(f"no {cuisine} {context['meal']} recipe")
+    if not is_new(idea) and not (cuisine and not dish):
         idea = _home_local_idea(context, avoided_names if refresh else ())
-    if refresh and not is_new(idea):
+    if refresh and not cuisine and not is_new(idea):
         # Нового варианта нет — самый давний рецепт месяца, но не текущий; выбранная кухня первой.
         pool = [item for item in month_pool if _home_idea_complete(item)
                 and (context["meal"] not in _HOME_MEAL_NEED or fits_meal(item, context["meal"]))
