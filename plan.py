@@ -5,10 +5,12 @@
 """
 import asyncio
 import logging
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 import config
 import store
+import util
 from ui import myday as myday_ui
 
 _log = logging.getLogger(__name__)
@@ -258,15 +260,30 @@ async def build(cid, reply_markup=None):
     return myday_ui.tomorrow_plan(plan, reply_markup=reply_markup)
 
 
+_BUTTON_WAIT = 30  # сек: «План на завтра» по кнопке ждёт источники не дольше; рассылка ждёт сколько нужно
+
+
 async def send(bot, cid, reply_markup=None, q=None):
-    """Рассылка или экран из «Моего дня»: из кнопки — на месте прежнего сообщения."""
-    msg = await build(cid, reply_markup)
+    """Рассылка или экран из «Моего дня»: из кнопки — на месте прежнего сообщения. Кнопка ждёт сборку не дольше
+    _BUTTON_WAIT: дальше — честное «ещё собирается», а не бесконечная плашка."""
+    if q is None:
+        msg = await build(cid, reply_markup)
+    else:
+        try:
+            # Сборка доделывается фоном: кэши погоды, NS и афиши к следующему открытию уже прогреты.
+            msg = await asyncio.wait_for(asyncio.shield(util.background(build(cid, reply_markup), "tomorrow plan")),
+                                         _BUTTON_WAIT)
+        except asyncio.TimeoutError:
+            _log.info("plan: build slower than %ss cid=%s", _BUTTON_WAIT, cid)
+            msg = replace(myday_ui.still_building("План на завтра", "План"), reply_markup=reply_markup)
     if q is not None:
         try:
             await q.message.edit_text(msg.text, entities=msg.entities, reply_markup=msg.reply_markup,
                                       disable_web_page_preview=True)
             return
-        except Exception:
+        except Exception as error:
+            if util.not_modified(error):
+                return
             _log.debug("plan: edit failed, sending new", exc_info=True)
     await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup,
                            disable_web_page_preview=True)

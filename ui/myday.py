@@ -210,6 +210,14 @@ def holidays_agenda(city, period, holidays, events) -> MessageSpec:
     return b.build_stripped()
 
 
+def still_building(title, what) -> MessageSpec:
+    """Долгий экран не собрался за отведённое время: честно, без общей ошибки; сборка доделывается фоном."""
+    b = MessageBuilder()
+    b.title(title)
+    b.line(f"{what} ещё собирается — открой через минуту, будет готово.")
+    return b.build_stripped()
+
+
 def no_holidays(city, period) -> MessageSpec:
     """«Праздники» в Досуге, когда на месяц вперёд ничего нет."""
     b = MessageBuilder()

@@ -961,6 +961,14 @@ def trip_country_screen(place, about=(), useful="", flag="") -> MessageSpec:
     return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("m_leisure")]))
 
 
+def trip_country_wait() -> MessageSpec:
+    """«О стране» не собралась за отведённое время: честно, без общей ошибки; справка доделывается фоном."""
+    b = MessageBuilder()
+    b.title("🌍 О стране")
+    b.line("Справка о стране ещё собирается — открой через минуту, будет готово.")
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("m_leisure")]))
+
+
 def card_ref(value) -> str:
     """Короткий ключ карточки ленты в callback («r1a2b3c4d»): позиция в ленте меняется, ключ — нет. Кнопка
     «Следующая статья / Не рекомендовать» со старой карточки не действует на соседнюю."""

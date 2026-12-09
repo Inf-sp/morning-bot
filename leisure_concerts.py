@@ -1043,6 +1043,9 @@ async def find_artist_concerts(bot, cid, artist):
     await find_concerts(bot, cid, "home", artists_override=[artist])
 
 
+_CONCERTS_WAIT = 25  # сек: кнопка «Концерты» без кэша ждёт сверку афиши не дольше
+
+
 async def find_concerts(bot, cid, mode="home", artists_override=None, q=None):
     """Афиша концертов; из кнопки (q) экран меняется на месте, как «Назад» в разделах."""
     async def show(text, entities=None):
@@ -1083,11 +1086,26 @@ async def find_concerts(bot, cid, mode="home", artists_override=None, q=None):
     if events is None:
         if q is not None:
             await show(f"🎫 Концерты · {cname}\n\n⏳ Проверяю афишу…")
-        events = await _fetch_concerts(
-            artists, cc, cname, explicit_artist_search=bool(artists_override), cid=cid,
-            force_artists=artists_override or (),
-        )
-        _concerts_cache_set(cid, cc, events)
+
+        async def fetch():
+            found = await _fetch_concerts(
+                artists, cc, cname, explicit_artist_search=bool(artists_override), cid=cid,
+                force_artists=artists_override or (),
+            )
+            _concerts_cache_set(cid, cc, found)
+            return found
+
+        # Ticketmaster и веб-поиск по десяткам артистов бывают долгими: ждём не дольше _CONCERTS_WAIT, потом —
+        # сохранённые концерты артистов или честное «ещё собирается»; сверка доделывается фоном и пишет кэш.
+        task = util.background(fetch(), "concerts fetch")
+        try:
+            events = await asyncio.wait_for(asyncio.shield(task), _CONCERTS_WAIT)
+        except asyncio.TimeoutError:
+            _log.info("concerts: fetch slower than %ss cid=%s", _CONCERTS_WAIT, cid)
+            events = filter_concert_events(_stored_artist_events(cid, artists, cc), cc)
+            if not events:
+                await show(f"🎫 Концерты · {cname}\n\nАфиша ещё собирается — открой через минуту, будет готово.")
+                return
 
     def _fmt_date(ds):
         try:
