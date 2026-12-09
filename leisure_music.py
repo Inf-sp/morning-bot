@@ -8,6 +8,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 import config
 import settings
 import store
+import util
 from ui import leisure as leisure_ui
 from leisure_collection import plain_label
 from ui.navigation import nav_row
@@ -359,14 +360,15 @@ async def send_photo_card(bot, cid, msg, reply_markup, photo, *, status=None, q=
     отправилось — False (вызывающий показывает текстом)."""
     if not str(photo or "").startswith("https://"):
         return False
+    sent = None
     try:
         if len(msg.text) <= _CAPTION_MAX:
             await bot.send_photo(chat_id=cid, photo=photo, caption=msg.text, caption_entities=msg.entities,
                                  reply_markup=reply_markup)
         else:
             await bot.send_photo(chat_id=cid, photo=photo)
-            await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=reply_markup,
-                                   disable_web_page_preview=True)
+            sent = await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities,
+                                          reply_markup=reply_markup, disable_web_page_preview=True)
     except Exception:
         _log.info("artist card: photo not sent cid=%s", cid, exc_info=True)
         return False
@@ -376,7 +378,7 @@ async def send_photo_card(bot, cid, msg, reply_markup, photo, *, status=None, q=
         except Exception:
             _log.debug("artist card: status not stopped", exc_info=True)
     message = getattr(q, "message", None)
-    if message is not None:
+    if message is not None and not util.same_message(sent, message):  # текст карточки встал на место нажатого
         try:
             await message.delete()
         except Exception:

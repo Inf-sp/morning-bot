@@ -76,6 +76,13 @@ def _claim_home_opening(cid, message_id, data):
     return True
 
 
+def _home_opening_done(cid, message_id, data):
+    """Первое нажатие раздела закончилось: второе, ждавшее очереди чата, тоже повтор — отсчёт с конца первого."""
+    key = (str(cid), str(message_id or ""), data)
+    if key in _RECENT_HOME_OPENINGS:
+        _RECENT_HOME_OPENINGS[key] = asyncio.get_running_loop().time()
+
+
 async def _remove_reply_kb_once(bot, cid):
     """Разово снимает нижнюю Reply-клавиатуру «Ассистент» у профилей, где она уже
     была показана (Telegram держит клавиатуру, пока явно не пришлёт другую)."""
@@ -166,6 +173,7 @@ async def answer_callback(update, context):
             await answer_task
         except Exception:
             _log.debug("answer_callback: ignored error", exc_info=True)
+        _home_opening_done(cid, getattr(q.message, "message_id", None), data)
         seconds = time.monotonic() - opened_at
         # Учёт активности и задержек пишет в БД — уже после ответа и вне event loop.
         await asyncio.to_thread(_record_callback, cid, trace, ok, home_section, seconds)

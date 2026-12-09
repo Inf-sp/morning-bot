@@ -117,6 +117,8 @@ errors_in_action = contextvars.ContextVar("errors_in_action", default=None)
 
 async def safe_error(bot, cid, exc, *, skill=None, back="m_menu"):
     """Полную ошибку - в логи, пользователю - нейтральный текст. Никогда не показываем str(exc)."""
+    # Бот раздела (_InPlaceBot) поставил бы ошибку на место карточки — ошибка идёт отдельным сообщением.
+    bot = getattr(bot, "raw_bot", None) or bot
     marks = errors_in_action.get()
     if marks is not None:
         marks.append(type(exc).__name__)

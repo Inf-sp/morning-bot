@@ -127,17 +127,30 @@ def _status_stages(data):
 _WAITING_AFTER = 0.7  # быстрый экран — без мигания; дольше — зелёная плашка ожидания на нажатой кнопке
 
 
-async def _run_with_waiting(q, data, task, status_used):
+def _edits_of(q):
+    """Счётчик правок нажатого сообщения — до запуска обработчика (база для плашки ожидания)."""
+    import telegram_runtime
+    message = getattr(q, "message", None)
+    if message is None or getattr(message, "message_id", None) is None:
+        return 0
+    return telegram_runtime.message_edits(message.chat_id, message.message_id)
+
+
+async def _run_with_waiting(q, data, task, status_used, base=None):
     """Отложенный индикатор для любой кнопки: если ответ не готов за _WAITING_AFTER и у сценария нет
     своего статуса, на нажатой кнопке появляются меняющиеся фразы ожидания. Как только обработчик сам
-    изменил сообщение (новый экран), индикатор останавливается и прежние кнопки не возвращает."""
+    изменил сообщение (новый экран), индикатор останавливается и прежние кнопки не возвращает.
+    base — счётчик правок до запуска обработчика: экран сменился ещё до 0,7 с — плашку не ставим."""
     import telegram_runtime
     done, _pending = await asyncio.wait({task}, timeout=_WAITING_AFTER)
     message = getattr(q, "message", None)
     if done or status_used() or data == "noop" or message is None:
         return await task
     chat_id, message_id = message.chat_id, message.message_id
-    base, own = telegram_runtime.message_edits(chat_id, message_id), 0
+    now = telegram_runtime.message_edits(chat_id, message_id)
+    if base is not None and now != base:
+        return await task  # обработчик уже показал свой экран или свою плашку
+    base, own = now, 0
     original = message.reply_markup
     loop = asyncio.get_running_loop()
     started = loop.time()
@@ -213,7 +226,9 @@ class _DirectStatus:
             try:
                 await self.q.message.edit_text(text, **kwargs)
                 return True
-            except Exception:
+            except Exception as error:
+                if util.not_modified(error):  # двойное «Назад»: экран уже такой — без дубля
+                    return True
                 _log.debug("_DirectStatus.replace: edit failed, sending new message", exc_info=True)
         await self.bot.send_message(chat_id=self.cid, text=text, **kwargs)
         return True
@@ -240,10 +255,33 @@ def _safe(handler):
     return run
 
 
+async def _with_loader(c, call):
+    """«⏳ Готовлю ответ…» на нажатой кнопке на время call; обработчик не тронул сообщение (пустой список, ошибка,
+    ответ отдельным сообщением) — прежние кнопки возвращаются, плашка не остаётся навсегда."""
+    message = getattr(c.q, "message", None)
+    original = getattr(message, "reply_markup", None)
+    await _ack(c.q)
+    base = _edits_of(c.q)
+    try:
+        await call()
+    finally:
+        if message is not None and getattr(message, "message_id", None) is not None and _edits_of(c.q) == base:
+            await _restore_markup(message, original, c.data)
+
+
+async def _restore_markup(message, markup, data):
+    async def restore():
+        try:
+            await message.edit_reply_markup(reply_markup=markup)
+        except Exception as error:
+            if not util.not_modified(error):
+                _log.debug("markup restore skipped data=%s", data, exc_info=True)
+    await util.restore_later(restore)
+
+
 def _acked(handler):
     async def run(c):
-        await _ack(c.q)
-        await handler(c)
+        await _with_loader(c, lambda: handler(c))
     return run
 
 
@@ -289,8 +327,9 @@ async def _submenu(c):
         return
     try:
         await c.q.message.edit_text(text, reply_markup=kb, entities=entities)
-    except Exception:
-        await c.bot.send_message(chat_id=c.cid, text=text, reply_markup=kb, entities=entities)
+    except Exception as error:
+        if not util.not_modified(error):
+            await c.bot.send_message(chat_id=c.cid, text=text, reply_markup=kb, entities=entities)
 
 
 async def _set_city(c):
@@ -397,12 +436,14 @@ def _tail_int(c):
 
 def _swap_kb(make_kb):
     """«Другой…» / «Назад» в выборе жанра: меняются только кнопки под текущей карточкой."""
-    async def run(c):
-        await _ack(c.q)
+    async def swap(c):
         try:
             await c.q.message.edit_reply_markup(reply_markup=make_kb(c))
         except Exception:
             _log.debug("_swap_kb: keyboard not changed data=%s", c.data, exc_info=True)
+
+    async def run(c):
+        await _with_loader(c, lambda: swap(c))
     return run
 
 
@@ -423,15 +464,26 @@ def _replaced(handler, screens_only=False):
         screen = store.last_inline_message.get(str(chat_id))
         marks = []
         token = verify.errors_in_action.set(marks)
+        # Возврат прежних кнопок (плашка, «⏳ Готовлю ответ…») откладывается до решения: карточку удаляем — без
+        # мигания старых кнопок перед удалением; оставляем — кнопки возвращаются.
+        outer = util.pending_restores.get()
+        restores = []
+        restores_token = util.pending_restores.set(restores)
         try:
             await handler(c)
         finally:
             verify.errors_in_action.reset(token)
+            util.pending_restores.reset(restores_token)
         if (marks or telegram_runtime.message_content_edits(chat_id, message_id) != content
-                or telegram_runtime.chat_sends(chat_id) == sends):
+                or telegram_runtime.chat_sends(chat_id) == sends
+                or (screens_only and store.last_inline_message.get(str(chat_id)) in (screen, message_id, None))):
+            # Ошибка, правка на месте или не новый экран (подтверждение, подсказка ввода) — прежний экран остаётся.
+            if outer is not None:
+                outer.extend(restores)
+            else:
+                for restore in restores:
+                    await restore()
             return
-        if screens_only and store.last_inline_message.get(str(chat_id)) in (screen, message_id, None):
-            return  # пришёл не новый экран с кнопками (подтверждение, подсказка ввода) — прежний экран остаётся
         try:
             await message.delete()
         except Exception:
@@ -449,6 +501,11 @@ class _InPlaceBot:
     def __init__(self, bot, message):
         self._bot, self._message, self._used = bot, message, False
 
+    @property
+    def raw_bot(self):
+        """Настоящий бот: ошибка (verify.safe_error) — отдельным сообщением, карточка не затирается."""
+        return self._bot
+
     def __getattr__(self, name):
         return getattr(self._bot, name)
 
@@ -457,7 +514,9 @@ class _InPlaceBot:
         text = kwargs.get("text", args[1] if len(args) > 1 else None)
         markup = kwargs.get("reply_markup")
         message = self._message
+        # api_kwargs — эфемерная подсказка (ack.notice): она не экран и не заменяет карточку.
         if (not self._used and len(args) <= 2 and isinstance(markup, InlineKeyboardMarkup) and message is not None
+                and not kwargs.get("api_kwargs")
                 and str(chat_id) == str(getattr(message, "chat_id", "")) and getattr(message, "text", None)
                 and getattr(message, "message_id", None) is not None and text):
             self._used = True
@@ -466,7 +525,9 @@ class _InPlaceBot:
                 return await self._bot.edit_message_text(
                     text=text, chat_id=chat_id, message_id=message.message_id, reply_markup=markup,
                     disable_web_page_preview=True if "link_preview_options" not in edit else None, **edit)
-            except Exception:
+            except Exception as error:
+                if util.not_modified(error):  # экран уже такой (двойное нажатие) — без дубля
+                    return message
                 _log.debug("in-place screen: edit failed, sending new message", exc_info=True)
         return await self._bot.send_message(*args, **kwargs)
 
@@ -823,5 +884,10 @@ async def handle(update, context, remove_reply_keyboard):
         keep = fresh or _matches(_KEEP, data)
         handler = route.handler if keep else _replaced(route.handler, screens_only=True)
         screen_bot = bot if keep else _InPlaceBot(bot, getattr(q, "message", None))
-        task = asyncio.ensure_future(handler(Ctx(screen_bot, cid, q, data, _inline_status, fresh)))
-        await _run_with_waiting(q, data, task, lambda: bool(status_used))
+        base = _edits_of(q)
+        marks = util.status_marks.set(status_used)  # свой StatusManager обработчика — плашка роутера не нужна
+        try:
+            task = asyncio.ensure_future(handler(Ctx(screen_bot, cid, q, data, _inline_status, fresh)))
+        finally:
+            util.status_marks.reset(marks)
+        await _run_with_waiting(q, data, task, lambda: bool(status_used), base)

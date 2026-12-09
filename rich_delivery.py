@@ -16,6 +16,7 @@ from telegram.error import BadRequest, EndPointNotFound
 
 import config
 from ui.builder import MessageSpec
+from util import not_modified as _is_not_modified  # Telegram: одинаковая правка — успешный no-op
 
 _log = logging.getLogger(__name__)
 _FALLBACK_ERRORS = (BadRequest, EndPointNotFound)
@@ -31,11 +32,6 @@ def enabled(bot) -> bool:
 
 def _rich_payload(message):
     return getattr(message, "rich_message", None) or None
-
-
-def _is_not_modified(error) -> bool:
-    """Telegram treats an identical edit as a successful no-op."""
-    return "message is not modified" in str(error or "").casefold()
 
 
 async def _send_classic(bot, cid, message, reply_markup):
