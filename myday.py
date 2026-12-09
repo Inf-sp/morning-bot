@@ -467,7 +467,7 @@ def _day_menu_kb(cid=None):
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🗓️ Полный прогноз на сегодня", callback_data="a_w_full")],
         [InlineKeyboardButton("🗓️ Погода на неделю", callback_data="a_w_week")],
-        # План на завтра — в «Настроить день».
+        # План на завтра — только вечерняя рассылка.
         # Блоки сводки — «Настроить день» (синяя); в отпуске над «Главной» — «Вернуться из отпуска».
         [InlineKeyboardButton("🎚️ Настроить день", callback_data="set_myday")],
         *trip,

@@ -289,10 +289,10 @@ def test_myday_settings_has_location_and_preferences_inside(monkeypatch):
     monkeypatch.setattr(settings, "notif_time", lambda _cid, kind: "20:00")
     asyncio.run(settings.handle_callback(RecordingBot(sent), "42", "set_myday"))
     rows = [[b.callback_data for b in row] for row in sent[-1]["reply_markup"].inline_keyboard]
-    assert rows == [["set_city"], ["plan_tomorrow"], ["set_mydayprefs"], ["m_myday", "m_menu"]]
+    assert rows == [["set_city"], ["set_mydayprefs"], ["m_myday", "m_menu"]]
     assert sent[-1]["text"] == (
         "☀️ Настроить день\n\nЛокация: Amsterdam, NL 🇳🇱 — по ней погода, поезда, праздники и события дня\n\n"
-        "План на завтра: погода и всё, что ждёт завтра — сам приходит в 20:00\n\n"
+        "План на завтра: приходит сам в 20:00 — погода и всё, что ждёт завтра\n\n"
         "Предпочтения: что показывать в сводке (сейчас 9 из 10 блоков) и аллергия на пыльцу")
     asyncio.run(settings.handle_callback(RecordingBot(sent), "42", "set_mydayprefs"))
     callbacks = [b.callback_data for row in sent[-1]["reply_markup"].inline_keyboard for b in row]

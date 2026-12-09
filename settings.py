@@ -204,7 +204,6 @@ async def send_myday_settings(bot, cid, q=None):
     shown = sum(1 for key, _label in blocks if myday_block_on(cid, key))
     rows = [
         [InlineKeyboardButton("📍 Сменить локацию", callback_data="set_city")],
-        [InlineKeyboardButton("🗓️ Посмотреть план на завтра", callback_data="plan_tomorrow")],
         [InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="set_mydayprefs")],  # синяя, над «Назад»
         nav_row("m_myday"),
     ]

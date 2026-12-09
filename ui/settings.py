@@ -21,7 +21,8 @@ def myday_settings(location="", shown=0, total=0, evening=""):
     b.spacer()
     b.labeled_line("Локация", f"{location or 'не выбрана'} — по ней погода, поезда, праздники и события дня",
                    lowercase=False)
-    b.labeled_line("План на завтра", "погода и всё, что ждёт завтра" + (f" — сам приходит в {evening}" if evening else ""))
+    if evening:  # кнопки нет — только вечерняя рассылка
+        b.labeled_line("План на завтра", f"приходит сам в {evening} — погода и всё, что ждёт завтра")
     b.labeled_line("Предпочтения", f"что показывать в сводке (сейчас {shown} из {total} блоков) и аллергия на пыльцу")
     return b.build_stripped()
 

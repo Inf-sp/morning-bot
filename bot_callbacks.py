@@ -688,7 +688,7 @@ ROUTES = (
     R("lz_country", lambda c: leisure_hub.send_trip_country(c.bot, c.cid, q=c.q)),
     R("city_pick_*", lambda c: weather.pick_city(c.bot, c.cid, int(c.data.removeprefix("city_pick_") or -1),
                                                  q=c.q)),  # «Alkmaar, NL 🇳🇱» после ввода города  # «О стране» в Досуге отпуска
-    # «Посмотреть план на завтра» из «Настроить день»: «Назад» — туда же.
+    # Старая кнопка «Посмотреть план на завтра» (убрана из «Настроить день») из истории чата: «Назад» — туда же.
     R("plan_tomorrow", lambda c: plan.send(c.bot, c.cid, reply_markup=_tomorrow_kb("set_myday"), q=c.q)),
     # Старая кнопка «Проверить поездку» (убрана) из истории чата — открывает «План на завтра».
     R("city_check", lambda c: plan.send(c.bot, c.cid, reply_markup=_tomorrow_kb(), q=c.q)),
