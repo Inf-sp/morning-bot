@@ -15,6 +15,7 @@ import util
 from util import _WEEKDAY_SHORT, _MONTHS
 import verify
 from ui import myday as myday_ui
+from ui.navigation import nav_row
 
 TZ = config.TZ
 
@@ -822,12 +823,19 @@ async def send_plany(bot, cid, force=False, show_loading=True, status=None, repl
         try:
             if fallback is not None:
                 cache = await asyncio.wait_for(asyncio.shield(build), _REBUILD_WAIT)
+            elif status is not None:  # кнопка: сводки нет совсем — ждём не дольше _BUILD_WAIT
+                cache = await asyncio.wait_for(asyncio.shield(build), _BUILD_WAIT)
             else:
                 cache = await build
         except asyncio.TimeoutError:
-            _log.info("myday: rebuild slower than %ss, showing saved summary cid=%s", _REBUILD_WAIT, cid)
+            _log.info("myday: build slower than limit, saved summary or later cid=%s", cid)
             _PENDING_REBUILDS.add(build)
             build.add_done_callback(_rebuild_done)
+            if fallback is None:  # сохранённой нет — честно «ещё собирается», сборка доделывается фоном
+                msg = myday_ui.still_building("☀️ Мой день", "Сводка дня")
+                await status.replace(msg.text, entities=msg.entities,
+                                     reply_markup=InlineKeyboardMarkup([nav_row("m_menu")[-1:]]))
+                return
             cache = fallback
         except Exception as e:
             if fallback is None:
@@ -846,6 +854,7 @@ async def send_plany(bot, cid, force=False, show_loading=True, status=None, repl
 
 
 _REBUILD_WAIT = 4  # сек: открытие «Моего дня» со старой сводкой — пересборку ждём не дольше, потом показываем сохранённую
+_BUILD_WAIT = 30  # сек: сводки за сегодня нет совсем — кнопка ждёт сборку не дольше, потом «ещё собирается»
 _PENDING_REBUILDS = set()  # пересборки, доделывающиеся фоном (ссылка, чтобы задачу не собрал сборщик)
 _REFRESH_AGE = 20 * 60  # фоновый подогрев днём: сводка старше — пересобрать
 _REFRESH_HOURS = ((6, 30), (23, 0))  # подогрев только днём

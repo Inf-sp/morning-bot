@@ -1577,4 +1577,12 @@ async def send_trip_country(bot, cid, q=None):
         tip = useful[vacation._trip_day_index(cid) % len(useful)] if useful else ""
         return leisure_ui.trip_country_screen(where, about, tip, flag=util.flag_from_cc(cc))
 
-    await _show(bot, cid, await asyncio.to_thread(build), q)
+    try:
+        msg = await asyncio.wait_for(asyncio.to_thread(build), _TRIP_WAIT)
+    except asyncio.TimeoutError:  # справочник страны не ответил — честно, а не бесконечная плашка
+        _log.info("trip country: slower than %ss cid=%s", _TRIP_WAIT, cid)
+        msg = leisure_ui.trip_country_wait()
+    await _show(bot, cid, msg, q)
+
+
+_TRIP_WAIT = 20  # сек: «О стране» ждёт справочник не дольше
