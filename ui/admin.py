@@ -38,8 +38,8 @@ _STATUS_DOTS = ("🟢", "🟡", "🟠", "🔴", "⚪")
 def home(status_dot=None, status_text=None, updated_at=None, stale=False,
          *, system_dot=None, system_text=None, system_line=None,
          notif_line=None, users_line=None, data_line=None, logs_line=None,
-         system_rows=None, error_rows=None, version_line=None, idle_line=None,
-         server_line=None, night_line=None, activity_line=None, attention=None):
+         system_rows=None, error_rows=None, idle_line=None,
+         server_line=None, night_line=None, attention=None):
     """Render the admin home screen.
 
     The compact metric form is used by the current screen.  The older
@@ -55,9 +55,9 @@ def home(status_dot=None, status_text=None, updated_at=None, stale=False,
     b.bold(title)
     b.newline()
     b.spacer()
-    head = [line for line in (version_line, server_line, night_line, activity_line) if line]
-    for line in head:
-        b.line(line)
+    head = [(title, value) for title, value in (("Сервер", server_line), ("Ночная сборка", night_line)) if value]
+    for title, value in head:  # «Сервер: …», «Ночная сборка: не собралось — …» (только при сбоях)
+        b.labeled_line(title, value, lowercase=False)
     if head:
         b.spacer()
     if attention:  # что сделать руками — над списком сервисов
@@ -140,13 +140,16 @@ def card_refresh_menu(status="", *, title="🔄 Запуск сборки",
 
 # ================= ПОЛЬЗОВАТЕЛИ =================
 
-def users(stats, users_list, users_total, invites=()):
+def users(stats, users_list, users_total, invites=(), today=""):
     """«👨🏻‍💻 Пользователи · 4»; список «🟢 Vladimir · 2 дн назад»; неиспользованные инвайты — ссылкой со сроком;
     внизу курсивом сводка «2 активны за неделю · 0 новых · уведомления у всех»."""
     b = MessageBuilder()
     total = stats.get("total", 0)
     b.bold(f"{ui_label('users', 'Пользователи')} · {total}")
     b.newline()
+    if today:  # «Сегодня: 1 из 4 · ИИ 31 запрос · 34 тыс. токенов»
+        b.spacer()
+        b.labeled_line("Сегодня", today, lowercase=False)
     if users_list:
         b.spacer()
         for dot, name, last_seen in users_list:
