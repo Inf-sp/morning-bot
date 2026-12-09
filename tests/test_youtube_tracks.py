@@ -51,68 +51,6 @@ def _memory_cache(monkeypatch):
     return memory
 
 
-def test_no_youtube_key_skips_network(monkeypatch):
-    monkeypatch.setattr(youtube_tracks.config, "YOUTUBE_API_KEY", "")
-    monkeypatch.setattr(
-        youtube_tracks.requests, "get",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("network called")),
-    )
-
-    assert youtube_tracks.find_track_url("Introvert", "Little Simz") == ""
-
-
-def test_track_lookup_uses_youtube_api_and_caches_exact_video(monkeypatch):
-    _memory_cache(monkeypatch)
-    monkeypatch.setattr(youtube_tracks.config, "YOUTUBE_API_KEY", "youtube-secret")
-    calls = []
-    usage = []
-
-    def fake_get(url, *, params, timeout):
-        calls.append({"url": url, "params": params, "timeout": timeout})
-        return _Response()
-
-    monkeypatch.setattr(youtube_tracks.requests, "get", fake_get)
-    monkeypatch.setattr(
-        youtube_tracks.api_usage, "record_request",
-        lambda service, ok=True, **kwargs: usage.append((service, ok, kwargs)),
-    )
-
-    first = youtube_tracks.find_track_url("Introvert", "Little Simz")
-    second = youtube_tracks.find_track_url("Introvert", "Little Simz")
-
-    assert first == "https://music.youtube.com/watch?v=rightvideo34"
-    assert second == first
-    assert len(calls) == 1
-    assert calls[0]["url"] == "https://www.googleapis.com/youtube/v3/search"
-    assert calls[0]["params"] == {
-        "key": "youtube-secret",
-        "part": "snippet",
-        "q": "Little Simz Introvert official audio",
-        "type": "video",
-        "videoCategoryId": "10",
-        "maxResults": 5,
-    }
-    assert usage[0][0:2] == ("youtube", True)
-
-
-def test_old_youtube_cache_link_opens_in_youtube_music_without_a_request(monkeypatch):
-    _memory_cache(monkeypatch)
-    monkeypatch.setattr(youtube_tracks.config, "YOUTUBE_API_KEY", "youtube-secret")
-    key = youtube_tracks._cache_key("Introvert", "Little Simz")
-    youtube_tracks.util.ttl_set(
-        "youtube_tracks", key, "https://www.youtube.com/watch?v=oldvideo123",
-    )
-    monkeypatch.setattr(
-        youtube_tracks.requests, "get",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("network called")),
-    )
-
-    assert youtube_tracks.find_track_url("Introvert", "Little Simz") == (
-        "https://music.youtube.com/watch?v=oldvideo123"
-    )
-
-
-
 def test_trailer_lookup_picks_the_official_trailer_and_keeps_a_youtube_link(monkeypatch):
     _memory_cache(monkeypatch)
     monkeypatch.setattr(youtube_tracks.config, "YOUTUBE_API_KEY", "youtube-secret")

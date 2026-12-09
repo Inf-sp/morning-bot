@@ -129,6 +129,18 @@ def _weather_line(ctx):
     return ", ".join(parts)
 
 
+def _weather_bucket(ctx):
+    """Погода для ключа кэша — грубо: ощущаемая температура шагом 3°, дождь, сильный ветер. Точные градусы в ключе
+    давали промах кэша на каждое обновление прогноза, хотя выбор комплекта от ±1° не меняется."""
+    low = ctx.get("feels_min") if ctx.get("feels_min") is not None else ctx.get("tmax")
+    high = ctx.get("feels_max") if ctx.get("feels_max") is not None else ctx.get("tmax")
+    def step(value):
+        return None if value is None else int(value) // 3 * 3
+
+    return {"low": step(low), "high": step(high), "rain": bool(ctx.get("has_rain")),
+            "wind": int(ctx.get("gust_max") or 0) >= 12}
+
+
 def _prompt(outfits, ctx, styles, prefs_text, trends):
     looks = "\n".join(
         f"{index}. " + "; ".join(_item_line(item) for item in outfit)
@@ -254,8 +266,8 @@ def choose(outfits, ctx, styles, prefs_text, trends, budget_seconds=20):
             budget_seconds=budget_seconds, schema=ai.schema_object({"choice": "integer"}, ("choice",)),
             cache_context={
                 "scenario": "wardrobe_stylist", "outfits": [[it.get("id") for it in o] for o in outfits],
-                "weather": _weather_line(ctx), "styles": list(styles), "preferences": prefs_text,
-                "trends": list(trends), "language": "ru", "schema_version": 3,
+                "weather": _weather_bucket(ctx), "styles": list(styles), "preferences": prefs_text,
+                "trends": list(trends), "language": "ru", "schema_version": 4,
             },
         )
     except Exception as exc:

@@ -280,12 +280,41 @@ def _teaser(text) -> str:
 _RU_BATCH = 5  # статей в одном AI-запросе: 15 разом не влезали в ответ (JSON обрывался) — набор оставался пустым
 
 
+_RU_CACHE_DAYS = 14  # перевод статьи общий для всех пользователей: одна статья — один AI-запрос
+
+
 def _texts_ru(items) -> dict:
-    """Русские заголовки и краткое содержание пачками по _RU_BATCH: сбой одной пачки не теряет остальные."""
-    result = {}
-    for start in range(0, len(items), _RU_BATCH):
-        result.update(_texts_ru_batch(items[start:start + _RU_BATCH]))
-    return result
+    """Русские заголовки и краткое содержание пачками по _RU_BATCH: сбой одной пачки не теряет остальные.
+    Перевод общий по ссылке статьи (`READS_RU_KEY`): уже переведённое у другого пользователя в AI не идёт."""
+    import time
+    now = time.time()
+    cached = store._load(config.READS_RU_KEY) or {}
+    result = {item["link"]: {key: value for key, value in cached[item["link"]].items() if key != "ts"}
+              for item in items if isinstance(cached.get(item["link"]), dict)}
+    missing = [item for item in items if item["link"] not in result]
+    fresh = {}
+    for start in range(0, len(missing), _RU_BATCH):
+        fresh.update(_texts_ru_batch(missing[start:start + _RU_BATCH]))
+    if fresh:
+        cutoff = now - _RU_CACHE_DAYS * 86400
+
+        def mutate(data):
+            data = {link: value for link, value in (data if isinstance(data, dict) else {}).items()
+                    if isinstance(value, dict) and float(value.get("ts") or 0) >= cutoff}
+            # Только полный перевод (или «не статья»): неполный дописывается повтором (_with_teasers), не из кэша.
+            data.update({link: {**value, "ts": now} for link, value in fresh.items()
+                         if value.get("ad") or (value.get("about") and value.get("title"))})
+            return data, None
+
+        store.mutate_kv(config.READS_RU_KEY, mutate)
+    return {**result, **fresh}
+
+
+def _worth_translating(item) -> bool:
+    """Перевод нужен только статье, которую покажем: есть картинка, а заголовок оригинала — не объявление,
+    фотоподборка или политика (`ready` их всё равно не покажет)."""
+    return (str(item.get("image") or "").startswith("https://")
+            and not is_announcement({"original_title": item.get("title")}))
 
 
 def _texts_ru_batch(items) -> dict:
@@ -397,15 +426,16 @@ def build(cid, now=None, force=False) -> dict:
     picked = [{**item, "theme": theme} for theme, items in _decided(pools, limit) for item in items]
     if not picked:
         return saved
-    picked = [{**item, "text": _excerpt(item["link"])} for item in picked]
-    texts = _texts_ru(picked)
+    picked = [{**item, "text": _excerpt(item["link"]), "image": _image(item["link"], item.get("summary"))}
+              for item in picked]
+    texts = _texts_ru([item for item in picked if _worth_translating(item)])
     about = {link: value["about"] for link, value in texts.items() if value.get("about")}
     # Заголовок — по-русски (AI), оригинал рядом; без перевода — оригинал, язык — «ENG» / «NL».
     items = [{"title": (texts.get(item["link"]) or {}).get("title") or item["title"], "original_title": item["title"],
               "link": item["link"], "source": item["source"], "lang": lang_label(item["source"]),
               "summary": _plain(item.get("summary"))[:500],  # анонс RSS — чтобы дописать русский, если AI не ответил
               "text": item["text"], "minutes": _minutes(item["link"]),
-              "image": _image(item["link"], item.get("summary")),
+              "image": item["image"],
               "published": item["published"].date().isoformat() if item.get("published") else "",
               "about": about.get(item["link"], ""), "ad": bool((texts.get(item["link"]) or {}).get("ad")),
               "theme": item["theme"]}

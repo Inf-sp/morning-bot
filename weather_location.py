@@ -25,7 +25,8 @@ async def geocode_options(name) -> list:
     """Города по названию без смены настроек: [{latitude, longitude, name, country, country_code}] — до 5 разных
     «город, страна» у OpenWeather, один у Nominatim; ничего — [].
 
-    Варианты написания и официальное название (Питер → Санкт-Петербург, AI), затем OpenWeather и Nominatim.
+    Варианты написания — OpenWeather, затем Nominatim; ничего не нашлось — официальное название у AI
+    (Питер → Санкт-Петербург) и поиск по нему.
     Нужен и смене города, и чемодану в поездку.
     """
     import re as _re
@@ -37,6 +38,10 @@ async def geocode_options(name) -> list:
         value = value.strip()
         if value and value not in variants:
             variants.append(value)
+    result = await _lookup(variants)
+    if result:
+        return result
+    # Не нашлось — может, прозвище или сокращение (Питер, Первопрестольная): официальное название у AI.
     try:
         official = await ai.allm(
             f"Какое официальное название у города «{raw}»? "
@@ -46,10 +51,16 @@ async def geocode_options(name) -> list:
             40, 0.1, tier="cheap", route="gemini",
         )
         official = official.strip().strip("«»\"'.").split("\n")[0].strip()
-        if official and official.lower() not in {value.lower() for value in variants}:
-            variants.insert(0, official)
     except Exception:
         _log.debug("geocode: ignored error", exc_info=True)
+        official = ""
+    if official and official.lower() not in {value.lower() for value in variants}:
+        return await _lookup([official])
+    return []
+
+
+async def _lookup(variants) -> list:
+    """OpenWeather (до 5 разных «город, страна»), затем Nominatim (один) по вариантам написания; ничего — []."""
     result = None
     for value in variants:
         if not config.WEATHER_API_KEY:

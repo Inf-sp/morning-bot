@@ -384,14 +384,3 @@ async def send_photo_card(bot, cid, msg, reply_markup, photo, *, status=None, q=
     return True
 
 
-async def _deliver_artist_card(bot, cid, msg, reply_markup, *, status=None, photo=""):
-    """Карточка артиста: с фото — обычным фото с подписью (send_photo_card); без фото или сбой — текстом через
-    статусный сценарий либо новым сообщением."""
-    if await send_photo_card(bot, cid, msg, reply_markup, photo, status=status):
-        return
-    if status is not None:
-        await status.replace(msg.text, entities=msg.entities, reply_markup=reply_markup,
-                             disable_web_page_preview=True)
-        return
-    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=reply_markup,
-                           disable_web_page_preview=True)

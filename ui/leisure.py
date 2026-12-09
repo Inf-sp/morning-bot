@@ -766,10 +766,6 @@ def library_stats_line(movies, artists) -> str:
             f" · {artists} {ru_plural(artists, 'артист', 'артиста', 'артистов')}")
 
 
-def plain_from_html(text):
-    return re.sub(r"<[^>]+>", "", text or "")
-
-
 def _column_kb(rows):
     return InlineKeyboardMarkup([[InlineKeyboardButton(text, callback_data=data)] for text, data in rows])
 

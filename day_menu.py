@@ -517,7 +517,6 @@ def _base_how() -> dict:
 
 
 _DISH_OF_DAY = None
-_RUSSIAN_NAME_RE = re.compile(r"[А-ЯЁа-яё][А-ЯЁа-яё\s-]*")
 # Название блюда от ИИ: русские или латинские буквы, без смеси алфавитов в одном слове («Бурі», «Бурi», «鶏の照り焼き»).
 _AI_NAME_RE = re.compile(r"[А-ЯЁа-яёA-Za-z][А-ЯЁа-яёA-Za-z\s'’.,!&-]*")
 _MIXED_SCRIPT_RE = re.compile(r"[А-ЯЁа-яё][A-Za-z]|[A-Za-z][А-ЯЁа-яё]")

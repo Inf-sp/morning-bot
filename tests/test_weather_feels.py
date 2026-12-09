@@ -16,3 +16,24 @@ def test_feels_text_says_in_words_if_it_will_be_cold_without_night():
     assert weather.feels_text([{"label": "Днём", "tmin": 20, "feels": [20.0, 24.0]}]) == "😎 На улице тепло"
     assert weather.feels_text([{"label": "Днём", "tmin": 24, "feels": [24.0, 29.0]}]) == "🥵 На улице жарко"
     assert weather.feels_text([{"label": "Днём"}]) == ""
+
+
+def test_city_found_by_openweather_does_not_ask_ai(monkeypatch):
+    import asyncio
+    import weather_location
+
+    async def lookup(variants):
+        return [{"name": "Alkmaar", "country_code": "nl"}] if "Alkmaar" in variants else []
+
+    async def no_ai(*_a, **_k):
+        raise AssertionError("AI не нужен: город найден")
+
+    monkeypatch.setattr(weather_location, "_lookup", lookup)
+    monkeypatch.setattr(weather_location.ai, "allm", no_ai)
+    assert asyncio.run(weather_location.geocode_options("Alkmaar"))[0]["name"] == "Alkmaar"
+
+    async def official(*_a, **_k):
+        return "Alkmaar"
+
+    monkeypatch.setattr(weather_location.ai, "allm", official)  # прозвище: не нашлось — официальное имя у AI
+    assert asyncio.run(weather_location.geocode_options("Алк"))[0]["name"] == "Alkmaar"

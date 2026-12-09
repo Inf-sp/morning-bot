@@ -153,8 +153,6 @@ def _view_store_key(ctx):
         return _LOVE_STORE_KEYS.get(ctx[len("lv_"):])
     if ctx.startswith("hid_"):
         return _HIDDEN_STORE_KEYS.get(ctx[len("hid_"):])
-    if ctx.startswith("d_"):
-        return config.DICT_KEY
     if ctx == "wl":
         return config.FAVORITE_MOVIES_KEY
     if ctx == "fridge":
@@ -258,18 +256,6 @@ def _wardrobe_flat(cid, zone, subcat):
 
 def _ctx_items(cid, ctx):
     """(заголовок, items=[(global_id, label)], back_callback) для контекста чистки."""
-    if ctx.startswith("d_"):
-        import learning as _l
-        lang = ctx[len("d_"):]
-        flag = "🇳🇱" if lang == "nl" else "🇬🇧"
-        words = _l._ensure_dict(cid)
-        items = []
-        for i, w in enumerate(words):
-            if _l._dict_lang(w) == lang and _l.entry_is_dictionary_word(w):
-                term = _l._entry_term(w)
-                ru = _l._entry_translation(w)
-                items.append((i, f"{term} — {ru}".strip(" —")))
-        return f"{flag} Чистка словаря", items, f"a_dictlang_{lang}"
     if ctx == "wl":
         key = config.FAVORITE_MOVIES_KEY
         title = "🍿 Чистка: посмотреть"
@@ -322,10 +308,6 @@ def _action_label(ctx):
         return "Удалить продукты"
     if ctx in ("wl", "rl"):
         return "Убрать из просмотренного"
-    if ctx.startswith("d_broken_"):
-        return "Удалить битые записи"
-    if ctx.startswith("d_"):
-        return "Удалить из словаря"
     if ctx == "diary":
         return "Удалить записи"
     return "Применить действие"
@@ -348,12 +330,6 @@ def _is_reversible_ctx(ctx):
     return ctx.startswith("lv_") or ctx.startswith("lvls_") or ctx.startswith("hid_")
 
 
-# Контексты, где помимо выбора всех элементов на странице доступна кнопка «Удалить все
-# N» (выбор всей коллекции, не только видимой страницы) — см. P2-1: сохраняет
-# прежнее поведение кнопки «Удалить все» из самодельного чистильщика словаря
-# без чекбоксов, но проводит её через общее правило подтверждения P2-2.
-def _has_select_all_collection_button(ctx):
-    return ctx.startswith("d_broken_")
 
 
 async def send_cleanup(bot, cid, ctx, page=0, q=None):
@@ -418,11 +394,7 @@ def _cleanup_delete(cid, ctx):
     sel = _sel(cid, ctx)
     if not sel:
         return
-    if ctx.startswith("d_"):
-        import learning as _l
-        words = [w for i, w in enumerate(_l._ensure_dict(cid)) if i not in sel]
-        store.set_list(config.DICT_KEY, cid, words)
-    elif ctx == "wl":
+    if ctx == "wl":
         key = config.FAVORITE_MOVIES_KEY
         store.set_list(key, cid, [it for i, it in enumerate(store.get_list(key, cid)) if i not in sel])
     elif ctx.startswith("kast_"):
@@ -489,29 +461,6 @@ def _view_items(ctx, cid):
         records = store.ensure_list_ids(store_key, cid) if store_key else []
         items = [(r["id"], _view_label(r)) for r in records]
         return title, items, f"as_love_{key}"
-    if ctx.startswith("d_broken_"):
-        import learning as _l
-        lang = ctx[len("d_broken_"):]
-        flag = "🇳🇱" if lang == "nl" else "🇬🇧"
-        words = store.ensure_list_ids(config.DICT_KEY, cid)
-        items = [
-            (w["id"], f"{_l._w_field(w, 'word', 'nl', 'en') or '(пусто)'} — {_l._w_field(w, 'ru') or '(нет перевода)'}")
-            for w in words
-            if _l._dict_lang(w) == lang
-            and _l._is_bad_dict_item(_l._w_field(w, "word", "nl", "en"), _l._w_field(w, "ru"))
-        ]
-        return f"{flag} Чистка: битые записи", items, f"a_dictlang_{lang}"
-    if ctx.startswith("d_"):
-        import learning as _l
-        lang = ctx[len("d_"):]
-        flag = "🇳🇱" if lang == "nl" else "🇬🇧"
-        words = store.ensure_list_ids(config.DICT_KEY, cid)
-        items = [
-            (w["id"], f"{_l._entry_term(w)} — {_l._entry_translation(w)}".strip(" —"))
-            for w in words
-            if _l._dict_lang(w) == lang and _l.entry_is_dictionary_word(w)
-        ]
-        return f"{flag} Чистка словаря", items, f"a_dictlang_{lang}"
     if ctx == "wl":
         key = config.FAVORITE_MOVIES_KEY
         title = "🍿 Чистка: посмотреть"
@@ -685,8 +634,6 @@ async def _render_view(bot, cid, view_id, q=None):
             InlineKeyboardButton(f"{page + 1}/{pages}", callback_data="noop"),
             InlineKeyboardButton("▶️", callback_data=f"clp:{view_id}:{(page + 1) % pages}"),
         ])
-    if view.get("editing") and _has_select_all_collection_button(ctx) and total > len(chunk) and all_ids != sel:
-        rows.append([InlineKeyboardButton(delete_label(f"Удалить все {total}"), callback_data=f"clx:{view_id}")])
     if view.get("editing") and sel:
         actions = (_collection_cfg(ctx) or {}).get("actions") or [{"id": "remove", "label": _action_label(ctx)}]
         for action in actions:
@@ -878,6 +825,10 @@ async def handle_view_callback(bot, cid, data, q=None):
 async def handle_cleanup(bot, cid, data, q=None):
     parts = data.split("_")
     op = parts[0]
+    if len(parts) > 2 and parts[1] == "d":  # старая чистка словаря (clt/clp/cla/cld_d_…) — экран словаря языка
+        import dictionary_views
+        await dictionary_views.send_dict_lang(bot, cid, "en" if "en" in parts[2:4] else "nl", q=q)
+        return
     if op == "clt":
         page = int(parts[-1])
         idx_raw = parts[-2]

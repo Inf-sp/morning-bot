@@ -450,7 +450,6 @@ def _dict_counts(cid):
     return out
 
 
-_SRS_MIGRATION_BATCH_SIZE = 40  # ограничивает размер одного промпта на очень больших словарях
 _DICTIONARY_FORMAT_VERSION = DICTIONARY_FORMAT_VERSION
 _DICTIONARY_REBUILD_VERSION = DICTIONARY_REBUILD_VERSION
 _DICTIONARY_REBUILD_BATCH_SIZE = 3

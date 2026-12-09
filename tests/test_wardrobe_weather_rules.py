@@ -581,3 +581,11 @@ def test_rain_pants_are_never_the_bottom_only_over_trousers_in_heavy_rain():
     assert [it["id"] for it in over] == ["rp"]  # ливень — поверх брюк
     assert "брюки от дождя поверх обычных" in wardrobe_rules.weather_reason({**rainy, "heavy_rain": True}, over)
     assert not wardrobe_rules.is_rain_pants({"name": "Trainingsbroek"})
+
+
+def test_stylist_cache_key_ignores_small_weather_changes():
+    import wardrobe_stylist
+    base = {"feels_min": 4, "feels_max": 8, "has_rain": True, "gust_max": 9}
+    assert wardrobe_stylist._weather_bucket(base) == wardrobe_stylist._weather_bucket({**base, "feels_min": 5})
+    assert wardrobe_stylist._weather_bucket(base) != wardrobe_stylist._weather_bucket({**base, "has_rain": False})
+    assert wardrobe_stylist._weather_bucket(base) != wardrobe_stylist._weather_bucket({**base, "feels_min": -3})
