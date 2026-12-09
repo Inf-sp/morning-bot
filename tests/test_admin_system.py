@@ -552,7 +552,7 @@ def test_admin_home_says_what_to_fix_and_folds_quiet_services(monkeypatch):
     asyncio.run(admin.send_home(bot, "42"))
     text = bot.sent[0]["text"]
     assert text.startswith("🛠️ Админ · ⚠️")
-    assert "Сервер и данные: диск 14% · память 35%\n\n⚠️ Нужно внимание:\n• Groq — ключ не принимается: обнови GROQ_API_KEY" in text
+    assert "Сервер и данные: диск 14% · память 35%\n\nAI\n🔴 Groq" in text and "Нужно внимание" not in text
     assert bot.sent[0]["reply_markup"].inline_keyboard[0][0].text == "⚠️ Ошибки · 2"
 
 
@@ -618,7 +618,7 @@ def test_attention_names_depleted_gemini_credits(monkeypatch):
 def test_admin_title_counts_problems():
     message = admin_ui.home(system_rows=["AI", "🔴 Groq · Резерв · ключ не принимается"],
                             attention=["Groq — ключ не принимается: обнови GROQ_API_KEY", "Gemini — кредиты"])
-    assert message.text.startswith("🛠️ Админ · ⚠️ 2 проблемы\n\n⚠️ Нужно внимание:")
+    assert message.text.startswith("🛠️ Админ · ⚠️ 2 проблемы\n\nAI") and "Нужно внимание" not in message.text
 
 
 def test_admin_refreshes_one_leisure_part_like_reads(monkeypatch):
