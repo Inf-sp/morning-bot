@@ -634,6 +634,8 @@ async def _start(bot, cid, home, until, legs=None):
     _save(cid, {"home": home, "until": "", "cc": str(place.get("cc") or "").upper(),
                 "since": since, **({"legs": legs} if legs else {})})
     _reset_day_caches(cid)
+    import city_news
+    city_news.kick_off(bot, cid)  # «🆕 Новое в городе» поездки — отдельным сообщением, когда готово
     if until:
         await _finish(bot, cid, until)
         return

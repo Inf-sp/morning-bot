@@ -190,6 +190,9 @@ async def _save_city(bot, cid, city, show_brief=True, announce=True):
                 await myday.send_plany(bot, cid)
             except Exception:
                 _log.debug("set_city_text: ignored error", exc_info=True)
+        if announce:  # новый дом: «🆕 Новое в городе» — отдельным сообщением, когда готово (отпуск — в vacation._start)
+            import city_news
+            city_news.kick_off(bot, cid)
         return True
     except Exception as error:
         await verify.safe_error(bot, cid, error, back="m_myday")
@@ -230,6 +233,8 @@ async def location_handler(update, context):
         _log.debug("location_handler: ignored error", exc_info=True)
     msg = weather_ui.location_changed(city, country, country_code)
     await update.message.reply_text(msg.text)
+    import city_news
+    city_news.kick_off(context.bot, cid)
     try:
         await weather.send_weather(context.bot, cid, "today")
     except Exception:

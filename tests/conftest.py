@@ -137,3 +137,12 @@ def _no_gemini_decisions(monkeypatch):
     import ai
     monkeypatch.setattr(ai, "decide", lambda *_a, **_k: None)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _no_city_news(monkeypatch):
+    """«Новое в городе» после смены города в тестах не ищется в сети; свой тест вызывает city_news напрямую."""
+    import city_news
+
+    monkeypatch.setattr(city_news, "kick_off", lambda _bot, _cid: None)
+    yield

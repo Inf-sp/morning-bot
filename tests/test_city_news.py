@@ -1,0 +1,72 @@
+import asyncio
+import os
+from datetime import date
+
+os.environ.setdefault("TELEGRAM_TOKEN", "test-token")
+
+import city_news
+from ui import weather as weather_ui
+
+TODAY = date(2026, 12, 9)
+PAGE = {"url": "https://example.nl/new", "title": "New in Maastricht",
+        "content": "Café Zuid opened in March 2026 on the Markt. Museum Noord opens in February 2027."}
+
+
+def _extract(monkeypatch, places):
+    monkeypatch.setattr(city_news.ai, "llm_json", lambda *_a, **_k: {"places": places})
+    return city_news._extract("Maastricht", [PAGE], TODAY)
+
+
+def test_only_places_with_quoted_opening_month_are_kept(monkeypatch):
+    found = _extract(monkeypatch, [
+        {"name": "Café Zuid", "about": "кафе на площади", "status": "opened", "month": "2026-03",
+         "url": PAGE["url"], "evidence": "Café Zuid opened in March 2026"},
+        {"name": "Museum Noord", "about": "музей", "status": "soon", "month": "2027-02",
+         "url": PAGE["url"], "evidence": "Museum Noord opens in February 2027"},
+        {"name": "Bar Fake", "about": "бар", "status": "opened", "month": "2026-05",
+         "url": PAGE["url"], "evidence": "Bar Fake opened in May 2026"},  # цитаты нет на странице
+        {"name": "Old Shop", "about": "магазин", "status": "opened", "month": "2025-04",
+         "url": PAGE["url"], "evidence": "Café Zuid opened in March 2026"},  # прошлый год
+    ])
+
+    assert [p["name"] for p in found["opened"]] == ["Café Zuid"]
+    assert [p["name"] for p in found["soon"]] == ["Museum Noord"]
+
+
+def test_soon_beyond_six_months_is_dropped(monkeypatch):
+    found = _extract(monkeypatch, [
+        {"name": "Museum Noord", "about": "музей", "status": "soon", "month": "2027-09",
+         "url": PAGE["url"], "evidence": "Museum Noord opens in February 2027"}])
+
+    assert found["soon"] == []
+
+
+def test_message_lists_opened_and_soon_with_months():
+    msg = weather_ui.city_news("Maastricht", "🇳🇱", 2026,
+                               [{"name": "Café Zuid", "about": "кафе на площади", "month": "2026-03", "url": "https://a"}],
+                               [{"name": "Museum Noord", "about": "музей", "month": "2027-02", "url": ""}])
+
+    assert msg.text == (
+        "🆕 Новое в Maastricht · 2026 🇳🇱\n\n"
+        "Открылось:\n• Café Zuid — кафе на площади · март\n\n"
+        "Скоро откроется:\n• Museum Noord — музей · февраль 2027\n\n"
+        "Нашёл в новостях города — даты лучше проверить перед походом")
+
+
+def test_nothing_found_or_already_sent_sends_nothing(monkeypatch):
+    sent = []
+
+    class Bot:
+        async def send_message(self, **kwargs):
+            sent.append(kwargs)
+
+    monkeypatch.setattr(city_news, "_place", lambda _cid: ("Maastricht", "NL", "Netherlands", "maastricht|NL"))
+    monkeypatch.setattr(city_news, "news", lambda _cid: {"opened": [], "soon": []})
+    monkeypatch.setattr(city_news, "_sent_recently", lambda _cid, _key: False)
+    assert asyncio.run(city_news.send(Bot(), "42")) is False
+
+    monkeypatch.setattr(city_news, "news", lambda _cid: {"opened": [{"name": "X", "about": "", "month": "2026-03"}],
+                                                         "soon": []})
+    monkeypatch.setattr(city_news, "_sent_recently", lambda _cid, _key: True)
+    assert asyncio.run(city_news.send(Bot(), "42")) is False
+    assert sent == []
