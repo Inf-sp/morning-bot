@@ -612,6 +612,42 @@ def _apply_verb_analysis(entry, verb_payload):
             entry["examples"] = [verb_example, *other_examples][:2]
 
 
+_ENGLISH_FORM_RE = re.compile(r"^[A-Za-z]+(?:['\-][A-Za-z]+)*$")
+
+
+def _validate_english_verb(data):
+    """Формы английского глагола из общего разбора: draw · drew · drawn · have drawn. Неполный или странный ответ —
+    None: прошедшее в карточке не выдумываем."""
+    if not isinstance(data, dict) or data.get("is_verb") is not True:
+        return None
+
+    def form(value):
+        text = re.sub(r"^to\s+", "", " ".join(str(value or "").split()), flags=re.I)
+        return text.casefold() if _ENGLISH_FORM_RE.fullmatch(text) else ""
+
+    infinitive, past, participle = (form(data.get(key)) for key in ("infinitive", "past_singular", "past_participle"))
+    perfect = " ".join(str(data.get("perfect_form") or "").split()).casefold()
+    if not (infinitive and past and participle) or perfect != f"have {participle}":
+        return None
+    try:
+        confidence = float(data.get("confidence") or 0)
+    except (TypeError, ValueError):
+        return None
+    return {"infinitive": infinitive, "past_singular": past, "past_participle": participle,
+            "perfect_form": perfect, "confidence": max(0.0, min(confidence, 1.0))}
+
+
+def _apply_english_verb_analysis(entry, verb_payload):
+    """Прошедшее английского глагола в запись — для «Спряжения» карточки. Инфинитив — само слово карточки."""
+    analysis = _validate_english_verb(verb_payload)
+    if not analysis or analysis["infinitive"] != re.sub(r"^to\s+", "", str(entry.get("term") or ""),
+                                                        flags=re.I).casefold():
+        return
+    confidence = analysis.pop("confidence")
+    entry.update({**analysis, "analysis_confidence": confidence,
+                  "forms": [analysis["past_singular"], analysis["perfect_form"]]})
+
+
 _SRS_FIELD_KEYS = (
     "pos", "plural", "forms", "topic", "difficulty", "construction", "entry_type",
     "situation_type", "alt_translations",

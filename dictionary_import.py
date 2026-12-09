@@ -24,6 +24,7 @@ from dictionary_model import (
     DICTIONARY_FORMAT_VERSION,
     DICTIONARY_REBUILD_VERSION,
     STUDY_CARD_VERSION,
+    _english_third_person,
     canonical_part_of_speech,
     display_term,
     entry_is_dictionary_word,
@@ -74,6 +75,7 @@ from dictionary_normalize import (  # noqa: F401 — re-exported for callers
     _analysis_examples,
     _analysis_article,
     _apply_verb_analysis,
+    _apply_english_verb_analysis,
     _SRS_FIELD_KEYS,
     _STUDY_CARD_FIELD_KEYS,
     _entry_term,
@@ -783,6 +785,10 @@ INPUT_JSON: {input_payload}
 - verb: для нидерландского глагола заполни полный проверяемый разбор: инфинитив,
   1–2 русских перевода, imperfectum в единственном числе, причастие, auxiliary
   hebben/ zijn, готовый perfectum, тип weak/strong/irregular и тот же короткий пример.
+  Для английского глагола: infinitive без to, 1–2 русских перевода, past_singular (Past Simple: drew),
+  past_participle (drawn), perfect_form с have (have drawn), auxiliary=null, verb_type regular/irregular
+  (пиши "weak" для regular и "irregular" для irregular), example_nl=null, example_ru=null.
+  Прислали форму глагола (drew, went, tekende) — infinitive словарный (draw, go, tekenen).
   Для любой другой записи оставь is_verb=false и остальные поля пустыми.
 - topic: одна короткая тема ("быт", "работа", "путешествия" и т.п.).
 - difficulty: оценка уровня CEFR одной меткой ("A1".."C1") по сложности слова.
@@ -950,7 +956,9 @@ async def _normalize_dict_entry_full(
             return None
         term, _ = _normalize_dict_term(lang, _kind_of(analyzed_term), analyzed_term)
     else:
-        term = _normalized_user_term(raw_user_term, lang)
+        # Прислали форму глагола («drew», «tekende») — карточка на инфинитив («draw», «tekenen»).
+        identity = _verb_form_of(raw_user_term, d, lang) or raw_user_term
+        term = _normalized_user_term(identity, lang)
     if not term or not translation or _is_bad_dict_item(term, translation):
         return None
     if russian_source and not _CYRILLIC_RE.search(translation):
@@ -986,9 +994,34 @@ async def _normalize_dict_entry_full(
         entry["pos"] = "существительное"
     if lang == "nl" and str(entry.get("pos") or "").casefold() == "глагол":
         _apply_verb_analysis(entry, d.get("verb"))
+    elif lang == "en" and str(entry.get("pos") or "").casefold() == "глагол":
+        _apply_english_verb_analysis(entry, d.get("verb"))
     return _finalize_dict_entry(
-        entry, term, raw_user_term, analyzed_term, lang, russian_source, rebuild_from,
+        entry, term, identity if not russian_source else raw_user_term, analyzed_term, lang, russian_source,
+        rebuild_from,
     )
+
+
+def _verb_form_of(raw_user_term, analysis, lang):
+    """Инфинитив, если прислана другая форма того же глагола: «drew» → «draw», «tekende» → «tekenen». Модель назвала
+    другой глагол — None: слово пользователя не подменяем."""
+    verb = analysis.get("verb") if isinstance(analysis, dict) else None
+    if not isinstance(verb, dict) or not verb.get("is_verb") or canonical_part_of_speech(analysis) != "глагол":
+        return None
+
+    def clean(value):
+        return re.sub(r"^to\s+", "", " ".join(str(value or "").split()), flags=re.I).casefold()
+
+    infinitive, raw = clean(verb.get("infinitive")), clean(_clean_raw_user_term(raw_user_term))
+    if not infinitive or not raw or raw == infinitive or len(infinitive.split()) != 1:
+        return None
+    past = clean(verb.get("past_singular"))
+    forms = {past, clean(verb.get("past_participle")), clean(verb.get("perfect_form")).split(" ")[-1]}
+    if lang == "nl":
+        forms |= {past + "n" if past.endswith("e") else past + "en"} if past else set()
+    else:
+        forms.add(_english_third_person(infinitive))
+    return infinitive if raw in forms - {""} else None
 
 
 def _save_normalized_dict_entry(cid, entry):

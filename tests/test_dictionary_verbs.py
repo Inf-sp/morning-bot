@@ -7,6 +7,7 @@ os.environ.setdefault("TELEGRAM_TOKEN", "test-token")
 os.environ.setdefault("GEMINI_API_KEY", "test-key")
 
 import dictionary_import
+import dictionary_model
 from dictionary_model import present_conjugation
 from fakes import RecordingBot
 
@@ -58,7 +59,8 @@ def test_strong_verb_is_enriched_and_rendered_compactly(monkeypatch):
     assert "🇳🇱 Добавлено" in message.text
     assert "Vervangen (сильн. гл.) → Заменять · менять" in message.text
     assert "Vervangen (сильн. гл.) → Заменять · менять" in message.text
-    assert "Формы: vervangen · verving · heeft vervangen" in message.text
+    assert "• прошедшее — verving\n• перфект — heeft vervangen" in message.text
+    assert "Формы:" not in message.text
     assert "Спряжение:\n• ik vervang\n• jij/u/hij vervangt\n• wij/jullie/zij vervangen" in message.text
     assert "Ik ga mijn oude telefoon vervangen → Я собираюсь заменить свой старый телефон" in message.text
     assert "auxiliary" not in message.text
@@ -82,7 +84,7 @@ def test_weak_verb_example_with_conjugated_stem_passes_validation(monkeypatch):
     entry = asyncio.run(dictionary_import._enrich_dutch_verb(_base_entry("werken"), "42"))
     text = dictionary_import._dict_entry_message(entry).text
 
-    assert "Формы: werken · werkte · heeft gewerkt" in text
+    assert "• прошедшее — werkte\n• перфект — heeft gewerkt" in text
     assert "Werken (слаб. гл.) → Работать" in text
     assert "Спряжение:\n• ik werk\n• jij/u/hij werkt\n• wij/jullie/zij werken" in text
     assert "Ik werk vandaag thuis → Сегодня я работаю дома" in text
@@ -124,7 +126,7 @@ def test_verb_with_zijn_uses_is_perfect_form(monkeypatch):
     text = dictionary_import._dict_entry_message(entry).text
 
     assert entry["auxiliary"] == "zijn"
-    assert "Формы: vertrekken · vertrok · is vertrokken" in text
+    assert "• прошедшее — vertrok\n• перфект — is vertrokken" in text
 
 
 def test_irregular_and_english_present_conjugation_are_explicit():
@@ -144,7 +146,7 @@ def test_low_confidence_hides_forms_and_type_but_keeps_valid_example(monkeypatch
     entry = asyncio.run(dictionary_import._enrich_dutch_verb(_base_entry(), "42"))
     text = dictionary_import._dict_entry_message(entry).text
 
-    assert "Формы:" not in text
+    assert "прошедшее —" not in text
     assert "→" in text
 
 
@@ -156,7 +158,7 @@ def test_missing_main_form_uses_unverified_forms_without_null(monkeypatch):
     entry = asyncio.run(dictionary_import._enrich_dutch_verb(_base_entry(), "42"))
     text = dictionary_import._dict_entry_message(entry).text
 
-    assert "Формы:" not in text
+    assert "прошедшее —" not in text
     assert "null" not in text.casefold()
     assert "None" not in text
 
@@ -172,7 +174,7 @@ def test_invalid_analysis_falls_back_and_logs_without_blocking(caplog, monkeypat
 
     assert entry["verb_analysis_failed"] is True
     assert "Не удалось получить формы глагола." not in text
-    assert "Формы:" not in text
+    assert "прошедшее —" not in text
     assert "operation=dutch_verb_analysis" in caplog.text
     assert "user-42" in caplog.text
     assert "vervangen" in caplog.text
@@ -306,8 +308,8 @@ def test_bevelen_card_uses_verb_analysis_and_related_noun():
     assert message.text == (
         "🇳🇱 Добавлено новое слово · Нидерландский\n\n"
         "Bevelen (гл.) → Приказывать\n\n"
-        "Формы: bevelen · beval · bevolen\n\n"
-        "Спряжение:\n• ik beveel\n• jij/u/hij beveelt\n• wij/jullie/zij bevelen\n\n"  # список — с новой строки
+        "Спряжение:\n• ik beveel\n• jij/u/hij beveelt\n• wij/jullie/zij bevelen\n"
+        "• прошедшее — beval\n• перфект — heeft bevolen\n\n"  # список — с новой строки
         "Пример: Ik moet hem bevelen om te stoppen → Мне нужно приказать ему остановиться\n\n"  # пример — свой блок
         "Существительное: het bevel → приказ (de bevelen)"
     )
@@ -461,3 +463,29 @@ def test_unknown_dutch_verb_uses_one_combined_ai_response(monkeypatch):
     assert calls == ["combined"]
     assert enriched["analysis_provider"] == "combined_llm"
     assert enriched["perfect_form"] == "heeft gewandeld"
+
+
+def test_english_verb_form_becomes_infinitive_with_past_in_conjugation():
+    analysis = {"pos": "глагол", "verb": {
+        "is_verb": True, "infinitive": "draw", "past_singular": "drew", "past_participle": "drawn",
+        "perfect_form": "have drawn", "confidence": 0.9}}
+    assert dictionary_import._verb_form_of("drew", analysis, "en") == "draw"
+    assert dictionary_import._verb_form_of("drew", {**analysis, "verb": {**analysis["verb"], "infinitive": "paint",
+                                                                         "past_singular": "painted"}}, "en") is None
+    entry = {"lang": "en", "term": "draw", "pos": "глагол"}
+    dictionary_import._apply_english_verb_analysis(entry, analysis["verb"])
+    assert dictionary_model.present_conjugation(entry) == [
+        "I/you/we/they draw", "he/she/it draws", "прошедшее — drew", "перфект — have drawn"]
+
+
+def test_dutch_past_form_becomes_infinitive():
+    analysis = {"pos": "глагол", "verb": {"is_verb": True, "infinitive": "tekenen", "past_singular": "tekende",
+                                          "past_participle": "getekend", "perfect_form": "heeft getekend"}}
+    assert dictionary_import._verb_form_of("tekende", analysis, "nl") == "tekenen"
+    assert dictionary_import._verb_form_of("tekenden", analysis, "nl") == "tekenen"
+
+
+def test_unverified_past_is_not_shown():
+    entry = {"lang": "en", "term": "draw", "pos": "глагол", "past_singular": "drew",
+             "perfect_form": "have drawn", "analysis_confidence": 0.5}
+    assert dictionary_model.present_conjugation(entry) == ["I/you/we/they draw", "he/she/it draws"]

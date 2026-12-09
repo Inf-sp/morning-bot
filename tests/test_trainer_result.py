@@ -28,13 +28,13 @@ def test_result_card_shows_only_verified_verb_forms():
     text = _result({
         "lang": "nl", "term": "gaan", "translation": "идти", "pos": "verb",
         "verb_type": "irregular", "analysis_confidence": 0.98,
-        "infinitive": "gaan", "past_singular": "ging", "perfect_form": "gegaan",
+        "infinitive": "gaan", "past_singular": "ging", "perfect_form": "is gegaan",
         "examples": [{"text": "Ik ga morgen naar Amsterdam.",
                       "translation": "Я завтра еду в Амстердам."}],
     })
 
     assert "Gaan (непр. гл.) → Идти" in text
-    assert "Формы: gaan · ging · gegaan" in text
+    assert "• прошедшее — ging\n• перфект — is gegaan" in text
     assert "Прошедшее время" not in text
 
 
