@@ -17,7 +17,6 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 import access
 import config
-import deploy_report
 import provider_runtime
 import rich_delivery
 import service_monitor
@@ -94,11 +93,12 @@ _GREEN = {"style": "success"}
 
 
 def activity_line() -> str:
-    """«Сегодня 2 из 3 · ИИ 146 запросов · 210 тыс. токенов» — кто был в боте и сколько ушло на ИИ за день."""
+    """«2 из 3 · ИИ 146 запросов · 210 тыс. токенов» — строка «Сегодня» на экране пользователей: кто был в боте
+    и сколько ушло на ИИ за день."""
     import api_usage
     from ui.admin import _tokens_label
     cids = access.get_allowed_cids()
-    parts = [f"Сегодня {tracking.active_today_count(cids)} из {len(cids)}"]
+    parts = [f"{tracking.active_today_count(cids)} из {len(cids)}"]
     usage = api_usage.ai_module_usage(1)
     requests_today = sum(int(row.get("req") or 0) for row in usage.values())
     tokens_today = sum(int(row.get("in") or 0) + int(row.get("out") or 0) for row in usage.values())
@@ -106,27 +106,9 @@ def activity_line() -> str:
         parts.append(f"ИИ {requests_today} {_plural(requests_today, 'запрос', 'запроса', 'запросов')}")
     if tokens_today:
         parts.append(f"{_tokens_label(tokens_today)} токенов")
-    top = top_ai_sections(usage)
-    if top:  # где уходит ИИ: «больше всего — Кухня 40, Досуг 31, Обучение 12»
-        parts.append("больше всего — " + ", ".join(f"{label} {count}" for label, count in top))
     return " · ".join(parts)
 
 
-_AI_SECTION_LABELS = (("food", "Кухня"), ("cooking", "Кухня"), ("recipe", "Кухня"), ("wardrobe", "Гардероб"),
-                      ("leisure", "Досуг"), ("music", "Досуг"), ("movie", "Досуг"), ("learning", "Обучение"),
-                      ("dictionary", "Обучение"), ("assistant", "Ассистент"), ("myday", "Мой день"),
-                      ("weather", "Мой день"), ("concert", "Досуг"))
-
-
-def top_ai_sections(usage, limit=3) -> list:
-    """Три раздела с наибольшим числом запросов к ИИ за день: [(«Кухня», 40), …]; модули — по разделам бота."""
-    totals = {}
-    for module, row in (usage or {}).items():
-        name = str(module or "").casefold()
-        label = next((title for prefix, title in _AI_SECTION_LABELS if name.startswith(prefix)), "Прочее")
-        totals[label] = totals.get(label, 0) + int((row or {}).get("req") or 0)
-    ranked = sorted(((label, count) for label, count in totals.items() if count), key=lambda item: -item[1])
-    return ranked[:limit]
 
 
 async def send_home(bot, cid, q=None):
@@ -142,11 +124,9 @@ async def send_home(bot, cid, q=None):
     ])
     msg = ui.home(
         system_rows=monitor_rows,
-        version_line=deploy_report.version_line(),
         server_line=server_line(),
         night_line=night_line(cid),
         idle_line=service_monitor.idle_line(),
-        activity_line=activity_line(),
         attention=service_monitor.attention(),
     )
     await _show(bot, cid, msg, kb, q)
@@ -159,7 +139,7 @@ _MB = 1024 * 1024
 
 def _disk_part():
     usage = shutil.disk_usage(os.path.dirname(config.DATABASE_PATH) or "/")
-    return f"Диск {round(usage.used * 100 / usage.total)}%"
+    return f"диск {round(usage.used * 100 / usage.total)}%"
 
 
 def _memory_part():
@@ -178,28 +158,20 @@ def _day_and_time(moment):
     today = datetime.now(config.TZ).date()
     day = ("сегодня" if moment.date() == today else "вчера" if moment.date() == today - timedelta(days=1)
            else f"{moment.day} {_MONTHS_RU[moment.month]}")
-    return f"{day} {moment:%H:%M}"
+    return f"{day} в {moment:%H:%M}"
 
 
 def _backup_part():
     newest = max(glob.glob(os.path.join(config.BACKUP_DIR, "*")), key=os.path.getmtime)
-    return f"копия базы {_day_and_time(datetime.fromtimestamp(os.path.getmtime(newest), config.TZ))}"
-
-
-def _uptime_part():
-    minutes = int((datetime.now(config.TZ) - deploy_report._STARTED_AT).total_seconds() // 60)
-    days, hours = minutes // 1440, minutes % 1440 // 60
-    if days:
-        return f"работает {days} дн. {hours} ч"
-    return f"работает {hours} ч {minutes % 60} мин" if hours else f"работает {minutes % 60} мин"
+    return f"копия {_day_and_time(datetime.fromtimestamp(os.path.getmtime(newest), config.TZ))}"
 
 
 def server_line():
-    """Диск 41% · память 63% · база 18 МБ · копия базы сегодня 03:00 · работает 2 дн. 4 ч.
+    """«диск 41% · память 63% · база 18 МБ · копия сегодня в 03:00» — значение строки «Сервер».
 
     Недоступный показатель (не Linux, нет базы или копий) пропускается."""
     parts = []
-    for part in (_disk_part, _memory_part, _database_part, _backup_part, _uptime_part):
+    for part in (_disk_part, _memory_part, _database_part, _backup_part):
         try:
             parts.append(part())
         except Exception:
@@ -214,17 +186,14 @@ _NIGHT_SECTIONS = (
 
 
 def night_line(cid):
-    """Ночь: всё собралось / не собралось — Досуг (концерты), Кухня."""
+    """«не собралось — Досуг (концерты), Кухня» — значение строки «Ночная сборка», только при сбоях; иначе None."""
     night = store._load(config.NIGHT_WARM_KEY) or {}
     cutoff = time.time() - DAY
     fresh = {name: entry for name, entry in night.items()
              if isinstance(entry, dict) and float(entry.get("ts") or 0) >= cutoff}
     failed = [f"{label} ({', '.join(fresh[name]['steps'])})" if fresh[name].get("steps") else label
               for name, label in _NIGHT_SECTIONS if name in fresh and not fresh[name].get("ok")]
-    parts = []
-    if fresh:
-        parts.append(f"не собралось — {', '.join(failed)}" if failed else "всё собралось")
-    return "Ночь: " + " · ".join(parts) if parts else None
+    return f"не собралось — {', '.join(failed)}" if failed else None
 
 
 async def send_api_check(bot, cid, q=None):
@@ -562,7 +531,7 @@ async def send_users(bot, cid, q=None):
     if _removable_users():
         rows.append([InlineKeyboardButton(delete_label("Удалить пользователя"), callback_data="adm_user_del")])
     rows.append(nav_row("adm_home"))
-    msg = ui.users(_user_stats(), users_list[:_USERS_LIST_LIMIT], len(users_list), links)
+    msg = ui.users(_user_stats(), users_list[:_USERS_LIST_LIMIT], len(users_list), links, today=activity_line())
     await _show(bot, cid, msg, InlineKeyboardMarkup(rows), q)
 
 

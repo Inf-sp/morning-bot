@@ -466,7 +466,7 @@ def test_night_line_lists_failed_sections(monkeypatch):
     assert admin.night_line("42") is None
 
     bot_maintenance._save_night({"wardrobe": None, "cooking": None})
-    assert admin.night_line("42") == "Ночь: всё собралось"
+    assert admin.night_line("42") is None  # всё собралось — строки нет
 
     monkeypatch.setitem(leisure_hub.failed_steps, "42", ["концерты"])
     night = {"wardrobe": None}
@@ -474,10 +474,10 @@ def test_night_line_lists_failed_sections(monkeypatch):
     bot_maintenance._night_failed(night, "cooking", "42")
     bot_maintenance._save_night(night)
 
-    assert admin.night_line("42") == "Ночь: не собралось — Кухня, Досуг (концерты)"
+    assert admin.night_line("42") == "не собралось — Кухня, Досуг (концерты)"
 
 
-def test_server_line_shows_database_backup_and_uptime_and_skips_missing(monkeypatch, tmp_path):
+def test_server_line_shows_database_backup_and_skips_missing(monkeypatch, tmp_path):
     database = tmp_path / "bot.db"
     database.write_bytes(b"x" * 3 * 1024 * 1024)
     backups = tmp_path / "backups"
@@ -485,16 +485,13 @@ def test_server_line_shows_database_backup_and_uptime_and_skips_missing(monkeypa
     (backups / "bot-2026-10-16.db").write_bytes(b"x")
     monkeypatch.setattr(admin.config, "DATABASE_PATH", str(database))
     monkeypatch.setattr(admin.config, "BACKUP_DIR", str(backups))
-    monkeypatch.setattr(admin.deploy_report, "_STARTED_AT",
-                        datetime.now(admin.config.TZ) - admin.timedelta(days=2, hours=4, minutes=5))
     monkeypatch.setattr(admin, "_memory_part", lambda: (_ for _ in ()).throw(OSError("no /proc")))
 
     line = admin.server_line()
 
-    assert line.startswith("Диск ")
+    assert line.startswith("диск ")
     assert "память" not in line
-    assert " · база 3 МБ · копия базы сегодня " in line
-    assert line.endswith(" · работает 2 дн. 4 ч")
+    assert " · база 3 МБ · копия сегодня в " in line and "работает" not in line
 
 
 class _DocumentBot(RecordingBot):
@@ -549,11 +546,13 @@ def test_admin_home_says_what_to_fix_and_folds_quiet_services(monkeypatch):
     states["groq"] = {"status": "down", "error_type": "auth", "last_error": "ошибка авторизации"}
     monkeypatch.setattr(admin.service_monitor, "rows", lambda compact=False: ["AI", "🔴 Groq · Резерв 2 · ошибка"])
     monkeypatch.setattr(admin, "_active_error_rows", lambda limit=5, include_hidden=True, summaries=True: ["x", "y"])
-    monkeypatch.setattr(admin, "activity_line", lambda: "Сегодня 1 из 2 · ИИ 12 запросов")
+    monkeypatch.setattr(admin, "server_line", lambda: "диск 14% · память 35%")
+    monkeypatch.setattr(admin, "night_line", lambda _cid: None)
     bot = RecordingBot()
     asyncio.run(admin.send_home(bot, "42"))
     text = bot.sent[0]["text"]
-    assert "Сегодня 1 из 2 · ИИ 12 запросов\n\n⚠️ Нужно внимание:\n• Groq — ключ не принимается: обнови GROQ_API_KEY" in text
+    assert text.startswith("🛠️ Админ · ⚠️")
+    assert "Сервер: диск 14% · память 35%\n\n⚠️ Нужно внимание:\n• Groq — ключ не принимается: обнови GROQ_API_KEY" in text
     assert bot.sent[0]["reply_markup"].inline_keyboard[0][0].text == "⚠️ Ошибки · 2"
 
 

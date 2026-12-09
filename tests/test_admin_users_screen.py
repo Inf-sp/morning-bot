@@ -34,3 +34,9 @@ def test_last_seen_short_is_one_style(monkeypatch):
         assert tracking.last_seen_short("42", now) == text
     monkeypatch.setattr(tracking, "get_activity", lambda _cid: {})
     assert tracking.last_seen_short("42", now) == "не заходил"
+
+
+def test_users_screen_shows_todays_activity_and_spend():
+    msg = ui.users({"total": 4, "active_7d": 2, "new_7d": 0, "with_notifications": 4},
+                   [("🟢", "Vladimir", "сегодня")], 1, today="1 из 4 · ИИ 31 запрос · 34 тыс. токенов")
+    assert "Пользователи · 4\n\nСегодня: 1 из 4 · ИИ 31 запрос · 34 тыс. токенов\n\n🟢 Vladimir" in msg.text

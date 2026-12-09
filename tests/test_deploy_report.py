@@ -33,23 +33,7 @@ def _fake_commit(monkeypatch, sha="a1b2c3d", subject="fix: починить по
     from datetime import datetime
 
     committed = datetime(2026, 10, 6, 15, 42, tzinfo=deploy_report.config.TZ)
-    started = datetime(2026, 10, 6, 15, 45, tzinfo=deploy_report.config.TZ)
     monkeypatch.setattr(deploy_report, "_COMMIT", {"sha": sha, "committed_at": committed, "subject": subject})
-    monkeypatch.setattr(deploy_report, "_STARTED_AT", started)
-
-
-def test_version_line_shows_commit_and_start_time(monkeypatch):
-    _fake_commit(monkeypatch)
-
-    assert deploy_report.version_line() == (
-        "v1.16.243 · a1b2c3d · коммит 06.10 15:42 · запущен 06.10 15:45"
-    )
-
-
-def test_version_line_without_git_still_shows_version(monkeypatch):
-    monkeypatch.setattr(deploy_report, "_COMMIT", {})
-
-    assert deploy_report.version_line().startswith("v1.16.243 · запущен ")
 
 
 def test_deploy_report_is_sent_once_per_commit(monkeypatch):
