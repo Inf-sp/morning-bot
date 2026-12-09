@@ -373,7 +373,19 @@ class MenuCleanupBot(ExtBot):
 
     async def _post(self, endpoint, data=None, *, api_kwargs=None, **kwargs):
         data = {**(data or {}), **(api_kwargs or {})}
+        # Правку и отправку считаем, только когда Telegram их принял («not modified» — экран уже такой же): по
+        # счётчикам роутер решает, встал ли новый экран на место, — неудачная правка (фото, удалённое сообщение) не
+        # должна выглядеть как новый экран.
+        try:
+            result = await self._deliver(endpoint, data, **kwargs)
+        except BadRequest as error:
+            if "not modified" in str(error).casefold():
+                _count_edit(endpoint, data)
+            raise
         _count_edit(endpoint, data)
+        return result
+
+    async def _deliver(self, endpoint, data, **kwargs):
         if "reply_markup" in data:
             data["reply_markup"] = _without_home_settings(data["reply_markup"], data.get("chat_id"))
         start = _button_level if _buttons_enhanced else 0

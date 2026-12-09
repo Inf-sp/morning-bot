@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import contextvars
 import logging
 import random
 import re
@@ -118,6 +119,27 @@ def build_off_loop(key, func, *args) -> None:
     loop.run_in_executor(None, guarded, *args).add_done_callback(done)
 
 
+# Нажатие кнопки: сюда StatusManager отмечает «у сценария свой индикатор» — плашка роутера не ставится второй.
+status_marks: contextvars.ContextVar = contextvars.ContextVar("status_marks", default=None)
+# Внутри bot_callbacks._replaced: возврат прежних кнопок ждёт решения, удаляется ли карточка (без мигания).
+pending_restores: contextvars.ContextVar = contextvars.ContextVar("pending_restores", default=None)
+
+
+async def restore_later(restore):
+    """Вернуть прежние кнопки: сразу или после решения _replaced (удалённой карточке кнопки не нужны)."""
+    pending = pending_restores.get()
+    if pending is None:
+        await restore()
+    else:
+        pending.append(restore)
+
+
+def _mark_status():
+    marks = status_marks.get()
+    if marks is not None:
+        marks.append(True)
+
+
 class StatusManager:
     """Редактируемый индикатор ожидания для долгих операций."""
 
@@ -172,6 +194,7 @@ class StatusManager:
     @classmethod
     async def start(cls, bot, cid=None, message=None, text=None, parse_mode=None, stages=None):
         manager = cls(bot, cid=cid, message=message, parse_mode=parse_mode, stages=stages)
+        _mark_status()
         first_text = text or manager.stages[0][1]
         if manager.message is None:
             manager.message = await bot.send_message(chat_id=cid, text=first_text, parse_mode=parse_mode)
@@ -190,6 +213,7 @@ class StatusManager:
             stages=stages,
             preserve_message=preserve_message,
         )
+        _mark_status()
         # Inline-статус живёт только в кнопке. Раньше обычный режим одновременно
         # заменял текст карточки и добавлял такую же кнопку, из-за чего в чате
         # появлялись две одинаковые строки ожидания.
@@ -209,6 +233,8 @@ class StatusManager:
             if self._stopped.is_set():
                 return
             if self.mode == "inline":
+                if self._finalized or self._content_edit_count() != self._content_edits:
+                    return  # экран уже сменился (результат тренажёра, реакция) — этап не затирает его кнопки
                 await self._edit_loading_button(text)
             else:
                 await self._edit(text)
@@ -234,8 +260,8 @@ class StatusManager:
         try:
             await self.message.edit_text(text, **kwargs)
             return True
-        except Exception:
-            return False
+        except Exception as error:
+            return not_modified(error)
 
     def _content_edit_count(self):
         message = self.message
@@ -256,10 +282,8 @@ class StatusManager:
                 _log.warning("StatusManager.stop: inline status delete failed: %r", e)
         if (self.mode == "inline" and not self._finalized and self.message is not None
                 and (self.preserve_message or not self._inline_replaced)):
-            try:
-                await self.message.edit_reply_markup(reply_markup=self._inline_original_markup)
-            except Exception as e:
-                _log.warning("StatusManager.stop: inline markup restore failed: %r", e)
+            self._finalized = True
+            await restore_later(self._restore_markup)
         if self.mode != "inline" and delete and self.message is not None and not self._finalized:
             _log.debug("StatusManager.stop: deleting message_id=%s cid=%s",
                       getattr(self.message, "message_id", None), self.cid)
@@ -268,15 +292,22 @@ class StatusManager:
             except Exception as e:
                 _log.warning("StatusManager.stop: delete failed: %r", e)
 
+    async def _restore_markup(self):
+        try:
+            await self.message.edit_reply_markup(reply_markup=self._inline_original_markup)
+        except Exception as e:
+            if not not_modified(e):
+                _log.warning("StatusManager: inline markup restore failed: %r", e)
+
     async def replace(self, text, **kwargs):
         await self._cancel()
         if self.mode == "inline":
             photo = self.message is not None and getattr(self.message, "text", None) is None and bool(
                 getattr(self.message, "photo", None))
             if photo and not self.preserve_message and self.bot is not None and self.cid is not None:
-                # Экран с фото текстом не правится — новый экран отдельным сообщением (прежнее убирает роутер).
+                # Экран с фото текстом не правится — новый экран отдельным сообщением. Прежние кнопки фото-карточке
+                # возвращает stop() (плашка не застревает), а если карточку убирает роутер — не возвращает.
                 await self.bot.send_message(chat_id=self.cid, text=text, **kwargs)
-                self._finalized = True
                 return True
             if self.preserve_message and self.bot is not None and self.cid is not None:
                 try:
@@ -287,15 +318,10 @@ class StatusManager:
                         e,
                     )
                 else:
-                    try:
-                        await self.message.edit_reply_markup(reply_markup=self._inline_original_markup)
-                    except Exception as e:
-                        # Результат уже доставлен. Не отправляем его повторно, если
-                        # восстановить старую клавиатуру не удалось.
-                        _log.warning(
-                            "StatusManager.replace(inline): original markup restore failed: %r",
-                            e,
-                        )
+                    # Бот раздела (_InPlaceBot) поставил результат на место этого сообщения — старые кнопки под новый
+                    # экран не возвращаем. Результат отдельным сообщением — прежнему экрану кнопки возвращаем.
+                    if self._content_edit_count() == self._content_edits:
+                        await restore_later(self._restore_markup)
                     self._finalized = True
                     return True
             if await self._edit(text, **kwargs):
@@ -325,7 +351,10 @@ class StatusManager:
             _log.warning("StatusManager.replace(inline): no cid/bot, cid=%s bot=%s", self.cid, self.bot is not None)
             return False
         ok = await self._edit(text, **kwargs)
-        if not ok and self.cid is not None:
+        if ok:
+            self._finalized = True  # статус стал результатом — stop() его не удаляет
+            return True
+        if self.cid is not None:
             await self.bot.send_message(chat_id=self.cid, text=text, **kwargs)
             return True
         return ok
@@ -410,6 +439,17 @@ def ttl_get(namespace: str, key: str, ttl: int):
         _TTL_CACHE.pop((namespace, key), None)
         return None
     return value
+
+def not_modified(error) -> bool:
+    """Telegram ответил «message is not modified»: экран уже такой — это успех, а не повод слать дубль."""
+    return "message is not modified" in str(error or "").casefold()
+
+
+def same_message(sent, message) -> bool:
+    """Ответ встал на место нажатого сообщения (правка через _InPlaceBot) — его нельзя удалять как «прежний экран»."""
+    sent_id = getattr(sent, "message_id", None)
+    return sent_id is not None and sent_id == getattr(message, "message_id", None)
+
 
 FAIL_PAUSE = 600  # внешний сервис не ответил — 10 минут не ждём его таймаут на каждом экране
 

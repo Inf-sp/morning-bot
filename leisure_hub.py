@@ -591,15 +591,17 @@ async def _show(bot, cid, msg, q=None, edit_only=False):
                 disable_web_page_preview=True,
             )
             return True
-        except Exception:
+        except Exception as error:
+            if util.not_modified(error):
+                return True
             _log.debug("_show: ignored error", exc_info=True)
     if edit_only:
         return False
-    await bot.send_message(
+    sent = await bot.send_message(
         chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup,
         disable_web_page_preview=True,
     )
-    if q is not None and getattr(q, "message", None) is not None:
+    if q is not None and getattr(q, "message", None) is not None and not util.same_message(sent, q.message):
         try:
             await q.message.delete()
         except Exception:
@@ -1323,17 +1325,19 @@ async def _show_card(bot, cid, msg, image, q=None):
                 await q.message.edit_text(msg.text, entities=msg.entities, reply_markup=msg.reply_markup,
                                           disable_web_page_preview=True)
             return
-        except Exception:
+        except Exception as error:
+            if util.not_modified(error):
+                return
             _log.debug("premieres: edit in place failed", exc_info=True)
     try:
         if not image:
             raise ValueError("no image")
-        await bot.send_photo(chat_id=cid, photo=image, caption=msg.text, caption_entities=msg.entities,
-                             reply_markup=msg.reply_markup)
+        sent = await bot.send_photo(chat_id=cid, photo=image, caption=msg.text, caption_entities=msg.entities,
+                                    reply_markup=msg.reply_markup)
     except Exception:
-        await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup,
-                               disable_web_page_preview=True)
-    if q is not None:
+        sent = await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities,
+                                      reply_markup=msg.reply_markup, disable_web_page_preview=True)
+    if q is not None and not util.same_message(sent, getattr(q, "message", None)):
         try:
             await q.message.delete()
         except Exception:
