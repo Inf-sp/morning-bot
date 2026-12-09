@@ -202,7 +202,7 @@ def firecrawl_search(query: str, max_results: int = 5, *, topic: str = "general"
     try:
         payload = {"query": query, "limit": max_results}
         r = requests.post(
-            "https://api.firecrawl.dev/v1/search",
+            "https://api.firecrawl.dev/v2/search",
             json=payload,
             headers={"Authorization": f"Bearer {config.FIRECRAWL_API_KEY}"},
             timeout=tracking.bounded_timeout(18),
@@ -214,6 +214,8 @@ def firecrawl_search(query: str, max_results: int = 5, *, topic: str = "general"
             _log.warning("firecrawl_search failed: HTTP %s", r.status_code)
             return []
         data = r.json().get("data") or []
+        if isinstance(data, dict):  # v2: {"web": [...], "news": [...], "images": [...]}
+            data = [*(data.get("web") or []), *(data.get("news") or [])]
         return [{
             "title": row.get("title", ""),
             "url": row.get("url", ""),
@@ -225,7 +227,7 @@ def firecrawl_search(query: str, max_results: int = 5, *, topic: str = "general"
                 row.get("date") or row.get("published_date")
                 or row.get("publishedAt") or ""
             ),
-        } for row in data if isinstance(row, dict)]
+        } for row in data if isinstance(row, dict)][:max_results]
     except Exception as e:
         api_usage.record_request("firecrawl", ok=False, error=type(e).__name__)
         _log.warning("firecrawl_search failed: %s", str(e)[:120])
