@@ -128,6 +128,17 @@ _DICT_PENDING_PROFILE_FIELD = "dictionary_pending_analysis"
 # После стольких однозначных отказов AI запрос убирается из очереди (~30 мин).
 
 
+def _analysis_lang(value, raw_user_term, lang_hint):
+    """Язык записи. Подсказка — лишь экран, откуда добавляют: «drew» из нидерландского словаря — английское слово,
+    и модель так и говорит — оно идёт в английский словарь. Русский ввод переводится на язык подсказки."""
+    detected = str(value.get("lang") or "").casefold() if isinstance(value, dict) else ""
+    if _CYRILLIC_RE.search(str(raw_user_term or "")) and lang_hint in ("nl", "en"):
+        return lang_hint
+    if detected in ("nl", "en"):
+        return detected
+    return lang_hint if lang_hint in ("nl", "en") else detected
+
+
 def _dictionary_analysis_result_is_usable(value, raw_user_term, lang_hint):
     """Не принимает формально полный, но грамматически противоречивый разбор.
 
@@ -136,7 +147,7 @@ def _dictionary_analysis_result_is_usable(value, raw_user_term, lang_hint):
     """
     if not _usable_analysis_result(value):
         return False
-    lang = lang_hint if lang_hint in ("nl", "en") else str(value.get("lang") or "").casefold()
+    lang = _analysis_lang(value, raw_user_term, lang_hint)
     pos = canonical_part_of_speech(value)
     if pos not in {
         "прилагательное", "глагол", "существительное", "местоимение",
@@ -675,7 +686,9 @@ def _dictionary_analysis_prompt(raw_user_term, lang_hint, avoid_translations, re
                 'английский перевод: "Уверенность" → "confidence", НИКОГДА не транслитерацию.\n'
             )
     elif lang_hint in ("nl", "en"):
-        language_line = f"Подсказка языка: {_lang_title(lang_hint)} ({lang_hint})."
+        language_line = (f"Подсказка языка: {_lang_title(lang_hint)} ({lang_hint}) — это экран, откуда добавляют. "
+                         "Если слово явно из другого языка (nl/en), верни его настоящий lang, не подгоняй под "
+                         "подсказку; слово есть в обоих языках — бери подсказку.")
         russian_source_rule = ""
     else:
         language_line = "Язык не подсказан — определи его сам по слову."
@@ -927,7 +940,7 @@ async def _normalize_dict_entry_full(
         d["needs_confirmation"] = False
     if not isinstance(d, dict) or not d.get("ok"):
         return None
-    lang = lang_hint if lang_hint in ("nl", "en") else ("en" if d.get("lang") == "en" else "nl")
+    lang = _analysis_lang(d, raw_user_term, lang_hint) or "nl"
     analyzed_term = re.sub(r"\s+", " ", str(d.get("term") or "").strip())
     translation = re.sub(r"\s+", " ", str(d.get("translation") or "").strip())
     if _contains_suspicious_analysis_text(translation):

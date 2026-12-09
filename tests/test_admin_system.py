@@ -552,23 +552,23 @@ def test_admin_home_says_what_to_fix_and_folds_quiet_services(monkeypatch):
     asyncio.run(admin.send_home(bot, "42"))
     text = bot.sent[0]["text"]
     assert text.startswith("🛠️ Админ · ⚠️")
-    assert "Сервер: диск 14% · память 35%\n\n⚠️ Нужно внимание:\n• Groq — ключ не принимается: обнови GROQ_API_KEY" in text
+    assert "Сервер и данные: диск 14% · память 35%\n\n⚠️ Нужно внимание:\n• Groq — ключ не принимается: обнови GROQ_API_KEY" in text
     assert bot.sent[0]["reply_markup"].inline_keyboard[0][0].text == "⚠️ Ошибки · 2"
 
 
 def test_compact_rows_fold_green_data_services_but_keep_limits_and_problems(monkeypatch):
     import service_monitor
     rows = {"openweather": "🟢 OpenWeather · Погода · 29 сегодня", "tavily": "🟢 Tavily · Поиск · 983/1 000 осталось",
-            "tmdb": "🟢 TMDB · Кино · 1 748 сегодня", "ns": "🟡 NS · Поезда · сервис не ответил"}
+            "tmdb": "🟢 TMDB · Кино · 1 748 сегодня", "pexels": "🟢 Pexels · Фото · 2 400/25 000 осталось", "ns": "🟡 NS · Поезда · сервис не ответил"}
     monkeypatch.setattr(service_monitor, "_DATA_SERVICES", tuple(rows))
     monkeypatch.setattr(service_monitor, "_AI_SERVICES", ())
     monkeypatch.setattr(service_monitor, "_load", lambda: {"services": {}})
     monkeypatch.setattr(service_monitor.provider_runtime, "get_state", lambda _service: {"status": "ok"})
     monkeypatch.setattr(service_monitor, "_safe_row", lambda service, _state: rows[service])
     assert service_monitor.rows(compact=True) == [
-        "AI", "Данные", "🟢 Работают: OpenWeather, Tavily 983/1 000, TMDB",
+        "AI", "Данные", "🟢 Работают: OpenWeather, Tavily, TMDB, Pexels 2 400/25 000",
         "🟡 С перебоями: NS (сервис не ответил)"]
-    assert len(service_monitor.rows()) == 6  # полный вид — как раньше
+    assert len(service_monitor.rows()) == 7  # полный вид — как раньше
 
 
 def test_compact_rows_group_ai_by_status_in_role_order(monkeypatch):
@@ -789,3 +789,10 @@ def test_admin_builds_only_leisure_main_screen(monkeypatch):
     assert steps == ["expire", "movie", ("series", True), "music"]  # только главный экран, не весь Досуг
     assert ("✅ 🍿 Главный экран Досуга — собрано: фильм 1 · сезонов 2 · альбомов 1; записей 63 · сериалов найдено 14 · "
             "сезонов с датой 2 · сбоев TMDb 0") in bot.sent[0]["text"]
+
+
+def test_quota_shown_only_when_almost_used_up():
+    import service_monitor
+    assert service_monitor._quota_low("80/1 000")
+    assert not service_monitor._quota_low("918/1 000")
+    assert not service_monitor._quota_low("")
