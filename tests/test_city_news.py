@@ -70,3 +70,37 @@ def test_nothing_found_or_already_sent_sends_nothing(monkeypatch):
     monkeypatch.setattr(city_news, "_sent_recently", lambda _cid, _key: True)
     assert asyncio.run(city_news.send(Bot(), "42")) is False
     assert sent == []
+
+
+def test_tags_are_kept_only_from_the_known_list(monkeypatch):
+    found = _extract(monkeypatch, [
+        {"name": "Café Zuid", "about": "грузинское кафе", "status": "opened", "month": "2026-03",
+         "url": PAGE["url"], "evidence": "Café Zuid opened in March 2026", "tags": ["Georgian", "lgbt", "spaceship"]}])
+
+    assert found["opened"][0]["tags"] == ["georgian", "lgbt"]
+
+
+def test_own_interests_first_then_the_rest():
+    places = [{"name": "Shop", "tags": ["shop"]}, {"name": "Queer Bar", "tags": ["bar", "lgbt"]},
+              {"name": "Khachapuri", "tags": ["georgian"]}, {"name": "Museum", "tags": ["history"]}]
+
+    shown, matched = city_news.for_user(places, {"lgbt", "georgian"}, limit=3)
+
+    assert [p["name"] for p in shown] == ["Queer Bar", "Khachapuri", "Shop"]
+    assert matched == 2
+
+
+def test_no_match_softens_to_the_general_list():
+    places = [{"name": "Shop", "tags": ["shop"]}, {"name": "Museum", "tags": []}]
+
+    shown, matched = city_news.for_user(places, {"lgbt"})
+
+    assert [p["name"] for p in shown] == ["Shop", "Museum"] and matched == 0
+
+
+def test_interests_come_from_cuisines_and_read_themes(monkeypatch):
+    import settings
+    monkeypatch.setattr(settings, "cuisines", lambda _cid: ["georgian"])
+    monkeypatch.setattr(settings, "get", lambda _cid, key, default=None: ["lgbt", "design"])
+
+    assert city_news.interests("42") == {"georgian", "lgbt", "design", "art", "shop"}
