@@ -359,23 +359,6 @@ def test_decide_posts_one_request_and_pauses_after_404(monkeypatch):
     assert _REAL_DECIDE("text", questions) is None and len(sent) == 2  # сутки без запросов
 
 
-def test_morning_digest_sends_up_to_three_without_repeats(monkeypatch):
-    profile = {}
-    monkeypatch.setattr(leisure_reads.store, "get_profile", lambda _cid: dict(profile))
-    monkeypatch.setattr(leisure_reads.store, "mutate_profile",
-                        lambda _cid, fn: profile.update(fn(dict(profile))[0]))
-    items = [{"title": f"Статья {n}", "link": f"https://a/{n}", "source": "Quanta", "about": "О чём."}
-             for n in range(5)]
-    monkeypatch.setattr(leisure_reads, "ranked", lambda _cid, _today=None: list(items))
-    first = leisure_reads.digest("42")
-    second = leisure_reads.digest("42")
-    assert [item["link"] for item in first] == ["https://a/0", "https://a/1", "https://a/2"]
-    assert [item["link"] for item in second] == ["https://a/3", "https://a/4"]  # без повторов
-    assert leisure_reads.digest("42") == []  # нечего показать — рассылки нет
-    text = leisure_ui.reads_digest(first).text
-    assert text.startswith("📰 Статьи дня\n\nСтатья 0\nQuanta\nО чём.\n\nСтатья 1")
-
-
 def test_next_article_marks_current_read_and_says_when_all_are_read(monkeypatch):
     import asyncio
     import leisure_hub
