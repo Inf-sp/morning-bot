@@ -24,6 +24,8 @@ import tracking
 
 _log = logging.getLogger(__name__)
 _GEMINI_RATE_LOCK = threading.Lock()
+_GEMINI_RESERVED = []  # начало запросов Gemini, ещё не учтённых в api_usage (идут или ждут слот)
+_GEMINI_PER_MINUTE, _GEMINI_WINDOW = 4, 60
 # Groq бесплатно ограничивает запросы в минуту: фоновые запросы (ночной прогрев) идут не чаще раза в
 # _GROQ_BACKGROUND_GAP секунд, чтобы пачка не ловила 429; живые запросы не ждут, но отметка общая.
 _GROQ_PACE_LOCK = threading.Lock()
@@ -1076,17 +1078,28 @@ def _gen_gemini(prompt, max_tokens, temperature, response_mode: ResponseMode = "
             generation_config["responseJsonSchema"] = _schema_for(provider)
     payload = {"contents": [{"parts": [{"text": prompt}]}],
                "generationConfig": generation_config}
-    # A background request may hold the lock for up to a minute; a live call
-    # must not wait past its own deadline and falls back instead.
+    # Lock держится только на выборе слота (4 запроса в минуту), а пауза и сам POST — без него: живой запрос не
+    # ждёт чужой фоновый POST до 50 с. Слот записывается в _GEMINI_RESERVED до конца запроса — пока ответ не
+    # учтён в api_usage, параллельные вызовы видят его занятым.
     remaining = _remaining_seconds()
     if not _GEMINI_RATE_LOCK.acquire(timeout=-1 if remaining is None else max(0.0, remaining - 0.2)):
         raise _deadline_error()
     try:
-        wait = api_usage.seconds_until_gemini_slot(limit=4, window=60)
+        now = time.time()
+        planned = [start for start in _GEMINI_RESERVED if start > now - _GEMINI_WINDOW]
+        free = _GEMINI_PER_MINUTE - len(planned)
+        wait = (api_usage.seconds_until_gemini_slot(limit=free, window=_GEMINI_WINDOW) if free > 0
+                else min(planned) + _GEMINI_WINDOW - now)
         if wait > 0:
             remaining = _remaining_seconds()
             if remaining is not None and wait >= max(0.0, remaining - 0.2):
                 raise _deadline_error()
+        slot = now + max(0.0, wait)
+        _GEMINI_RESERVED.append(slot)
+    finally:
+        _GEMINI_RATE_LOCK.release()
+    try:
+        if wait > 0:
             time.sleep(wait)
         t0 = time.time()
         r = _post(
@@ -1094,7 +1107,9 @@ def _gen_gemini(prompt, max_tokens, temperature, response_mode: ResponseMode = "
             {"x-goog-api-key": config.GEMINI_API_KEY}, payload, 30, provider,
             timeout_cap=_GEMINI_HEAVY_TIMEOUT if int(max_tokens or 0) > _GEMINI_HEAVY_TOKENS else 5)
     finally:
-        _GEMINI_RATE_LOCK.release()
+        with _GEMINI_RATE_LOCK:
+            if slot in _GEMINI_RESERVED:
+                _GEMINI_RESERVED.remove(slot)
     data = r.json()
     usage = data.get("usageMetadata") or data.get("usage_metadata") or {}
     input_tokens = int(usage.get("promptTokenCount") or usage.get("prompt_token_count") or 0)
