@@ -2,6 +2,8 @@
 import os
 from datetime import date, datetime
 
+import pytest
+
 os.environ.setdefault("TELEGRAM_TOKEN", "test-token")
 os.environ.setdefault("GEMINI_API_KEY", "test-key")
 
@@ -11,6 +13,26 @@ import leisure_reads
 from ui import leisure as leisure_ui
 
 _REAL_DECIDE = ai.decide  # conftest отключает Decisions API; здесь проверяется сам вызов
+
+
+@pytest.fixture(autouse=True)
+def _isolated_translations(monkeypatch):
+    """Общий кэш переводов — свой у каждого теста; у статей есть картинка (иначе их не переводим)."""
+    cache = {}
+    real_load, real_mutate = leisure_reads.store._load, leisure_reads.store.mutate_kv
+
+    def load(key, *args, **kwargs):
+        return cache.get(key) if key == config.READS_RU_KEY else real_load(key, *args, **kwargs)
+
+    def mutate_kv(key, change, *args, **kwargs):
+        if key != config.READS_RU_KEY:
+            return real_mutate(key, change, *args, **kwargs)
+        cache[key], result = change(cache.get(key))
+        return result
+
+    monkeypatch.setattr(leisure_reads.store, "_load", load)
+    monkeypatch.setattr(leisure_reads.store, "mutate_kv", mutate_kv)
+    monkeypatch.setattr(leisure_reads, "_image", lambda _link, _summary="": "https://img.example/a.jpg")
 
 
 def _profile(monkeypatch):
@@ -111,7 +133,7 @@ def test_old_day_set_is_rebuilt_with_a_teaser_and_the_same_articles(monkeypatch)
     prompts = []
     teaser = "Чёрные дыры росли быстрее, чем допускают модели. Новые наблюдения подсказывают почему."
     monkeypatch.setattr(leisure_reads.ai, "llm_json", lambda prompt, *_a, **_k: prompts.append(prompt) or {
-        "items": [{"id": 0, "about": teaser}]})
+        "items": [{"id": 0, "title": "Как растут чёрные дыры", "about": teaser}]})
 
     assert leisure_reads.current("42", now.date()) is None  # старый вид не показывается — хаб пересоберёт фоном
     entry = leisure_reads.build("42", now)
@@ -381,3 +403,20 @@ def test_next_article_marks_current_read_and_says_when_all_are_read(monkeypatch)
     assert first in profile["hub_reads"]["read"] and len(leisure_reads.ranked("42")) == 1
     asyncio.run(leisure_hub.read_done(None, "42", "0"))
     assert "Все статьи на сегодня прочитаны" in shown[-1]
+
+
+def test_translation_is_shared_between_users_and_skips_articles_without_image(monkeypatch):
+    asked = []
+    monkeypatch.setattr(leisure_reads.ai, "llm_json", lambda prompt, *_a, **_k: asked.append(prompt) or {
+        "items": [{"id": 0, "title": "Как растут чёрные дыры", "about": "Они растут быстрее моделей."}]})
+    item = {"title": "How Black Holes Grow Up", "link": "https://q.example/bh", "summary": ""}
+
+    first = leisure_reads._texts_ru([item])
+    second = leisure_reads._texts_ru([item])  # другой пользователь, та же статья — из общего кэша
+
+    assert first == second and first["https://q.example/bh"]["title"] == "Как растут чёрные дыры"
+    assert len(asked) == 1
+    assert not leisure_reads._worth_translating({**item, "image": ""})  # без картинки статью не покажем
+    assert not leisure_reads._worth_translating({"title": "Register now for our webinar",
+                                                 "image": "https://img.example/a.jpg"})
+    assert leisure_reads._worth_translating({**item, "image": "https://img.example/a.jpg"})

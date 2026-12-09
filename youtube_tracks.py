@@ -114,37 +114,6 @@ def _similarity(wanted: str, candidate: str) -> float:
     return score
 
 
-def _video_score(item: dict, track: str, artist: str) -> float:
-    snippet = item.get("snippet") if isinstance(item, dict) else {}
-    title = _norm((snippet or {}).get("title"))
-    channel = _norm((snippet or {}).get("channelTitle"))
-    wanted_track, wanted_artist = _norm(track), _norm(artist)
-    if not title or not wanted_track:
-        return 0.0
-    score = _similarity(wanted_track, title) * 0.7
-    score += max(_similarity(wanted_artist, title), _similarity(wanted_artist, channel)) * 0.3
-    lowered = f" {title} "
-    if " official " in lowered or " audio " in lowered or " topic " in f" {channel} ":
-        score += 0.05
-    if any(marker in lowered for marker in _UNWANTED_MARKERS):
-        score -= 0.25
-    return score
-
-
-def _best_video_url(items, track: str, artist: str) -> str:
-    candidates = []
-    for item in items or []:
-        video_id = str(((item or {}).get("id") or {}).get("videoId") or "").strip()
-        if _VIDEO_ID_RE.fullmatch(video_id):
-            candidates.append((_video_score(item, track, artist), video_id))
-    if not candidates:
-        return ""
-    score, video_id = max(candidates)
-    if score < 0.68:
-        return ""
-    return _youtube_music_url(video_id)
-
-
 def _timeout() -> float:
     timeout = 6.0
     try:
@@ -195,34 +164,6 @@ def _api(url, params) -> list | None:
         return None
     record(True, headers=response.headers)
     return items
-
-
-def find_track_url(track: str, artist: str) -> str:
-    """Возвращает точную ссылку YouTube Music или пустую строку при сомнении."""
-    if not config.YOUTUBE_API_KEY:
-        return ""
-    key = _cache_key(track, artist)
-    if not key.strip(" |"):
-        return ""
-    cached = _cache_get(key)
-    if cached is not None:
-        return cached
-    # The lock also prevents a burst of one API lookup per chat after a deploy.
-    with _CACHE_LOCK:
-        cached = _cache_get(key)
-        if cached is not None:
-            return cached
-        items = _search({
-            "q": f"{artist} {track} official audio",
-            "type": "video",
-            "videoCategoryId": "10",
-            "maxResults": 5,
-        })
-        if items is None:
-            return ""
-        url = _best_video_url(items, track, artist)
-        _cache_set(key, url)
-        return url
 
 
 _TRAILER_MARKERS = ("trailer", "teaser", "трейлер")

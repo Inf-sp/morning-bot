@@ -140,14 +140,13 @@ NOTIF_TIMES = {
     "weekend_events":  ("10:00", _slots(*NOTIF_PARTS["weekend_events"])),
     "week_holidays":   ("10:00", _slots(*NOTIF_PARTS["week_holidays"])),  # по понедельникам
     "seasons":         ("18:00", _slots(*NOTIF_PARTS["seasons"])),  # за неделю до сезона сериала из фильмотеки
-    "holidays":        ("18:00", ("18:00",)),  # накануне праздника или местного события
     "trip_day":        ("08:00", _slots(*NOTIF_PARTS["trip_day"])),
 }
 _NOTIF_TITLES = {
     "weather_warn": "Погодное предупреждение", "daily_words": "Обучение языку",
     "evening_weather": "План на завтра",
     "weekend_events": "Концерты недели", "ns_disruptions": "Поезда NS",
-    "flight_deals": "Дешёвые билеты", "holidays": "Праздники и концерты",
+    "flight_deals": "Дешёвые билеты",
     "week_holidays": "Праздники и мероприятия", "trip_day": "План дня в отпуске", "seasons": "Новые сезоны",
 }
 
@@ -258,7 +257,7 @@ def next_notification(cid, now=None) -> str:
     best = None
     for kind in NOTIF_TIMES:
         # Предупреждение, праздники накануне, недельные праздники и новые сезоны приходят, только когда есть о чём сказать.
-        if (kind in ("weather_warn", "holidays", "week_holidays", "seasons") or not notification_available(cid, kind)
+        if (kind in ("weather_warn", "week_holidays", "seasons") or not notification_available(cid, kind)
                 or not notif_on(cid, kind)
                 or notification_paused(cid, kind)):
             continue
@@ -288,8 +287,6 @@ def user_notif_label(cid, kind) -> str:
     time_label = notif_time(cid, kind)
     if kind == "weather_warn":
         time_label += f" и накануне {WARN_TOMORROW_TIME}, если есть повод"
-    elif kind == "holidays":
-        time_label = f"накануне {time_label}"
     elif kind == "weekend_events":
         time_label = f"анонсы, обзор в пт · {time_label}"
     elif kind == "week_holidays":
@@ -309,7 +306,7 @@ def notif_on(cid, kind):
     # До появления переключателя погодные предупреждения приходили всем.
     # Сохраняем это поведение для старых профилей, пока пользователь сам их
     # не отключит.
-    if kind in ("weather_warn", "ns_disruptions", "holidays", "trip_day", "week_holidays",
+    if kind in ("weather_warn", "ns_disruptions", "trip_day", "week_holidays",
                 "seasons"):  # план дня в отпуске — тоже
         # Сбои NS включены по умолчанию: без города в Нидерландах они всё равно молчат.
         return True
@@ -661,8 +658,6 @@ async def _send_scheduled_notification(bot, cid, kind):
     elif kind == "flight_deals":
         import flight_deals
         await flight_deals.check_user(bot, cid)
-    elif kind == "holidays":
-        return  # праздники, события и концерты накануне — теперь в «Плане на завтра»
     elif kind == "week_holidays":
         await send_week_holidays(bot, cid)
     elif kind == "seasons":

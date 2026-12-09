@@ -1263,23 +1263,20 @@ def guide(cid) -> dict:
 2) phrases — {days} разных коротких фраз на этом языке, которые реально пригодятся путешественнику (вежливость,
    кафе, магазин, транспорт, дорога, отель, помощь, знакомство): text, ru — естественный перевод,
    say — произношение русскими буквами. Без повторов.
-3) situations — {_SITUATIONS_TOTAL} ситуаций поездки: приветствие и вежливость, в кафе, в магазине, транспорт,
-   как пройти, в отеле, помощь и здоровье, разговор с местными. Для каждой: title — по-русски строчными
-   («в кафе»), phrases — 3 фразы {{text, ru, say}}.
-4) language_fact — один короткий интересный и проверяемый факт об этом языке по-русски.
-5) tips — памятка путешественнику по-русски, только общеизвестные проверяемые факты, не уверен — пустая строка:
+3) language_fact — один короткий интересный и проверяемый факт об этом языке по-русски.
+4) tips — памятка путешественнику по-русски, только общеизвестные проверяемые факты, не уверен — пустая строка:
    emergency — единый экстренный номер («112» или «10111 — полиция, 10177 — скорая»), plugs — тип розеток и
    напряжение («тип M, 230 В»), tipping — чаевые («10–15% в кафе»), water — можно ли пить воду из-под крана.
-6) cuisine_ru — прилагательное кухни страны с заглавной буквы, как «Южноафриканская»; cuisine_intro — одно-два
+5) cuisine_ru — прилагательное кухни страны с заглавной буквы, как «Южноафриканская»; cuisine_intro — одно-два
    коротких предложения по-русски о характере этой кухни и за что её любят, без воды, только верное по сути.
-7) languages_ru — перевод названий языков из списка на русский, строчными: {{"Afrikaans": "африкаанс"}}.
+6) languages_ru — перевод названий языков из списка на русский, строчными: {{"Afrikaans": "африкаанс"}}.
 JSON: {{"language_ru":"","language_code":"","cuisine_ru":"","cuisine_intro":"","languages_ru":{{}},
 "phrases":[{{"text":"","ru":"","say":""}}],
-"situations":[{{"title":"","phrases":[{{"text":"","ru":"","say":""}}]}}],
 "language_fact":"","tips":{{"emergency":"","plugs":"","tipping":"","water":""}}}}
 """
     try:
-        data = ai.llm_json(prompt, 6000, tier="cheap", module="vacation",
+        # Ситуаций в промпте нет: фразы дня — travel_phrases, ситуации почти не показывались (до 6000 токенов зря).
+        data = ai.llm_json(prompt, 4500, tier="cheap", module="vacation",
                            fallback_allowed=True, privacy_level="public")
     except Exception:
         _log.warning("vacation guide AI failed cid=%s", cid, exc_info=True)
@@ -1489,7 +1486,7 @@ def replaces_learning(cid) -> bool:
         return False
     found = guide(cid)
     code = found.get("language_code") or ""
-    return bool(found.get("situations")) and bool(code) and code not in ("ru", store.get_learning_language(cid) or "")
+    return bool(found.get("phrases") or found.get("situations")) and bool(code) and code not in ("ru", store.get_learning_language(cid) or "")
 
 
 _PHRASES_PER_DAY = 3  # на экране — 3 фразы дня

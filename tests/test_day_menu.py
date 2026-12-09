@@ -718,7 +718,7 @@ def test_dish_of_day_base_is_clean_for_every_cuisine():
         assert sum("dinner" in d["meals"] for d in dishes) >= 14 and sum("breakfast" in d["meals"] for d in dishes) >= 5
         for dish in dishes:
             name = dish["name"]
-            assert day_menu._RUSSIAN_NAME_RE.fullmatch(name), name  # только русские буквы: без «Бурі»
+            assert _re.fullmatch(r"[А-ЯЁа-яё][А-ЯЁа-яё\s-]*", name), name  # только русские буквы: без «Бурі»
             assert not dish["original"] or _re.fullmatch(r"[A-Za-zÀ-ÿĀ-ž\s'’-]+", dish["original"]), name
             assert day_menu.short_how(dish["how"]) == dish["how"], name  # до 4 предложений и 480 символов
             assert day_menu.dish_numbers(dish) == {"minutes": dish["minutes"], "kcal": dish["kcal"]}, name
