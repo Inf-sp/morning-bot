@@ -36,7 +36,7 @@ def fetch(lat, lon, network=True) -> dict | None:
         return None
     key = f"{float(lat):.2f},{float(lon):.2f}"
     cached = util.ttl_get("air_quality", key, _TTL)
-    if cached is not None or not network:
+    if cached is not None or not network or util.failed_recently("air_quality", key):
         return cached
     params = {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 2,
               "hourly": ",".join(["european_aqi", *(f"{species}_pollen" for species in SPECIES)])}
@@ -48,6 +48,7 @@ def fetch(lat, lon, network=True) -> dict | None:
     except Exception as error:
         api_usage.record_request("open_meteo_air", ok=False, error=type(error).__name__)
         _log.warning("air quality unavailable: %r", error)
+        util.mark_failed("air_quality", key)
         return None
     return util.ttl_set("air_quality", key, data)
 

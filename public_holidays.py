@@ -87,6 +87,9 @@ def _year_holidays(year, cc):
     cached = util.ttl_get("nager_holidays", key, _TTL_SECONDS)
     if cached is not None:
         return cached
+    saved = list((store._load(config.PUBLIC_HOLIDAYS_KEY) or {}).get(key) or [])
+    if util.failed_recently("nager_holidays", key):
+        return saved
     try:
         response = requests.get(_URL.format(year=year, cc=cc), timeout=_TIMEOUT_SECONDS)
         response.raise_for_status()
@@ -94,7 +97,8 @@ def _year_holidays(year, cc):
     except Exception as error:
         _log.warning("Nager.Date unavailable cc=%s year=%s: %r", cc, year, error)
         # Список праздников на год не меняется: прежний сохранённый ответ — надёжный резерв.
-        return list((store._load(config.PUBLIC_HOLIDAYS_KEY) or {}).get(key) or [])
+        util.mark_failed("nager_holidays", key)
+        return saved
     holidays = [
         {"date": str(row.get("date") or ""), "local": str(row.get("localName") or "").strip(),
          "name": str(row.get("name") or "").strip()}

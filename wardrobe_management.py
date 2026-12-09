@@ -279,7 +279,7 @@ async def send_fit_check(bot, cid, items):
     import asyncio
     import wardrobe_stylist
     w = store.load_wardrobe(cid)
-    facts = _wardrobe.fit_check(w, items[0])
+    facts = await asyncio.to_thread(_wardrobe.fit_check, w, items[0])
     closet = [{**item, "zone": zone} for zone, _sub, item in _flat_wardrobe_items(w)]
     answer = await asyncio.to_thread(wardrobe_stylist.fit_verdict, items[0], facts, closet)
     check = _wardrobe.checked_fit_verdict(answer, facts, w, items[0])

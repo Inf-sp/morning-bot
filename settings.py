@@ -619,7 +619,7 @@ async def send_weather_warn_tomorrow(bot, cid):
     import weather_warn as _ww
     s = store.get_settings(cid)
     data = await asyncio.to_thread(_w.fetch_weather, s["lat"], s["lon"], 2)
-    msg = _ww.build_warning(data, cid, tomorrow=True)
+    msg = await asyncio.to_thread(_ww.build_warning, data, cid, tomorrow=True)  # MeteoAlarm и воздух — сеть
     if msg is not None:
         await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=notification_markup(
             "weather_warn", [[InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")]]))
@@ -632,7 +632,7 @@ async def _send_scheduled_notification(bot, cid, kind):
         import weather_warn as _ww
         s = store.get_settings(cid)
         data = await asyncio.to_thread(_w.fetch_weather, s["lat"], s["lon"], 2)
-        msg = _ww.build_warning(data, cid)
+        msg = await asyncio.to_thread(_ww.build_warning, data, cid)  # MeteoAlarm и воздух — не в event loop
         # Тихий день без значимых погодных факторов — ничего не отправляем.
         if msg is not None:
             kb = notification_markup("weather_warn", [[

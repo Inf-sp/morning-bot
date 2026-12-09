@@ -571,14 +571,11 @@ async def swap_item(bot, cid, index, q=None):
     weather_ctx, flags = await asyncio.to_thread(_wear_weather, store.get_settings(cid), cid)
     styles = _settings.wardrobe_styles(cid)
     tried = (cached.get("swapped") or {}).get(str(current[index].get("zone")), [])
-    new = swap_choice(w, current, index, weather_ctx, store.get_wardrobe_history(cid),
-                      _settings.wardrobe_prefs_context(cid), styles, tried)
+    new = await asyncio.to_thread(swap_choice, w, current, index, weather_ctx, store.get_wardrobe_history(cid),
+                                  _settings.wardrobe_prefs_context(cid), styles, tried)
     if new is None:
-        if q is not None:
-            try:
-                await q.answer("Другой подходящей вещи под эту погоду нет", show_alert=False)
-            except Exception:
-                pass
+        import ack
+        await ack.notice(bot, cid, "Другой подходящей вещи под эту погоду нет.")
         return
     best_sorted = sorted([*current[:index], new, *current[index + 1:]], key=outfit_display_order)
     look_data = _look_data(cid, w, best_sorted, weather_ctx, flags, styles)
@@ -621,11 +618,14 @@ async def _build_studio(cid, occasion):
     history = store.get_wardrobe_history(cid)
     day_ids = (_get_cached_look(cid) or {}).get("item_ids") or []
     # Кандидатов вдвое больше, чем для образа дня: образам есть из чего быть по-настоящему разными.
-    outfits = top_outfits(w, weather_ctx, history, style_block, selected_styles=selected_styles, occasion=occasion,
-                          previous_item_ids=day_ids if occasion == "daily" else None, limit=_OCCASION_POOL)
+    # Перебор сочетаний — CPU: в потоке, чтобы кнопки других не ждали.
+    outfits = await asyncio.to_thread(
+        top_outfits, w, weather_ctx, history, style_block, selected_styles=selected_styles, occasion=occasion,
+        previous_item_ids=day_ids if occasion == "daily" else None, limit=_OCCASION_POOL)
     if not outfits and occasion == "daily" and day_ids:
-        outfits = top_outfits(w, weather_ctx, history, style_block, selected_styles=selected_styles, occasion=occasion,
-                              limit=_OCCASION_POOL)
+        outfits = await asyncio.to_thread(
+            top_outfits, w, weather_ctx, history, style_block, selected_styles=selected_styles, occasion=occasion,
+            limit=_OCCASION_POOL)
     if not outfits:
         return None
     looks = wardrobe_occasions.studio_sequence(outfits[0], outfits)
@@ -833,7 +833,8 @@ async def send_looks(bot, cid, status=None, kb=None, previous_item_ids=None,
         next_index = (selected_styles.index(previous_style) + 1) % len(selected_styles)
         selected_styles = [selected_styles[next_index]]
     wardrobe_history = store.get_wardrobe_history(cid)
-    outfits = top_outfits(
+    outfits = await asyncio.to_thread(  # перебор сочетаний — CPU, не в event loop
+        top_outfits,
         w, weather_ctx, wardrobe_history, style_block,
         previous_item_ids=previous_item_ids,
         selected_styles=selected_styles,
@@ -1270,8 +1271,9 @@ async def send_wear_with(bot, cid, item_id, q=None):
         await bot.send_message(chat_id=cid, text="Этой вещи уже нет в шкафу.", reply_markup=closet_kb())
         return
     weather_ctx, _flags = await asyncio.to_thread(_wear_weather, store.get_settings(cid), cid)
-    matches = wear_with(store.load_wardrobe(cid), item_id, weather_ctx, store.get_wardrobe_history(cid),
-                        _settings.wardrobe_prefs_context(cid), _settings.wardrobe_styles(cid))
+    matches = await asyncio.to_thread(wear_with, store.load_wardrobe(cid), item_id, weather_ctx,
+                                      store.get_wardrobe_history(cid), _settings.wardrobe_prefs_context(cid),
+                                      _settings.wardrobe_styles(cid))
     msg = wardrobe_ui.wear_with_screen(public_item_name(item), [public_item_name(match) for match in matches])
     await rich_delivery.show(bot, cid, msg, reply_markup=_kb([[("⬅️ Назад", f"w_item_{item_id}"),
                                                                  ("#️⃣ Главная", "m_menu")]]), query=q)

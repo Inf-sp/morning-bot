@@ -411,6 +411,18 @@ def ttl_get(namespace: str, key: str, ttl: int):
         return None
     return value
 
+FAIL_PAUSE = 600  # внешний сервис не ответил — 10 минут не ждём его таймаут на каждом экране
+
+
+def failed_recently(namespace: str, key: str) -> bool:
+    """Сервис недавно упал: экраны сразу берут резерв, а не ждут полный таймаут при каждом нажатии."""
+    return ttl_get(f"{namespace}:fail", key, FAIL_PAUSE) is not None
+
+
+def mark_failed(namespace: str, key: str):
+    ttl_set(f"{namespace}:fail", key, True)
+
+
 def ttl_set(namespace: str, key: str, value):
     cache_key = (namespace, key)
     now = time.time()
