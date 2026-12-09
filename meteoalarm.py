@@ -34,6 +34,8 @@ def _feed(cc) -> list | None:
     cached = util.ttl_get("meteoalarm", country, _TTL)
     if cached is not None:
         return cached
+    if util.failed_recently("meteoalarm", country):
+        return None
     started = time.monotonic()
     try:
         response = requests.get(_URL.format(country=country), headers=_HEADERS, timeout=_TIMEOUT)
@@ -42,6 +44,7 @@ def _feed(cc) -> list | None:
     except (requests.RequestException, ValueError) as error:
         api_usage.record_request("meteoalarm", ok=False, error=type(error).__name__, monitor_result=False)
         _log.info("meteoalarm unavailable: %s", type(error).__name__)
+        util.mark_failed("meteoalarm", country)
         return None
     api_usage.record_request("meteoalarm", ok=True, latency_ms=int((time.monotonic() - started) * 1000),
                              monitor_result=False)
