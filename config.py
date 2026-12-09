@@ -188,6 +188,7 @@ GAME_CATALOG_KEY = "game_catalog.json"  # {язык: [загадки AI, про�
 PUBLIC_HOLIDAYS_KEY = "public_holidays.json"  # {cc|год: [праздники]} — резерв при сбое Nager.Date
 WEB_CONCERTS_KEY = "web_concerts.json"  # {cc|понедельник: {ts, events}} — концерты недели из открытых источников
 LOCAL_EVENTS_KEY = "local_events.json"  # {город|cc и afisha|город|cc: {ts, events[{name, about, start, end, url}]}} — неделя
+CITY_NEWS_KEY = "city_news.json"  # {город|CC: {v, ts, opened[], soon[]}} — «Новое в городе», две недели
 ALBUM_NOTES_KEY = "album_notes.json"  # {«артист|альбом»: {ts, value: короткое описание}} — «Новая музыка»
 PREMIERE_FACTS_KEY = "premiere_facts.json"  # {«вид|id|сезон»: {ts, text, source}} — факты о премьере для описания
 PREMIERE_NOTES_KEY = "premiere_notes.json"  # {«вид|id|сезон»: {ts, value: 1–2 предложения}} — лента «Премьеры»

@@ -239,3 +239,41 @@ def city_changed(city, country="", country_code=""):
 
 def location_changed(city, country="", country_code=""):
     return MessageSpec(text=f"Готово. Ты находишься в городе {city}{_country_suffix(country, country_code)}.")
+
+
+_MONTHS_RU = ("январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь",
+              "ноябрь", "декабрь")
+
+
+def _news_month(value, year):
+    """«2026-03» → «март»; другой год — «январь 2027»."""
+    try:
+        y, m = (int(part) for part in str(value)[:7].split("-"))
+        return _MONTHS_RU[m - 1] + ("" if y == year else f" {y}")
+    except (ValueError, IndexError):
+        return ""
+
+
+def city_news(city, flag, year, opened, soon):
+    """«🆕 Новое в Maastricht · 2026 🇳🇱», «**Открылось:**» и «**Скоро откроется:**» пунктами «• Name — что это ·
+    месяц» (название — ссылка на источник), внизу курсивом подсказка."""
+    from ui.builder import MessageBuilder
+
+    b = MessageBuilder()
+    b.title(f"🆕 Новое в {city} · {year}" + (f" {flag}" if flag else ""))
+    for title, places in (("Открылось", opened), ("Скоро откроется", soon)):
+        if not places:
+            continue
+        b.section(f"{title}:")
+        for place in places:
+            b.add("• ")
+            if place.get("url"):
+                b.link(place["name"], place["url"])
+            else:
+                b.add(place["name"])
+            tail = " · ".join(part for part in (place.get("about"), _news_month(place.get("month"), year)) if part)
+            b.add(f" — {tail}" if place.get("about") else (f" · {tail}" if tail else ""))
+            b.newline()
+    b.spacer()
+    b.italic("Нашёл в новостях города — даты лучше проверить перед походом")
+    return b.build_stripped()

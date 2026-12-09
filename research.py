@@ -18,7 +18,7 @@ import provider_runtime
 
 
 _ENGLISH_SEARCH_SCENARIOS = {
-    "concert_specific", "game_releases", "local_events",
+    "concert_specific", "game_releases", "local_events", "city_news",
 }
 _ENGLISH_PLACE_NAMES = {
     "нидерланды": "Netherlands", "алкмар": "Alkmaar", "амстердам": "Amsterdam",
@@ -68,6 +68,7 @@ _TAVILY_SCENARIOS = {
     "concert_specific": {"ttl": 12 * 3600, "economy": False, "advanced": False},
     "game_releases": {"ttl": 7 * 86400, "economy": False, "advanced": False},
     "local_events": {"ttl": 7 * 86400, "economy": False, "advanced": False},  # раз в неделю на город
+    "city_news": {"ttl": 14 * 86400, "economy": False, "advanced": False},  # «Новое в городе»: при смене города
     # Вопрос ассистенту о свежих фактах (дата выхода, премьера, новости): без поиска модель отвечает по старым знаниям.
     "fresh_facts": {"ttl": 6 * 3600, "economy": False, "advanced": False},
     # Факты о премьере недели (альбом, фильм, сериал), когда нет обзора TMDb и статьи Википедии: ~5–15 запросов в неделю.
