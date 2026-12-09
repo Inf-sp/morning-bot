@@ -112,17 +112,38 @@ def set_(cid, key, value):
 WARN_TOMORROW_TIME = "19:00"
 EVENING_QUIZ_TIME = "19:30"  # «Вечернее повторение»: викторина по слову дня — часть «Обучения языку»  # погодное предупреждение на завтра — вечером накануне
 
+# Части дня для выбора времени рассылки: ключ, подпись, часы.
+_DAY_PARTS = (("m", "Утром", range(7, 12)), ("d", "Днём", range(12, 17)), ("e", "Вечером", range(17, 23)))
+_ALL_PARTS = ("m", "d", "e")
+# Части дня, подходящие рассылке по смыслу; нет в списке — одно время без выбора.
+NOTIF_PARTS = {
+    "weather_warn": ("m",), "daily_words": _ALL_PARTS, "reads": _ALL_PARTS, "evening_weather": ("e",),
+    "weekend_events": _ALL_PARTS, "week_holidays": _ALL_PARTS, "seasons": _ALL_PARTS,
+    "trip_day": ("m",),  # «Мой день в отпуске» утром, по местному времени
+}
+
+
+def _slots(*parts):
+    return tuple(f"{hour:02d}:00" for key, _label, hours in _DAY_PARTS if key in parts for hour in hours)
+
+
+def day_part(slot) -> str:
+    """Часть дня («m» / «d» / «e») для «HH:MM»."""
+    hour = int(str(slot or "0").split(":")[0] or 0)
+    return next((key for key, _label, hours in _DAY_PARTS if hour in hours), "m")
+
+
 # Время рассылок: (по умолчанию, варианты). Поезда NS приходят при сбое — без времени.
 NOTIF_TIMES = {
-    "weather_warn":    ("08:00", ("07:00", "08:00", "09:00")),
-    "daily_words":     ("11:00", ("08:00", "11:00", "14:00", "18:00")),
-    "reads":           ("09:00", ("08:00", "09:00", "10:00")),
-    "evening_weather": (EVENING_WEATHER_TIME, ("18:00", "20:00", "21:00")),
-    "weekend_events":  ("10:00", ("09:00", "10:00", "18:00")),
-    "week_holidays":   ("10:00", ("09:00", "10:00", "18:00")),  # по понедельникам
-    "seasons":         ("18:00", ("10:00", "18:00")),  # за неделю до сезона сериала из фильмотеки
+    "weather_warn":    ("08:00", _slots(*NOTIF_PARTS["weather_warn"])),
+    "daily_words":     ("11:00", _slots(*NOTIF_PARTS["daily_words"])),
+    "reads":           ("09:00", _slots(*NOTIF_PARTS["reads"])),
+    "evening_weather": (EVENING_WEATHER_TIME, _slots(*NOTIF_PARTS["evening_weather"])),
+    "weekend_events":  ("10:00", _slots(*NOTIF_PARTS["weekend_events"])),
+    "week_holidays":   ("10:00", _slots(*NOTIF_PARTS["week_holidays"])),  # по понедельникам
+    "seasons":         ("18:00", _slots(*NOTIF_PARTS["seasons"])),  # за неделю до сезона сериала из фильмотеки
     "holidays":        ("18:00", ("18:00",)),  # накануне праздника или местного события
-    "trip_day":        ("08:00", ("08:00", "09:00", "10:00")),  # «Мой день в отпуске» утром, по местному времени
+    "trip_day":        ("08:00", _slots(*NOTIF_PARTS["trip_day"])),
 }
 _NOTIF_TITLES = {
     "weather_warn": "Погодное предупреждение", "daily_words": "Обучение языку", "reads": "Статьи дня",
@@ -814,8 +835,9 @@ async def send_notif(bot, cid, q=None):
     await bot.send_message(chat_id=cid, text=text, entities=msg.entities,
                            reply_markup=kb, transient=True)
 
-async def send_notif_kind(bot, cid, kind, q=None):
-    """Экран одной рассылки: «✅ Включено» (зелёная) / «□ Включить» и варианты времени."""
+async def send_notif_kind(bot, cid, kind, q=None, part=None):
+    """Экран одной рассылки: «✅ Включено» (зелёная) / «□ Включить», часть дня (Утром / Днём / Вечером) и её часы.
+    part — показанная часть дня; по умолчанию — та, где стоит выбранное время."""
     if kind not in dict(NOTIF_TYPES):
         await send_notif(bot, cid, q)
         return
@@ -823,9 +845,18 @@ async def send_notif_kind(bot, cid, kind, q=None):
     rows = [[InlineKeyboardButton("✅ Включено" if on else "□ Включить", callback_data=f"set_notiftgl_{kind}")]]
     current = notif_time(cid, kind)
     slots = NOTIF_TIMES.get(kind, ("", ()))[1]
-    for slot in slots if len(slots) > 1 else ():  # одно время (праздники — 18:00) не выбирается
-        rows.append([InlineKeyboardButton(("✅ " if slot == current else "□ ") + slot,
-                                          callback_data=f"set_notiftime_{kind}_{slot.replace(':', '')}")])
+    parts = NOTIF_PARTS.get(kind, ())
+    if len(slots) > 1:  # одно время (праздники — 18:00) не выбирается
+        part = part if part in parts else day_part(current)
+        if len(parts) > 1:
+            rows.append([InlineKeyboardButton(("✅ " if key == part else "□ ") + label,
+                                              callback_data=f"set_notifper_{kind}_{key}")
+                         for key, label, _hours in _DAY_PARTS if key in parts])
+        hours = [slot for slot in slots if day_part(slot) == part]
+        for start in range(0, len(hours), 3):
+            rows.append([InlineKeyboardButton(("✅ " if slot == current else "□ ") + slot,
+                                              callback_data=f"set_notiftime_{kind}_{slot.replace(':', '')}")
+                         for slot in hours[start:start + 3]])
     import notif_options  # доп. настройки рассылки: что именно присылать — каждая своим экраном выбора
     for index, item in enumerate(notif_options.OPTIONS.get(kind, ())):
         rows.append([InlineKeyboardButton(f"{item.title}: {notif_options.summary(cid, kind, item.key)}",
@@ -1480,6 +1511,9 @@ async def handle_callback(bot, cid, data, q=None):
         await toggle_myday_block(bot, cid, data[len("set_mydaytgl_"):], q)
     elif data.startswith("set_notifopen_"):
         await send_notif_kind(bot, cid, data[len("set_notifopen_"):], q)
+    elif data.startswith("set_notifper_"):  # часть дня: только показывает её часы, время не меняет
+        kind, _sep, part = data[len("set_notifper_"):].rpartition("_")
+        await send_notif_kind(bot, cid, kind, q, part=part)
     elif data.startswith("set_notiftime_"):
         kind, _sep, hhmm = data[len("set_notiftime_"):].rpartition("_")
         await set_notif_time(bot, cid, kind, hhmm, q)

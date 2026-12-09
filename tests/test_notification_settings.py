@@ -66,8 +66,44 @@ def test_notification_screen_toggles_and_picks_time(monkeypatch):
     assert saved["notif_time_evening_weather"] == "18:00" and saved["notif_evening_weather"] is True
     text, labels, callbacks = shown[-1]
     assert text.startswith("🔔 План на завтра · 18:00")
-    assert labels[:4] == [["✅ Включено"], ["✅ 18:00"], ["□ 20:00"], ["□ 21:00"]]
+    # «План на завтра» — только вечер: строки частей дня нет, сразу часы по 3 в ряд.
+    assert labels[:3] == [["✅ Включено"], ["□ 17:00", "✅ 18:00", "□ 19:00"], ["□ 20:00", "□ 21:00", "□ 22:00"]]
     assert callbacks[-1] == ["set_notif", "m_menu"]
+
+
+def test_time_is_picked_by_part_of_day_then_hour(monkeypatch):
+    saved = {"notif_time_daily_words": "14:00"}
+    _settings(monkeypatch, saved)
+    shown = []
+
+    async def show(_bot, _cid, msg, reply_markup=None, query=None):
+        shown.append([[(b.text, b.callback_data) for b in row] for row in reply_markup.inline_keyboard])
+
+    monkeypatch.setattr(settings.rich_delivery, "show", show)
+
+    asyncio.run(settings.handle_callback(None, "42", "set_notifopen_daily_words"))
+    rows = shown[-1]
+    assert [text for text, _cb in rows[1]] == ["□ Утром", "✅ Днём", "□ Вечером"]
+    assert rows[1][0][1] == "set_notifper_daily_words_m"
+    assert [text for row in rows[2:4] for text, _cb in row] == ["□ 12:00", "□ 13:00", "✅ 14:00", "□ 15:00", "□ 16:00"]
+
+    asyncio.run(settings.handle_callback(None, "42", "set_notifper_daily_words_m"))  # часть дня — время не меняет
+    rows = shown[-1]
+    assert saved["notif_time_daily_words"] == "14:00"
+    assert [text for text, _cb in rows[1]] == ["✅ Утром", "□ Днём", "□ Вечером"]
+    assert [text for row in rows[2:4] for text, _cb in row] == ["□ 07:00", "□ 08:00", "□ 09:00", "□ 10:00", "□ 11:00"]
+
+    asyncio.run(settings.handle_callback(None, "42", "set_notiftime_daily_words_0800"))
+    assert saved["notif_time_daily_words"] == "08:00"
+    assert ("✅ 08:00", "set_notiftime_daily_words_0800") in shown[-1][2]
+
+
+def test_old_saved_times_stay_valid():
+    old = {"weather_warn": ("07:00", "09:00"), "daily_words": ("08:00", "11:00", "14:00", "18:00"),
+           "reads": ("08:00", "10:00"), "evening_weather": ("18:00", "21:00"), "seasons": ("10:00", "18:00"),
+           "trip_day": ("08:00", "10:00")}
+    for kind, slots in old.items():
+        assert set(slots) <= set(settings.NOTIF_TIMES[kind][1])
 
 
 def test_next_notification_line(monkeypatch):
