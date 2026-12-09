@@ -219,7 +219,13 @@ async def send_mine_recipe(bot, cid, status=None, refresh=False, cuisine=None, m
         known = cuisine in dict(settings.CUISINE_OPTIONS)  # кухня из callback — только из списка
         picked = cuisine if known else None
         chosen = {"meal": kind} if meal == kind else {}  # без выбора — приём пищи по времени суток внутри
-        idea = await asyncio.to_thread(recipe_generation.get_cooking_home_idea, cid, None, refresh, picked, **chosen)
+        try:
+            idea = await asyncio.to_thread(recipe_generation.get_cooking_home_idea, cid, None, refresh, picked,
+                                           **chosen)
+        except recipe_generation.CuisineUnavailable:
+            msg = menu_ui.mine_cuisine_unavailable(kind, picked)  # не чужая кухня вместо выбранной
+            await status.replace(msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
+            return
         msg = menu_ui.food_menu(idea, meal=kind, from_fridge=True, cuisine=picked or "")
         await status.replace(msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
 
