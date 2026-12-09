@@ -262,8 +262,30 @@ def _english_third_person(verb):
     return verb + "s"
 
 
+_PAST_CONFIDENCE = 0.75  # прошедшее из разбора — только уверенное
+
+
+def past_forms(entry):
+    """«прошедшее — drew», «перфект — have drawn» из проверенного разбора глагола; нет или не уверен — []."""
+    if not isinstance(entry, dict):
+        return []
+    try:
+        confident = float(entry.get("analysis_confidence") or 0) >= _PAST_CONFIDENCE
+    except (TypeError, ValueError):
+        confident = False
+    past, perfect = (" ".join(str(entry.get(key) or "").split()) for key in ("past_singular", "perfect_form"))
+    if not confident or not past or re.search(r"[А-Яа-яЁё]", past + perfect):
+        return []
+    return [f"прошедшее — {past}", *([f"перфект — {perfect}"] if perfect else [])]
+
+
 def present_conjugation(entry):
-    """Возвращает компактное настоящее спряжение глагола без AI-запроса."""
+    """Спряжение глагола без AI-запроса: настоящее время, ниже — прошедшее и перфект, если они проверены."""
+    present = _present_lines(entry)
+    return present + past_forms(entry) if present else []
+
+
+def _present_lines(entry):
     if not isinstance(entry, dict):
         return []
     pos = canonical_part_of_speech(entry)

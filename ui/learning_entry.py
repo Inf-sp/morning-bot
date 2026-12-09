@@ -56,18 +56,6 @@ def _breakdown(entry):
     ))
 
 
-def _verified_forms(entry):
-    try:
-        confidence = float(entry.get("analysis_confidence") or 0)
-    except (TypeError, ValueError):
-        confidence = 0
-    forms = [str(entry.get(key) or "").strip() for key in ("infinitive", "past_singular", "perfect_form")]
-    if entry.get("related_noun"):
-        forms = [str(entry.get(key) or "").strip()
-                 for key in ("infinitive", "past_singular", "past_participle")]
-    return forms if confidence >= 0.75 and all(forms) and not any(_mixed_script(form) for form in forms) else []
-
-
 def _example(entry, term):
     candidates = list(entry.get("examples") or [])
     if entry.get("example_nl") and entry.get("example_ru"):
@@ -101,8 +89,8 @@ def _meaning_case(value):
 
 
 def _conjugation_lines(builder, conjugation):
-    """«Спряжение:» отдельным блоком, формы — пунктами с новой строки («• ik verdien»): после двоеточия список, а не
-    строка через «·» — единый стиль подписей со списком."""
+    """«Спряжение:» отдельным блоком, формы — пунктами с новой строки («• ik verdien»), последними — «• прошедшее —
+    tekende», «• перфект — heeft getekend»: после двоеточия список, а не строка через «·»."""
     builder.spacer()
     builder.bold("Спряжение:")
     builder.newline()
@@ -179,9 +167,6 @@ def render_learning_entry(
         if not is_english and not plural.casefold().startswith("de "):
             plural = f"de {plural}"
         builder.labeled_line("Множественное число", plural, lowercase=False)
-    forms = _verified_forms(entry)
-    if forms:
-        builder.labeled_line("Формы", " · ".join(forms), lowercase=False)
     conjugation = present_conjugation(entry)
     if conjugation:
         _conjugation_lines(builder, conjugation)
@@ -287,9 +272,6 @@ def render_word_card(builder, entry, *, explain=False, example_index=0):
     if essence or (breakdown and not explain):
         text = essence or breakdown
         builder.labeled_line("Разбор", text[:1].lower() + text[1:] if essence else text, lowercase=False)
-    forms = _verified_forms(entry)
-    if forms:
-        builder.labeled_line("Формы", " · ".join(forms), lowercase=False)
     conjugation = present_conjugation(entry)
     if conjugation:
         _conjugation_lines(builder, conjugation)
