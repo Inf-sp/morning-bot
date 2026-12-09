@@ -10,6 +10,21 @@ import wardrobe_management
 from ui import wardrobe as wardrobe_ui
 
 
+import contextlib as _contextlib
+
+import pytest as _pytest
+
+
+@_pytest.fixture(autouse=True)
+def _no_status_message(monkeypatch):
+    """Сообщение ожидания (util.waiting) здесь не проверяется: фейковые боты ловят только итоговые экраны."""
+    @_contextlib.asynccontextmanager
+    async def passthrough(bot, _cid, _stages=None):
+        yield bot
+
+    monkeypatch.setattr(wardrobe_management.util, "waiting", passthrough)
+
+
 class _Bot:
     def __init__(self):
         self.messages = []

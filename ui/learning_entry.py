@@ -307,3 +307,4 @@ def render_word_card(builder, entry, *, explain=False, example_index=0):
         builder.labeled_line("Существительное", f"{str(related['term']).strip()} → {str(related['translation']).strip()}"
                              + (f" ({plural})" if plural else ""), lowercase=False)
     return builder
+

@@ -97,6 +97,8 @@ def _status_stages(data):
                         "📝 Готовлю карточку...")
     if data.startswith(("game", "a_game")):
         return progress("🕵️ Ищу загадку...", "📖 Пишу описание...", "🧩 Прячу подсказки...", "🔎 Проверяю ответ...")
+    if data.startswith("a_dictchoice_"):  # перевод выбран — карточка встанет на место уточнения
+        return progress("✨ Собираю карточку...", "🔤 Проверяю форму...", "🧩 Подбираю пример...", "📝 Почти готово...")
     if data.startswith(("a_dict", "word_")):
         return progress("📖 Ищу слово...", "🔤 Проверяю форму...", "🗂️ Раскладываю по темам...", "📝 Готовлю карточку...")
     if data.startswith(("a_train", "a_tr_", "ex_", "again_tr_", "vac_train")):

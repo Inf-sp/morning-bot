@@ -260,7 +260,7 @@ class StatusManager:
                 await self.message.edit_reply_markup(reply_markup=self._inline_original_markup)
             except Exception as e:
                 _log.warning("StatusManager.stop: inline markup restore failed: %r", e)
-        if self.mode != "inline" and delete and self.message is not None:
+        if self.mode != "inline" and delete and self.message is not None and not self._finalized:
             _log.debug("StatusManager.stop: deleting message_id=%s cid=%s",
                       getattr(self.message, "message_id", None), self.cid)
             try:
@@ -336,6 +336,59 @@ class StatusManager:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
+
+    def screen_bot(self):
+        return _StatusScreenBot(self)
+
+
+class _StatusScreenBot:
+    """Бот сценария под статус-сообщением: первый ответ с текстом встаёт на место статуса (правка) — в чате одно
+    сообщение «⏳ Ищу…» → результат, без второго сообщения и без удаления. Правка не удалась — обычная отправка,
+    статус потом удаляет stop(). Остальное — как у бота."""
+
+    def __init__(self, status):
+        self._status = status
+
+    def __getattr__(self, name):
+        return getattr(self._status.bot, name)
+
+    async def send_message(self, *args, **kwargs):
+        from telegram import InlineKeyboardMarkup
+        status = self._status
+        chat_id = kwargs.get("chat_id", args[0] if args else None)
+        text = kwargs.get("text", args[1] if len(args) > 1 else None)
+        markup = kwargs.get("reply_markup")
+        message = status.message
+        if (not status._finalized and status.mode != "inline" and message is not None and text and len(args) <= 2
+                and getattr(message, "message_id", None) is not None and str(chat_id) == str(status.cid)
+                and (markup is None or isinstance(markup, InlineKeyboardMarkup))):
+            await status._cancel()
+            edit = {key: kwargs[key] for key in ("entities", "parse_mode", "reply_markup", "link_preview_options")
+                    if key in kwargs}
+            try:
+                result = await status.bot.edit_message_text(
+                    text=text, chat_id=chat_id, message_id=message.message_id,
+                    disable_web_page_preview=True if "link_preview_options" not in edit else None, **edit)
+            except Exception:
+                _log.debug("status screen: edit failed, sending new message", exc_info=True)
+            else:
+                status._finalized = True
+                if kwargs.get("persistent_inline") and hasattr(status.bot, "mark_persistent_inline_message"):
+                    status.bot.mark_persistent_inline_message(chat_id, message.message_id)
+                return result
+        return await status.bot.send_message(*args, **kwargs)
+
+
+@contextlib.asynccontextmanager
+async def waiting(bot, cid, stages=None):
+    """Одно сообщение ожидания на действие из чата («⏳ Ищу «drew»…» → этапы), которое само становится результатом.
+    Внутри блока сценарий шлёт ответ через выданного бота как обычно."""
+    status = await StatusManager.start(bot, cid, stages=stages)
+    screen = getattr(status, "screen_bot", None)
+    try:
+        yield screen() if screen else bot
+    finally:
+        await status.stop()
 
 def reco_date_ok(saved, stale=False) -> bool:
     """Дата карточки дня: свежая — сегодняшняя; stale — до config.RECO_STALE_DAYS дней (резерв при сбое подбора)."""

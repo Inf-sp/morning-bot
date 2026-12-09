@@ -352,16 +352,16 @@ def test_short_add_command_strips_telegram_markdown(monkeypatch):
     assert lang == "nl"
 
 
-def test_dictionary_processing_status_uses_neutral_emojis_without_language_flag():
-    stages = dictionary_import._dict_check_stages("nl")
+def test_dictionary_processing_status_names_the_word_without_language_flag():
+    stages = dictionary_import._dict_check_stages("drew")
 
     assert [text for _delay, text in stages] == [
-        "⏳ Подбираю перевод...",
-        "🔍 Подбираю разбор...",
-        "🧩 Подбираю пример и формы...",
-        "✨ Подбираю карточку...",
-        "⏳ Почти готово...",
+        "📖 Ищу «drew»...",
+        "🔤 Проверяю форму...",
+        "🧩 Подбираю пример...",
+        "✨ Почти готово...",
     ]
+    assert len({text for _delay, text in stages}) == len(stages)  # без повторов
     assert all("🇳🇱" not in text and "🇬🇧" not in text for _delay, text in stages)
 
 
