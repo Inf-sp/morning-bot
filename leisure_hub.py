@@ -1018,29 +1018,6 @@ async def read_done(bot, cid, arg="", q=None):
     await send_reads(bot, cid, arg, q)
 
 
-_DIGEST_BUILD_WAIT = 90  # утренняя рассылка: набор не собрался ночью — собираем сейчас, но не дольше
-
-
-async def send_reads_digest(bot, cid):
-    """Утренняя рассылка «📰 Статьи дня» (время — в Настройках): до трёх самых интересных статей набора дня, которых
-    ещё не было в рассылке; нечего показать — ничего. Под ней — «Все статьи» и «Настроить уведомления | Главная»."""
-    import leisure_reads
-    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-    from ui.navigation import notif_row
-    if not await asyncio.to_thread(leisure_reads.ranked, cid):
-        try:
-            await asyncio.wait_for(asyncio.to_thread(leisure_reads.build, cid), _DIGEST_BUILD_WAIT)
-        except Exception:
-            _log.warning("reads digest: build failed cid=%s", cid, exc_info=True)
-    items = await asyncio.to_thread(leisure_reads.digest, cid)
-    if not items:
-        return
-    msg = leisure_ui.reads_digest(items)
-    kb = InlineKeyboardMarkup([[InlineKeyboardButton("📰 Все статьи", callback_data="lz_reads")], notif_row()])
-    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=kb,
-                           disable_web_page_preview=True)
-
-
 _CARDS_TASKS = {}  # сборка карточек чата уже идёт
 
 

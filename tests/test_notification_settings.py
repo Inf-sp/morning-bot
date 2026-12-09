@@ -100,7 +100,7 @@ def test_time_is_picked_by_part_of_day_then_hour(monkeypatch):
 
 def test_old_saved_times_stay_valid():
     old = {"weather_warn": ("07:00", "09:00"), "daily_words": ("08:00", "11:00", "14:00", "18:00"),
-           "reads": ("08:00", "10:00"), "evening_weather": ("18:00", "21:00"), "seasons": ("10:00", "18:00"),
+           "evening_weather": ("18:00", "21:00"), "seasons": ("10:00", "18:00"),
            "trip_day": ("08:00", "10:00")}
     for kind, slots in old.items():
         assert set(slots) <= set(settings.NOTIF_TIMES[kind][1])
@@ -109,7 +109,7 @@ def test_old_saved_times_stay_valid():
 def test_next_notification_line(monkeypatch):
     from datetime import datetime
     saved = {"notif_evening_weather": True, "notif_daily_words": False,
-             "notif_weekend_events": True, "notif_reads": False}
+             "notif_weekend_events": True}
     _settings(monkeypatch, saved)
     thursday_evening = datetime(2026, 10, 8, 20, 0, tzinfo=settings.config.TZ)
     thursday_noon = datetime(2026, 10, 8, 12, 0, tzinfo=settings.config.TZ)
@@ -130,9 +130,7 @@ def test_settings_summary_line(monkeypatch):
              "cuisines": ["italian", "georgian"]}
     _settings(monkeypatch, saved)
 
-    # + «Праздники и мероприятия» и «Статьи дня» по умолчанию; праздники накануне — теперь в «Плане на завтра»
-    assert settings.settings_summary("42").startswith("5 включено · следующая — ")  # + «Новые сезоны»
-    saved["notif_reads"] = False
+    # + «Праздники и мероприятия» и «Новые сезоны» по умолчанию; праздники накануне — теперь в «Плане на завтра»
     assert settings.settings_summary("42").startswith("4 включено · следующая — ")
     saved["notif_week_holidays"] = False
     assert settings.settings_summary("42").startswith("3 включено · следующая — ")

@@ -998,28 +998,6 @@ def reads_card(items, index=0, done=False) -> MessageSpec:
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
 
-def reads_digest(items) -> MessageSpec:
-    """Утренняя рассылка «📰 Статьи дня»: каждая статья — жирный заголовок-ссылка, «Quanta · EN · 8 мин», краткое
-    содержание по-русски; статьи — через пустую строку."""
-    b = MessageBuilder()
-    b.title("📰 Статьи дня")
-    for item in items or ():
-        if not (str(item.get("title") or "").strip() and str(item.get("link") or "").startswith("http")):
-            continue
-        b.spacer()
-        b.bold_link(" ".join(str(item["title"]).split()), str(item["link"]))
-        b.newline()
-        minutes = int(item.get("minutes") or 0)
-        meta = [str(item.get("source") or "").strip(), str(item.get("lang") or "").strip(),
-                f"{minutes} мин" if minutes else ""]
-        if any(meta):
-            b.line(" · ".join(value for value in meta if value))
-        about = str(item.get("about") or "").strip()
-        if about:
-            b.line(_finish_sentence(about))
-    return b.build_stripped()
-
-
 def leisure_hub_kb():
     """Фильмы | Сериалы | Музыка | Статьи в один столбец: первые три сразу открывают свои премьеры (под «Пропустить» —
     кнопки раздела), Статьи — ленту. Старые кнопки (lz_kb*, lz_prem, movie_reco, tv_reco, music_reco) работают."""
