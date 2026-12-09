@@ -22,7 +22,9 @@ from leisure_collection import (
 )
 import secure
 import store
+import util
 from ui import data_export as export_ui
+from ui.text import add_choice
 
 _log = logging.getLogger(__name__)
 
@@ -316,6 +318,13 @@ async def _verified_movie_choices(choices):
     return result[:3]
 
 
+def _search_stages(key, text):
+    """Ожидание поиска при добавлении — одна строка без повторов: запрос → проверка → «почти готово»."""
+    query = " ".join(str(text or "").split())[:40]
+    check = "🎬 Сверяю с базой фильмов..." if key == "movies" else "🎧 Сверяю с каталогом музыки..."
+    return ((0, f"🔎 Ищу «{query}»..." if query else "🔎 Ищу..."), (3, check), (8, "✨ Почти готово..."))
+
+
 async def _offer_collection_choices(bot, cid, key, text, origin):
     choices = await _analyze_collection_candidates(key, text)
     if key == "movies":
@@ -338,17 +347,14 @@ async def _offer_collection_choices(bot, cid, key, text, origin):
         "cid": str(cid), "key": key, "origin": origin,
         "created_at": now, "choices": choices,
     }
-    names = {"movies": "фильм или сериал",
-             "artists": "артиста"}
+    hints = {"movies": "Выбери фильм или сериал — добавлю в фильмотеку.",
+             "artists": "Выбери артиста — добавлю в мою музыку."}
     rows = [[InlineKeyboardButton(
         item["label"], callback_data=f"collection_pick:{token}:{index}",
     )] for index, item in enumerate(choices)]
     rows.append([InlineKeyboardButton("Отмена", callback_data="m_menu")])
-    await bot.send_message(
-        chat_id=cid,
-        text=f"Что именно добавить? Выбери {names.get(key, 'вариант')}:",
-        reply_markup=InlineKeyboardMarkup(rows),
-    )
+    msg = add_choice(text, "что именно добавить?", hints.get(key, "Выбери вариант — добавлю."))
+    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=InlineKeyboardMarkup(rows))
     return True
 
 
@@ -381,7 +387,9 @@ async def love_add_done(bot, cid, key, text, origin="base", *, confirmed=False, 
         await settings.send_home(bot, cid)
         return
     if not confirmed and key in {"movies", "artists"}:
-        await _offer_collection_choices(bot, cid, key, text, origin)
+        # Одно сообщение «🔎 Ищу «Adults»…» само становится выбором варианта.
+        async with util.waiting(bot, cid, _search_stages(key, text)) as screen:
+            await _offer_collection_choices(screen, cid, key, text, origin)
         return
     store_key, collection_id = collection
     # Подтверждённый вариант — одна запись: «Adults (сериал, 2025)» нельзя резать по запятой.

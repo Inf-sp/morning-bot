@@ -7,6 +7,7 @@ import ai
 import config
 import secure
 import store
+import util
 import verify
 import wardrobe as _wardrobe
 from ui import wardrobe as wardrobe_ui
@@ -101,7 +102,18 @@ async def _show_added_items(bot, cid, items):
     rows.append([("⬅️ Назад", "w_closet"), ("#️⃣ Главная", "m_menu")])
     await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=_wardrobe._kb(rows))
 
+_ADD_STAGES = ((0, "👕 Разбираю вещь..."), (3, "🎨 Определяю цвет и ткань..."), (8, "✨ Почти готово..."))
+_PHOTO_STAGES = ((0, "📷 Смотрю фото..."), (3, "👕 Разбираю вещь..."), (8, "🧩 Сверяю со шкафом..."),
+                 (15, "✨ Почти готово..."))
+
+
 async def add_item(bot, cid, text, *, return_to_home=False):
+    """Вещь текстом: одно сообщение «👕 Разбираю вещь…» само становится карточкой вещи."""
+    async with util.waiting(bot, cid, _ADD_STAGES) as screen:
+        await _add_item(screen, cid, text, return_to_home=return_to_home)
+
+
+async def _add_item(bot, cid, text, *, return_to_home=False):
     try:
         items = await _parse_items(text)
     except Exception as e:
@@ -126,6 +138,12 @@ async def add_item_settings(bot, cid, text):
 
 
 async def add_item_photo(bot, cid, image_bytes, mime_type="image/jpeg", caption=""):
+    """Вещь с фото: одно сообщение «📷 Смотрю фото…» само становится вердиктом «Надо ли оно мне?»."""
+    async with util.waiting(bot, cid, _PHOTO_STAGES) as screen:
+        await _add_item_photo(screen, cid, image_bytes, mime_type, caption)
+
+
+async def _add_item_photo(bot, cid, image_bytes, mime_type="image/jpeg", caption=""):
     try:
         parsed = await ai.allm_image_json(
             image_bytes,
@@ -207,6 +225,12 @@ def _meta(html, name) -> str:
 
 
 async def fit_from_text(bot, cid, text):
+    """Ссылка или описание вещи: одно сообщение ожидания само становится вердиктом."""
+    async with util.waiting(bot, cid, _PHOTO_STAGES if _URL_RE.search(text or "") else _ADD_STAGES) as screen:
+        await _fit_from_text(screen, cid, text)
+
+
+async def _fit_from_text(bot, cid, text):
     """«Надо ли оно мне?» по ссылке или описанию: ссылка на товар — картинка товара (og:image) через распознавание
     фото, нет картинки — название и описание страницы как текст; просто текст — разбор как при добавлении."""
     import asyncio
@@ -218,7 +242,7 @@ async def fit_from_text(bot, cid, text):
             image_url = _meta(html, "og:image")
             image = await asyncio.to_thread(_fetch, image_url, "image/*") if image_url.startswith("http") else None
             if image and image[1].startswith("image/"):
-                await add_item_photo(bot, cid, image[0], image[1].split(";")[0],
+                await _add_item_photo(bot, cid, image[0], image[1].split(";")[0],
                                      secure.clamp(_meta(html, "og:title") or ""))
                 return
             text = " ".join(part for part in (_meta(html, "og:title"), _meta(html, "og:description")) if part)

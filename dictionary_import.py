@@ -34,6 +34,7 @@ from dictionary_model import (
 )
 from ui.constants import delete_label
 from ui.learning_entry import render_word_card
+from ui.text import add_choice
 from ui.navigation import back_menu_keyboard, nav_row
 from dictionary_normalize import (  # noqa: F401 — re-exported for callers
     _usable_analysis_result,
@@ -246,15 +247,11 @@ def _dictionary_nav(cid, lang=None, back=None):
     return back_menu_keyboard(back or f"a_dictlang_{code}")
 
 
-def _dict_check_stages(lang):
-    """Нейтральный статус обработки: язык не путается с добавляемым термином."""
-    return (
-        (0, "⏳ Подбираю перевод..."),
-        (3, "🔍 Подбираю разбор..."),
-        (8, "🧩 Подбираю пример и формы..."),
-        (15, "✨ Подбираю карточку..."),
-        (25, "⏳ Почти готово..."),
-    )
+def _dict_check_stages(term):
+    """Одна строка ожидания, без повторов: слово → форма → пример → «почти готово»."""
+    word = _clean_raw_user_term(term)[:40]
+    return ((0, f"📖 Ищу «{word}»..." if word else "📖 Ищу слово..."), (3, "🔤 Проверяю форму..."),
+            (8, "🧩 Подбираю пример..."), (15, "✨ Почти готово..."))
 
 
 _DICT_PAYLOAD_PREFIX_RE = dictionary._DICT_PAYLOAD_PREFIX_RE
@@ -1399,23 +1396,20 @@ async def add_dict_entry_from_chat(bot, cid, payload, lang=None, source_text="")
         await offer_study_word_from_text(bot, cid, payload, check_lang)
         return
     payload = _lower_dutch_initial(_clean_raw_user_term(payload), lang or check_lang)
-    status_message = await util.StatusManager.start(
-        bot, cid, stages=_dict_check_stages(check_lang))
-    entry, unavailable = await _analyze_word(cid, payload, lang, source_text=source_text)
-    if entry and not entry_is_dictionary_word(entry):
-        await status_message.stop()
-        await offer_study_word_from_text(bot, cid, payload, check_lang)
-        return
-    if _is_ready_card(entry):
-        await status_message.stop()
-        store.pending_input.pop(str(cid), None)
-        store.dict_pending_add.pop(str(cid), None)
-        _remove_queued_dictionary_analysis(cid, _queue_id(check_lang, payload))
-        await _send_saved_word(bot, cid, entry)
-        return
-    code = (entry or {}).get("lang") or check_lang
-    await _word_without_card(bot, cid, payload, code, entry, unavailable=unavailable)
-    await status_message.stop()
+    # Одно сообщение «📖 Ищу «drew»…» само становится карточкой или выбором перевода.
+    async with util.waiting(bot, cid, _dict_check_stages(payload)) as screen:
+        entry, unavailable = await _analyze_word(cid, payload, lang, source_text=source_text)
+        if entry and not entry_is_dictionary_word(entry):
+            await offer_study_word_from_text(screen, cid, payload, check_lang)
+            return
+        if _is_ready_card(entry):
+            store.pending_input.pop(str(cid), None)
+            store.dict_pending_add.pop(str(cid), None)
+            _remove_queued_dictionary_analysis(cid, _queue_id(check_lang, payload))
+            await _send_saved_word(screen, cid, entry)
+            return
+        code = (entry or {}).get("lang") or check_lang
+        await _word_without_card(screen, cid, payload, code, entry, unavailable=unavailable)
 
 
 def _clarification_entry(term, translation, lang):
@@ -1577,16 +1571,16 @@ async def _ask_dict_clarification(bot, cid, payload, lang=None, *, unavailable=F
     if ask_text:
         store.pending_input[str(cid)] = f"dictclarify_{code}"
     if choices:
-        message = (f"«{raw_term}» может означать разное. Выбери перевод или напиши свой."
-                   if ask_text and ambiguous
-                   else f"Выбери перевод для «{raw_term}» — соберу карточку."
-                   + (" Или напиши свой." if ask_text else ""))
+        lead = "несколько значений" if ask_text and ambiguous else "выбери перевод"
+        hint = ("Выбери перевод или напиши свой — соберу карточку." if ask_text
+                else "Выбери перевод — соберу карточку.")
         keyboard = _dict_clarification_kb(cid, code, choices)
     else:
-        lead = "Сейчас не удалось проверить" if unavailable else "Не удалось уверенно определить"
-        message = f"{lead} «{raw_term}». Напиши перевод или короткий контекст."
+        lead = "сейчас не проверить" if unavailable else "не нашёл перевод"
+        hint = "Напиши перевод или короткий контекст."
         keyboard = _dictionary_nav(cid, code)
-    await bot.send_message(chat_id=cid, text=message, reply_markup=keyboard)
+    msg = add_choice(raw_term, lead, hint)
+    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=keyboard)
 
 
 async def choose_dict_clarification(bot, cid, index):
@@ -1602,10 +1596,10 @@ async def choose_dict_clarification(bot, cid, index):
             reply_markup=_dictionary_nav(cid, pending.get("lang")),
         )
         return
-    await add_dict_clarification(bot, cid, selected, pending.get("lang"))
+    await add_dict_clarification(bot, cid, selected, pending.get("lang"), inline=True)
 
 
-async def add_dict_clarification(bot, cid, clarification, lang=None):
+async def add_dict_clarification(bot, cid, clarification, lang=None, *, inline=False):
     """Пользователь выбрал или написал перевод — собираем по нему полную карточку."""
     cid = str(cid)
     pending = store.dict_pending_add.get(cid) or {}
@@ -1625,9 +1619,16 @@ async def add_dict_clarification(bot, cid, clarification, lang=None):
         return
     store.pending_input.pop(cid, None)
     store.dict_pending_add.pop(cid, None)
-    status_message = await util.StatusManager.start(bot, cid, stages=_dict_check_stages(code))
+    if inline:
+        # Выбор кнопкой: ожидание — плашка на нажатой кнопке (роутер), карточка встаёт на место уточнения.
+        await _finish_clarified_word(bot, cid, term, code, value)
+        return
+    async with util.waiting(bot, cid, _dict_check_stages(term)) as screen:
+        await _finish_clarified_word(screen, cid, term, code, value)
+
+
+async def _finish_clarified_word(bot, cid, term, code, value):
     entry, unavailable = await _analyze_word(cid, term, code, meaning=value)
-    await status_message.stop()
     if _is_ready_card(entry):
         await _send_saved_word(bot, cid, entry)
         return

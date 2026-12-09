@@ -26,3 +26,17 @@ def finish_dot(value):
     return value
 
 
+
+
+def add_choice(subject, lead, hint):
+    """Экран выбора при добавлении (слово, фильм, артист) — две строки: «**Drew** · несколько значений», ниже курсивом
+    подсказка, что сделать."""
+    from ui.builder import MessageBuilder
+
+    subject = " ".join(str(subject or "").split())[:80]
+    b = MessageBuilder()
+    b.bold(subject[:1].upper() + subject[1:])
+    b.add(f" · {lead}")
+    b.blank()
+    b.italic(hint)
+    return b.build()

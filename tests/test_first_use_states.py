@@ -22,6 +22,21 @@ import wardrobe
 import wardrobe_management
 from ui import menu as menu_ui
 from fakes import RecordingBot
+import wardrobe_management
+
+import contextlib as _contextlib
+
+import pytest as _pytest
+
+
+@_pytest.fixture(autouse=True)
+def _no_status_message(monkeypatch):
+    """Сообщение ожидания (util.waiting) здесь не проверяется: фейковые боты ловят только итоговые экраны."""
+    @_contextlib.asynccontextmanager
+    async def passthrough(bot, _cid, _stages=None):
+        yield bot
+
+    monkeypatch.setattr(wardrobe_management.util, "waiting", passthrough)
 
 
 def _labels(markup):
