@@ -250,11 +250,19 @@ async def _llm_movie_pick(cid, used):
             return fallbacks[0], None
     return None, None
 
-async def movie_dislike(bot, cid, i, kind="movie"):
-    rec = store.last_recos.get(_rec_key(cid, kind))
-    if rec and i < len(rec["items"]):
-        title = rec["items"][i]
-        recommendation_stoplist.add(cid, "movie", title, "hidden")
+async def _stale_card(bot, cid, kind):
+    """Кнопка старой карточки (по позиции или забытый ключ): данные не трогаем — подсказка и актуальная карточка."""
+    import ack
+    await ack.notice(bot, cid, "Эта карточка устарела — вот актуальная.")
+    await leisure_movies.send_current_movie(bot, cid, kind)
+
+
+async def movie_dislike(bot, cid, ref, kind="movie"):
+    title = leisure_movies.card_title(cid, ref)
+    if not title:
+        await _stale_card(bot, cid, kind)
+        return
+    recommendation_stoplist.add(cid, "movie", title, "hidden")
     await _advance_movie(bot, cid, kind)
 
 def _relaxed_pick(cid, kind="movie", avoid=()):
@@ -479,28 +487,29 @@ def _discover_pick(cid, genre_ids, prefs, require_genre_ids=None, reason=None):
     return None, None
 
 
-async def movie_seen(bot, cid, i, kind="movie"):
+async def movie_seen(bot, cid, ref, kind="movie"):
     """«Не рекомендовать»: в стоп-лист и сразу следующая рекомендация (как прежнее «Пропустить»)."""
-    await movie_dislike(bot, cid, i, kind)
+    await movie_dislike(bot, cid, ref, kind)
 
 
-async def movie_love(bot, cid, i, q=None, kind="movie"):
-    """Добавляет фильм в любимые без дублей."""
-    rec = store.last_recos.get(_rec_key(cid, kind))
-    if rec and i < len(rec["items"]):
-        title = rec["items"][i]
-        try:
-            normalized = await asyncio.wait_for(
-                asyncio.to_thread(normalize_movie_items, [title]), timeout=4.0,
-            )
-        except asyncio.TimeoutError:
-            normalized = [canonical_movie_label(title)]
-        if normalized:
-            title = normalized[0]
-        existing = {
-            movie_title_for_lookup(item).casefold()
-            for item in store.get_list(config.FAVORITE_MOVIES_KEY, cid)
-        }
-        if movie_title_for_lookup(title).casefold() not in existing:
-            store.add_to_list(config.FAVORITE_MOVIES_KEY, cid, title)
-        await _advance_movie(bot, cid, kind)
+async def movie_love(bot, cid, ref, q=None, kind="movie"):
+    """Добавляет фильм карточки (по ключу кнопки, movie_ref) в любимые без дублей."""
+    title = leisure_movies.card_title(cid, ref)
+    if not title:
+        await _stale_card(bot, cid, kind)
+        return
+    try:
+        normalized = await asyncio.wait_for(
+            asyncio.to_thread(normalize_movie_items, [title]), timeout=4.0,
+        )
+    except asyncio.TimeoutError:
+        normalized = [canonical_movie_label(title)]
+    if normalized:
+        title = normalized[0]
+    existing = {
+        movie_title_for_lookup(item).casefold()
+        for item in store.get_list(config.FAVORITE_MOVIES_KEY, cid)
+    }
+    if movie_title_for_lookup(title).casefold() not in existing:
+        store.add_to_list(config.FAVORITE_MOVIES_KEY, cid, title)
+    await _advance_movie(bot, cid, kind)

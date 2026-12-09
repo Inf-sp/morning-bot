@@ -261,7 +261,8 @@ async def send_music_preferences(bot, cid, q=None):
 
 async def toggle_music_style(bot, cid, style_key, q=None):
     valid = {key for key, _label, _prompt_name in _MUSIC_GENRES}
-    if style_key not in valid:
+    if style_key not in valid:  # стиль из старой версии экрана — показываем актуальный список
+        await send_music_preferences(bot, cid, q)
         return
     selected = _music_styles(cid)
     if style_key in selected:

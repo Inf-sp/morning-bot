@@ -289,6 +289,19 @@ async def send_favorite_movie_genre(bot, cid, token, genre_index, page=0, q=None
     )
 
 
+async def send_favorite_movie_by_id(bot, cid, item_id, q=None):
+    """Фильм из «Моей фильмотеки» по id записи (старый список cinema_favorites) — его карточка с листанием жанра;
+    фильма уже нет — сама фильмотека."""
+    records = await _favorite_movie_records(cid)
+    token, view = _new_favorite_movie_view(cid, records)
+    for genre_index, (_genre, items) in enumerate(view["genres"]):
+        for page, item in enumerate(items):
+            if item["id"] == str(item_id):
+                await send_favorite_movie_genre(bot, cid, token, genre_index, page, q=q)
+                return
+    await send_favorite_movies(bot, cid, q=q)
+
+
 async def send_favorite_movie_list(bot, cid, token, genre_index, page=0, q=None):
     """Жанр «Моего кино» сначала списком, как «Мой словарь»: нажатие на название открывает карточку."""
     view = _favorite_movie_view(cid, token)
@@ -493,7 +506,37 @@ def _pick_good_movie(items, used_titles, prefs=None):
     _score, item, tm = max(accepted, key=lambda row: row[0])
     return item, tm
 
-async def _send_movie_card(bot, cid, it, i, tm="__lookup__", category=None, status=None, kind="movie"):
+_CARD_REFS_KEEP = 40  # карточек кино на пользователя, чьи кнопки помним
+
+
+def movie_ref(it, tm) -> str:
+    """Ключ карточки в callback вместо позиции в сессии: id TMDb («k603»), без него — хэш названия («h1a2b3c4d»).
+    Позиция после рестарта или со старой карточки указывала на другой фильм."""
+    if tm and str(tm.get("id") or "").isdigit():
+        return f"k{tm['id']}"
+    import hashlib
+    return "h" + hashlib.sha1(_display_title(it, tm).casefold().encode()).hexdigest()[:8]
+
+
+def _remember_ref(cid, ref, title):
+    def mutate(data):
+        data = data if isinstance(data, dict) else {}
+        refs = {key: value for key, value in (data.get(str(cid)) or {}).items() if key != ref}
+        refs[ref] = title
+        data[str(cid)] = dict(list(refs.items())[-_CARD_REFS_KEEP:])
+        return data, None
+    store.mutate_kv(config.MOVIE_CARD_REFS_KEY, mutate)
+
+
+def card_title(cid, ref):
+    """Название фильма по ключу кнопки карточки; неизвестный ключ (старая кнопка по позиции) — None."""
+    if str(ref or "")[:1] not in ("k", "h"):
+        return None
+    return ((store._load(config.MOVIE_CARD_REFS_KEY) or {}).get(str(cid)) or {}).get(str(ref))
+
+
+async def _send_movie_card(bot, cid, it, _index=None, tm="__lookup__", category=None, status=None, kind="movie"):
+    """_index — позиция в сессии подбора; в кнопки идёт ключ фильма (movie_ref)."""
     it = it if isinstance(it, dict) else {"title": str(it)}
     if tm == "__lookup__":
         try:
@@ -527,7 +570,12 @@ async def _send_movie_card(bot, cid, it, i, tm="__lookup__", category=None, stat
                     tm[key] = details[key]
         tm["country_label"] = await asyncio.to_thread(countries.title_label, tm)
     title, msg = _movie_card(it, tm)
-    kb = _movie_kb(i, category=category, kind=kind)
+    ref = movie_ref(it, tm)
+    try:
+        _remember_ref(cid, ref, _display_title(it, tm))
+    except Exception:
+        _log.warning("movie card ref not saved cid=%s", cid, exc_info=True)
+    kb = _movie_kb(ref, category=category, kind=kind)
     if tm and tm.get("poster"):
         try:
             await bot.send_photo(chat_id=cid, photo=tm["poster"], caption=msg.text, caption_entities=msg.entities, reply_markup=kb)

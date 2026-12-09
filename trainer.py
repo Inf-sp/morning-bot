@@ -355,15 +355,22 @@ def _reinsert_failed(state, data):
     state["queue"].insert(position, {"entry": entry, "exercise_type": kind})
 
 
+async def _stale(bot, cid):
+    """Кнопка задания, которого уже нет (рестарт, другое задание, старое сообщение), — подсказка, а не тишина."""
+    await ack.notice(bot, cid, "Задание устарело, подбери новое.", reply_markup=back_menu_keyboard("m_learn"))
+
+
+def _live(state, task_id) -> bool:
+    return bool(state and state.get("current") and _task_matches(state["current"], task_id))
+
+
 async def pick_option(bot, cid, index, *, task_id=""):
     state = trainer_session.get(cid)
-    if not state or not state.get("current"):
-        await ack.notice(
-            bot, cid, "Задание устарело, подбери новое.",
-            reply_markup=back_menu_keyboard("m_learn"))
+    if not _live(state, task_id):
+        await _stale(bot, cid)
         return
     data = state["current"]
-    if not _task_matches(data, task_id) or data["exercise_type"] not in (
+    if data["exercise_type"] not in (
         EXERCISE_CHOOSE_TRANSLATION, EXERCISE_RECALL,
         EXERCISE_FILL_GAP,
     ):
@@ -377,25 +384,23 @@ async def pick_option(bot, cid, index, *, task_id=""):
 
 async def request_text_answer(bot, cid, *, task_id=""):
     state = trainer_session.get(cid)
-    if state and state.get("current") and _task_matches(state["current"], task_id):
-        trainer_session.expect_text_answer(cid)
-        await bot.send_message(chat_id=cid, text="Напиши свой ответ следующим сообщением.",
-                               reply_markup=_keyboard([
-                                   [("❌ Не помню", f"ex_giveup_{task_id}")],
-                                   _nav_row(),
-                               ]))
+    if not _live(state, task_id):
+        await _stale(bot, cid)
+        return
+    trainer_session.expect_text_answer(cid)
+    await bot.send_message(chat_id=cid, text="Напиши свой ответ следующим сообщением.",
+                           reply_markup=_keyboard([
+                               [("❌ Не помню", f"ex_giveup_{task_id}")],
+                               _nav_row(),
+                           ]))
 
 
 async def give_up(bot, cid, *, task_id=""):
     state = trainer_session.get(cid)
-    if not state or not state.get("current"):
-        await ack.notice(
-            bot, cid, "Задание устарело, подбери новое.",
-            reply_markup=back_menu_keyboard("m_learn"))
+    if not _live(state, task_id):
+        await _stale(bot, cid)
         return
     data = state["current"]
-    if not _task_matches(data, task_id):
-        return
     grade = trainer_grading.GradeResult(False, trainer_grading.AnswerQuality.NOT_REMEMBERED)
     await _apply_result(bot, cid, state, grade, learning_ui.exercise_result(data, False, chosen="__forgot__"))
 
@@ -525,10 +530,11 @@ def _default_language_reason(report) -> str:
 
 async def pick_token(bot, cid, index, *, task_id=""):
     state = trainer_session.get(cid)
-    if not state or not state.get("current"):
+    if not _live(state, task_id):
+        await _stale(bot, cid)
         return
     data = state["current"]
-    if not _task_matches(data, task_id) or data.get("_answered"):
+    if data.get("_answered"):  # двойное нажатие после ответа
         return
     if data["exercise_type"] == EXERCISE_BUILD_SENTENCE:
         picked_idx = data.setdefault("_picked_idx", [])
@@ -550,21 +556,20 @@ async def pick_token(bot, cid, index, *, task_id=""):
 
 async def reset_tokens(bot, cid, *, task_id=""):
     state = trainer_session.get(cid)
-    if state and state.get("current") and _task_matches(state["current"], task_id):
-        state["current"]["_picked"] = []
-        state["current"]["_picked_idx"] = []
-        await _send_exercise(bot, cid, state["current"])
+    if not _live(state, task_id):
+        await _stale(bot, cid)
+        return
+    state["current"]["_picked"] = []
+    state["current"]["_picked_idx"] = []
+    await _send_exercise(bot, cid, state["current"])
 
 
 async def next_exercise(bot, cid, *, task_id=""):
     state = trainer_session.get(cid)
-    if not state:
-        await ack.notice(
-            bot, cid, "Задание устарело, подбери новое.",
-            reply_markup=back_menu_keyboard("m_learn"))
+    if not state or (state.get("current") and not _task_matches(state["current"], task_id)):
+        await _stale(bot, cid)
         return
-    if (state.get("current") and _task_matches(state["current"], task_id)
-            and state["current"].get("_answered")):
+    if state.get("current") and state["current"].get("_answered"):
         state["current"] = None
         await _render_next(bot, cid)
 

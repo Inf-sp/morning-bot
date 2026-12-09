@@ -38,7 +38,6 @@ from dictionary_management import (
     del_dict_entry_by_id,
     del_dict_category_entry,
     del_dict_entry_by_term,
-    del_word,
     dict_entry_view_kb as _dict_entry_view_kb,
     move_dict_entry_by_id,
 )
@@ -48,7 +47,7 @@ _log = logging.getLogger(__name__)
 __all__ = [
     "confirm_move_dict_entry_by_id",
     "del_dict_category_entry", "del_dict_entry_by_id", "del_dict_entry_by_term",
-    "del_word", "move_dict_entry_by_id",
+    "move_dict_entry_by_id",
 ]
 
 

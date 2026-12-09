@@ -279,6 +279,14 @@ async def _restore_markup(message, markup, data):
     await util.restore_later(restore)
 
 
+def _or_food(handler):
+    """Старая кнопка Кухни без своей ветки (as_recipe*, as_food_*) — экран Кухни, а не тишина."""
+    async def run(c):
+        if await handler(c) is False:
+            await menu.send_food_menu(c.bot, c.cid)
+    return run
+
+
 def _acked(handler):
     async def run(c):
         await _with_loader(c, lambda: handler(c))
@@ -434,6 +442,11 @@ def _tail_int(c):
     return int(c.data.split("_")[-1])
 
 
+def _tail(c):
+    """Ключ карточки кино в конце callback (movie_love_k603); старые кнопки — позиция («0»)."""
+    return c.data.rsplit("_", 1)[-1]
+
+
 def _swap_kb(make_kb):
     """«Другой…» / «Назад» в выборе жанра: меняются только кнопки под текущей карточкой."""
     async def swap(c):
@@ -537,7 +550,8 @@ _SECTION_ENTRIES = frozenset({"m_myday", "m_wardrobe", "m_food", "m_learn", "m_l
 # Остаются в истории рядом с прежним экраном: рецепты, «Главная», уведомления, ответы ассистента, экспорт.
 _KEEP = ("a_recipe_*", "food_go_*", "food_mine_*", "as_recipe*", "as_food", "as_fridge_cook", "m_menu", "weather_myday", "notify_*",
          "set_myday_new", "chat_retry", "ans_*", "as_export", "noop",
-         "a_train_nl", "a_train_en")  # тренировка — новым сообщением, экран Обучения остаётся
+         "a_train_nl", "a_train_en",  # тренировка — новым сообщением, экран Обучения остаётся
+         "game_opt_*", "game_reveal")  # разгадка — под загадкой, загадка остаётся
 
 
 def _page(c):
@@ -567,8 +581,8 @@ ROUTES = (
     # Готовка vs личные коллекции.
     R(("as_food", "as_food_back", "as_fridge_cook"), lambda c: c.status(
         lambda status: cooking.handle_callback(c.bot, c.cid, c.q, c.data, status=status)), sub="cooking"),
-    R(("as_food*", "as_fridge*", "as_recipe*"), lambda c: cooking.handle_callback(
-        c.bot, c.cid, c.q, c.data), sub="cooking"),
+    R(("as_food*", "as_fridge*", "as_recipe*"), _or_food(lambda c: cooking.handle_callback(
+        c.bot, c.cid, c.q, c.data)), sub="cooking"),
     R("as_*", lambda c: personal_collections.handle_collection_callback(
         c.bot, c.cid, c.q, c.data), sub="personal_collections"),
     # Гардероб: инлайн-кабинет.
@@ -642,12 +656,13 @@ ROUTES = (
     R(("clt:*", "clp:*", "cla:*", "clx:*", "cld:*", "cldc:*", "clact:*", "clactc:*",
        "clcancel:*", "cledit:*"), lambda c: cleanup.handle_view_callback(c.bot, c.cid, c.data, c.q)),
     R(("clt_*", "clp_*", "cla_*", "cld_*"), lambda c: cleanup.handle_cleanup(c.bot, c.cid, c.data, c.q)),
-    R("worddel_*", lambda c: dictionary.del_word(c.bot, c.cid, int(c.data.split("_")[1]))),
+    # Старые кнопки удаления по позиции: список с тех пор менялся — не удаляем вслепую, открываем словарь.
+    R("worddel_*", lambda c: dictionary.send_dict(c.bot, c.cid, q=c.q)),
     # Игра.
     R("game_again", lambda c: c.status(lambda status: learning_game.send_game(c.bot, c.cid, status=status))),
     R("game_hint", lambda c: learning_game.game_hint(c.bot, c.cid, c.q)),
     R("game_reveal", lambda c: learning_game.game_reveal(c.bot, c.cid, c.q)),
-    R("game_opt_*", lambda c: learning_game.game_option(c.bot, c.cid, c.q, _tail_int(c))),
+    R("game_opt_*", lambda c: learning_game.game_option(c.bot, c.cid, c.q, c.data[len("game_opt_"):])),
     # Старые кнопки общего экрана «Досуг» ведут в соответствующую категорию.
     R("leisure_prefs_movie", lambda c: leisure_movies.send_movie_prefs(c.bot, c.cid, c.q)),
     R("leisure_prefs_music", lambda c: leisure_music.send_music_preferences(c.bot, c.cid, c.q)),
@@ -747,8 +762,8 @@ ROUTES = (
         lambda status: leisure_movies.send_current_movie(c.bot, c.cid, status=status))),
     R("movie_next", _picked(lambda c: c.status(
         lambda status: leisure_movies.send_recos(c.bot, c.cid, "movie", status=status)))),
-    R("movie_pick_*", _swap_kb(lambda c: leisure_movies._movie_genre_menu_kb(back=f"movie_card_{_tail_int(c)}"))),
-    R("movie_card_*", _swap_kb(lambda c: leisure_movies._movie_kb(_tail_int(c)))),
+    R("movie_pick_*", _swap_kb(lambda c: leisure_movies._movie_genre_menu_kb(back=f"movie_card_{_tail(c)}"))),
+    R("movie_card_*", _swap_kb(lambda c: leisure_movies._movie_kb(_tail(c)))),
     R("movie_premieres", lambda c: c.status(
         lambda status: leisure_movies.send_combined_premieres(c.bot, c.cid, status=status))),
     R("combined_premiere_page:*", lambda c: leisure_movies.show_combined_premiere_page(c.cid, c.q, _page(c))),
@@ -764,33 +779,33 @@ ROUTES = (
     R("tv_next", _picked(lambda c: c.status(
         lambda status: leisure_movies.send_recos(c.bot, c.cid, "tv", status=status)))),
     R("tv_pick_*", _swap_kb(lambda c: leisure_movies._movie_genre_menu_kb(
-        back=f"tv_card_{_tail_int(c)}", kind="tv"))),
-    R("tv_card_*", _swap_kb(lambda c: leisure_movies._movie_kb(_tail_int(c), kind="tv"))),
+        back=f"tv_card_{_tail(c)}", kind="tv"))),
+    R("tv_card_*", _swap_kb(lambda c: leisure_movies._movie_kb(_tail(c), kind="tv"))),
     # «Пропустить» — кнопки под карточкой меняются на «Добавить в фильмотеку / Не рекомендовать».
-    R("tv_skip_*", _swap_kb(lambda c: leisure_movies._movie_skip_kb(_tail_int(c), kind="tv"))),
+    R("tv_skip_*", _swap_kb(lambda c: leisure_movies._movie_skip_kb(_tail(c), kind="tv"))),
     R("tv_seen_*", _replaced(lambda c: c.status(
-        lambda _s: leisure_movies.movie_seen(c.bot, c.cid, _tail_int(c), kind="tv")))),
+        lambda _s: leisure_movies.movie_seen(c.bot, c.cid, _tail(c), kind="tv")))),
     R("tv_nope_*", _replaced(lambda c: c.status(  # «Не интересно» — как прежнее «Пропустить»
-        lambda _s: leisure_movies.movie_dislike(c.bot, c.cid, _tail_int(c), kind="tv")))),
+        lambda _s: leisure_movies.movie_dislike(c.bot, c.cid, _tail(c), kind="tv")))),
     R("tv_love_*", _replaced(lambda c: c.status(
-        lambda _s: leisure_movies.movie_love(c.bot, c.cid, _tail_int(c), c.q, kind="tv")))),
+        lambda _s: leisure_movies.movie_love(c.bot, c.cid, _tail(c), c.q, kind="tv")))),
     R("tv_g_*", _picked(lambda c: c.status(
         lambda _s: leisure_movies.send_movie_by_genre(c.bot, c.cid, c.data[len("tv_g_"):], kind="tv")))),
     R("tv_no_*", _replaced(lambda c: c.status(
-        lambda _s: leisure_movies.movie_dislike(c.bot, c.cid, _tail_int(c), kind="tv")))),
+        lambda _s: leisure_movies.movie_dislike(c.bot, c.cid, _tail(c), kind="tv")))),
     R("movie_genre_menu", _acked(lambda c: leisure_movies.send_movie_genre_menu(c.bot, c.cid, c.q))),
     R("movie_g_*", _picked(lambda c: c.status(
         lambda _s: leisure_movies.send_movie_by_genre(c.bot, c.cid, c.data[len("movie_g_"):])))),
     # Реакции на карточки.
     R("movie_love_*", _replaced(lambda c: c.status(
-        lambda _s: leisure_movies.movie_love(c.bot, c.cid, _tail_int(c), c.q)))),
+        lambda _s: leisure_movies.movie_love(c.bot, c.cid, _tail(c), c.q)))),
     R("movie_nope_*", _replaced(lambda c: c.status(  # «Не интересно» — как прежнее «Пропустить»
-        lambda _s: leisure_movies.movie_dislike(c.bot, c.cid, _tail_int(c))))),
-    R("movie_skip_*", _swap_kb(lambda c: leisure_movies._movie_skip_kb(_tail_int(c)))),
+        lambda _s: leisure_movies.movie_dislike(c.bot, c.cid, _tail(c))))),
+    R("movie_skip_*", _swap_kb(lambda c: leisure_movies._movie_skip_kb(_tail(c)))),
     R("movie_seen_*", _replaced(lambda c: c.status(
-        lambda _s: leisure_movies.movie_seen(c.bot, c.cid, _tail_int(c))))),
+        lambda _s: leisure_movies.movie_seen(c.bot, c.cid, _tail(c))))),
     R("movie_no_*", _replaced(lambda c: c.status(
-        lambda _s: leisure_movies.movie_dislike(c.bot, c.cid, _tail_int(c))))),
+        lambda _s: leisure_movies.movie_dislike(c.bot, c.cid, _tail(c))))),
     # «Продолжить / ещё раз» и «Короче / Глубже» для последнего ответа.
     R("chat_retry", lambda c: c.status(
         lambda status: retry_flow.retry_last_response(c.bot, c.cid, status=status))),

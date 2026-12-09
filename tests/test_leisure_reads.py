@@ -116,7 +116,8 @@ def test_reads_are_a_circular_feed_most_interesting_first(monkeypatch):
                         "Чёрная дыра растёт быстрее моделей.")
     assert [e.url for e in msg.entities if e.type == "text_link"][0] == "https://q.example/bh"
     rows = msg.reply_markup.inline_keyboard
-    assert [b.callback_data for b in rows[0]] == ["lz_rdone_0"]  # первой строкой — «Следующая статья»
+    # первой строкой — «Следующая статья»; ключ ссылки — именно эта статья, а не позиция
+    assert [b.callback_data for b in rows[0]] == [f"lz_rdone_0_{leisure_ui.card_ref('https://q.example/bh')}"]
     assert rows[0][0].text == "Следующая статья" and [b.callback_data for b in rows[-1]] == ["m_leisure", "m_menu"]
     assert leisure_reads.top("42", date(2026, 10, 19)) == []
 
@@ -398,10 +399,19 @@ def test_next_article_marks_current_read_and_says_when_all_are_read(monkeypatch)
 
     monkeypatch.setattr(leisure_hub, "_show_card", show)
     monkeypatch.setattr(leisure_reads, "build", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("no build")))
-    first = leisure_reads.ranked("42")[0]["link"]
-    asyncio.run(leisure_hub.read_done(None, "42", "0"))
+    from ui import leisure as leisure_ui
+    notices = []
+
+    async def notice(_bot, _cid, text, **_k):
+        notices.append(text)
+    import ack
+    monkeypatch.setattr(ack, "notice", notice)
+    first, second = (item["link"] for item in leisure_reads.ranked("42"))
+    asyncio.run(leisure_hub.read_done(None, "42", "0"))  # старая кнопка без ключа — ничего не отмечаем
+    assert notices and "read" not in profile["hub_reads"]
+    asyncio.run(leisure_hub.read_done(None, "42", f"1_{leisure_ui.card_ref(first)}"))  # позиция сдвинулась
     assert first in profile["hub_reads"]["read"] and len(leisure_reads.ranked("42")) == 1
-    asyncio.run(leisure_hub.read_done(None, "42", "0"))
+    asyncio.run(leisure_hub.read_done(None, "42", f"0_{leisure_ui.card_ref(second)}"))
     assert "Все статьи на сегодня прочитаны" in shown[-1]
 
 

@@ -700,8 +700,17 @@ async def _show_artist_card(bot, cid, card, kb, photo, q=None):
 
 
 async def _send_view_stale_message(bot, cid, q=None):
-    text = "Список уже изменился. Откройте его заново."
-    await rich_delivery.show(bot, cid, text, query=q)
+    """Список забыт (рестарт бота): куда он вёл, неизвестно — подсказка и «Главная», а не тупик без кнопок."""
+    text = "Этот список устарел. Открой его заново из раздела."
+    await rich_delivery.show(bot, cid, text, reply_markup=InlineKeyboardMarkup([nav_row()[-1:]]), query=q)
+
+
+async def _reopen_view(bot, cid, view_id, view):
+    """Список изменился или устарел, но известно, какой это список, — показываем его актуальным."""
+    import ack
+    _views.pop(view_id, None)
+    await ack.notice(bot, cid, "Список изменился — вот актуальный.")
+    await open_view(bot, cid, view["ctx"], back=view["back"])
 
 
 async def handle_view_callback(bot, cid, data, q=None):
@@ -716,22 +725,32 @@ async def handle_view_callback(bot, cid, data, q=None):
     без confirm-экрана, так как оба действия обратимы штатными средствами."""
     op, view_id, *rest = data.split(":")
     view = _views.get(view_id)
-    if view is not None and time.time() - view["created_at"] > VIEW_TTL_SECONDS:
-        del _views[view_id]
-        view = None
     if view is None:
         await _send_view_stale_message(bot, cid, q)
+        return
+    if time.time() - view["created_at"] > VIEW_TTL_SECONDS:
+        await _reopen_view(bot, cid, view_id, view)
         return
     ctx = view["ctx"]
     store_key = _view_store_key(ctx)
     current_revision = store.get_list_revision(store_key, cid) if store_key else 0
     if op in ("cld", "cldc", "clact", "clactc") and view["revision"] != current_revision:
-        # Коллекция изменилась параллельно с момента открытия view — не
-        # выполняем удаление вслепую, инвалидируем и просим переоткрыть.
-        del _views[view_id]
-        await _send_view_stale_message(bot, cid, q)
+        # Коллекция изменилась параллельно с момента открытия view — не удаляем вслепую, показываем актуальный.
+        await _reopen_view(bot, cid, view_id, view)
         return
     if op == "clt":
+        if not view.get("editing") and ctx == "cinema_favorites":
+            # «Моя фильмотека»: нажатие на фильм — его карточка, как в разделе фильмов.
+            _, items = _ordered_view_items(ctx, cid)
+            page_ids = [i for i, _ in _page_items(items, view["page"])]
+            short_of = _short_ids(page_ids)
+            item_id = next((i for i in page_ids if short_of[i] == rest[0]), None)
+            import leisure_movies
+            if item_id is None:
+                await leisure_movies.send_favorite_movies(bot, cid, q=q)
+            else:
+                await leisure_movies.send_favorite_movie_by_id(bot, cid, item_id, q=q)
+            return
         if not view.get("editing") and ctx != "music_favorite_artists":
             return
         short_id = rest[0]

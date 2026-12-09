@@ -57,16 +57,17 @@ def render_keyboard(state):
     page = max(0, min(page, total_pages - 1))
     start = page * PAGE_SIZE
     rows = []
+    sid = f"{state['sid']}_" if state.get("sid") else ""  # номер подборки: старая подборка не меняет новую
     for offset, item in enumerate(items[start:start + PAGE_SIZE]):
         index = start + offset
         mark = "✅" if index in selected else "□"
         rows.append([InlineKeyboardButton(
-            f"{mark} {item.get('word')[:38]}", callback_data=f"a_dictseed_toggle_{index}")])
+            f"{mark} {item.get('word')[:38]}", callback_data=f"a_dictseed_toggle_{sid}{index}")])
     navigation = []
     if page > 0:
-        navigation.append(InlineKeyboardButton("◀️", callback_data=f"a_dictseed_page_{page - 1}"))
+        navigation.append(InlineKeyboardButton("◀️", callback_data=f"a_dictseed_page_{sid}{page - 1}"))
     if page < total_pages - 1:
-        navigation.append(InlineKeyboardButton("▶️", callback_data=f"a_dictseed_page_{page + 1}"))
+        navigation.append(InlineKeyboardButton("▶️", callback_data=f"a_dictseed_page_{sid}{page + 1}"))
     if navigation:
         rows.append(navigation)
     label = LEVEL_LABELS.get(state.get("level"), LEVEL_LABELS["simple"])

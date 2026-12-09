@@ -1009,14 +1009,20 @@ async def send_reads(bot, cid, arg="", q=None):
 
 
 async def read_done(bot, cid, arg="", q=None):
-    """«Следующая статья» (lz_rdone_<n>): статья n прочитана и уходит из ленты, на её месте — следующая."""
+    """«Следующая статья» (lz_rdone_<n>_<ключ>): статья по ключу ссылки прочитана и уходит из ленты, на её месте —
+    следующая. Лента сменилась и статьи нет (или старая кнопка без ключа) — ничего не отмечаем: подсказка и лента."""
     import leisure_reads
+    position, ref = leisure_ui.split_ref(arg)
     items = await asyncio.to_thread(leisure_reads.ranked, cid)
-    if items and str(arg).isdigit():
-        index = int(arg) % len(items)
-        await asyncio.to_thread(leisure_reads.mark_read, cid, items[index].get("link"))
-        arg = str(index)  # та же позиция — теперь там следующая статья
-    await send_reads(bot, cid, arg, q)
+    index = next((i for i, item in enumerate(items or ()) if ref and leisure_ui.card_ref(item.get("link")) == ref),
+                 None)
+    if index is None:
+        import ack
+        await ack.notice(bot, cid, "Лента статей обновилась — вот актуальная.")
+        await send_reads(bot, cid, position if position.isdigit() else "", q)
+        return
+    await asyncio.to_thread(leisure_reads.mark_read, cid, items[index].get("link"))
+    await send_reads(bot, cid, str(index), q)  # та же позиция — теперь там следующая статья
 
 
 _CARDS_TASKS = {}  # сборка карточек чата уже идёт
@@ -1126,6 +1132,7 @@ async def send_concerts(bot, cid, arg="", q=None):
     pick = arg == "g"
     skip = arg.startswith("x_")  # «Пропустить»: концерт уходит, на его месте — следующий
     arg = "" if pick else arg[2:] if skip else arg
+    arg, ref = leisure_ui.split_ref(arg)
     found = re.match(r"g(\d+)_(\d*)$", arg)
     genre_number, arg = (int(found[1]), found[2]) if found else (None, arg)
     if not arg.isdigit() and not pick:  # открытие: афиши этой страны ещё нет — собираем сейчас, листание не ждёт
@@ -1143,8 +1150,16 @@ async def send_concerts(bot, cid, arg="", q=None):
 
     cards, genres = await load()
     if skip and cards and arg.isdigit():
-        await asyncio.to_thread(leisure_concerts.hide_concert, cid, cards[int(arg) % len(cards)])
-        cards, genres = await load()
+        # Концерт — по ключу кнопки: афиша могла обновиться, и на этой позиции уже другой.
+        position = next((i for i, card in enumerate(cards)
+                         if ref and leisure_ui.card_ref(leisure_concerts.concert_key(card)) == ref), None)
+        if position is None:
+            import ack
+            await ack.notice(bot, cid, "Афиша обновилась — вот актуальная.")
+        else:
+            await asyncio.to_thread(leisure_concerts.hide_concert, cid, cards[position])
+            arg = str(position)
+            cards, genres = await load()
     index = int(arg) % len(cards) if cards and arg.isdigit() else 0
     image = ""
     if cards:
@@ -1159,7 +1174,8 @@ async def send_concerts(bot, cid, arg="", q=None):
     prefix = f"lz_conc_g{genre_number}_" if filtered else "lz_conc_"
     msg = leisure_ui.event_card(cards, index, prefix=prefix, empty=empty, skip=True,
                                 skip_prefix=f"lz_conc_x_g{genre_number}_" if filtered else "",
-                                extra=[("🎚️ Настроить афишу", "a_concerts_find")], back="lz_prem_music")
+                                extra=[("🎚️ Настроить афишу", "a_concerts_find")], back="lz_prem_music",
+                                skip_ref=leisure_ui.card_ref(leisure_concerts.concert_key(cards[index])) if cards else "")
     if pick and genres:  # старая «По жанру» из истории чата: та же карточка, кнопки — жанры афиши
         msg = replace(msg, reply_markup=leisure_ui.concert_genres_kb(genres))
     await _show_card(bot, cid, msg, image, q)
@@ -1256,12 +1272,22 @@ async def send_week_premieres(bot, cid, arg="", q=None):
             full, feed = await load()
         except Exception:
             _log.warning("series premieres: refresh on open failed cid=%s", cid, exc_info=True)
+    number, ref = leisure_ui.split_ref(number)
     if skip and feed and number.isdigit():  # «Пропустить»: премьера уходит навсегда, на её месте — следующая
-        kind, item = feed[int(number) % len(feed)]
-        if skip == "love":  # «Добавить в фильмотеку»; «Не рекомендовать» — только стоп-лист
-            await asyncio.to_thread(_keep_premiere, cid, kind, item, skip)
-        await asyncio.to_thread(hide_premiere, cid, kind, item)
-        full, feed = await load()
+        # Премьера — по ключу кнопки, а не по позиции: лента могла сдвинуться. Нет такой (или старая кнопка без
+        # ключа) — ничего не меняем: подсказка и актуальная лента.
+        position = next((i for i, (kind, item) in enumerate(feed)
+                         if ref and leisure_ui.card_ref(_premiere_key(kind, item)) == ref), None)
+        if position is None:
+            import ack
+            await ack.notice(bot, cid, "Лента премьер обновилась — вот актуальная.")
+        else:
+            kind, item = feed[position]
+            if skip == "love":  # «Добавить в фильмотеку»; «Не рекомендовать» — только стоп-лист
+                await asyncio.to_thread(_keep_premiere, cid, kind, item, skip)
+            await asyncio.to_thread(hide_premiere, cid, kind, item)
+            number = str(position)
+            full, feed = await load()
     if any(not item.get("note") for _kind, item in full):
         task = _NOTES_TASKS.get(str(cid))
         if task is None or task.done():
@@ -1278,7 +1304,8 @@ async def send_week_premieres(bot, cid, arg="", q=None):
         item = {**item, "trailer_url": await _premiere_trailer(kind, item)}
         feed[index] = (kind, item)
     image = await _premiere_image(kind, item) if feed else ""
-    await _show_card(bot, cid, leisure_ui.premiere_card(feed, index, section), image, q)
+    ref = leisure_ui.card_ref(_premiere_key(kind, item)) if feed else ""
+    await _show_card(bot, cid, leisure_ui.premiere_card(feed, index, section, ref), image, q)
     today = datetime.now(config.TZ).date().isoformat()
     if any(not item.get("country_label") for _kind, item in full) and _COUNTRIES_RUN.get(str(cid)) != today:
         _COUNTRIES_RUN[str(cid)] = today  # страна — в фоне, к следующему открытию; раз в день, а не на каждое листание
