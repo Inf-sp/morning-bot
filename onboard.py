@@ -43,11 +43,11 @@ def get_text_step(cid) -> str | None:
     return step if step in ("name", "city") else None
 
 
-async def start(bot, cid):
+async def start(bot, cid, inviter: str = ""):
     _ob[str(cid)] = {"step": "name"}
     _save_step(cid, "name")
     store.pending_input[str(cid)] = "onboard_name"
-    msg = onboarding_ui.onboard_start()
+    msg = onboarding_ui.onboard_start(inviter)
     await bot.send_message(
         chat_id=cid,
         text=msg.text,
