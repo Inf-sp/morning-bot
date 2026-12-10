@@ -28,8 +28,19 @@ def test_do_not_recommend_goes_to_stoplist_and_opens_next(monkeypatch):
     async def advance(bot, cid, kind="movie"):
         advanced.append(kind)
     monkeypatch.setattr(movie_recommendation, "_advance_movie", advance)
-    asyncio.run(movie_recommendation.movie_seen(None, "42", "k70523", kind="tv"))
+    notes = []
+
+    class Bot:
+        async def send_message(self, **kwargs):
+            notes.append(kwargs)
+
+    import ack
+    ack.set_callback("42", "q1")
+    asyncio.run(movie_recommendation.movie_seen(Bot(), "42", "k70523", kind="tv"))
+    ack.set_callback("42", None)
     assert hidden == [("Dark", "hidden")] and advanced == ["tv"]  # в стоп-лист, не в «Смотрел»; сразу следующий
+    assert [n["text"] for n in notes] == ["Больше не предложу «Dark»."]
+    assert notes[0]["api_kwargs"] == {"ephemeral_message_parameters": {"callback_query_id": "q1"}}
 
 
 def test_skip_menus_everywhere_are_plain_skip_then_green_add_and_red_seen():

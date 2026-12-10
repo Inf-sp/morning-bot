@@ -75,10 +75,17 @@ def test_movie_recommendation_add_does_not_fail_when_markup_is_unchanged(monkeyp
     monkeypatch.setattr(leisure_movies, "_advance_movie", advance)
     monkeypatch.setattr(movie_recommendation, "_advance_movie", advance)
 
-    asyncio.run(leisure_movies.movie_love(object(), "42", "k370755", Query()))
+    class Bot:
+        notes = []
+
+        async def send_message(self, **kwargs):
+            self.notes.append(kwargs["text"])
+
+    asyncio.run(leisure_movies.movie_love(Bot(), "42", "k370755", Query()))
 
     assert added == [(config.FAVORITE_MOVIES_KEY, "42", "Патерсон (фильм, 2016)")]
     assert advanced and advanced[0][1] == "42"
+    assert Bot.notes == ["«Патерсон (фильм, 2016)» — в фильмотеке."]  # короткое подтверждение (эфемерно на нажатие)
 
 
 def test_artist_add_prompt_names_its_collection():
