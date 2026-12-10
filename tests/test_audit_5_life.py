@@ -98,7 +98,8 @@ def test_weather_screen_fetches_forecast_off_the_event_loop(monkeypatch):
     asyncio.run(weather.send_weather(bot, "42", "today"))
 
     assert threads and threads[0] is not threading.main_thread()
-    assert bot.messages[-1]["text"] == weather.WEATHER_LIMIT_FALLBACK
+    assert "Прогноз сейчас недоступен" in bot.messages[-1]["text"]
+    assert bot.messages[-1].get("reply_markup") is not None  # не тупик: «Назад | Главная»
 
 
 def test_migration_matches_ai_answer_by_item_id_after_concurrent_delete(monkeypatch):

@@ -127,7 +127,7 @@ async def send_home(bot, cid, q=None):
         server_line=server_line(),
         night_line=night_line(cid),
         idle_line=service_monitor.idle_line(),
-        attention=service_monitor.attention(),
+        attention=service_monitor.header_problems(),
     )
     await _show(bot, cid, msg, kb, q)
 
@@ -183,6 +183,15 @@ _NIGHT_SECTIONS = (
     ("wardrobe", "Гардероб"), ("cooking", "Кухня"), ("learning", "Обучение"),
     ("leisure", "Досуг"), ("myday", "Мой день"),
 )
+
+
+def _night_section_ok(name):
+    def mutate(data):
+        data = data if isinstance(data, dict) else {}
+        if isinstance(data.get(name), dict) and not data[name].get("ok"):
+            data[name] = {**data[name], "ok": True, "steps": []}
+        return data, None
+    store.mutate_kv(config.NIGHT_WARM_KEY, mutate)
 
 
 def night_line(cid):
@@ -450,6 +459,8 @@ async def refresh_card(bot, cid, key, q=None):
         note = _BUILT_NOTES.pop(str(cid), "")
         outcome = f"✅ {label} — собрано" + (f": {note}" if note else ".")
         refreshed = True
+        if key in dict(_NIGHT_SECTIONS):  # раздел собран руками — из «Ночная сборка: не собралось» он уходит
+            _night_section_ok(key)
     except Exception:
         _log.exception("admin card refresh failed cid=%s card=%s", cid, key)
         import leisure_hub

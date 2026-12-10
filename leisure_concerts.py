@@ -405,7 +405,8 @@ async def _collect_external_events_for_artist(artist: str, cc: str, cname: str):
     year = util.local_today().year
     # Афиша — на год вперёд: туры объявляют заранее, поэтому в запросе и следующий год
     # (Thirty Seconds to Mars в ноябре 2026 объявили концерт 25 апреля 2027).
-    query = f'{artist} official tour dates {cname} {year} {year + 1}'
+    country = _country_en(cc, cname)  # внешний поиск — на английском, не «Нидерланды» и не «твоя страна»
+    query = f'{artist} official tour dates {country} {year} {year + 1}'
     try:
         results_batches = [await asyncio.to_thread(
             research.web_search, query, 5, scenario="concert_specific",
@@ -433,7 +434,7 @@ async def _collect_external_events_for_artist(artist: str, cc: str, cname: str):
     firecrawl_extra = []
     try:
         firecrawl_extra = await asyncio.to_thread(
-            research.firecrawl_search, f"{artist} official tour dates {cname}", 3)
+            research.firecrawl_search, f"{artist} official tour dates {country}", 3)
     except Exception as e:
         _log.warning("concerts external: firecrawl failed for artist=%s: %r", artist, e)
 
@@ -1340,9 +1341,12 @@ async def _build_weekly_events_msg(cid, days=_WEEKLY_CONCERT_HORIZON_DAYS, title
 
 _WEB_CONCERTS_PAUSE = 6 * 3600  # поиск концертов недели не ответил — следующая попытка не раньше
 _WEB_CONCERTS_MAX = 15
-_COUNTRY_EN = {"NL": "Netherlands", "BE": "Belgium", "DE": "Germany", "GB": "United Kingdom", "FR": "France",
-               "ES": "Spain", "IT": "Italy", "US": "United States"}
 _COUNTRY_VENUES = {"NL": "Ziggo Dome, AFAS Live, Johan Cruijff ArenA, Rotterdam Ahoy, GelreDome, TivoliVredenburg"}
+
+
+def _country_en(cc, fallback="") -> str:
+    import countries
+    return countries.name_en(cc, fallback)
 
 
 def web_week_concerts(cc, day, fetch=True) -> list:
@@ -1363,7 +1367,7 @@ def web_week_concerts(cc, day, fetch=True) -> list:
     if not fetch:
         util.build_off_loop(f"web_concerts|{key}", web_week_concerts, cc, day)
         return list(saved.get("events") or [])
-    country = _COUNTRY_EN.get(str(cc).upper(), str(cc))  # внешний поиск — на английском
+    country = _country_en(cc)  # внешний поиск — на английском
     dates = f"{monday:%d %B} - {sunday:%d %B %Y}"
     venues = _COUNTRY_VENUES.get(str(cc).upper(), "")
     try:

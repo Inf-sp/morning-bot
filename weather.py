@@ -697,10 +697,7 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
     try:
         # fetch_weather синхронно ходит в сеть: не блокируем event loop бота.
         data = await asyncio.to_thread(fetch_weather, s["lat"], s["lon"], 9)
-    except WeatherDailyLimitExceeded:
-        await bot.send_message(chat_id=cid, text=WEATHER_LIMIT_FALLBACK)
-        return
-    except Exception as error:
+    except Exception as error:  # и дневной лимит: тот же экран с навигацией, без тупика
         # API погоды недоступен и свежего кэша нет: понятный текст вместо общей ошибки.
         _log.warning("send_weather: forecast unavailable mode=%s cid=%s: %r", mode, cid, error, exc_info=True)
         msg = weather_ui.forecast_unavailable()

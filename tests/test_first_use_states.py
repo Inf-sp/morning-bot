@@ -47,7 +47,7 @@ def test_learning_empty_state_has_one_clear_next_step():
     message = menu_ui.learning_menu({"has_material": False, "lang_code": "nl"})
 
     assert message.text == (
-        "🧠 Обучение\n\n"
+        "🇳🇱 Обучение · Нидерландский\n\n"
         "Добавляй сюда слова, которые хочешь запомнить.\n\n"
         "Можно просто написать мне в чате:\n"
         "«добавь в словарь afspraak»\n\n"
@@ -56,7 +56,12 @@ def test_learning_empty_state_has_one_clear_next_step():
     assert _labels(message.reply_markup) == [
         ["✅ Добавить слова"],
         ["✨ Сгенерировать набор слов"],
+        ["#️⃣ Главная"],
     ]
+    # Грамматика дня — и без своих слов: сразу под заголовком.
+    with_grammar = menu_ui.learning_menu({"has_material": False, "lang_code": "nl", "live_language": {
+        "card": {"term": "bovendien", "meaning": "кроме того", "explain": "Добавляет мысль"}}})
+    assert "Обучение · Нидерландский\n\n" in with_grammar.text
 
 
 def test_learning_entry_shows_empty_state_without_starting_seed(monkeypatch):
@@ -87,9 +92,9 @@ def test_learning_entry_shows_empty_state_without_starting_seed(monkeypatch):
         SimpleNamespace(callback_query=Query()), SimpleNamespace(bot=Bot()), lambda: None,
     ))
 
-    assert Query.message.updated["text"].startswith("🧠 Обучение\n\nДобавляй сюда слова")
+    assert Query.message.updated["text"].startswith("🇳🇱 Обучение · Нидерландский\n\nДобавляй сюда слова")
     assert _labels(Query.message.updated["reply_markup"]) == [
-        ["✅ Добавить слова"], ["✨ Сгенерировать набор слов"],
+        ["✅ Добавить слова"], ["✨ Сгенерировать набор слов"], ["#️⃣ Главная"],
     ]
 
 

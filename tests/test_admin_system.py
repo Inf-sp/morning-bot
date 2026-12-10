@@ -51,7 +51,7 @@ def test_tracking_keeps_diagnostic_context_and_redacts_secrets(monkeypatch):
 
 def test_old_system_callback_opens_admin_home_without_system_button(monkeypatch):
     monkeypatch.setattr(admin.service_monitor, "rows", lambda compact=False: ["⚪ Gemini · Везде · лимит неизвестен"])
-    monkeypatch.setattr(admin.service_monitor, "attention", lambda: [])
+    monkeypatch.setattr(admin.service_monitor, "attention", lambda **_k: [])
     monkeypatch.setattr(admin.provider_runtime, "states", lambda: [])
     monkeypatch.setattr(admin, "_active_error_rows", lambda limit=5, include_hidden=True, summaries=True: [])
     bot = RecordingBot()
@@ -796,3 +796,19 @@ def test_quota_shown_only_when_almost_used_up():
     assert service_monitor._quota_low("80/1 000")
     assert not service_monitor._quota_low("918/1 000")
     assert not service_monitor._quota_low("")
+
+
+def test_header_counts_only_visible_problems(monkeypatch):
+    import service_monitor
+    monkeypatch.setattr(service_monitor, "attention", lambda critical_only=False: (
+        ["Groq — ключ не принимается"] if critical_only else ["Groq — ключ не принимается", "OpenWeather — 84%"]))
+    monkeypatch.setattr(service_monitor, "_load", lambda: {"services": {}})
+    monkeypatch.setattr(service_monitor, "telegram_row", lambda _state: "")
+    assert service_monitor.header_problems() == ["Groq — ключ не принимается"]  # 80% лимита на экране не видно
+    saved = {"leisure": {"ts": 1, "ok": False, "steps": ["концерты"]}}
+
+    def mutate_kv(_key, mutator):
+        saved.update(mutator(dict(saved))[0])
+    monkeypatch.setattr(admin.store, "mutate_kv", mutate_kv)
+    admin._night_section_ok("leisure")
+    assert saved["leisure"]["ok"] is True and saved["leisure"]["steps"] == []

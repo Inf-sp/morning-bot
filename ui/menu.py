@@ -265,7 +265,7 @@ def learning_menu(home: dict):
         b.spacer()
         b.line("Выбери нидерландский или английский в предпочтениях, когда захочешь вернуться к практике.")
         return b.build_stripped(reply_markup=ikb([
-            [("🎚️ Язык обучения", "set_learning")],
+            [("📝 Выбрать язык", "set_learning")],
             [("#️⃣ Главная", "m_menu")],
         ]))
     if home.get("vacation"):
@@ -276,7 +276,9 @@ def learning_menu(home: dict):
 
     b = MessageBuilder()
     if not home.get("has_material"):
-        b.section("🧠 Обучение")
+        b.bold(f"{flag} Обучение · {title}")
+        b.newline()
+        _grammar_block(b, home.get("live_language"))  # грамматика дня — и без своих слов
         b.spacer()
         b.line("Добавляй сюда слова, которые хочешь запомнить.")
         b.spacer()
@@ -287,6 +289,7 @@ def learning_menu(home: dict):
         return b.build_stripped(reply_markup=ikb([
             [("✅ Добавить слова", f"a_dictadd_smart_{code}")],
             [("✨ Сгенерировать набор слов", f"a_dictseed_start_{code}")],
+            [("#️⃣ Главная", "m_menu")],
         ]))
 
     b.bold(f"{flag} Обучение · {title}")
@@ -294,7 +297,25 @@ def learning_menu(home: dict):
 
     # Грамматика дня (фраза дня — в «Моём дне»): суть одной строкой, где тема — жирным, «…:» и под ней 2–3 факта,
     # что важно знать; «Пример:» — перевод → фраза уровня B1.
-    lesson = _grammar_lesson(home.get("live_language") or {})
+    _grammar_block(b, home.get("live_language"))
+    stats = home.get("stats")
+    if stats:  # последней строкой курсивом — слова и тема обучения («Связь предложений (Aanvulling)»)
+        b.spacer()
+        b.italic(learning_theme_line(title, stats.get("words"), stats.get("theme"))
+                 if stats.get("theme") else learning_stats_line(title, stats.get("words"), stats.get("topics")))
+        b.newline()
+
+    # Кнопки «Пропустить» нет; старая a_learn_skip из истории чата по-прежнему отмечает тему изученной.
+    return b.build_stripped(reply_markup=ikb([
+        [("🎯 Запустить тренировку", f"a_train_{code}")],
+        [(ui_label("game", "Угадай слово"), "a_game")],
+        [("🎚️ Настроить словарь", f"a_dictlang_{code}_from_menu"), ("#️⃣ Главная", "m_menu")],
+    ]))
+
+
+def _grammar_block(b, live):
+    """Грамматика дня: «**Bovendien** (нар.) → Кроме того», объяснение и «Пример:» — каждое после пустой строки."""
+    lesson = _grammar_lesson(live or {})
     if lesson["term"]:  # сразу под заголовком: «**Bovendien** (наречие) → Кроме того · к тому же»
         b.spacer()
         b.bold(lesson["term"][:1].upper() + lesson["term"][1:])
@@ -318,19 +339,6 @@ def learning_menu(home: dict):
         b.bold("Пример:")
         b.text_line(f" {lesson['examples'][0]}")
         b.newline()
-    stats = home.get("stats")
-    if stats:  # последней строкой курсивом — слова и тема обучения («Связь предложений (Aanvulling)»)
-        b.spacer()
-        b.italic(learning_theme_line(title, stats.get("words"), stats.get("theme"))
-                 if stats.get("theme") else learning_stats_line(title, stats.get("words"), stats.get("topics")))
-        b.newline()
-
-    # Кнопки «Пропустить» нет; старая a_learn_skip из истории чата по-прежнему отмечает тему изученной.
-    return b.build_stripped(reply_markup=ikb([
-        [("🎯 Запустить тренировку", f"a_train_{code}")],
-        [(ui_label("game", "Угадай слово"), "a_game")],
-        [("🎚️ Настроить словарь", f"a_dictlang_{code}_from_menu"), ("#️⃣ Главная", "m_menu")],
-    ]))
 
 
 def learning_theme_line(language, words, theme) -> str:

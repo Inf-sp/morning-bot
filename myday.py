@@ -742,7 +742,7 @@ def _build_day_text(cid, *, refresh_current=False):
         if isinstance(weather_error, _BlockOff):
             weather_line = ""  # блок «Погода» выключен в Настройках
         elif isinstance(weather_error, weather.WeatherDailyLimitExceeded) or status == 429:
-            weather_line = f"Погодный лимит исчерпан. {weather.WEATHER_LIMIT_FALLBACK}"
+            weather_line = weather.WEATHER_LIMIT_FALLBACK
         else:
             weather_line = "Погода сейчас недоступна — остальная сводка всё равно готова."
 

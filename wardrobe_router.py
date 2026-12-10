@@ -25,7 +25,7 @@ def _settings_style(choice):
 async def handle_callback(bot, cid, q, data, status=None):
     if data == "w_look":
         import wardrobe_suitcase
-        if wardrobe_suitcase.trip_suitcase(cid):  # отпуск с чемоданом: «Ещё вариант» — другой образ на сегодня
+        if wardrobe_suitcase.trip_suitcase(cid):  # отпуск с чемоданом: «Другой образ» — другой образ на сегодня
             await wardrobe_suitcase.handle(bot, cid, "w_pack_alt_today", q)
             return
     if data.startswith("w_lookst_occ_"):

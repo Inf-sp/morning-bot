@@ -195,7 +195,7 @@ def test_pack_button_at_home_and_on_vacation(monkeypatch):
     monkeypatch.setattr(wardrobe_suitcase, "saved_suitcase", lambda _cid: {"trip": TRIP, "result": {"groups": []}})
     assert "w_pack" not in callbacks(wardrobe.build_wardrobe_keyboard("42"))
     monkeypatch.setattr(wardrobe_suitcase.vacation, "active", lambda _cid: True)
-    # В отпуске нет стилей: «Ещё вариант» — новый образ дня, ниже «Мой чемодан».
+    # В отпуске нет стилей: «Другой образ» — новый образ дня, ниже «Мой чемодан».
     assert callbacks(wardrobe.build_wardrobe_keyboard("42")) == ["w_look", "w_pack", "w_closet", "m_menu"]
 
 
@@ -428,7 +428,7 @@ def test_day_card_pages_in_a_circle_from_the_suitcase_and_from_the_trip_wardrobe
 
     asyncio.run(wardrobe_suitcase.handle(bot, "42", "w_pack_trip_0"))
     assert [[b.callback_data for b in row] for row in bot.sent[-1]["reply_markup"].inline_keyboard] == [
-        ["w_pack"], ["w_closet", "m_menu"]]  # в Гардеробе отпуска — без листания и «Ещё вариант»
+        ["w_pack"], ["w_closet", "m_menu"]]  # в Гардеробе отпуска — без листания и «Другой образ»
 
 
 def test_trip_wardrobe_opens_todays_planned_look_and_another_variant_replaces_it(monkeypatch):
@@ -616,7 +616,7 @@ def test_changed_today_look_resets_my_day_cache(monkeypatch):
         [{"name": "Ветровка"}], [{"name": "Футболка"}]])
     monkeypatch.setattr(wardrobe_suitcase, "_names_key", lambda _result: "k")
     monkeypatch.setattr(wardrobe_suitcase, "_save_plan", lambda *_a: None)
-    wardrobe_suitcase.another_look("42", 0)  # «Ещё вариант» на сегодня — «Мой день» пересоберётся
+    wardrobe_suitcase.another_look("42", 0)  # «Другой образ» на сегодня — «Мой день» пересоберётся
     assert resets == ["42"]
 
 

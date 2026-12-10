@@ -70,5 +70,5 @@ def test_agenda_line_puts_date_time_and_place_together():
     msg = myday_ui.holidays_agenda("Alkmaar", "6–12 декабря", [], [
         {"name": "Cheese Christmas Tree Lighting", "about": "освещение сырного рождественского дерева",
          "start": "2026-12-11", "end": "2026-12-11", "time": "19:00", "place": "Waagplein", "section": "other"}])
-    assert "• 11 декабря · 19:00 · Waagplein — Cheese Christmas Tree Lighting — освещение сырного рождественского " \
+    assert "• 11 декабря · 19:00 · Waagplein · Cheese Christmas Tree Lighting — освещение сырного рождественского " \
            "дерева" in msg.text
