@@ -211,6 +211,7 @@ LLM нужен для персонализации, свободного тек�
 | Кухня | `docs/food.md` |
 | Обучение / тренажёр | `docs/word-trainer.md` |
 | Детектив | `docs/game.md` |
+| Грамматика (справочник) | `docs/grammar.md` |
 | Словарь | `docs/dictionary.md` |
 | Живой язык | `docs/live-language.md` |
 | Досуг (хаб) | `docs/leisure.md` |
