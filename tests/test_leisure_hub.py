@@ -339,7 +339,7 @@ def _dispatch(monkeypatch, data, module, name):
     ("lz_prem", leisure_movies, "send_current_movie"),  # ленты премьер нет: старые кнопки — подбор
     ("tv_reco", leisure_movies, "send_current_movie"),
     ("tv_next", leisure_movies, "send_recos"),
-    ("tv_g_10765", leisure_movies, "send_movie_by_genre"),
+    ("tv_g_10765", leisure_movies, "send_current_movie"),  # «Выбрать жанр» убран — подбор сериала
     ("tv_no_0", leisure_movies, "movie_dislike"),
     ("lz_prem_movie", leisure_movies, "send_current_movie"),
     ("lz_prem_k_3", leisure_movies, "send_current_movie"),
@@ -457,14 +457,10 @@ def test_old_series_list_without_genres_is_rebuilt():
     assert leisure_hub._cached_series("series-v", today) == [{"name": "Суд"}]
 
 
-def test_series_card_and_genre_menu_stay_in_series():
+def test_series_card_stays_in_series():
     card = leisure_movies._movie_kb(3, kind="tv")
-    assert _labels(card)[:2] == [["Отметить"], ["Выбрать жанр"]]
-    assert _callbacks(card)[:2] == ["tv_skip_3", "tv_pick_3"]
-    menu = leisure_movies._movie_genre_menu_kb(back="tv_card_3", kind="tv")
-    assert _callbacks(menu) == ["tv_g_35", "tv_g_18", "tv_g_10765", "tv_g_9648", "tv_g_80", "tv_g_10759", "tv_g_16",
-                                "tv_card_3", "m_menu"]
-    for data in _callbacks(card) + _callbacks(menu):
+    assert _callbacks(card)[:2] == ["tv_love_3", "tv_seen_3"]
+    for data in _callbacks(card) + ["tv_skip_3", "tv_pick_3", "tv_g_18"]:  # старые кнопки из истории
         assert routing.resolve_callback_handler(data)["handled"], data
 
 

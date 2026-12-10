@@ -769,8 +769,8 @@ ROUTES = (
         lambda status: leisure_movies.send_current_movie(c.bot, c.cid, status=status))),
     R("movie_next", _picked(lambda c: c.status(
         lambda status: leisure_movies.send_recos(c.bot, c.cid, "movie", status=status)))),
-    R("movie_pick_*", _swap_kb(lambda c: leisure_movies._movie_genre_menu_kb(back=f"movie_card_{_tail(c)}"))),
-    R("movie_card_*", _swap_kb(lambda c: leisure_movies._movie_kb(_tail(c)))),
+    # Старые «Отметить» / «Выбрать жанр» из истории — кнопки карточки (теперь сразу «Добавить / Не рекомендовать»).
+    R(("movie_card_*", "movie_skip_*", "movie_pick_*"), _swap_kb(lambda c: leisure_movies._movie_kb(_tail(c)))),
     R("movie_premieres", lambda c: c.status(
         lambda status: leisure_movies.send_combined_premieres(c.bot, c.cid, status=status))),
     R("combined_premiere_page:*", lambda c: leisure_movies.show_combined_premiere_page(c.cid, c.q, _page(c))),
@@ -785,30 +785,20 @@ ROUTES = (
         lambda status: leisure_movies.send_current_movie(c.bot, c.cid, status=status, kind="tv"))),
     R("tv_next", _picked(lambda c: c.status(
         lambda status: leisure_movies.send_recos(c.bot, c.cid, "tv", status=status)))),
-    R("tv_pick_*", _swap_kb(lambda c: leisure_movies._movie_genre_menu_kb(
-        back=f"tv_card_{_tail(c)}", kind="tv"))),
-    R("tv_card_*", _swap_kb(lambda c: leisure_movies._movie_kb(_tail(c), kind="tv"))),
-    # «Пропустить» — кнопки под карточкой меняются на «Добавить в фильмотеку / Не рекомендовать».
-    R("tv_skip_*", _swap_kb(lambda c: leisure_movies._movie_skip_kb(_tail(c), kind="tv"))),
+    R(("tv_card_*", "tv_skip_*", "tv_pick_*"), _swap_kb(lambda c: leisure_movies._movie_kb(_tail(c), kind="tv"))),
     R("tv_seen_*", _replaced(lambda c: c.status(
         lambda _s: leisure_movies.movie_seen(c.bot, c.cid, _tail(c), kind="tv")))),
     R("tv_nope_*", _replaced(lambda c: c.status(  # «Не интересно» — как прежнее «Пропустить»
         lambda _s: leisure_movies.movie_dislike(c.bot, c.cid, _tail(c), kind="tv")))),
     R("tv_love_*", _replaced(lambda c: c.status(
         lambda _s: leisure_movies.movie_love(c.bot, c.cid, _tail(c), c.q, kind="tv")))),
-    R("tv_g_*", _picked(lambda c: c.status(
-        lambda _s: leisure_movies.send_movie_by_genre(c.bot, c.cid, c.data[len("tv_g_"):], kind="tv")))),
     R("tv_no_*", _replaced(lambda c: c.status(
         lambda _s: leisure_movies.movie_dislike(c.bot, c.cid, _tail(c), kind="tv")))),
-    R("movie_genre_menu", _acked(lambda c: leisure_movies.send_movie_genre_menu(c.bot, c.cid, c.q))),
-    R("movie_g_*", _picked(lambda c: c.status(
-        lambda _s: leisure_movies.send_movie_by_genre(c.bot, c.cid, c.data[len("movie_g_"):])))),
     # Реакции на карточки.
     R("movie_love_*", _replaced(lambda c: c.status(
         lambda _s: leisure_movies.movie_love(c.bot, c.cid, _tail(c), c.q)))),
     R("movie_nope_*", _replaced(lambda c: c.status(  # «Не интересно» — как прежнее «Пропустить»
         lambda _s: leisure_movies.movie_dislike(c.bot, c.cid, _tail(c))))),
-    R("movie_skip_*", _swap_kb(lambda c: leisure_movies._movie_skip_kb(_tail(c)))),
     R("movie_seen_*", _replaced(lambda c: c.status(
         lambda _s: leisure_movies.movie_seen(c.bot, c.cid, _tail(c))))),
     R("movie_no_*", _replaced(lambda c: c.status(
@@ -836,6 +826,8 @@ LEGACY_ALIASES = (
     (("lz_prem_music", "lz_prem_m_*", "lz_prem_x_m_*", "lz_prem_skip_m_*", "lz_prem_love_m_*", "lz_prem_seen_m_*"),
      "lz_concerts"),
     (("lz_prem", "lz_prem_*"), "movie_reco"),
+    (("movie_g_*", "movie_genre_menu"), "movie_reco"),  # «Выбрать жанр» убран: жанры — в предпочтениях фильмотеки
+    ("tv_g_*", "tv_reco"),
     # Гардероб: прежние «Теплее / Прохладнее» и кнопки «Других образов» (поводы, «Ещё сочетания») — главный экран.
     (("w_warm", "w_cool", "w_occ_more_*", "w_occ_go_*", "w_occ_list_*", "w_occ_card_*"), "m_wardrobe"),
 )

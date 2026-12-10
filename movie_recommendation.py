@@ -2,7 +2,6 @@
 
 import logging
 import asyncio
-import re
 from datetime import datetime
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -16,7 +15,6 @@ import store
 import tmdb
 import tracking
 import util
-import verify
 from leisure_collection import (
     canonical_movie_label,
     content_recommend,
@@ -37,7 +35,43 @@ def _movie_prefs(cid):
         "recency": None,
         "min_rating": _as_float(settings.get(cid, "movie_min_rating", None)),
         "regions_off": regions_off(cid),
+        "genres": favorite_genres(cid),
     }
+
+
+# Любимые жанры «Моей фильмотеки» — строгий фильтр подбора: (подпись, id жанра фильма TMDb, id жанра сериала | None).
+# У сериалов в TMDb свои жанры: ужасов, триллеров и мелодрам нет, фантастика — 10765, боевик — 10759.
+FAVORITE_GENRES = [
+    ("Комедия", 35, 35), ("Драма", 18, 18), ("Фантастика", 878, 10765), ("Триллер", 53, None),
+    ("Ужасы", 27, None), ("Романтика", 10749, None), ("Детектив", 9648, 9648), ("Криминал", 80, 80),
+    ("Боевик", 28, 10759), ("Анимация", 16, 16),
+]
+
+
+def favorite_genres(cid) -> list:
+    """Выбранные любимые жанры (id жанров фильмов); старый профиль без ключа — пусто, неизвестные id не читаются."""
+    known = {movie_id for _label, movie_id, _tv in FAVORITE_GENRES}
+    raw = settings.get(cid, "movie_genres", None) or []
+    picked = set()
+    for value in raw if isinstance(raw, list) else []:
+        try:
+            picked.add(int(value))
+        except (TypeError, ValueError):
+            continue
+    return sorted(picked & known)
+
+
+def genre_ids_for(genres, kind="movie") -> list:
+    """Id жанров TMDb своего типа; у сериала жанр без пары (Триллер, Ужасы, Романтика) не фильтрует."""
+    tv = kind == "tv"
+    return sorted({(tv_id if tv else movie_id) for _label, movie_id, tv_id in FAVORITE_GENRES
+                   if movie_id in set(genres or []) and (tv_id if tv else movie_id)})
+
+
+def genre_ok(tm, prefs) -> bool:
+    """Строгий фильтр любимых жанров: без выбора — любой, иначе хотя бы один выбранный жанр (OR)."""
+    wanted = set((prefs or {}).get("genre_ids") or [])
+    return not wanted or bool(wanted & set((tm or {}).get("genre_ids") or []))
 
 
 # С понедельника по четверг — короткий вечер: фильм до ~2 ч 10 мин, серия до ~50 мин; с пятницы — без ограничения.
@@ -66,7 +100,9 @@ def _kind_prefs(cid, kind="movie"):
     max_runtime — будний вечер (пн–чт): длинный фильм или серия уступают более коротким.
     """
     kind = "tv" if kind == "tv" else "movie"
-    return {**_movie_prefs(cid), "type_pref": kind, "only": kind, "max_runtime": runtime_limit(kind)}
+    base = _movie_prefs(cid)
+    return {**base, "type_pref": kind, "only": kind, "max_runtime": runtime_limit(kind),
+            "genre_ids": genre_ids_for(base.get("genres"), kind)}
 
 
 def _rec_key(cid, kind="movie"):
@@ -275,7 +311,7 @@ async def movie_dislike(bot, cid, ref, kind="movie"):
 
 def _relaxed_pick(cid, kind="movie", avoid=()):
     """Строгий подбор пуст — смягчаем по ступеням, только свой тип: без порога рейтинга, длительности
-    и года, ниже ступени качества (выключенные регионы — никогда) → то же, но и показанные раньше → тренд недели TMDb. Любимые, «Пропустить»
+    и года, ниже ступени качества (выключенные регионы и любимые жанры — никогда) → то же, но и показанные раньше → тренд недели TMDb. Любимые, «Пропустить»
     и текущая карточка (avoid) не возвращаются. Ничего — (None, None)."""
     avoid = {movie_engine._norm(title) for title in avoid}
     import countries
@@ -287,7 +323,8 @@ def _relaxed_pick(cid, kind="movie", avoid=()):
         except Exception:
             _log.info("relaxed movie pick failed", exc_info=True)
             cands = []
-        cands = [c for c in cands if (c.get("kind") or "movie") == kind and movie_engine._norm(c.get("name")) not in avoid]
+        cands = [c for c in cands if (c.get("kind") or "movie") == kind and movie_engine._norm(c.get("name")) not in avoid
+                 and genre_ok(c, prefs)]
         if cands:
             return _candidate_to_card(cid, cands[0])
     excluded = movie_engine._excluded_norms(cid, include_shown=False) | avoid
@@ -297,24 +334,20 @@ def _relaxed_pick(cid, kind="movie", avoid=()):
         trend = []
     for c in trend:
         if ((c.get("kind") or kind) == kind and movie_engine._norm(c.get("name")) not in excluded
-                and countries.allowed(c, off)):
+                and countries.allowed(c, off) and genre_ok(c, prefs)):
             return _candidate_to_card(cid, c)
     return None, None
 
 
 async def _advance_movie(bot, cid, kind="movie"):
-    """Загрузить следующую рекомендацию кино и показать карточку.
+    """Загрузить следующую рекомендацию кино и показать карточку (Recommendations/Similar по любимым).
 
-    Если текущая сессия рекомендаций привязана к жанру (last_recos["category"],
-    проставлено в _show_discovered), следующая карточка ОБЯЗАНА остаться в той же категории —
-    «Другое кино»/«В любимые»/«Уже видел» внутри «Комедии» не должны сбрасывать
-    подбор на общий алгоритм. Без category — обычный путь Recommendations/Similar по любимым.
     Подбор не уложился в лимит действия — короткое «пришлю позже», карточка приходит из фона.
     """
     rec = store.last_recos.get(_rec_key(cid, kind), {"kind": kind, "items": []})
-    category = rec.get("category")
+    rec.pop("category", None)  # старая сессия «Выбрать жанр» — обычный подбор
     remaining = tracking.remaining_action_seconds()
-    task = asyncio.ensure_future(_next_pick(cid, kind, rec, category, remaining))
+    task = asyncio.ensure_future(_next_pick(cid, kind, rec, remaining))
     try:
         if remaining is None:
             it, tm = await task
@@ -327,67 +360,48 @@ async def _advance_movie(bot, cid, kind="movie"):
 
         async def finish():
             it, tm = await task
-            await _show_next(bot, cid, kind, rec, category, it, tm)
+            await _show_next(bot, cid, kind, rec, it, tm)
 
         util.background(finish(), "movie advance later")
         return
-    await _show_next(bot, cid, kind, rec, category, it, tm)
+    await _show_next(bot, cid, kind, rec, it, tm)
 
 
-async def _next_pick(cid, kind, rec, category, remaining=None):
-    if category:
-        return await _advance_in_category(cid, category, kind)
+async def _next_pick(cid, kind, rec, remaining=None):
+    prefs = _kind_prefs(cid, kind)
     engine_timeout = max(1.0, remaining - leisure_movies._RESERVE_SECONDS) if remaining is not None else None
-    it, tm = await _tmdb_engine_pick(cid, _kind_prefs(cid, kind), timeout=engine_timeout)
+    it, tm = await _tmdb_engine_pick(cid, prefs, timeout=engine_timeout)
     if it is None:
         used = leisure_movies._movie_used(cid) | {str(x).lower() for x in rec["items"]}
         it, tm = await _llm_movie_pick(cid, used)
-        if not _of_kind(tm, kind):  # резерв AI не знает о типе — чужой тип не показываем
+        if not _of_kind(tm, kind) or not genre_ok(tm, prefs):  # резерв AI не знает о типе и жанрах — чужое не показываем
             it, tm = None, None
     if it is None:  # всё отфильтровано — смягчаем рейтинг и фильтры, а не ошибка
         it, tm = await asyncio.to_thread(_relaxed_pick, cid, kind, rec["items"])
     return it, tm
 
 
-async def _show_next(bot, cid, kind, rec, category, it, tm):
-    if category and not it:
-        label = category["reason"]["label"]
-        text = f"В этом жанре «{label}» пока не нашёл нового. Попробуй другой."
-        kb = leisure_movies._movie_genre_menu_kb(kind=kind)
-        await bot.send_message(chat_id=cid, text=text, reply_markup=kb)
-        return
+async def _show_next(bot, cid, kind, rec, it, tm):
     if not it:
-        await bot.send_message(
-            chat_id=cid, text="Не удалось подобрать. Попробуй ещё раз.",
-            reply_markup=leisure_movies._movie_home_only_kb()); return
+        await send_nothing_found(bot, cid, kind)
+        return
     disp = leisure_movies._display_title(it, tm)
     movie_engine.mark_shown(cid, disp)
     rec["items"].append(disp)
     store.last_recos[_rec_key(cid, kind)] = rec
     ni = len(rec["items"]) - 1
-    await leisure_movies._send_movie_card(bot, cid, it, ni, tm=tm, category=category, kind=kind)
+    await leisure_movies._send_movie_card(bot, cid, it, ni, tm=tm, kind=kind)
 
 
-async def _advance_in_category(cid, category, kind="movie"):
-    """Следующий кандидат внутри выбранного жанра с тем же обязательным фильтром."""
-    genre_id = category["value"]
-    return await asyncio.to_thread(
-        _discover_pick, cid, [genre_id], _kind_prefs(cid, kind),
-        require_genre_ids=[genre_id], reason=category["reason"])
-
-async def send_movie_genre_menu(bot, cid, q=None):
-    text = "Выбери жанр — подберу фильм или сериал под твой вкус внутри него."
-    await _show_menu_over_card(bot, cid, text, leisure_movies._movie_genre_menu_kb(), q)
-
-
-async def _show_menu_over_card(bot, cid, text, kb, q):
-    """Показывает текстовое меню поверх текущего сообщения.
-
-    Если сообщение текстовое — редактирует его. Если это карточка с постером
-    (media), edit_text невозможен: снимаем кнопки у старой карточки (чтобы по ней
-    нельзя было случайно нажать) и отправляем меню новым сообщением.
-    """
-    await rich_delivery.show(bot, cid, text, reply_markup=kb, query=q)
+async def send_nothing_found(bot, cid, kind="movie"):
+    """Ничего не подобралось. С любимыми жанрами — честное «не нашёл» и путь в предпочтения, а не чужой жанр."""
+    if _kind_prefs(cid, kind)["genre_ids"]:
+        text = "В любимых жанрах пока не нашёл нового — добавь жанры в предпочтениях."
+        kb = InlineKeyboardMarkup([[InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="movie_prefs")],
+                                   nav_row("m_leisure")])
+    else:
+        text, kb = "Не удалось подобрать. Попробуй ещё раз.", leisure_movies._movie_home_only_kb()
+    await bot.send_message(chat_id=cid, text=text, reply_markup=kb)
 
 
 # ---------- экран «Предпочтения кино» ----------
@@ -396,7 +410,11 @@ _PREF_RATING = [("6.5", "6.5"), ("7.0", "7.0"), ("7.5", "7.5"), ("8.0", "8.0")]
 
 def _movie_prefs_kb(cid):
     rating = str(settings.get(cid, "movie_min_rating", "") or "")
-    rows = []
+    genres = set(favorite_genres(cid))
+    # Любимые жанры — первыми, по одному в строке: строгий фильтр подбора Фильмов и Сериалов.
+    rows = [[InlineKeyboardButton(("✅ " if movie_id in genres else "□ ") + label,
+                                  callback_data=f"mpref_genre_{movie_id}")]
+            for label, movie_id, _tv in FAVORITE_GENRES]
     rows.extend([[InlineKeyboardButton(("✅ " if rating == value else "□ ") + f"⭐️ {label}",
                                       callback_data=f"mpref_rating_{value}")]
                  for label, value in _PREF_RATING])
@@ -412,6 +430,7 @@ def _movie_prefs_kb(cid):
 
 async def send_movie_prefs(bot, cid, q=None):
     text = ("🎬 Кино\n\n"
+            "Любимые жанры — строгий фильтр: подбираю только выбранные. Ничего не выбрано — любые.\n\n"
             "Минимальная оценка — приоритет: я учитываю её при подборе. Регионы — строгий "
             "фильтр: из выключенного региона фильмы и сериалы не предлагаются.")
     kb = _movie_prefs_kb(cid)
@@ -420,7 +439,15 @@ async def send_movie_prefs(bot, cid, q=None):
 
 async def toggle_movie_pref(bot, cid, data, q=None):
     """Обработка mpref_* переключателей (старые mpref_type_/mpref_recency_ из истории — просто экран)."""
-    if data.startswith("mpref_region_"):
+    if data.startswith("mpref_genre_"):
+        value = data[len("mpref_genre_"):]
+        known = {str(movie_id): movie_id for _label, movie_id, _tv in FAVORITE_GENRES}
+        if value in known:
+            current = favorite_genres(cid)
+            genre = known[value]
+            settings.set_(cid, "movie_genres", [g for g in current if g != genre] if genre in current
+                          else sorted([*current, genre]))
+    elif data.startswith("mpref_region_"):
         import countries
         key = data[len("mpref_region_"):]
         if key in dict(countries.REGIONS):
@@ -432,97 +459,6 @@ async def toggle_movie_pref(bot, cid, data, q=None):
             current = str(settings.get(cid, "movie_min_rating", "") or "")
             settings.set_(cid, "movie_min_rating", "" if current == v else v)
     await send_movie_prefs(bot, cid, q)
-
-
-def _genre_label(genre_id):
-    menus = [*leisure_movies._GENRE_MENU, *leisure_movies._TV_GENRE_MENU]
-    raw_label = dict((gid, lbl) for lbl, gid in menus).get(genre_id) or tmdb.GENRES.get(genre_id, "")
-    return re.sub(r"^\S+\s+", "", raw_label) if raw_label else raw_label  # без ведущего эмодзи кнопки
-
-
-async def send_movie_by_genre(bot, cid, genre_id, kind="movie"):
-    """Рекомендация внутри жанра: TMDb discover + учёт вкуса пользователя.
-
-    Жанр — обязательный фильтр (не подсказка): показанный тайтл ОБЯЗАН иметь этот
-    genre_id в TMDb genre_ids, иначе его нельзя показывать (см. _discover_pick require_genre_ids).
-    """
-    genre_id = int(genre_id)
-    label = _genre_label(genre_id)
-    reason = {"kind": "genre", "label": label}
-    category = {"kind": "genre", "value": genre_id, "reason": reason}
-    try:
-        it, tm = await asyncio.to_thread(
-            _discover_pick, cid, [genre_id], _kind_prefs(cid, kind),
-            require_genre_ids=[genre_id], reason=reason)
-    except Exception as e:
-        await verify.safe_error(bot, cid, e, back="m_leisure")
-        return
-    if not it:
-        await bot.send_message(chat_id=cid, text="В этом жанре пока не нашёл нового. Попробуй другой.",
-                               reply_markup=leisure_movies._movie_genre_menu_kb(kind=kind))
-        return
-    await _show_discovered(bot, cid, it, tm, category=category, kind=kind)
-
-
-async def _show_discovered(bot, cid, it, tm, category=None, kind="movie"):
-    """category — контекст жанра, из которого пришла карточка: сохраняем его
-    в last_recos, чтобы «Другое кино»/«В любимые»/«Уже видел» (через _advance_movie)
-    брали СЛЕДУЮЩУЮ рекомендацию из той же категории, а не сбрасывались на общий подбор,
-    и чтобы подбор оставался внутри выбранного жанра."""
-    tm = dict(tm or {})
-    disp = leisure_movies._display_title(it, tm)
-    movie_engine.mark_shown(cid, disp)
-    rec = store.last_recos.get(_rec_key(cid, kind), {"kind": kind, "items": []})
-    rec["items"].append(disp)
-    rec["category"] = category
-    store.last_recos[_rec_key(cid, kind)] = rec
-    store.last_source[str(cid)] = "Сериалы" if kind == "tv" else "Кино"
-    await leisure_movies._send_movie_card(bot, cid, it, len(rec["items"]) - 1, tm=tm, category=category, kind=kind)
-
-
-def _passes_genre_gate(c, require_genre_ids=None):
-    """Обязательная пост-проверка жанра перед отправкой карточки."""
-    genre_ids = set(c.get("genre_ids") or [])
-    if require_genre_ids and not set(require_genre_ids).issubset(genre_ids):
-        return False
-    return True
-
-
-def _discover_pick(cid, genre_ids, prefs, require_genre_ids=None, reason=None):
-    import countries
-    """Берёт кандидатов из discover (movie+tv), фильтрует по вкусу/исключениям, ранжирует.
-
-    Жанр — обязательный пост-фильтр (см. _passes_genre_gate): показанный тайтл
-    обязан ему соответствовать. Перебираем ранжированный список, а не берём слепо
-    топ-1, — если лидер не проходит гейт из-за неполных данных TMDb, пробуем следующего.
-    reason — источник рекомендации по жанру, а не anchor-«понравился».
-    """
-    min_rating = max(
-        movie_engine.RATING_STEPS[0],
-        float((prefs or {}).get("min_rating") or movie_engine.RATING_STEPS[0]),
-    )
-    taste = movie_engine.taste_profile(cid, resolve_details=False)
-    excluded = movie_engine._excluded_norms(cid)
-    steps = [min_rating]  # порог из настроек (⭐8.0) — и в жанре: раньше ступени сводили его к 7.0
-    for mr in steps:
-        pool = {}
-        for kind in ((prefs or {}).get("only"),) if (prefs or {}).get("only") else ("movie", "tv"):
-            for c in tmdb.discover(
-                kind, genre_ids=genre_ids, min_rating=mr, year_gte=2000,
-            ):
-                if not c.get("id") or movie_engine._norm(c.get("name")) in excluded:
-                    continue
-                if not _passes_genre_gate(c, require_genre_ids):
-                    continue
-                if not countries.allowed(c, (prefs or {}).get("regions_off")):
-                    continue
-                pool[f"{c['kind']}:{c['id']}"] = c
-        if pool:  # сначала самые сильные по рейтингу и числу голосов
-            ranked = movie_engine.rank(movie_engine.top_quality(list(pool.values()), mr), taste, prefs)
-            it, tm = _first_allowed_card(cid, ranked, prefs, reason=reason)
-            if tm:
-                return it, tm
-    return None, None
 
 
 async def movie_seen(bot, cid, ref, kind="movie"):
