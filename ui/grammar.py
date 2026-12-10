@@ -72,7 +72,8 @@ def card(chapter_id, item):
             b.labeled_line("Пример", f"{example[0]} → {example[1]}", lowercase=False)
     if item.get("check"):
         b.spacer()
-        b.labeled_list("Как проверить", item["check"])
+        with b.expandable():  # самопроверка свёрнута — открывается по нажатию
+            b.labeled_list("Как проверить", item["check"])
     # «Добавить в тренировку» — только у темы со словом для словаря (word): предлог, модальный глагол, geen, er…
     rows = ([[InlineKeyboardButton("✅ Добавить в тренировку", callback_data=add_cb(chapter_id, item["id"]))]]
             if item.get("word") else [])
