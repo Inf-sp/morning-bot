@@ -466,7 +466,7 @@ def test_dictionary_home_shows_todays_morning_word(monkeypatch):
     text = bot.messages[-1]["text"]
     buttons = [(b.text, b.callback_data) for row in bot.messages[-1]["reply_markup"].inline_keyboard for b in row]
     assert "Слово дня: Wachten → ждать\n\nСлова разложены" in text and "Повторить сегодня" not in text
-    assert ("Слово дня · Wachten", "a_dictviewid_0_w1") in buttons
+    assert not any(label.startswith("Слово дня") for label, _ in buttons)  # только строка, без кнопки
 
     profile[dictionary_morning.QUIZ_KEY] = {"date": date(2020, 1, 1).isoformat(), "id": "w1", "lang": "nl"}
     asyncio.run(learning_dictionary.send_dict_lang(bot, "42", "nl"))

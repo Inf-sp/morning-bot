@@ -94,10 +94,7 @@ async def send_dict_lang(bot, cid, lang, back="m_learn", q=None, page=0):
     if lang == "nl":  # темы «Обучение»: включить или выключить, изученные гаснут
         rows.append([InlineKeyboardButton("Темы обучения", callback_data="a_lthemes")])
     import dictionary_morning
-    word_of_day = dictionary_morning.today_word(cid, lang, _entry_by_id)  # утренняя рассылка — найти и открыть
-    if word_of_day:
-        rows.append([InlineKeyboardButton(f"Слово дня · {word_of_day[1]}",
-                                          callback_data=f"a_dictviewid_0_{word_of_day[0]}")])
+    word_of_day = dictionary_morning.today_word(cid, lang, _entry_by_id)  # утренняя рассылка — строкой в тексте
     for category in _DICT_VISIBLE_CATEGORY_ORDER:
         index = _DICT_CATEGORY_ORDER.index(category)
         count = sum(1 for item in entries if _dictionary_category(item) == category)
