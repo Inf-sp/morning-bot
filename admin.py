@@ -537,7 +537,8 @@ async def send_users(bot, cid, q=None):
     users_list = _users_list(cid)
     rows = [[InlineKeyboardButton("✅ Создать инвайт", callback_data="adm_invite_create", api_kwargs=_GREEN)]]
     if username:  # Bot API 10.5: владелец выбирает до 10 контактов, они получают доступ сразу (bot.write_access_handler)
-        rows.append([InlineKeyboardButton("Пригласить из контактов", url=f"https://t.me/botinvite/{username}")])
+        rows.append([InlineKeyboardButton("Пригласить из контактов", url=f"https://t.me/botinvite/{username}",
+                                          api_kwargs=_GREEN)])  # зелёная, как «Создать инвайт»
     if invites:
         rows.append([InlineKeyboardButton(delete_label("Удалить инвайт"), callback_data="adm_invite_del")])
     if _removable_users():

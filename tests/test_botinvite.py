@@ -65,5 +65,6 @@ def test_admin_users_has_contacts_invite_link(monkeypatch):
     monkeypatch.setattr(admin, "activity_line", lambda: "")
     monkeypatch.setattr(admin.ui, "users", lambda *args, **kwargs: None)
     asyncio.run(admin.send_users(Bot(), "1"))
-    urls = [button.url for row in shown[0].inline_keyboard for button in row if button.url]
-    assert urls == ["https://t.me/botinvite/morning_test_bot"]
+    (invite,) = [button for row in shown[0].inline_keyboard for button in row if button.url]
+    assert invite.url == "https://t.me/botinvite/morning_test_bot"
+    assert invite.api_kwargs == {"style": "success"}  # зелёная, как «Создать инвайт»
