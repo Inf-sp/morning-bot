@@ -1,5 +1,6 @@
 import re
 
+import util
 import ai
 import config
 import recommendation_stoplist
@@ -207,7 +208,7 @@ def content_recommend(kind, cid):
         blocked = recommendation_stoplist.values(cid, "movie")
         what = "фильмов или сериалов"
         loved_titles = [title for title in map(item_text, loved) if title]
-        skip = loved_titles + blocked
+        skip = list(dict.fromkeys([*blocked, *loved_titles]))  # скрытое — первым: при обрезке до 80 не теряется
         avoid = (
             "\nНЕ рекомендуй то, что уже отмечено или не понравилось: "
             + secure.wrap_untrusted(", ".join(skip[:80]), "исключённые фильмы")
@@ -215,8 +216,9 @@ def content_recommend(kind, cid):
         anchors = ", ".join(loved_titles[:25])
         safe_anchors = secure.wrap_untrusted(anchors or "список пуст", "любимые фильмы")
         web_block = ""
+        year = util.local_today().year  # внешний поиск — на английском, годы — текущие
         web = research.web_snippet(
-            f"лучшие фильмы сериалы 2024 2025 драма артхаус триллер похожие {anchors[:80]}",
+            f"best new movies and TV series {year - 1} {year} drama arthouse thriller similar to {anchors[:80]}",
             max_chars=700,
         )
         if web:

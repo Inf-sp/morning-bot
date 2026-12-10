@@ -212,7 +212,14 @@ def _reason_label(reason):
 
 
 async def _llm_movie_pick(cid, used):
-    """Старый LLM-путь как фолбэк движка."""
+    """Старый LLM-путь как фолбэк движка. Времени на проверку нет — только не скрытый, не любимый и не показанный
+    вариант (раньше уходил первый как есть)."""
+    def quick(candidates):
+        excluded = movie_engine._excluded_norms(cid)
+        item = next((item for item in candidates
+                     if movie_engine._norm(item.get("title")) not in excluded), None)
+        return (item, None) if item else (None, None)
+
     items = []
     for _ in range(2):
         try:
@@ -229,12 +236,12 @@ async def _llm_movie_pick(cid, used):
     remaining = tracking.remaining_action_seconds()
     timeout = min(5.0, remaining - 0.5) if remaining is not None else 5.0
     if timeout <= 0.2:
-        return items[0], None
+        return quick(items)
     try:
         picked = await asyncio.wait_for(
             asyncio.to_thread(leisure_movies._pick_good_movie, items, used, _movie_prefs(cid)), timeout=timeout)
     except Exception:
-        return items[0], None
+        return quick(items)
     if picked[0] is not None:
         return picked
     fallbacks = leisure_movies._fallback_movie_items(cid)
@@ -242,12 +249,12 @@ async def _llm_movie_pick(cid, used):
         remaining = tracking.remaining_action_seconds()
         timeout = min(5.0, remaining - 0.5) if remaining is not None else 5.0
         if timeout <= 0.2:
-            return fallbacks[0], None
+            return quick(fallbacks)
         try:
             return await asyncio.wait_for(
                 asyncio.to_thread(leisure_movies._pick_good_movie, fallbacks, used, _movie_prefs(cid)), timeout=timeout)
         except Exception:
-            return fallbacks[0], None
+            return quick(fallbacks)
     return None, None
 
 async def _stale_card(bot, cid, kind):
@@ -266,11 +273,13 @@ async def movie_dislike(bot, cid, ref, kind="movie"):
     await _advance_movie(bot, cid, kind)
 
 def _relaxed_pick(cid, kind="movie", avoid=()):
-    """Строгий подбор пуст — смягчаем по ступеням, только свой тип: без порога рейтинга, регионов, длительности
-    и года, ниже ступени качества → то же, но и показанные раньше → тренд недели TMDb. Любимые, «Пропустить»
+    """Строгий подбор пуст — смягчаем по ступеням, только свой тип: без порога рейтинга, длительности
+    и года, ниже ступени качества (выключенные регионы — никогда) → то же, но и показанные раньше → тренд недели TMDb. Любимые, «Пропустить»
     и текущая карточка (avoid) не возвращаются. Ничего — (None, None)."""
     avoid = {movie_engine._norm(title) for title in avoid}
-    prefs = {**_kind_prefs(cid, kind), "min_rating": 0, "max_runtime": None, "regions_off": []}
+    import countries
+    prefs = {**_kind_prefs(cid, kind), "min_rating": 0, "max_runtime": None}
+    off = regions_off(cid)
     for allow_shown in (False, True):
         try:
             cands, _taste = movie_engine.recommend(cid, prefs, relaxed=True, allow_shown=allow_shown)
@@ -286,7 +295,8 @@ def _relaxed_pick(cid, kind="movie", avoid=()):
     except Exception:
         trend = []
     for c in trend:
-        if (c.get("kind") or kind) == kind and movie_engine._norm(c.get("name")) not in excluded:
+        if ((c.get("kind") or kind) == kind and movie_engine._norm(c.get("name")) not in excluded
+                and countries.allowed(c, off)):
             return _candidate_to_card(cid, c)
     return None, None
 
@@ -465,7 +475,7 @@ def _discover_pick(cid, genre_ids, prefs, require_genre_ids=None, reason=None):
     )
     taste = movie_engine.taste_profile(cid, resolve_details=False)
     excluded = movie_engine._excluded_norms(cid)
-    steps = [r for r in movie_engine.RATING_STEPS if r <= min_rating] or [movie_engine.RATING_STEPS[-1]]
+    steps = [min_rating]  # порог из настроек (⭐8.0) — и в жанре: раньше ступени сводили его к 7.0
     for mr in steps:
         pool = {}
         for kind in ((prefs or {}).get("only"),) if (prefs or {}).get("only") else ("movie", "tv"):

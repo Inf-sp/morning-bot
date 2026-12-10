@@ -286,3 +286,13 @@ def test_mine_unavailable_screen_offers_retry_and_back():
     assert "французская кухня" in msg.text and "Международная" not in msg.text
     data = [b.callback_data for row in msg.reply_markup.inline_keyboard for b in row]
     assert data[0] == "food_mine_c_soup_french" and "food_mine_k_soup" in data
+
+
+def test_local_fallback_respects_chosen_meal(monkeypatch):
+    monkeypatch.setattr(recipe_generation, "_normalize_home_idea", lambda data, _ctx: dict(data))
+    monkeypatch.setattr(recipe_generation, "_leftovers_candidates", lambda _ing, meal=None: [
+        {"name": "Паста с овощами", "time": 20, "ingredients": "паста", "steps": ["Свари"], "chef_tip": "x"}])
+    breakfast = recipe_generation._home_local_idea({"meal": "breakfast", "available": ["паста"]})
+    assert breakfast["name"] != "Паста с овощами"  # паста на завтрак не проходит
+    monkeypatch.setattr(recipe_generation, "_leftovers_candidates", lambda _ing, meal=None: [])
+    assert "омлет" not in recipe_generation._home_local_idea({"meal": "dinner", "available": []})["name"].lower()

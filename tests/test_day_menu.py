@@ -926,3 +926,14 @@ def test_dish_fact_goes_under_the_name_without_repeating_it_or_a_colon():
         "Это наследие русской печи. В глиняной посуде мясо часами томилось в её жару.\n\nИнгредиенты:")
     assert msg.text.count("Жаркое в горшочках") == 1
     assert menu_ui._fact_without_name("Блины пекли на Масленицу.", "Блины") == "Блины пекли на Масленицу."
+
+
+def test_fallback_dish_never_breaks_restriction(monkeypatch):
+    monkeypatch.setattr(day_menu, "TYPICAL_DISHES", {
+        "x": {"dinner": (("Свинина гриль", "свинина"),)},
+        "y": {"dinner": (("Овощное рагу", "овощи"),)},
+    })
+    monkeypatch.setattr(day_menu, "_with_how", lambda dish: dish)
+    monkeypatch.setattr(day_menu, "_RESTRICTION_MARKERS", {"no_pork": ("свинин",)})
+    dish = day_menu._fallback_dish("x", "dinner", NOW.date(), set(), ("no_pork",))
+    assert dish["name"] == "Овощное рагу"

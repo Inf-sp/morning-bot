@@ -613,6 +613,9 @@ def _cached_movie(cid, kind="movie", stale=False):
     tm = entry.get("tm")
     if not _of_kind(tm, kind):  # старая общая карточка могла быть сериалом
         return None
+    if stale and movie_engine._norm((tm or {}).get("name") or item.get("title")) in movie_engine._excluded_norms(
+            cid, include_shown=False):
+        return None  # резервная карточка не возвращает то, что пользователь уже скрыл или добавил в любимые
     return dict(item), dict(tm)
 
 
@@ -654,8 +657,11 @@ async def get_current_movie(cid, kind="movie"):
             except Exception as error:
                 _log.info("movie home TMDb unavailable: %s", type(error).__name__)
                 candidates = []
+            import movie_recommendation
+            off = movie_recommendation.regions_off(cid)  # выключенный регион — строгий фильтр и здесь
             candidates = movie_engine.top_quality(
-                [movie for movie in candidates if movie_engine._norm(movie.get("name")) not in excluded],
+                [movie for movie in candidates if movie_engine._norm(movie.get("name")) not in excluded
+                 and countries.allowed(movie, off)],
                 prefs.get("min_rating"))
             if candidates:
                 break
@@ -723,6 +729,8 @@ async def _discover_movie_pick(cid, prefs, region=None):
     if prefs.get("type_pref") and not prefs.get("only"):  # «Фильмы» / «Сериалы» — без подмены типа
         requested_kinds.append("tv" if requested_kind == "movie" else "movie")
     min_rating = max(MIN_TMDB_RATING, float(prefs.get("min_rating") or MIN_TMDB_RATING))
+    import movie_recommendation
+    off = movie_recommendation.regions_off(cid)
     repeats = []
     tm = None
     for candidate_kind in requested_kinds:
@@ -737,7 +745,8 @@ async def _discover_movie_pick(cid, prefs, region=None):
                 break
             items = [movie for movie in items
                      if int(movie.get("vote_count") or 0) >= movie_engine.MIN_VOTE_COUNT
-                     and movie_engine._norm(movie.get("name")) not in hard_excluded]
+                     and movie_engine._norm(movie.get("name")) not in hard_excluded
+                     and countries.allowed(movie, off)]  # выключенный регион — строгий фильтр
             fresh = movie_engine.top_quality([movie for movie in items
                                               if movie_engine._norm(movie.get("name")) not in excluded], min_rating)
             if fresh:

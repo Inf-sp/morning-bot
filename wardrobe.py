@@ -648,6 +648,17 @@ async def _build_studio(cid, occasion):
     return entry
 
 
+def _studio_next(cid, occasion) -> int:
+    """Номер образа повода для этого входа и сдвиг счётчика на следующий (в наборе дня в профиле)."""
+    def mutate(profile):
+        studio = dict(profile.get(_STUDIO_KEY) or {})
+        entry = dict(studio.get(occasion) or {})
+        index = int(entry.get("next") or 0)
+        studio[occasion] = {**entry, "next": index + 1}
+        return {**profile, _STUDIO_KEY: studio}, index
+    return store.mutate_profile(cid, mutate) or 0
+
+
 def _studio_page(cid, occasion, entry, index):
     """(сообщение, кнопки) образа index набора: вещи — по id из шкафа, образ с удалённой вещью пропускается."""
     by_id = {item.get("id"): {**item, "zone": zone} for zone, _sub, item in _flat_wardrobe_items(store.load_wardrobe(cid))}
@@ -689,7 +700,8 @@ async def send_occasion(bot, cid, occasion, status=None, q=None):
         return
     entry = _studio_saved(cid, occasion)
     entry = entry or await _build_studio(cid, occasion)
-    msg, kb = _studio_page(cid, occasion, entry, 0) if entry else (None, None)
+    # Повторный выбор того же повода — следующий образ набора по кругу, а не всегда первый.
+    msg, kb = _studio_page(cid, occasion, entry, _studio_next(cid, occasion)) if entry else (None, None)
     if msg is None:
         kb = occasion_look_kb(occasion)
         w = await migrate_item_attrs(cid, store.load_wardrobe(cid))

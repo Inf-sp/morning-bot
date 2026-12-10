@@ -27,8 +27,12 @@ def test_plan_has_weather_and_everything_for_tomorrow():
 
 
 def test_empty_tomorrow_is_honest():
-    text = myday_ui.tomorrow_plan({"day": date(2026, 11, 25), "city": "Alkmaar", "weather": []}).text
+    text = myday_ui.tomorrow_plan({"day": date(2026, 11, 25), "city": "Alkmaar",
+                                   "weather": {"line": "Облачно, +5°", "icon": "☁️"}}).text
     assert text.endswith("Завтра без особых событий — день можно планировать свободно.")
+    # Прогноз не получен — честная строка, а не «день свободен» без погоды.
+    text = myday_ui.tomorrow_plan({"day": date(2026, 11, 25), "city": "Alkmaar", "weather": []}).text
+    assert "🌦️ Погода на завтра сейчас недоступна" in text and "день можно планировать" not in text
 
 
 def test_collect_takes_tomorrows_events_and_premieres(monkeypatch):

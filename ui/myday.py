@@ -459,6 +459,8 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
     lines = []  # погода одной строкой и велосипед — первым блоком; «Светло» и «Возьми» не показываем
     if weather_day.get("line"):
         lines.append((weather_day.get("icon") or "🌡️", None, weather_day["line"]))
+    else:  # прогноз не получен — честно, а не молча без погоды
+        lines.append(("🌦️", None, "Погода на завтра сейчас недоступна"))
     if plan.get("bike"):  # «🚲 Велосипед: сухо 08:00–13:00, потом дождь»
         lines.append(("🚲", None, plan["bike"]))
     for emoji, label, value in lines:  # каждый пункт — через пустую строку, значок вместо подписи
@@ -522,7 +524,7 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
             tail = [cap_sentence(str(line).strip().rstrip(".")) for line in below if str(line or "").strip()]
             b.spacer()
             b.line(f"{emoji} " + " · ".join([_tagged(label, value), *tail]))
-    else:
+    elif weather_day.get("line"):  # «день свободен» — только когда погода известна
         b.spacer()
         b.italic("Завтра без особых событий — день можно планировать свободно.")
         b.newline()
