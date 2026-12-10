@@ -497,8 +497,15 @@ def _identity(value) -> str:
 
 
 def _hidden(cid, stop_kind) -> set:
+    """Скрытое пользователем. Карточка рекомендации пишет «Dune (2026)», лента сверяет голое «Dune» — берём оба вида,
+    иначе «Не рекомендовать» с карточки не прятал фильм в «Премьерах», хабе и «Моём дне»."""
     import recommendation_stoplist
-    return {_identity(value) for value in recommendation_stoplist.values(cid, stop_kind)}
+    out = set()
+    for value in recommendation_stoplist.values(cid, stop_kind):
+        out.add(_identity(value))
+        out.add(_identity(re.sub(r"\s*\(\s*\d{4}\s*\)\s*$", "", str(value or ""))))
+    out.discard("")
+    return out
 
 
 def _keep_premiere(cid, kind, item, how):

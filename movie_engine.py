@@ -197,12 +197,13 @@ def collect_candidates(taste):
 # ---------- фильтрация ----------
 def filter_candidates(cid, pool, min_rating, relaxed=False, allow_shown=False):
     """Кандидаты пула без исключённых, выключенных регионов, старше 2000 года — и на самой строгой ступени
-    качества, где кто-то остался (`top_quality`). relaxed — без регионов и года, ступени ниже (RELAXED_STEPS);
+    качества, где кто-то остался (`top_quality`). relaxed — без порога года, ступени ниже (RELAXED_STEPS); регионы —
+    всегда;
     allow_shown — показанные раньше тоже можно (любимые и стоп-лист — никогда)."""
     import countries
     import movie_recommendation
     excluded = _excluded_norms(cid, include_shown=not allow_shown)
-    regions_off = [] if relaxed else movie_recommendation.regions_off(cid)
+    regions_off = movie_recommendation.regions_off(cid)  # строгий и при смягчении: выключенный регион не предлагаем
     out = []
     for c in pool.values():
         if _norm(c.get("name")) in excluded:

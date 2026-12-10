@@ -431,7 +431,10 @@ def _fallback_dish(cuisine, meal, day, avoided, restrictions=(), shown=()):
         return [item for item in items if fits_restrictions({"name": item[0], "note": item[1]}, restrictions)]
 
     other_meals = [item for key, items in by_meal.items() if key != meal for item in items]
-    allowed = fitting(options) or fitting(other_meals) or list(options)
+    # Ограничения обязательны: нет блюда этой кухни под них — то же приём пищи другой кухни, а не нарушение.
+    other_cuisines = [item for key, meals in TYPICAL_DISHES.items() if key != cuisine
+                      for item in meals.get(meal) or ()]
+    allowed = fitting(options) or fitting(other_meals) or fitting(other_cuisines) or list(options)
     fresh = [item for item in allowed if item[0].casefold() not in avoided]
     if fresh:
         name, note = fresh[day.toordinal() % len(fresh)]

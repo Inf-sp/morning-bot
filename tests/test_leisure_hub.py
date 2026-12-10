@@ -1457,3 +1457,11 @@ def test_hub_hides_namesake_release_from_old_cache(monkeypatch):
     monkeypatch.setattr(countries, "_person_cache", lambda _key, name, *_a, **_k: "RU" if name == "VLNY" else "DE")
     out = leisure_hub.hub_premieres("42", day(2026, 12, 7))
     assert [item["title"] for item in out["music"]] == ["ENCORE"]
+
+
+def test_movie_hidden_from_card_with_year_is_hidden_in_premieres(monkeypatch):
+    import leisure_hub
+    import recommendation_stoplist
+    monkeypatch.setattr(recommendation_stoplist, "values", lambda _cid, _kind: ["Dune: Part Three (2026)"])
+    hidden = leisure_hub._hidden("42", "movie")
+    assert leisure_hub._identity("Dune: Part Three") in hidden and leisure_hub._identity("Dune: Part Three (2026)") in hidden

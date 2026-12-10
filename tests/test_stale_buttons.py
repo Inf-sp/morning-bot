@@ -114,3 +114,11 @@ def test_dictionary_batch_answer_keeps_its_buttons(monkeypatch):
     monkeypatch.setattr(learning_router.dictionary_import, "confirm_dict_batch", confirm)
     asyncio.run(learning_router.handle_action(None, "56", object(), "dictbatch_add", None))
     assert order == ["clear", "card"]  # кнопки снимаются до ответа, а не с него
+
+
+def test_same_occasion_again_shows_next_look():
+    import wardrobe
+    cid = "studio-next"
+    wardrobe.store.set_profile(cid, {wardrobe._STUDIO_KEY: {"work": {"date": "x", "looks": [{}, {}]}}})
+    assert [wardrobe._studio_next(cid, "work") for _ in range(3)] == [0, 1, 2]  # _studio_page берёт по модулю
+    assert wardrobe.store.get_profile(cid)[wardrobe._STUDIO_KEY]["work"]["looks"] == [{}, {}]

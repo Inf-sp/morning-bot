@@ -1422,14 +1422,32 @@ _KIND_LOCAL = {
 }
 
 
+# «Горячее» / обед без ИИ, когда из продуктов ничего горячего не собралось: не омлет вместо основного блюда.
+_HOT_LOCAL = {"name": "Курица с овощами на сковороде", "time": 30,
+              "ingredients": ["куриное филе 300 г", "овощи 300 г", "лук 1 шт.", "чеснок 2 зубчика",
+                              "масло, соль, перец"],
+              "steps": ["Нарежь курицу и обжарь на сильном огне 6–7 минут", "Добавь лук, чеснок и овощи, туши "
+                        "под крышкой 10 минут", "Посоли, поперчи и дай постоять 2 минуты"],
+              "chef_tip": "Курицу не перемешивай первые 2 минуты — появится румяная корочка"}
+
+
 def _home_local_idea(context: dict, avoid=()) -> dict:
-    local = _fallback_leftovers_recipe(
-        ", ".join(re.sub(r"\s*\(.*?\)", "", name) for name in context.get("available") or []),
-        meal=context.get("meal"),
-        avoid=avoid,
-    ) or _fallback_recipe()
-    if context.get("meal") in _KIND_LOCAL and not fits_meal(local or {}, context["meal"]):
-        local = _KIND_LOCAL[context["meal"]]
+    """Рецепт без ИИ из своих продуктов — только подходящий выбранному виду блюда (паста на завтрак и омлет на
+    «Горячее» не проходят); ничего не подошло — проверенный шаблон этого вида."""
+    meal = context.get("meal")
+    ingredients = ", ".join(re.sub(r"\s*\(.*?\)", "", name) for name in context.get("available") or [])
+    avoided = {str(name).casefold() for name in avoid}
+    fitting = [recipe for recipe in _leftovers_candidates(ingredients, meal=meal)
+               if not meal or fits_meal(recipe, meal)]
+    local = next((recipe for recipe in fitting if recipe["name"].casefold() not in avoided), None) or next(
+        iter(fitting), None)
+    if local is None:
+        if meal in _KIND_LOCAL:
+            local = _KIND_LOCAL[meal]
+        elif meal in ("lunch", "dinner"):
+            local = _HOT_LOCAL
+        else:
+            local = _fallback_recipe()
     if not local:
         return {}
     return _normalize_home_idea({
