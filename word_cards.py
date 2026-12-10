@@ -49,17 +49,32 @@ async def send(bot, cid, lang):
              for entry in picked]
     data = ui.chat_data(flag, cards)
     count = len(json.loads(data)["c"])  # сколько карточек влезло в 1024 байта
-    try:
-        msg = await bot.send_widget(
-            cid, ui.widget_html(), chat_data=data, caption=ui.caption(flag, count),
-            allow_queries=True, reply_markup=ui.keyboard())
-    except Exception as error:  # клиент/API без виджетов — прежний тренажёр
-        _log.info("word cards widget unavailable, classic trainer: %s", type(error).__name__)
+    msg = await _send_widget(bot, cid, data, ui.caption(flag, count))
+    if msg is None:  # Telegram не принял виджет — честно говорим и даём прежний тренажёр
+        import ack
+        await ack.notice(bot, cid, "Карточки сейчас не открылись — вот обычная тренировка.")
         await trainer.start(bot, cid, lang)
         return
     terms = [entry_term(entry) for entry in picked[:count]]
     store.mutate_profile(cid, lambda profile: (
         {**profile, _KEY: {"message_id": msg.message_id, "lang": lang, "terms": terms, "done": ""}}, None))
+
+
+async def _send_widget(bot, cid, data, caption):
+    """sendWidget с клавиатурой «Назад | Главная»; отказ — ещё раз без неё. Не вышло — None, а точный ответ
+    Telegram — в «⚠️ Ошибки» админки (пользователю сырой текст не показываем)."""
+    error = None
+    for markup in (ui.keyboard(), None):
+        try:
+            return await bot.send_widget(cid, ui.widget_html(), chat_data=data, caption=caption,
+                                         allow_queries=True, reply_markup=markup)
+        except Exception as failure:
+            error = failure
+            _log.warning("word cards: sendWidget failed (keyboard=%s): %s", markup is not None, failure)
+    import tracking
+    tracking.log_error("telegram", f"Карточки: Telegram не принял виджет — {error}", kind="widget",
+                       section="Обучение", service="Telegram", fallback="обычная тренировка", exc=error)
+    return None
 
 
 def _record(cid, session, results) -> int:

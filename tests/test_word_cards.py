@@ -11,6 +11,7 @@ import access  # noqa: E402
 import bot as bot_module  # noqa: E402
 import srs  # noqa: E402
 import store  # noqa: E402
+import tracking  # noqa: E402
 import trainer  # noqa: E402
 import word_cards  # noqa: E402
 from telegram import Update  # noqa: E402
@@ -87,8 +88,52 @@ def test_widget_unavailable_falls_back_to_classic_trainer(monkeypatch):
     async def start(bot, cid, lang, mode=None):
         started.append((cid, lang))
     monkeypatch.setattr(trainer, "start", start)
-    asyncio.run(word_cards.send(Bot(fail=True), "42", "nl"))
+    errors, notes = [], []
+    monkeypatch.setattr(tracking, "log_error", lambda source, msg, *args, **kwargs: errors.append(msg))
+    bot = Bot(fail=True)
+
+    async def send_message(**kwargs):
+        notes.append(kwargs["text"])
+    bot.send_message = send_message
+    asyncio.run(word_cards.send(bot, "42", "nl"))
     assert started == [("42", "nl")]
+    # Точный ответ Telegram — в «⚠️ Ошибки» админки; пользователю — короткая подсказка без сырого текста.
+    assert errors == ["Карточки: Telegram не принял виджет — Bad Request: method not found"]
+    assert notes == ["Карточки сейчас не открылись — вот обычная тренировка."]
+
+
+def test_widget_retried_without_keyboard(monkeypatch):
+    profiles = _setup(monkeypatch)
+    bot = Bot()
+    sent = bot.send_widget
+
+    async def keyboard_rejected(chat_id, html, **kwargs):
+        if kwargs.get("reply_markup") is not None:
+            raise RuntimeError("Bad Request: can't parse reply keyboard markup")
+        return await sent(chat_id, html, **kwargs)
+    bot.send_widget = keyboard_rejected
+    monkeypatch.setattr(trainer, "start", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("fallback")))
+    asyncio.run(word_cards.send(bot, "42", "nl"))
+    assert len(bot.widgets) == 1 and profiles["42"]["word_cards"]["message_id"] == 41
+
+
+def test_runtime_send_widget_survives_pre_send_failure(monkeypatch):
+    import telegram_runtime
+
+    class Runtime(telegram_runtime.MenuCleanupBot):
+        def __init__(self):
+            pass
+
+        async def do_api_request(self, *args, **kwargs):
+            return SimpleNamespace(message_id=7, reply_markup=None)
+
+        async def _pre_send(self, chat_id):
+            raise RuntimeError("cleanup failed")
+
+        def _post_send(self, *args, **kwargs):
+            pass
+    msg = asyncio.run(Runtime().send_widget(42, "<p>x</p>", caption="c"))
+    assert msg.message_id == 7
 
 
 def test_queries_record_each_answer_once_and_more_sends_new_set(monkeypatch):
