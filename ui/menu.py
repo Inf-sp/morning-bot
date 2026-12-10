@@ -9,38 +9,6 @@ from .food import CUISINE_RU, ingredient_items, recipe_sentence, recipe_tip
 from .navigation import nav_row
 from .text import ru_plural
 
-UI_MYDAY = ui_label("myday", "").strip()
-UI_WARDROBE = ui_label("wardrobe", "").strip()
-UI_FOOD = ui_label("food", "").strip()
-UI_SETTINGS = ui_label("settings", "").strip()
-
-
-def _add_footer(b: MessageBuilder):
-    """Общий футер для экранов меню: подсказка про Настройки, bold только на слове."""
-    b.spacer()
-    b.text_line(f"Изменить параметры или посмотреть сохранённую информацию можно в {UI_SETTINGS} ")
-    b.bold("Настройках")
-    b.text_line(".")
-    return b
-
-
-def _screen_message(emoji: str, title: str, description, rows, show_footer: bool = True) -> MessageSpec:
-    """Строит экран меню: 'emoji жирный_заголовок' + описание + общий футер настроек."""
-    b = MessageBuilder()
-    b.text_line(f"{emoji} ")
-    b.bold(title)
-    b.newline()
-    b.spacer()
-    if isinstance(description, (list, tuple)):
-        for line in description:
-            b.line(line)
-    else:
-        b.line(description)
-    if show_footer:
-        _add_footer(b)
-    return b.build_stripped(reply_markup=ikb(rows))
-
-
 def ikb(rows):
     return InlineKeyboardMarkup([[InlineKeyboardButton(t, callback_data=c) for t, c in row] for row in rows])
 
@@ -79,36 +47,6 @@ def inactivity_reminder():
     b.spacer()
     b.line("Выбери раздел или просто напиши, что нужно.")
     return b.build_stripped(reply_markup=main_menu_kb())
-
-
-_SCREENS = {
-    "m_myday": (
-        UI_MYDAY,
-        "Мой день",
-        "Соберу короткую сводку: погоду, планы, образ и одну полезную мысль на сегодня.",
-        [
-            [("☀️ Открыть мой день", "a_plany")],
-            [("#️⃣ Главная", "m_menu")],
-        ],
-    ),
-    "m_wardrobe": (
-        UI_WARDROBE,
-        "Гардероб",
-        "Одежда без хаоса. Подберу образ, помогу разобрать шкаф и собрать чемодан в поездку. Чем полнее гардероб, тем точнее рекомендации.",
-        [
-            [("🎚️ Настроить шкаф", "w_closet"), ("#️⃣ Главная", "m_menu")],
-        ],
-    ),
-    "m_food": (
-        UI_FOOD,
-        "Кухня",
-        "Подберу блюдо из твоих продуктов и покажу короткий понятный рецепт.",
-        [
-            [("🍳 Что приготовить", "m_food")],
-            [("🎚️ Настроить продукты", "as_fridge_home"), ("#️⃣ Главная", "m_menu")],
-        ],
-    ),
-}
 
 
 def _without_period(value) -> str:
@@ -388,15 +326,8 @@ def learning_stats_line(language, words, topics=0) -> str:
 
 
 def menu_screen(key):
-    if key not in _SCREENS:
-        return MessageSpec(text="Выбери раздел через /menu.")
-    screen = _SCREENS[key]
-    if len(screen) == 4:
-        emoji, title, description, rows = screen
-        show_footer = True
-    else:
-        emoji, title, description, rows, show_footer = screen
-    return _screen_message(emoji, title, description, rows, show_footer=show_footer)
+    """Неизвестный раздел «m_*» (у разделов главного меню свои маршруты)."""
+    return MessageSpec(text="Выбери раздел через /menu.")
 
 
 _COOKING_EMOJI_RE = re.compile(

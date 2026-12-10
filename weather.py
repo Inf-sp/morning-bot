@@ -1,13 +1,11 @@
 import asyncio
 import logging
-import random
 from datetime import datetime, timedelta
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 import config
 import store
 import sun
-import ai
 from util import flag_from_cc, _MONTHS, _WEEKDAYS, _WEEKDAY_SHORT
 from ui import weather as weather_ui
 import weather_provider as _provider
@@ -260,24 +258,6 @@ def _periods(data, day_str, key, threshold):
     return [p for p in ["утром", "днём", "вечером"] if p in hit]
 
 
-def _join_periods(periods):
-    periods = list(periods or [])
-    if len(periods) > 1:
-        return ", ".join(periods[:-1]) + " и " + periods[-1]
-    return "".join(periods)
-
-
-def _compact_forecast_line(icon, tmax, rain, rain_mm, rain_periods, wind_ms):
-    """Единая короткая строка прогноза для уведомления и экрана «на завтра»."""
-    parts = [f"до {tmax:+.0f}°C"]
-    if _rain_real(rain, rain_mm):
-        when = _join_periods(rain_periods)
-        parts.append(f"Дождь {when}".rstrip())
-    wind_label = "Сильный ветер" if float(wind_ms or 0) > 10 else "Ветер"
-    parts.append(f"{wind_label} до {float(wind_ms or 0):.0f} м/с")
-    return f"{icon} Погода: " + " · ".join(parts)
-
-
 FOG_ICON = "☁️"  # туман — значком тучи, а «туман N%» — словами в строке, как дождь
 
 
@@ -418,58 +398,8 @@ def daytime_outfit_weather(data, day_str, tmax, wind_ms, rain_prob_day, rain_mm_
     }
 
 
-# ---------- мировой факт ----------
-WORLD_POINTS = [
-    ("Кувейте", 29.37, 47.98), ("Дубае", 25.20, 55.27), ("Дели", 28.61, 77.21),
-    ("Антарктиде", -75.25, 0.07), ("Оймяконе", 63.46, 142.79), ("Долине Смерти", 36.46, -116.87),
-    ("Рейкьявике", 64.15, -21.94), ("Сингапуре", 1.35, 103.82), ("Каире", 30.04, 31.24),
-    ("Манаусе", -3.12, -60.02), ("Йеллоунайфе", 62.45, -114.37), ("Алис-Спрингсе", -23.70, 133.88),
-    ("Улан-Баторе", 47.89, 106.91), ("Атакаме", -24.5, -69.25), ("Шпицбергене", 78.22, 15.63),
-]
-
-def _world_fact():
-    pts = random.sample(WORLD_POINTS, 4)
-    readings = []
-    for name, lat, lon in pts:
-        t = fetch_current_temp(lat, lon)
-        if t is not None:
-            readings.append((name, t))
-    if not readings:
-        return ""
-    name, t = max(readings, key=lambda x: abs(x[1]))
-    try:
-        line = ai.llm(
-            f"Сейчас в {name} {t:+.0f}°C (реальные данные). Напиши ОДНУ фразу, начни СТРОГО со слов "
-            f"«Кстати, сегодня в {name} ...», с лёгким юмором, на русском, 1 предложение, без markdown.",
-            120, 1.05, tier="light", fallback_allowed=True,
-            privacy_level="public", response_mode="plain_text").strip().splitlines()[0]
-    except Exception:
-        line = f"Кстати, сегодня в {name} около {t:+.0f}°C."
-    return line
-
-# ---------- экстремальная погода (Code Geel и сильнее) ----------
-STORM_WIND_MS = 15      # порог шквалов
+# ---------- снег ----------
 SNOW_CODES = (71, 73, 75, 77, 85, 86)
-HEAVY_RAIN_CODES = (65, 81, 82, 95, 96, 99)
-
-def storm_alert(wind_ms, code, rain, rain_mm=None, cc=""):
-    """Возвращает текст штормового блока или '' если угрозы нет.
-    Триггер: ветер > 15 м/с, снегопад, ливень/гроза. NS/Buienradar - только для NL."""
-    reasons = []
-    if wind_ms and wind_ms > STORM_WIND_MS:
-        reasons.append("wind")
-    if code in SNOW_CODES:
-        reasons.append("snow")
-    if code in HEAVY_RAIN_CODES or (rain_mm is not None and rain_mm >= 15):
-        reasons.append("rain")
-    if not reasons:
-        return ""
-    return weather_ui.storm_alert_html(reasons, wind_ms, is_nl=(cc or "").upper() == "NL")
-
-def _meteo_fact(city, tmax, rain, wind_ms, desc, date_label="",
-                country="", cc="", lat=None, lon=None, tz="UTC"):
-    """Исторические погодные рекорды отключены: текущая погода берётся только из OpenWeatherMap."""
-    return ""
 
 
 def _speed_range(values):
@@ -692,7 +622,8 @@ def _daylight_line(sunrise, sunset) -> str:
 
 
 # ---------- отправка ----------
-async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
+async def send_weather(bot, cid, mode="full", status=None, reply_markup=None):
+    """«Полный прогноз» (full) и «Погода на неделю» (week)."""
     s = store.get_settings(cid)
     try:
         # fetch_weather синхронно ходит в сеть: не блокируем event loop бота.
@@ -768,92 +699,7 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
         await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=kb)
         return
 
-    if mode == "tomorrow":  # часы во времени места — как у уведомления на завтра, недели и плана
-        data = await asyncio.to_thread(with_local_hours, data, s["lat"], s["lon"], cid)
-    if mode in ("today", "tomorrow"):
-        day = 0 if mode == "today" else 1
-        dt = now + timedelta(days=day)
-        title = "сегодня" if mode == "today" else "завтра"
-        flag = flag_from_cc(s.get("cc", "")) or ""
-        header = f"Погода на {title} • {_WEEKDAYS[dt.weekday()]}, {dt.day} {_MONTHS_SHORT[dt.month-1]} • {s['city']} {flag}"
-        code = d["weathercode"][day]
-        _tmin, tmax = _daytime_temperature_range(
-            data, day_str := d["time"][day], d["temperature_2m_min"][day], d["temperature_2m_max"][day],
-        )
-        day_weather = daytime_outfit_weather(
-            data, day_str, tmax, d["windspeed_10m_max"][day] or 0,
-            d["precipitation_probability_max"][day] or 0,
-            (d.get("precipitation_sum") or [None] * (day + 1))[day] if d.get("precipitation_sum") else None,
-            code,
-        )
-        rain = day_weather["rain_prob"]
-        rain_mm = day_weather["rain_mm"]
-        wind_ms = day_weather["wind_ms"] or 0
-        icon = weather_icon(code, tmax, rain, wind_ms, rain_mm,
-                            _mean(_daytime_values(data, day_str, "cloudcover")))
-        if day:  # завтра — тот же расчёт, что у недели и плана
-            summary = day_summary(data, day)
-            tmax, rain, rain_mm, icon = summary["tmax"], summary["rain"], summary["rain_mm"], summary["icon"]
-            wind_ms = round(summary["wind"] or 0)
-        rain_p = _periods(data, day_str, "precipitation_probability", RAIN_PROB_MIN)
-        main_lines = [_compact_forecast_line(icon, tmax, rain, rain_mm, rain_p, wind_ms)]
-        alert = ""
-        fact_title = ""
-        fact = ""
-
-        if mode == "tomorrow":
-            desc = DESC.get(code, "")
-            cc = s.get("cc", "")
-            country = s.get("country", "")
-            alert = storm_alert(wind_ms, code, rain, rain_mm, cc=cc)
-            if not alert:
-                date_lbl = header.split("•")[1].strip() if "•" in header else ""
-                mf = _meteo_fact(s["city"], tmax, rain, wind_ms, desc, date_lbl,
-                                country=country, cc=cc,
-                                lat=s["lat"], lon=s["lon"], tz=str(TZ))
-                if mf:
-                    fact_title = "Метео-факт"
-                    fact = mf
-        else:
-            fact = await asyncio.to_thread(_world_fact)
-        kb = InlineKeyboardMarkup([nav_row("m_myday")])
-        msg = weather_ui.day_forecast(header, main_lines, alert=alert, fact_title=fact_title, fact=fact)
-        await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=kb)
-        return
-
-    if mode == "tomorrow_plain":
-        day = 1
-        dt = now + timedelta(days=1)
-        # Утро, день и вечер завтра — по часам Open-Meteo во времени места: у основного провайдера часы только на
-        # ~48 ч от запроса, и вечер завтра в них мог не попасть — блока «Вечером» не было.
-        data = await asyncio.to_thread(with_local_hours, data, s["lat"], s["lon"], cid)
-        cc = str(s.get("cc") or "").upper()
-        flag = flag_from_cc(cc) or ""
-        place = f"{s['city']}{f', {cc}' if cc else ''}{f' {flag}' if flag else ''}"  # «Alkmaar, NL 🇳🇱»
-        summary = day_summary(data, day)  # как неделя и «План на завтра»: окно 08–20, туман по часам
-        code, day_str, tmax = summary["code"], summary["day_str"], summary["tmax"]
-        rain, rain_mm, wind_ms, icon = summary["rain"], summary["rain_mm"], round(summary["wind"] or 0), summary["icon"]
-        # Как остальные уведомления: значок погоды и название, ниже «**Город:** Alkmaar, NL 🇳🇱».
-        header = f"{icon} Погода на завтра · {_WEEKDAY_SHORT[dt.weekday()].lower()}, {dt.day} {_MONTHS[dt.month-1]}"
-        rain_p = _periods(data, day_str, "precipitation_probability", RAIN_PROB_MIN)
-        alert = storm_alert(wind_ms, code, rain, rain_mm, cc=cc)
-        # Утро, день и вечер — блоками через пустую строку ("" в списке — отступ); без почасовых данных — одна
-        # общая строка. Метео-итога нет.
-        blocks = [_period_lines(p) for p in forecast_periods(data, now, day=1)]
-        main_lines = [("Город", place), ""] + ([line for index, block in enumerate(blocks)
-                                                for line in ([""] if index else []) + block]
-                                               or [_compact_forecast_line(icon, tmax, rain, rain_mm, rain_p, wind_ms)])
-        msg = weather_ui.day_forecast(header, main_lines, alert=alert)
-        await bot.send_message(
-            chat_id=cid,
-            text=msg.text,
-            entities=msg.entities,
-            reply_markup=reply_markup,
-        )
-        return
-
-    # week/week_plain: семь фактических дневных строк без группировки и повторов
-    week_plain = mode == "week_plain"
+    # week: семь фактических дневных строк без группировки и повторов
     _SKIP = 1
     # Дневное окно 08–20 — по местному времени и на все 7 дней: часы Open-Meteo в поясе места (в отпуске — поездки).
     # У основного провайдера часы только на ~48 ч, дальше суточный итог с ночью — ночной дождь давал 🌧️ на весь день.
@@ -891,7 +737,7 @@ async def send_weather(bot, cid, mode="today", status=None, reply_markup=None):
     for day in day_data:
         day["note"] = _day_note(day)
 
-    kb = None if week_plain else InlineKeyboardMarkup([nav_row("m_myday")])  # «Назад» — в «Мой день»
+    kb = InlineKeyboardMarkup([nav_row("m_myday")])  # «Назад» — в «Мой день»
     msg = weather_ui.week_forecast(
         rng, s["city"], overview, day_data, advice,
         country=s.get("country", ""), country_code=s.get("cc", ""),

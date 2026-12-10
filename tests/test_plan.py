@@ -7,9 +7,7 @@ from ui import myday as myday_ui
 def test_plan_has_weather_and_everything_for_tomorrow():
     msg = myday_ui.tomorrow_plan({
         "day": date(2026, 11, 25), "city": "Alkmaar", "cc": "NL", "flag": "🇳🇱",
-        "weather": {"icon": "❄️", "line": "облачно, от -1° до +3° · ветер до 5 м/с · наледь утром",
-                    "take": ["шапку", "перчатки"]},
-        "light": "08:21–16:35",
+        "weather": {"icon": "❄️", "line": "облачно, от -1° до +3° · ветер до 5 м/с · наледь утром"},
         "official": ["Код жёлтый KNMI — ветер, завтра с 10:00 до 18:00"],
         "holidays": [{"date": "2026-11-25", "name": "Sinterklaasavond", "about": "вечер подарков"}],
         "events": [{"kind": "city", "name": "Ice rink on Waagplein", "date": "2026-11-20", "end": "2027-01-03",
@@ -41,7 +39,6 @@ def test_collect_takes_tomorrows_events_and_premieres(monkeypatch):
     import config
     monkeypatch.setattr(plan.store, "get_settings", lambda _cid: {"city": "Alkmaar", "cc": "DE"})
     monkeypatch.setattr(plan, "_weather_periods", lambda *_a: [])
-    monkeypatch.setattr(plan, "daylight", lambda *_a: "")
     monkeypatch.setattr(leisure_events, "feed", lambda _cid, parts=None: [
         {"kind": "city", "name": "Rink", "date": "2026-11-20", "end": "2027-01-03"},
         {"kind": "concert", "name": "Today", "date": "2026-11-24", "end": "2026-11-24"},
@@ -59,18 +56,11 @@ def _period(label, tmin, tmax, rain=0, rain_mm=0.0, icon="☁️"):
 def test_tomorrow_weather_is_one_line_without_minus_zero():
     day = plan.weather_day([_period("Утром", -0.4, 1), _period("Днём", 1, 2), _period("Вечером", -0.3, -0.2)])
     # В плюс днём без снега — не снежинка, а знак неба; наледь — словами.
-    assert day == {"icon": "☁️", "line": "облачно, от 0° до +2° · ветер до 6 м/с · наледь утром и вечером",
-                   "take": ["шапку", "перчатки"]}
+    assert day == {"icon": "☁️", "line": "облачно, от 0° до +2° · ветер до 6 м/с · наледь утром и вечером"}
     rainy = plan.weather_day([_period("Утром", 6, 8), _period("Днём", 8, 11, rain=80, rain_mm=3, icon="🌧️"),
                               _period("Вечером", 7, 9, rain=70, rain_mm=1, icon="🌧️")])
-    assert rainy == {"icon": "🌧️", "line": "дождь днём и вечером, от +6° до +11° · ветер до 6 м/с",
-                     "take": ["шарф", "зонт"]}
+    assert rainy == {"icon": "🌧️", "line": "дождь днём и вечером, от +6° до +11° · ветер до 6 м/с"}
     assert plan.weather_day([]) == {}
-
-
-def test_daylight_from_coordinates_without_network():
-    light = plan.daylight({"lat": 52.63, "lon": 4.75, "_cid": "42"}, date(2026, 11, 26))
-    assert light.startswith("08:") and "–16:" in light
 
 
 def _hourly(day, rain_from=None, windy_from=None):
@@ -92,8 +82,8 @@ def test_bike_window_is_the_longest_dry_and_calm_stretch():
 def test_plan_shows_bike_concert_soon_release_and_works_end():
     text = myday_ui.tomorrow_plan({
         "day": date(2026, 11, 26), "city": "Alkmaar", "cc": "NL", "flag": "🇳🇱",
-        "weather": {"icon": "🌧️", "line": "дождь днём, от +6° до +9° · ветер до 7 м/с", "take": ["зонт"]},
-        "light": "08:21–16:35", "bike": "сухо 07:00–12:00, потом дождь",
+        "weather": {"icon": "🌧️", "line": "дождь днём, от +6° до +9° · ветер до 7 м/с"},
+        "bike": "сухо 07:00–12:00, потом дождь",
         "concerts_soon": [{"artist": "Muse", "date": "2026-11-28", "venue": "Ziggo Dome", "city": "Amsterdam"}],
         "releases": [{"artist": "Muse", "title": "Unravelling", "genre_label": "сингл"}],
         "works_end": [{"title": "Haarlem – Alkmaar"}]}).text
@@ -105,7 +95,7 @@ def test_plan_shows_bike_concert_soon_release_and_works_end():
 
 def test_events_go_last_with_time_place_and_a_short_description():
     text = myday_ui.tomorrow_plan({
-        "day": date(2026, 11, 27), "city": "Alkmaar", "weather": {"icon": "☀️", "line": "малооблачно", "take": []},
+        "day": date(2026, 11, 27), "city": "Alkmaar", "weather": {"icon": "☀️", "line": "малооблачно"},
         "events": [{"kind": "concert", "name": "Muse", "date": "2026-11-27", "end": "2026-11-27",
                     "place": "Ziggo Dome, Amsterdam", "time": "20:00", "mine": True,
                     "about": "Стадионный рок с оркестром."}],
@@ -149,8 +139,7 @@ def test_knmi_phenomenon_already_in_the_weather_goes_to_its_tail(monkeypatch):
     monkeypatch.setattr(plan.store, "get_settings", lambda _cid: {"city": "Alkmaar", "cc": "NL"})
     monkeypatch.setattr(plan, "_weather_periods", lambda *_a: [_period("Утром", 5, 6)])
     monkeypatch.setattr(plan, "weather_day", lambda *_a: {"icon": "☁️", "line": "туман утром и днём, от +5° до +7°"
-                                                          " · ветер до 2 м/с", "take": []})
-    monkeypatch.setattr(plan, "daylight", lambda *_a: "")
+                                                          " · ветер до 2 м/с"})
     day = lambda hour: datetime(2026, 12, 7, hour, tzinfo=config.TZ)  # noqa: E731
     monkeypatch.setattr(weather_warn, "_official", lambda *_a, **_k: [
         {"level_ru": "жёлтый", "type_ru": "туман", "onset": day(0), "expires": day(10)},

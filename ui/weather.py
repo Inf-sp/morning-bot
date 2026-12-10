@@ -1,28 +1,4 @@
-"""Погодные сообщения.
-
-`full_forecast`/`week_forecast`/`day_forecast` собраны на компонентном API
-MessageBuilder (section/line/warning/embed) — единый визуальный язык бота.
-Все три сохраняют исходный формат "заголовок, пустая строка, контент": после
-`section(header)` идёт явный `newline()`, потому что сами компоненты не
-добавляют отступ ПОСЛЕ себя (только ПЕРЕД следующим блоком) — без этого
-`newline()` контент прилипал бы к заголовку.
-
-`day_forecast` получает `alert` как уже готовую HTML-строку (её производит
-`storm_alert_html()` в корневом weather.py) и сама конвертирует её через
-`from_html()` в MessageSpec, чтобы встроить через `embed()` — так сигнатура
-`day_forecast(header, main_lines, alert=...)` не меняется, а вызывающему коду
-не нужно ничего знать про builder.
-
-Остаются вне компонентов:
-  - `storm_alert`/`storm_alert_html`: используют общий `_storm_alert_lines()`;
-    `storm_alert_html` обязана возвращать сырой HTML-фрагмент (не MessageSpec) —
-    это законтрактовано вызовом из `day_forecast` выше и прямым использованием
-    в корневом weather.py.
-  - `city_not_found`/`city_changed`/`location_changed`: однострочные сообщения
-    без структуры заголовок+контент — это не "HTML в строгом смысле", просто
-    f-строка в MessageSpec; компоненты (section/warning/tip) тут семантически
-    не нужны, разбивать нечего.
-"""
+"""Погодные сообщения: полный прогноз, неделя, предупреждения и смена города — на MessageBuilder."""
 
 from .builder import MessageBuilder, MessageSpec, from_html
 from util import cap_sentence, country_flag, flag_from_cc
@@ -130,30 +106,6 @@ def full_forecast(header, current, periods, sunrise_line="", sunset_line="", adv
     return b.build_stripped()
 
 
-def day_forecast(header, main_lines, alert="", fact_title="", fact=""):
-    b = MessageBuilder()
-    b.section(header)
-    b.newline()
-    for line in main_lines or []:
-        if isinstance(line, tuple):  # («Температура», «до +6°C») — подпись жирным, как во всех уведомлениях
-            label, value = line
-            b.labeled_line(label, value, lowercase=False)
-        elif line:
-            b.line(line)
-        else:
-            b.spacer()  # пустая строка между частями суток
-    if alert:
-        b.embed(from_html(alert))
-    elif fact:
-        if fact_title:
-            b.warning(fact_title, emoji="🌡️")
-            b.line(fact)
-        else:
-            b.spacer()
-            b.line(fact)
-    return b.build_stripped()
-
-
 def week_forecast(rng, city, overview, days, advice, country="", country_code=""):
     b = MessageBuilder()
     place = f"{str(city or '').strip()}{_country_suffix(country, country_code)}".strip(", ")
@@ -176,33 +128,6 @@ def _finish_sentence(text):
     if text and text[-1] not in ".!?…":
         return text + "."
     return text
-
-
-def _storm_alert_lines(reasons, wind_ms, is_nl=False):
-    lines = ["⚠️ <b>Штормовое предупреждение</b>" + (" (Code Geel)" if is_nl else ""), ""]
-    if "wind" in reasons:
-        lines.append(f"Ожидаются шквалы до {wind_ms:.0f} м/с. Закрепи велосипед, убери лёгкие предметы с балкона.")
-        if is_nl:
-            lines.append("Высокий риск задержек и отмен поездов NS - ветки на путях парализуют движение. Проверь приложение NS.")
-        else:
-            lines.append("Возможны задержки транспорта из-за ветра. Заложи время на дорогу.")
-    if "rain" in reasons:
-        if is_nl:
-            lines.append("Сильный дождь и риск подтоплений. Сверься с Buienradar перед выходом.")
-        else:
-            lines.append("Сильный дождь и риск подтоплений. Проверь прогноз осадков перед выходом.")
-    if "snow" in reasons:
-        lines.append("Снег и гололёд. Осторожно на дорогах, заложи время на дорогу.")
-    return lines
-
-
-def storm_alert(reasons, wind_ms, is_nl=False):
-    return from_html("\n".join(_storm_alert_lines(reasons, wind_ms, is_nl)))
-
-
-def storm_alert_html(reasons, wind_ms, is_nl=False):
-    """HTML-фрагмент штормового предупреждения — для встраивания внутрь day_forecast()."""
-    return "\n".join(_storm_alert_lines(reasons, wind_ms, is_nl))
 
 
 def city_not_found(raw):
