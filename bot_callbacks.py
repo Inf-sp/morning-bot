@@ -106,7 +106,7 @@ def _status_stages(data):
     if data in ("m_learn",) or topic == "learning":
         return progress("🧠 Открываю урок...", "📖 Выбираю тему дня...", "✍️ Пишу пример...", "✨ Почти готово...")
     if data in ("a_plany", "m_myday", "weather_myday"):
-        return progress("☀️ Смотрю на погоду...", "👕 Подбираю образ...", "💭 Ищу цитату...", "📝 Собираю мой день...")
+        return progress("☀️ Смотрю на погоду...", "🚆 Проверяю поезда...", "💭 Ищу цитату...", "📝 Собираю мой день...")
     if data in ("a_w_full", "a_w_week") or data.startswith("weather"):
         return progress("🌦️ Смотрю прогноз...", "🌡️ Сверяю температуру...", "💨 Проверяю ветер...",
                         "📝 Готовлю прогноз...")

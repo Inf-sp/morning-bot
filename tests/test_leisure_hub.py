@@ -869,10 +869,10 @@ def test_holidays_tab_shows_month_of_holidays_and_events(monkeypatch):
     asyncio.run(leisure_hub.send_holidays(bot, "42"))
     text = bot.sent[0]["text"]
     assert text.startswith("🎉 Праздники и мероприятия · Alkmaar · 3 ноября – 2 декабря")
-    assert "• 11 ноября — Sint-Maarten: дети с фонариками." in text
-    assert "Зима и праздники сезона:\n• 28 ноября · Rekerdijk — Winterfair — зимняя ярмарка · бесплатно" in text
-    assert "Концерты и культура:\n• 27 ноября · Grote Kerk — Vespers van Rachmaninov — хоровой концерт" in text
-    assert "Другие события:\n• 20 ноября — Alkmaars Ontzet" in text
+    assert "• 11 ноября · Sint-Maarten — дети с фонариками" in text
+    assert "Зима и праздники сезона:\n• 28 ноября · Rekerdijk · Winterfair — зимняя ярмарка · бесплатно" in text
+    assert "Концерты и культура:\n• 27 ноября · Grote Kerk · Vespers van Rachmaninov — хоровой концерт" in text
+    assert "Другие события:\n• 20 ноября · Alkmaars Ontzet" in text
     assert "IJsbaan" not in text  # только заявка на разрешение — не показываем как подтверждённое
     assert "Бесплатных событий · 1" in text and len(seen) == 3  # поиск на английском: афиша, зима, культура
     assert routing.resolve_callback_handler("lz_holidays")["handled"]

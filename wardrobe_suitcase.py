@@ -429,7 +429,7 @@ def _day_icon(day) -> str:
 
 
 def _day_weather(day) -> dict:
-    """Погода дня, которую хранит образ: по ней «Ещё вариант» подбирает другой комплект, экран рисует строку."""
+    """Погода дня, которую хранит образ: по ней «Другой образ» подбирает другой комплект, экран рисует строку."""
     return {"tmax": day.get("tmax"), "tmin": day.get("tmin"), "rain": bool(day.get("rain")), "wind": day.get("wind"),
             "code": day.get("code"), "kind": day.get("kind") or ("forecast" if day.get("tmax") is not None else ""),
             "icon": _day_icon(day)}
@@ -526,7 +526,7 @@ def plan(cid, *, fetch=True) -> list:
 
 
 def _reset_my_day(cid):
-    """Образ на сегодня поменялся (погода дня, «Ещё вариант») — «Мой день» пересоберётся с ним же, а не покажет
+    """Образ на сегодня поменялся (погода дня, «Другой образ») — «Мой день» пересоберётся с ним же, а не покажет
     утренний кэш с прежними вещами."""
     try:
         import myday
@@ -607,7 +607,7 @@ def _today_index(looks) -> int:
 
 
 def another_look(cid, index) -> list:
-    """«Ещё вариант» для дня плана: следующий из лучших комплектов дня по кругу, не повторяя показанный; план
+    """«Другой образ» для дня плана: следующий из лучших комплектов дня по кругу, не повторяя показанный; план
     сохраняется с новым образом. Возвращает план."""
     from wardrobe_outfit import outfit_display_order
     looks = plan(cid)
@@ -620,7 +620,7 @@ def another_look(cid, index) -> list:
                for outfit in _day_outfits(_suitcase_closet(store.load_wardrobe(cid), names), looks[index])]
     options = [[item.get("name") for item in outfit] for outfit in outfits]
     current = set(looks[index].get("items") or [])
-    # Соседние лучшие комплекты отличаются одной вещью — «Ещё вариант» по порядку выглядел однообразно. Берём самый
+    # Соседние лучшие комплекты отличаются одной вещью — «Другой образ» по порядку выглядел однообразно. Берём самый
     # непохожий на текущий; уже показанные в этот день — в конец; все показаны — круг заново.
     seen = [set(names) for names in looks[index].get("seen") or []]
     if all(any(set(option) == shown for shown in seen) for option in options if set(option) != current):
@@ -885,7 +885,7 @@ def _day_kb(index, total, trip=False):
     «Настроить шкаф | Главная»."""
     if not trip:
         return InlineKeyboardMarkup([_pager("w_pack_day_", index, total), nav_row("w_pack_saved")])
-    # В Гардеробе отпуска — только образ на сегодня: без листания дней и «Ещё вариант» (старые кнопки
+    # В Гардеробе отпуска — только образ на сегодня: без листания дней и «Другой образ» (старые кнопки
     # w_pack_trip_ / w_pack_alt_ в истории чата работают).
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🧳 Мой чемодан", callback_data="w_pack")],
@@ -964,7 +964,7 @@ async def handle(bot, cid, data, q=None):
         number = data.rsplit("_", 1)[1]
         await show_day(bot, cid, int(number) if number.isdigit() else None, q, trip=data.startswith("w_pack_trip_"))
         return
-    if data.startswith("w_pack_alt_"):  # «Ещё вариант» в Гардеробе отпуска — для показанного дня, «today» — сегодня
+    if data.startswith("w_pack_alt_"):  # «Другой образ» в Гардеробе отпуска — для показанного дня, «today» — сегодня
         import asyncio
         number = data.rsplit("_", 1)[1]
         looks = await asyncio.to_thread(plan, cid)
@@ -1018,7 +1018,7 @@ async def handle(bot, cid, data, q=None):
 
 
 def packed_wardrobe(cid, wardrobe) -> dict:
-    """В отпуске — шкаф только из вещей чемодана этой страны (образ дня «Ещё вариант»): подтверждённого, иначе
+    """В отпуске — шкаф только из вещей чемодана этой страны (образ дня «Другой образ»): подтверждённого, иначе
     черновика. Чемодана нет или в нём нет верха, низа или обуви — шкаф целиком."""
     if not vacation.active(cid):
         return wardrobe

@@ -100,7 +100,7 @@ def test_plan_shows_bike_concert_soon_release_and_works_end():
     assert "🚲 Сухо 07:00–12:00, потом дождь\n" in text and "Возьми" not in text and "Светло" not in text
     assert "🎫 Через 3 дня · Muse · Ziggo Dome, Amsterdam" in text
     assert "🎧 Новый сингл · Muse — «Unravelling»" in text
-    assert "🚆 Поезда как обычно · Haarlem - Alkmaar — работы закончились" in text
+    assert "🚆 Поезда как обычно · Haarlem – Alkmaar — работы закончились" in text
 
 
 def test_events_go_last_with_time_place_and_a_short_description():

@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 
 import ai
 import config
+import countries
 import research
 import secure
 import store
@@ -192,7 +193,7 @@ def events(cid, fetch=True, force=False) -> list:
     if (fresh and not force) or not fetch or (_paused(key) and not force):
         return list(saved.get("events") or [])
     today = datetime.now(config.TZ).date()
-    country = store.get_settings(cid).get("country") or cc
+    country = countries.name_en(cc, store.get_settings(cid).get("country"))  # поиск — на английском
     try:
         horizon = _horizon(cid)
         rows = [*(_search(city, country, today, horizon) or []),
@@ -257,7 +258,7 @@ def trip_afisha(cid, fetch=True, home=False) -> list:
     if (saved and time.time() - float(saved.get("ts") or 0) < _TTL) or not fetch:
         return list(saved.get("events") or [])
     today = datetime.now(config.TZ).date()
-    country = store.get_settings(cid).get("country") or cc
+    country = countries.name_en(cc, store.get_settings(cid).get("country"))  # поиск — на английском
     horizon = _horizon(cid)
     try:
         found = _extract(city, _search(city, country, today, horizon, _AFISHA_WORDS), today, horizon, _AFISHA_KINDS)
@@ -398,7 +399,7 @@ def agenda(cid, start, end, fetch=True) -> list:
     fresh = saved and saved.get("v") == _AGENDA_VERSION and time.time() - float(saved.get("ts") or 0) < _AGENDA_TTL
     found = list(saved.get("events") or [])
     if fetch and not fresh and not _paused(key):
-        country = store.get_settings(cid).get("country") or cc
+        country = countries.name_en(cc, store.get_settings(cid).get("country"))  # поиск — на английском
         months = sorted({start.strftime("%B %Y"), end.strftime("%B %Y")})
         try:
             rows = []

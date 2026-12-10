@@ -99,6 +99,20 @@ def name_ru(cc) -> str:
     return _SHORT_RU.get(code) or (_table().get(code) or [""])[0]
 
 
+_NAME_EN = {"NL": "Netherlands", "BE": "Belgium", "DE": "Germany", "GB": "United Kingdom", "FR": "France",
+            "ES": "Spain", "IT": "Italy", "US": "United States"}  # без справочника — основные страны
+
+
+def name_en(cc, fallback="") -> str:
+    """Название страны по-английски для внешнего поиска («NL» → «Netherlands»): основные — сразу, иначе справочник;
+    неизвестна — fallback, если он латиницей (не «Нидерланды» и не «твоя страна»), иначе код."""
+    code = str(cc or "").upper()
+    row = _table().get(code) or [] if code and code not in _NAME_EN else []
+    name = _NAME_EN.get(code) or (str(row[2]) if len(row) > 2 else "")
+    fallback = str(fallback or "").strip()
+    return name or (fallback if fallback and fallback.isascii() else code)
+
+
 def short_label(cc) -> str:
     """Страна кратко, без флага: «USA», «UK», «NL»; без кода — ""."""
     cc = str(cc or "").upper()

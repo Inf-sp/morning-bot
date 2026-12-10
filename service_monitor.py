@@ -338,6 +338,16 @@ def attention(critical_only=False) -> list[str]:
     return out
 
 
+def header_problems() -> list[str]:
+    """Вердикт в заголовке админки: только то, что видно 🔴-строкой ниже или требует рук, — без «израсходовано 80%»
+    и остатка Tavily, которых на экране нет."""
+    out = attention(critical_only=True)
+    row = telegram_row((_load().get("services") or {}).get("telegram") or provider_runtime.get_state("telegram"))
+    if row.startswith("🔴"):
+        out.append("Telegram — " + row.split(" · ", 1)[1])
+    return out
+
+
 _GROUPS = (("🟢", "Работают"), ("🟡", "С перебоями"), ("🔴", "Не работают"), ("⚪", "Нет данных"))
 
 

@@ -153,3 +153,10 @@ def test_ns_failure_pauses_and_works_cache_is_shared(monkeypatch):
     assert ns_api.planned_works("ABC", date(2026, 12, 10)) == []
     assert ns_api.planned_works("ABC", date(2026, 12, 11)) == []
     assert len(calls) == 1
+
+
+def test_search_country_is_english():
+    import countries
+    assert countries.name_en("nl", "Нидерланды") == "Netherlands"
+    assert countries.name_en("ZA", "ЮАР") == "ZA"  # справочник пуст (conftest) — код, а не русское название
+    assert countries.name_en("", "твоя страна") == ""

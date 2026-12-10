@@ -132,15 +132,15 @@ def week_holidays(city, period, holidays, events) -> MessageSpec:
         b.bold("Праздники:")
         b.newline()
         for holiday in holidays:
-            b.line(f"• {day_label(holiday['date'])} — {holiday['name']}"
-                   + (f": {holiday['about']}." if holiday.get("about") else ""))
+            b.line(f"• {day_label(holiday['date'])} · {holiday['name']}"
+                   + (f" — {holiday['about']}" if holiday.get("about") else ""))
     if events:
         if holidays:
             b.spacer()
         b.bold("В городе:")
         b.newline()
         for event in events:
-            b.text_line(f"• {_when_where(span(event['start'], event['end']), event)} — ")
+            b.text_line(f"• {_when_where(span(event['start'], event['end']), event)} · ")
             url = str(event.get("url") or "")
             b.bold_link(event["name"], url) if url.startswith("http") else b.text_line(event["name"])
             if event.get("about"):
@@ -156,7 +156,7 @@ _AGENDA_PER_SECTION = 5
 
 def holidays_agenda(city, period, holidays, events) -> MessageSpec:
     """«🎉 Праздники» в Досуге — городская афиша на месяц: «Праздники:», затем события по разделам (зима и праздники
-    сезона, концерты и культура, другое), в каждом до 5 ближайших по дате: «• 28 ноября — **Winterfair** — зимняя
+    сезона, концерты и культура, другое), в каждом до 5 ближайших по дате: «• 28 ноября · **Winterfair** — зимняя
     ярмарка · Rekerdijk · бесплатно»."""
     from util import _MONTHS
 
@@ -179,8 +179,8 @@ def holidays_agenda(city, period, holidays, events) -> MessageSpec:
         b.bold("Праздники:")
         b.newline()
         for holiday in holidays:
-            b.line(f"• {day_label(holiday['date'])} — {holiday['name']}"
-                   + (f": {holiday['about']}." if holiday.get("about") else ""))
+            b.line(f"• {day_label(holiday['date'])} · {holiday['name']}"
+                   + (f" — {holiday['about']}" if holiday.get("about") else ""))
         first = False
     for key, heading in _AGENDA_SECTIONS:
         group = sorted((event for event in events or [] if (event.get("section") or "other") == key),
@@ -193,8 +193,8 @@ def holidays_agenda(city, period, holidays, events) -> MessageSpec:
         b.bold(heading)
         b.newline()
         shown += group
-        for event in group:  # «• 11 декабря · 19:00 · Waagplein — **Название** — описание · бесплатно»
-            b.text_line(f"• {_when_where(span(event['start'], event['end']), event)} — ")
+        for event in group:  # «• 11 декабря · 19:00 · Waagplein · **Название** — описание · бесплатно»
+            b.text_line(f"• {_when_where(span(event['start'], event['end']), event)} · ")
             url = str(event.get("url") or "")
             b.bold_link(event["name"], url) if url.startswith("http") else b.text_line(event["name"])
             if event.get("about"):
@@ -482,8 +482,9 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
         period = _works_period(works.get("start"), works.get("end"), plan["day"], today_word="завтра")
         extra.append(("🚧", None, " · ".join(part for part in (_works_section(works.get("title")).replace(" - ", " – "),
                                                              period, _works_level(works.get("level"))) if part)))
-    for works in plan.get("works_end") or []:  # «🚆 Поезда как обычно: Haarlem - Alkmaar — работы закончились»
-        extra.append(("🚆", "Поезда как обычно", f"{_works_section(works.get('title'))} — работы закончились"))
+    for works in plan.get("works_end") or []:  # «🚆 Поезда как обычно · Haarlem – Alkmaar — работы закончились»
+        extra.append(("🚆", "Поезда как обычно",
+                      f"{_works_section(works.get('title')).replace(' - ', ' – ')} — работы закончились"))
     # Праздники, события и премьеры — в конце, с описанием: чего ждать завтра.
     def with_about(values, about, min_words=3):
         """Праздник, событие и премьера — одной строкой, описание без переноса: «Фьорд · драма · 🇷🇴 RO · Румынская семья переезжает…» (описание без переноса)."""
