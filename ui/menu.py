@@ -247,7 +247,6 @@ def learning_menu(home: dict):
     # Кнопки «Пропустить» нет; старая a_learn_skip из истории чата по-прежнему отмечает тему изученной.
     return b.build_stripped(reply_markup=ikb([
         [("🎯 Запустить тренировку", f"a_train_{code}")],
-        [("🃏 Карточки", f"a_cards_{code}")],  # HTML-виджет: слово → перевод → помню / не помню (word_cards)
         [(ui_label("game", "Угадай слово"), "a_game")],
         *_grammar_row(code),
         [("🎚️ Настроить словарь", f"a_dictlang_{code}_from_menu"), ("#️⃣ Главная", "m_menu")],

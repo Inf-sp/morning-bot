@@ -90,9 +90,9 @@ async def handle_action(bot, cid, q, act, run_with_status):
         await run_with_status(lambda _s: trainer.start(
             bot, cid, act.rsplit("_", 1)[-1]), preserve_message=True)
     elif act in ("cards_nl", "cards_en"):
-        # «Карточки» — HTML-виджет новым сообщением, экран Обучения остаётся (bot_callbacks._KEEP).
-        import word_cards
-        await run_with_status(lambda _s: word_cards.send(bot, cid, act.rsplit("_", 1)[-1]), preserve_message=True)
+        # Старая кнопка «Карточки» (виджеты Telegram не разрешил, раздел убран) — обычная тренировка.
+        await run_with_status(lambda _s: trainer.start(
+            bot, cid, act.rsplit("_", 1)[-1]), preserve_message=True)
     elif act == "train_progress":
         await run_with_status(lambda _s: trainer.send_progress(bot, cid))
     elif act == "dict":

@@ -129,3 +129,18 @@ def test_every_literal_button_has_a_route():
             if bot_callbacks._first(bot_callbacks.ROUTES, data) is None:
                 unrouted.add(data)
     assert not unrouted, sorted(unrouted)
+
+
+def test_old_cards_button_opens_classic_trainer(monkeypatch):
+    """«Карточки» убраны (Telegram не разрешил виджеты): старая кнопка из истории чата — обычная тренировка."""
+    import learning_router
+    started = []
+
+    async def start(bot, cid, lang, mode=None):
+        started.append((cid, lang))
+    monkeypatch.setattr(learning_router.trainer, "start", start)
+
+    async def run_with_status(work, **_kwargs):
+        await work(None)
+    asyncio.run(learning_router.handle_action(None, "42", None, "cards_nl", run_with_status))
+    assert started == [("42", "nl")]
