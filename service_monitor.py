@@ -407,7 +407,7 @@ _SEND_FAILURE_SHOWN_S = 24 * 3600  # не ушедшее уведомление 
 
 def telegram_row(state) -> str:
     """Строка о не ушедшем уведомлении: «🔴 Telegram · не отправлено «План на завтра» · 07:01 · Telegram не ответил».
-    Сбой Telegram (сеть, лимит, отказ) — красная, пока после него не ушло ни одно уведомление; блокировка бота
+    Сбой Telegram (сеть, лимит, отказ) — красная сутки, пока после него не ушло ни одно уведомление; блокировка бота
     пользователем и ошибка подготовки — «⚪ Уведомления · …» сутки, Telegram от них не краснеет. Нет — ""."""
     from datetime import datetime
     usage = api_usage.service_usage("telegram")
@@ -416,7 +416,9 @@ def telegram_row(state) -> str:
     reason = _OLD_SEND_ERRORS.get(reason, reason) or "ошибка отправки"
     red = state.get("status") not in (OK, UNKNOWN)
     if not at or time.time() - at > _SEND_FAILURE_SHOWN_S:
-        return "🔴 Telegram · ошибка отправки" if red else ""
+        # Сбой старше суток (или записи о нём нет) — не висит голым «ошибка отправки» без причины: после него
+        # уведомления просто не уходили (нечего было слать), причина — в «⚠️ Ошибки».
+        return ""
     if red and at < int(usage.get("last_success_at") or 0):
         red = False  # после сбоя уведомления уходят
     telegram_fault = reason not in ("пользователь заблокировал бота", "чат удалён", "ошибка при подготовке")
