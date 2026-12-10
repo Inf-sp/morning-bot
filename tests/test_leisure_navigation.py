@@ -130,15 +130,50 @@ def test_ai_reserve_pacing_and_timeouts(monkeypatch):
     import ai
     import config
     assert config.CF_MODEL.endswith("llama-3.1-8b-instruct-fast") or "CLOUDFLARE_MODEL" in os.environ
-    slept = []
-    monkeypatch.setattr(ai.time, "sleep", lambda seconds: slept.append(seconds))
-    ai._GROQ_LAST_REQUEST[0] = ai.time.time()
+    clock, slept = [1000.0], []
+    monkeypatch.setattr(ai.time, "time", lambda: clock[0])
+
+    def sleep(seconds):
+        slept.append(seconds)
+        clock[0] += seconds
+
+    monkeypatch.setattr(ai.time, "sleep", sleep)
+    monkeypatch.setattr(ai, "_GROQ_WINDOW", [])
+    monkeypatch.setattr(ai, "_GROQ_LAST_REQUEST", [clock[0]])
     monkeypatch.setattr(ai, "_is_background", lambda: False)
-    ai._groq_pace()
+    ai._groq_pace(100)
     assert not slept  # живой запрос не ждёт
     monkeypatch.setattr(ai, "_is_background", lambda: True)
-    ai._groq_pace()
+    ai._groq_pace(100)
     assert slept and 0 < slept[0] <= ai._GROQ_BACKGROUND_GAP  # фоновый — с паузой
+
+
+def test_groq_background_waits_for_room_in_the_token_window(monkeypatch):
+    import ai
+    clock, slept = [1000.0], []
+    monkeypatch.setattr(ai.time, "time", lambda: clock[0])
+
+    def sleep(seconds):
+        slept.append(seconds)
+        clock[0] += seconds
+
+    monkeypatch.setattr(ai.time, "sleep", sleep)
+    monkeypatch.setattr(ai, "_GROQ_WINDOW", [])
+    monkeypatch.setattr(ai, "_GROQ_LAST_REQUEST", [0.0])
+    monkeypatch.setattr(ai, "_is_background", lambda: True)
+    tokens = ai._groq_tokens("x" * 7500, 1000)
+    assert tokens == 3500
+    ai._groq_pace(tokens)
+    assert not slept
+    ai._groq_pace(tokens)  # 3500 + 3500 > 6000 — ждёт, пока первый выйдет из минутного окна
+    assert sum(slept) == ai._GROQ_WINDOW_SECONDS
+    slept.clear()
+    monkeypatch.setattr(ai, "_is_background", lambda: False)
+    ai._groq_pace(tokens)  # живой не ждёт, даже если окно занято
+    assert not slept
+    monkeypatch.setattr(ai, "_is_background", lambda: True)
+    ai._groq_pace(tokens)  # окно занято и дольше минуты — идёт, ждав не больше минуты
+    assert 0 < sum(slept) <= ai._GROQ_WINDOW_SECONDS
 
 
 def test_refused_flight_feed_is_paused_instead_of_hit_every_10_minutes(monkeypatch):

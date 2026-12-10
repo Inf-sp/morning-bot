@@ -31,6 +31,10 @@ _GEMINI_PER_MINUTE, _GEMINI_WINDOW = 4, 60
 _GROQ_PACE_LOCK = threading.Lock()
 _GROQ_LAST_REQUEST = [0.0]
 _GROQ_BACKGROUND_GAP = 4.0
+# Бесплатный Groq — 8000 токенов в минуту; фон занимает не больше 6000, остальное — живым запросам.
+_GROQ_WINDOW_SECONDS = 60.0
+_GROQ_BACKGROUND_TPM = 6000
+_GROQ_WINDOW: list[tuple[float, int]] = []
 # Gemini: короткий ответ ждём 5 с, большой (меню, рецепт, карточка — от _GEMINI_HEAVY_TOKENS) — до 12 с:
 # иначе он не успевает и запрос уходит по резервам до самого OpenRouter.
 _GEMINI_HEAVY_TOKENS = 600
@@ -1284,14 +1288,31 @@ def _openrouter_plain_text_fallback(prompt, max_tokens, temperature, origin_prov
         return None
 
 
-def _groq_pace():
-    """Фоновый запрос к Groq — не раньше чем через _GROQ_BACKGROUND_GAP с после предыдущего; живой — без ожидания."""
-    with _GROQ_PACE_LOCK:
-        if _is_background():
-            wait = _GROQ_BACKGROUND_GAP - (time.time() - _GROQ_LAST_REQUEST[0])
-            if wait > 0:
-                time.sleep(wait)
-        _GROQ_LAST_REQUEST[0] = time.time()
+def _groq_tokens(prompt: str, max_tokens: int) -> int:
+    """Грубая оценка токенов запроса: ~3 символа на токен плюс ответ."""
+    return len(prompt or "") // 3 + int(max_tokens or 0)
+
+
+def _groq_pace(tokens: int = 0):
+    """Фоновый запрос к Groq ждёт интервал _GROQ_BACKGROUND_GAP и место в минутном окне токенов
+    (_GROQ_BACKGROUND_TPM), но не дольше минуты; живой не ждёт. В окно пишутся оба."""
+    deadline = time.time() + _GROQ_WINDOW_SECONDS
+    while True:
+        with _GROQ_PACE_LOCK:
+            now = time.time()
+            _GROQ_WINDOW[:] = [item for item in _GROQ_WINDOW if now - item[0] < _GROQ_WINDOW_SECONDS]
+            wait = 0.0
+            if _is_background():
+                wait = _GROQ_BACKGROUND_GAP - (now - _GROQ_LAST_REQUEST[0])
+                used = sum(n for _, n in _GROQ_WINDOW)
+                if _GROQ_WINDOW and used + tokens > _GROQ_BACKGROUND_TPM:
+                    wait = max(wait, _GROQ_WINDOW[0][0] + _GROQ_WINDOW_SECONDS - now)
+                wait = min(wait, deadline - now)
+            if wait <= 0:
+                _GROQ_LAST_REQUEST[0] = now
+                _GROQ_WINDOW.append((now, int(tokens)))
+                return
+        time.sleep(wait)
 
 
 def _gen_groq(prompt, max_tokens, temperature, response_mode: ResponseMode = "plain_text",
@@ -1308,7 +1329,7 @@ def _gen_groq(prompt, max_tokens, temperature, response_mode: ResponseMode = "pl
         payload["response_format"] = _openai_json_format(provider)
     headers = {"Authorization": f"Bearer {config.GROQ_API_KEY}", "Content-Type": "application/json"}
     usage_service = api_usage.groq_model_service(model or _provider_model_name(provider))
-    _groq_pace()
+    _groq_pace(_groq_tokens(prompt, max_tokens))
     try:
         r = _post(
             "https://api.groq.com/openai/v1/chat/completions", headers, payload,
