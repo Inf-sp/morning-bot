@@ -1281,6 +1281,8 @@ def premiere_article_nodes(sections) -> list:
     """Статья Telegraph из [(вид, [пункты])]: раздел «🎬 Фильмы» — у каждой премьеры обложка, имя, метаданные через
     «·», описание и ссылка на трейлер или YouTube Music. Пустой раздел пропускается."""
     nodes = []
+    if any(items for _kind, items in sections):  # первым абзацем — что подборка личная
+        nodes.append({"tag": "p", "children": [{"tag": "em", "children": [_ARTICLE_INTRO]}]})
     for kind, items in sections:
         if not items:
             continue
@@ -1301,6 +1303,7 @@ def premiere_article_nodes(sections) -> list:
     return nodes
 
 
+_ARTICLE_INTRO = "Свежие фильмы, сериалы и альбомы — подобрал под твой вкус."
 _ARTICLE_COUNTS = {"movie": ("фильм", "фильма", "фильмов"), "series": ("сериал", "сериала", "сериалов"),
                    "music": ("альбом", "альбома", "альбомов")}
 
@@ -1310,6 +1313,8 @@ def premiere_article_message(title, sections, url) -> MessageSpec:
     показывает под ней превью с Instant View."""
     b = MessageBuilder()
     b.title(title)
+    b.line(_ARTICLE_INTRO)
+    b.spacer()
     counts = [f"{len(items)} {ru_plural(len(items), *_ARTICLE_COUNTS[kind])}" for kind, items in sections if items]
     if counts:
         b.line(" · ".join(counts))

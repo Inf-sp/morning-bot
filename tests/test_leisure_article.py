@@ -78,6 +78,9 @@ def test_nodes_have_up_to_five_per_kind_with_image_name_and_link(monkeypatch):
     text = json.dumps(nodes, ensure_ascii=False)
     assert [n["children"][0] for n in nodes if n["tag"] == "h3"] == ["🎬 Фильмы", "📺 Сериалы", "🎧 Музыка"]
     assert text.count('"img"') == 7 and text.count('"href"') == 7 and "None" not in text
+    assert nodes[0] == {"tag": "p", "children": [{"tag": "em", "children": [
+        "Свежие фильмы, сериалы и альбомы — подобрал под твой вкус."]}]}  # первым абзацем — что подборка личная
+    assert leisure_ui.premiere_article_nodes([("movie", []), ("music", [])]) == []
     assert "Фильм 0 (Film 0)" in text and "Alvvays — «Blue Rev»" in text and "Слушать на YouTube Music" in text
     assert leisure_ui.premiere_article_title(date(2026, 12, 7)) == "Премьеры недели · 7–13 декабря"
     assert leisure_ui.premiere_article_title(date(2026, 12, 28)) == "Премьеры недели · 28 декабря – 3 января"
@@ -89,7 +92,9 @@ def test_same_feed_reuses_page_changed_feed_edits_new_week_creates(monkeypatch):
     asyncio.run(leisure_article.send_article(bot, "42"))
     assert api.methods() == ["createAccount", "createPage"]
     sent = bot.sent[-1]
-    assert sent["text"].startswith("Премьеры недели · 7–13 декабря\n\n5 фильмов · 1 сериал · 1 альбом\n\n")
+    assert sent["text"].startswith("Премьеры недели · 7–13 декабря\n\n"
+                                   "Свежие фильмы, сериалы и альбомы — подобрал под твой вкус.\n\n"
+                                   "5 фильмов · 1 сериал · 1 альбом\n\n")  # подборка личная — сказано сразу
     assert sent["text"].endswith("https://telegra.ph/Premery-12-10")
     assert sent["link_preview_options"].url == "https://telegra.ph/Premery-12-10"  # превью с Instant View
     assert [b.callback_data for b in sent["reply_markup"].inline_keyboard[-1]] == ["m_leisure", "m_menu"]
