@@ -1,0 +1,148 @@
+"""Досуг → «Премьеры»: статья недели в Telegraph — ноды, одна страница на неделю, правка, сбой, пустая лента."""
+import asyncio
+import json
+import os
+from datetime import date
+
+os.environ.setdefault("TELEGRAM_TOKEN", "test-token")
+
+import bot_callbacks
+import config
+import leisure_article
+import leisure_hub
+import routing
+import telegraph
+import util
+from fakes import RecordingBot
+from ui import leisure as leisure_ui
+
+
+def _movie(n):
+    return {"id": n, "title": f"Film {n}", "title_ru": f"Фильм {n}", "date": "2026-12-09", "genres": "драма",
+            "poster": f"https://image.tmdb.org/p/{n}.jpg", "note": f"Описание фильма {n}."}
+
+
+_SERIES = {"id": 7, "name": "Show", "title_ru": "Шоу", "release_date": "2026-12-08", "season_number": 2,
+           "poster": "https://image.tmdb.org/s.jpg", "note": "Второй сезон."}
+_ALBUM = {"title": "Blue Rev", "artist": "Alvvays", "date": "2026-12-05", "cover": "https://cdn.deezer/c.jpg"}
+
+
+def _feed(movies=7):
+    return [*(("movie", _movie(n)) for n in range(movies)), ("series", _SERIES), ("music", _ALBUM)]
+
+
+class _Api:
+    """Подменённый Telegraph: считает вызовы, отвечает страницей или ошибкой."""
+
+    def __init__(self, monkeypatch, ok=True):
+        self.calls, self.urls, self.ok = [], [], ok
+        memory = {}
+        monkeypatch.setattr(telegraph.store, "_load", lambda key: memory.get(key, {}))
+
+        def mutate(key, change):
+            memory[key], result = change(memory.get(key, {}))
+            return result
+
+        monkeypatch.setattr(telegraph.store, "mutate_kv", mutate)
+        monkeypatch.setattr(telegraph.requests, "post", self.post)
+        self.memory = memory
+        util._TTL_CACHE.clear()
+
+    def post(self, url, data=None, timeout=None):
+        method = url.rsplit("/", 2)[-2] if "/editPage/" in url else url.rsplit("/", 1)[-1]
+        self.calls.append((method, data))
+        self.urls.append(url)
+        if not self.ok:
+            raise ConnectionError("down")
+        result = {"access_token": "t"} if method == "createAccount" else {
+            "path": "Premery-12-10", "url": "https://telegra.ph/Premery-12-10"}
+        return type("R", (), {"json": lambda _self: {"ok": True, "result": result}})()
+
+    def methods(self):
+        return [method for method, _data in self.calls]
+
+
+def _setup(monkeypatch, feed, ok=True, today=date(2026, 12, 10)):
+    api = _Api(monkeypatch, ok)
+    monkeypatch.setattr(leisure_hub, "premieres_feed", lambda _cid: list(feed))
+    monkeypatch.setattr(leisure_hub, "_today_and_cc", lambda _cid: (today, "NL"))
+    leisure_article._RUNNING.clear()
+    return api
+
+
+def test_nodes_have_up_to_five_per_kind_with_image_name_and_link(monkeypatch):
+    _setup(monkeypatch, _feed())
+    sections = leisure_article.article_sections("42")
+    assert [len(items) for _kind, items in sections] == [5, 1, 1]
+    nodes = leisure_ui.premiere_article_nodes(sections + [("music", [])])
+    text = json.dumps(nodes, ensure_ascii=False)
+    assert [n["children"][0] for n in nodes if n["tag"] == "h3"] == ["🎬 Фильмы", "📺 Сериалы", "🎧 Музыка"]
+    assert text.count('"img"') == 7 and text.count('"href"') == 7 and "None" not in text
+    assert "Фильм 0 (Film 0)" in text and "Alvvays — «Blue Rev»" in text and "Слушать на YouTube Music" in text
+    assert leisure_ui.premiere_article_title(date(2026, 12, 7)) == "Премьеры недели · 7–13 декабря"
+    assert leisure_ui.premiere_article_title(date(2026, 12, 28)) == "Премьеры недели · 28 декабря – 3 января"
+
+
+def test_same_feed_reuses_page_changed_feed_edits_new_week_creates(monkeypatch):
+    api = _setup(monkeypatch, _feed())
+    bot = RecordingBot()
+    asyncio.run(leisure_article.send_article(bot, "42"))
+    assert api.methods() == ["createAccount", "createPage"]
+    sent = bot.sent[-1]
+    assert sent["text"].startswith("Премьеры недели · 7–13 декабря\n\n5 фильмов · 1 сериал · 1 альбом\n\n")
+    assert sent["text"].endswith("https://telegra.ph/Premery-12-10")
+    assert sent["link_preview_options"].url == "https://telegra.ph/Premery-12-10"  # превью с Instant View
+    assert [b.callback_data for b in sent["reply_markup"].inline_keyboard[-1]] == ["m_leisure", "m_menu"]
+
+    asyncio.run(leisure_article.send_article(bot, "42"))  # лента та же — ссылка без сети
+    assert api.methods() == ["createAccount", "createPage"]
+
+    monkeypatch.setattr(leisure_hub, "premieres_feed", lambda _cid: _feed(movies=3))
+    asyncio.run(leisure_article.send_article(bot, "42"))  # лента изменилась — правка той же страницы
+    assert api.methods()[-1] == "editPage" and api.urls[-1].endswith("/editPage/Premery-12-10")
+    assert api.calls[-1][1]["access_token"] == "t"
+
+    monkeypatch.setattr(leisure_hub, "_today_and_cc", lambda _cid: (date(2026, 12, 15), "NL"))
+    asyncio.run(leisure_article.send_article(bot, "42"))  # новая неделя — новая страница
+    assert api.methods()[-1] == "createPage" and api.methods().count("createAccount") == 1
+
+
+def test_telegraph_down_is_honest_and_paused(monkeypatch):
+    api = _setup(monkeypatch, _feed(), ok=False)
+    bot = RecordingBot()
+    asyncio.run(leisure_article.send_article(bot, "42"))
+    assert bot.sent[-1]["text"].startswith("Статья сейчас недоступна")
+    assert "link_preview_options" not in bot.sent[-1]
+    calls = len(api.calls)
+    asyncio.run(leisure_article.send_article(bot, "42"))  # пауза: в API больше не ходим
+    assert len(api.calls) == calls and bot.sent[-1]["text"].startswith("Статья сейчас недоступна")
+
+
+def test_empty_feed_says_still_building_and_warms_in_background(monkeypatch):
+    api = _setup(monkeypatch, [])
+    warmed = []
+
+    async def warm(cid, only=None, **_k):
+        warmed.append((cid, only))
+
+    monkeypatch.setattr(leisure_hub, "warm_hub_cache", warm)
+    monkeypatch.setattr(util, "background", lambda coro, _name: asyncio.ensure_future(coro))
+    bot = RecordingBot()
+
+    async def run():
+        await leisure_article.send_article(bot, "42")
+        await asyncio.sleep(0)
+
+    asyncio.run(run())
+    assert bot.sent[-1]["text"] == "Премьеры недели ещё собираются — открой через минуту."
+    assert api.calls == [] and warmed and "premiere_article" in warmed[0][1]
+
+
+def test_hub_button_route_vacation_and_warm_step():
+    rows = [[b.callback_data for b in row] for row in leisure_ui.leisure_hub_kb().inline_keyboard]
+    assert rows[0] == ["lz_article"]
+    assert routing.resolve_callback_handler("lz_article")["handled"]
+    assert "lz_article" in bot_callbacks._KEEP and "lz_article" in bot_callbacks.TRIP_LEISURE_KEYS
+    assert bot_callbacks._status_stages("lz_article")[-1][1] == "📰 Верстаю статью..."
+    assert "premiere_article" in leisure_hub.WARM_PARTS["premieres"]
+    assert config.TELEGRAPH_KEY == "telegraph.json"

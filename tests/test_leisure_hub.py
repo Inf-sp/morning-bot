@@ -305,12 +305,13 @@ def test_warm_runs_every_step_and_reports_a_failed_one(monkeypatch):
     monkeypatch.setattr(leisure_hub, "_warm_album_notes", step("album_notes"))
     monkeypatch.setattr(leisure_hub, "_warm_details", step("details"))
     monkeypatch.setattr(leisure_hub, "_warm_premiere_notes", step("premiere_notes"))
+    monkeypatch.setattr(leisure_hub, "_warm_premiere_article", step("premiere_article"))
     monkeypatch.setattr(leisure_hub, "_event_images", lambda _cid: calls.append("event_images") or 0)
 
     assert asyncio.run(leisure_hub.warm_hub_cache("42")) is False
     assert leisure_hub.failed_steps["42"] == ["концерты"]
     assert calls == ["concerts", "movies", "music", "movie_reco", "tv_reco",
-                     "series", "album_notes", "details", "premiere_notes", "event_images"]
+                     "series", "album_notes", "details", "premiere_notes", "premiere_article", "event_images"]
 
 
 def test_premieres_and_library_submenus():
@@ -597,7 +598,7 @@ def test_without_film_series_is_main_and_premieres_button_is_first(monkeypatch):
     assert data["picks"][1]["meta"][:2] == ["2025", "драма"]  # сериал — год и жанр, без канала
 
     kb = leisure_ui.leisure_hub_kb()
-    assert _labels(kb)[:4] == [["🎬 Фильмы"], ["📺 Сериалы"], ["🎧 Музыка"], ["📰 Статьи"]]  # в один столбец
+    assert _labels(kb)[:5] == [["🎟️ Премьеры"], ["🎬 Фильмы"], ["📺 Сериалы"], ["🎧 Музыка"], ["📰 Статьи"]]  # в один столбец
     assert [len(row) for row in leisure_ui.leisure_section_kb("kino").inline_keyboard][:3] == [1, 1, 1]
     assert _callbacks(leisure_ui.leisure_section_kb("kino"))[:3] == ["lz_prem_movie", "movie_reco", "tv_reco"]
     assert _callbacks(leisure_ui.leisure_section_kb("music"))[:2] == ["lz_prem_music", "lz_concerts"]
@@ -626,7 +627,7 @@ def test_hub_open_reads_caches_without_network_or_ai(monkeypatch):
 
     text = bot.sent[0]["text"]
     assert text.startswith("🍿 Досуг · Нидерланды\n\n") and "Восставший" not in text  # фильм — кнопкой
-    assert _callbacks(bot.sent[0]["reply_markup"])[0] == "lz_prem_movie"  # Кино — сразу премьеры
+    assert _callbacks(bot.sent[0]["reply_markup"])[:2] == ["lz_article", "lz_prem_movie"]  # статья, Кино — сразу премьеры
 
 
 def test_runtime_label_and_weekday_limit():

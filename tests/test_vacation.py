@@ -437,7 +437,7 @@ def test_leisure_buttons_open_the_trip_screen_on_vacation(monkeypatch):
     saved, _places = _env(monkeypatch, CAPE)
     assert bot_callbacks._legacy_alias("movie_reco", "42") == "movie_reco"  # дома — как обычно
     saved["vacation"] = {"home": HOME, "cc": "ZA", "until": ""}
-    for data in ("movie_reco", "tv_reco", "lz_prem", "lz_prem_movie_2", "lz_concerts"):
+    for data in ("movie_reco", "tv_reco", "lz_prem", "lz_prem_movie_2", "lz_concerts", "lz_article"):
         assert bot_callbacks._legacy_alias(data, "42") == "m_leisure"
     assert bot_callbacks._legacy_alias("m_myday", "42") == "m_myday"
 

@@ -195,6 +195,7 @@ LOCAL_EVENTS_KEY = "local_events.json"  # {город|cc и afisha|город|cc
 CITY_NEWS_KEY = "city_news.json"  # {город|CC: {v, ts, opened[], soon[]}} — «Новое в городе», две недели
 ALBUM_NOTES_KEY = "album_notes.json"  # {«артист|альбом»: {ts, value: короткое описание}} — «Новая музыка»
 PREMIERE_FACTS_KEY = "premiere_facts.json"  # {«вид|id|сезон»: {ts, text, source}} — факты о премьере для описания
+TELEGRAPH_KEY = "telegraph.json"  # {token, pages: {cid: {week, hash, path, url}}} — статья «Премьеры»
 PREMIERE_NOTES_KEY = "premiere_notes.json"  # {«вид|id|сезон»: {ts, value: 1–2 предложения}} — лента «Премьеры»
 COUNTRY_FACTS_KEY = "country_facts.json"  # {cc: {ts, value}} — факты о стране отпуска, 30 дней
 FX_RATES_KEY = "fx_rates.json"  # {"YYYY-MM-DD:ZAR": {ts, value}} — курс евро на день

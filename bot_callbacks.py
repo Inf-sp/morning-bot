@@ -18,6 +18,7 @@ import learning_dictionary as dictionary
 import learning_game
 import learning_settings
 import learning_router
+import leisure_article
 import leisure_concerts
 import leisure_events
 import plan
@@ -73,6 +74,9 @@ def _status_stages(data):
     if data.startswith("w_pack"):
         return progress("🌦️ Смотрю погоду в поездке...", "👕 Перебираю шкаф...", "🧳 Складываю чемодан...",
                         "📝 Готовлю список...")
+    if data == "lz_article":
+        return progress("🎬 Смотрю премьеры недели...", "📺 Смотрю новые сериалы...", "🎧 Слушаю свежие альбомы...",
+                        "📰 Верстаю статью...")
     if data in ("m_leisure", "lz_more", "watch", "read", "listen", "lz_prem") or data.startswith("lz_prem_"):
         return progress("🎬 Смотрю афиши кинотеатров...", "📺 Смотрю новые сериалы...", "🎧 Слушаю свежие альбомы...",
                         "🍿 Собираю досуг...")
@@ -552,7 +556,8 @@ _SECTION_ENTRIES = frozenset({"m_myday", "m_wardrobe", "m_food", "m_learn", "m_l
 _KEEP = ("a_recipe_*", "food_go_*", "food_mine_*", "as_recipe*", "as_food", "as_fridge_cook", "m_menu", "weather_myday", "notify_*",
          "set_myday_new", "chat_retry", "ans_*", "as_export", "noop",
          "a_train_nl", "a_train_en",  # тренировка — новым сообщением, экран Обучения остаётся
-         "game_opt_*", "game_reveal")  # разгадка — под загадкой, загадка остаётся
+         "game_opt_*", "game_reveal",  # разгадка — под загадкой, загадка остаётся
+         "lz_article")  # статья «Премьеры» — новым сообщением, хаб остаётся
 
 
 def _page(c):
@@ -673,6 +678,7 @@ ROUTES = (
     R("leisure_prefs_music_favorites", lambda c: cleanup.open_collection(
         c.bot, c.cid, "music_favorite_artists", back="music_prefs")),
     R("movie_prefs", lambda c: leisure_movies.send_movie_prefs(c.bot, c.cid, c.q)),
+    R("lz_article", lambda c: leisure_article.send_article(c.bot, c.cid)),  # «Премьеры»: статья недели (Telegraph)
     R("lz_prem", lambda c: leisure_hub.send_week_premieres(c.bot, c.cid, q=c.q)),  # лента премьер, первая карточка
     # «Пропустить» под премьерой фильма или сериала — кнопки меняются на «Добавить в фильмотеку / Не рекомендовать».
     R("lz_prem_skip_*", _swap_kb(lambda c: leisure_ui.premiere_skip_kb(*c.data.removeprefix("lz_prem_skip_").split("_")))),
@@ -830,7 +836,7 @@ LEGACY_ALIASES = (
 
 
 # В отпуске у Досуга один экран — досуг страны: старые кнопки премьер, рекомендаций и концертов ведут в него.
-TRIP_LEISURE_KEYS = ("lz_prem*", "movie_reco", "tv_reco", "lz_concerts", "lz_conc_*", "lz_reads*", "lz_rdone*", "lz_read_next", "lz_ev*",
+TRIP_LEISURE_KEYS = ("lz_prem*", "lz_article", "movie_reco", "tv_reco", "lz_concerts", "lz_conc_*", "lz_reads*", "lz_rdone*", "lz_read_next", "lz_ev*",
                      "lz_lib", "lz_settings")
 
 
