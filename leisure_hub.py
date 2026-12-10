@@ -1447,6 +1447,7 @@ _WARM_STEP_LABELS = {
     "movie_reco": "фильм дня", "tv_reco": "сериал дня",
     "series": "сериалы недели", "favorite_releases": "релизы любимых", "album_notes": "описания альбомов",
     "details": "страны", "trip_afisha": "афиша поездки", "premiere_notes": "описания премьер",
+    "premiere_article": "статья «Премьеры»",
     "reads": "статья дня", "city_events": "события города", "agenda": "праздники и афиша", "event_images": "картинки событий",
 }
 # Шаги последнего прогрева, которые не собрались, — для админки («не обновились — концерты, фильм дня»).
@@ -1460,7 +1461,7 @@ WARM_PARTS = {
     "cards": ("movie_reco", "tv_reco"),
     "reads": ("reads",),
     "premieres": ("movie_premieres", "series", "new_music", "favorite_releases", "hub_movie", "album_notes",
-                  "details", "premiere_notes"),
+                  "details", "premiere_notes", "premiere_article"),
     # Одна категория премьер — только её источники и описания, без чужих лимитов.
     "prem_movie": ("movie_premieres", "hub_movie", "details", "premiere_notes"),
     "prem_series": ("series", "details", "premiere_notes"),
@@ -1532,6 +1533,7 @@ async def warm_hub_cache(cid, only=None, *, kinds=None, progress=None, force=Fal
         ("details", lambda: _warm_details(cid, kinds)),
         # После стран и релизов: лента уже готова; из админки — мимо паузы после неудачи.
         ("premiere_notes", lambda: _warm_premiere_notes(cid, kinds, force=force or only is not None)),
+        ("premiere_article", lambda: _warm_premiere_article(cid)),  # статья «Премьеры» — по готовой ленте
         ("reads", lambda: asyncio.to_thread(_reads_build, cid, bool(only))),
         ("trip_afisha", lambda: _warm_trip_afisha(cid)),
         ("city_events", lambda: asyncio.to_thread(_city_events, cid)),
@@ -1567,6 +1569,11 @@ async def _warm_premiere_notes(cid, kinds=None, force=False):
     админки, мимо паузы после неудачи."""
     feed = await asyncio.to_thread(premieres_feed, cid)
     await describe_premieres([entry for entry in feed if not kinds or entry[0] in kinds], force=force)
+
+
+async def _warm_premiere_article(cid):
+    import leisure_article
+    await leisure_article.warm_article(cid)
 
 
 async def _warm_trip_afisha(cid):

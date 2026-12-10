@@ -412,8 +412,12 @@ class MenuCleanupBot(ExtBot):
 
     @staticmethod
     def _without_link_preview(kwargs):
-        """Глобальный UI-контракт: бот не прикрепляет превью ссылок (фото артиста — обычным фото с подписью)."""
+        """Глобальный UI-контракт: бот не прикрепляет превью ссылок (фото артиста — обычным фото с подписью).
+        Исключение — явный link_preview_options со ссылкой (статья «Премьеры»: превью даёт кнопку Instant View)."""
         kwargs = dict(kwargs)
+        if getattr(kwargs.get("link_preview_options"), "url", None):
+            kwargs.pop("disable_web_page_preview", None)
+            return kwargs
         kwargs.pop("link_preview_options", None)
         kwargs["disable_web_page_preview"] = True
         return kwargs

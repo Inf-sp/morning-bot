@@ -1,0 +1,135 @@
+"""Досуг → «Премьеры»: статья недели в Telegraph (Instant View) — фильмы, сериалы и музыка из ленты премьер.
+
+Одна страница на неделю: лента изменилась (описания, стоп-лист) — страница правится, ссылка та же. Кнопка сеть не
+ждёт: готовая ссылка — сразу; сборка — в отдельном потоке в лимите действия, не уложилась — ссылка приходит позже.
+Страница публична по ссылке: в ней только общедоступные премьеры, без данных пользователя."""
+import asyncio
+import hashlib
+import json
+import logging
+
+from telegram import LinkPreviewOptions
+
+import config
+import leisure_hub
+import store
+import telegraph
+import tracking
+import util
+from ui import leisure as leisure_ui
+
+_log = logging.getLogger(__name__)
+PER_KIND = 5
+_WARM_PAUSE = 600
+_RUNNING = {}  # cid → задача сборки: двойное нажатие не собирает статью дважды
+
+
+def _week(cid):
+    return leisure_hub._week_start(leisure_hub._today_and_cc(cid)[0])
+
+
+def article_sections(cid) -> list:
+    """[(вид, пункты)] — до PER_KIND премьер каждого вида из ленты (только кэши, фильтры пользователя уже в ней)."""
+    feed = leisure_hub.premieres_feed(cid)
+    return [(kind, [item for entry_kind, item in feed if entry_kind == kind][:PER_KIND])
+            for kind in leisure_ui.WEEK_PAGES]
+
+
+def _hash(title, nodes) -> str:
+    return hashlib.sha1(json.dumps([title, nodes], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _saved(cid) -> dict:
+    return ((store._load(config.TELEGRAPH_KEY) or {}).get("pages") or {}).get(str(cid)) or {}
+
+
+def _save(cid, page):
+    def change(data):
+        pages = dict(data.get("pages") or {})
+        pages[str(cid)] = page
+        return {**data, "pages": pages}, None
+    store.mutate_kv(config.TELEGRAPH_KEY, change)
+
+
+def _fresh(cid, sections):
+    """Сохранённая страница этой недели с тем же содержимым или None; плюс заголовок, ноды и hash."""
+    title = leisure_ui.premiere_article_title(_week(cid))
+    nodes = leisure_ui.premiere_article_nodes(sections)
+    digest = _hash(title, nodes)
+    saved = _saved(cid)
+    ready = saved if saved.get("week") == _week(cid).isoformat() and saved.get("hash") == digest else None
+    return ready, title, nodes, digest
+
+
+def ensure_article(cid, sections=None):
+    """Страница статьи недели: {url, title, sections} или None (ленты нет, Telegraph недоступен). Сеть — только
+    если страницы этой недели нет или лента изменилась."""
+    sections = article_sections(cid) if sections is None else sections
+    if not any(items for _kind, items in sections):
+        return None
+    ready, title, nodes, digest = _fresh(cid, sections)
+    if ready is None:
+        saved = _saved(cid)
+        same_week = saved.get("week") == _week(cid).isoformat() and saved.get("path")
+        page = telegraph.edit_page(saved["path"], title, nodes) if same_week else telegraph.create_page(title, nodes)
+        if not page:
+            return None
+        ready = {"week": _week(cid).isoformat(), "hash": digest, "path": page["path"], "url": page["url"]}
+        _save(cid, ready)
+    return {"url": ready["url"], "title": title, "sections": sections}
+
+
+async def warm_article(cid):
+    """Ночной прогрев: статья собрана заранее — утром кнопка отдаёт готовую ссылку."""
+    await asyncio.to_thread(ensure_article, cid)
+
+
+async def _send(bot, cid, msg, url=None):
+    extra = {"link_preview_options": LinkPreviewOptions(url=url, prefer_large_media=True)} if url else {}
+    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup, **extra)
+
+
+async def _deliver(bot, cid, article):
+    if article:
+        await _send(bot, cid, leisure_ui.premiere_article_message(article["title"], article["sections"], article["url"]),
+                    url=article["url"])  # превью с кнопкой Instant View
+    elif telegraph.down():
+        await _send(bot, cid, leisure_ui.premiere_article_note(
+            "Статья сейчас недоступна — премьеры недели есть в «Фильмы», «Сериалы» и «Музыка»."))
+    else:
+        await _send(bot, cid, leisure_ui.premiere_article_note(
+            "Премьеры недели ещё собираются — открой через минуту."))
+
+
+async def send_article(bot, cid):
+    """Кнопка «Премьеры»: готовая ссылка — сразу; иначе сборка в лимите действия, не уложилась — позже."""
+    sections = await asyncio.to_thread(article_sections, cid)
+    if not any(items for _kind, items in sections):
+        if util.ttl_get("lz_article_warm", str(cid), _WARM_PAUSE) is None:  # не чаще раза в 10 минут
+            util.ttl_set("lz_article_warm", str(cid), True)
+            util.background(leisure_hub.warm_hub_cache(cid, leisure_hub.WARM_PARTS["premieres"]), "premieres warm")
+        await _deliver(bot, cid, None)
+        return
+    ready, title, _nodes, _digest = _fresh(cid, sections)
+    if ready:
+        await _deliver(bot, cid, {"url": ready["url"], "title": title, "sections": sections})
+        return
+    if telegraph.down():
+        await _deliver(bot, cid, None)
+        return
+    task = _RUNNING.get(cid)
+    if task is None or task.done():
+        task = _RUNNING[cid] = asyncio.ensure_future(asyncio.to_thread(ensure_article, cid, sections))
+    remaining = tracking.remaining_action_seconds()
+    try:
+        article = await (task if remaining is None
+                         else asyncio.wait_for(asyncio.shield(task), max(1.0, remaining - 1.0)))
+    except asyncio.TimeoutError:
+        await _send(bot, cid, leisure_ui.premiere_article_note("Верстаю статью — пришлю, как будет готова."))
+
+        async def finish():
+            await _deliver(bot, cid, await task)
+
+        util.background(finish(), "premiere article later")
+        return
+    await _deliver(bot, cid, article)

@@ -1,6 +1,6 @@
 import html
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from urllib.parse import quote_plus
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -1019,9 +1019,11 @@ def reads_card(items, index=0, done=False) -> MessageSpec:
 
 
 def leisure_hub_kb():
-    """Фильмы | Сериалы | Музыка | Статьи в один столбец: первые три сразу открывают свои премьеры (под «Пропустить» —
+    """Премьеры | Фильмы | Сериалы | Музыка | Статьи в один столбец: «Премьеры» — статья недели (Telegraph),
+    Фильмы, Сериалы и Музыка сразу открывают свои премьеры (под «Пропустить» —
     кнопки раздела), Статьи — ленту. Старые кнопки (lz_kb*, lz_prem, movie_reco, tv_reco, music_reco) работают."""
     return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🎟️ Премьеры", callback_data="lz_article")],  # статья недели в Telegraph
         [InlineKeyboardButton("🎬 Фильмы", callback_data="lz_prem_movie")],  # в один столбец
         [InlineKeyboardButton("📺 Сериалы", callback_data="lz_prem_series")],
         [InlineKeyboardButton("🎧 Музыка", callback_data="lz_prem_music")],
@@ -1285,6 +1287,81 @@ def premiere_skip_kb(section, index, ref="") -> InlineKeyboardMarkup:
     ])
 
 
+def _premiere_summary(kind, item) -> tuple:
+    """(имя, ссылка, продолжение имени у альбома, метаданные, описание) премьеры — для карточки и статьи."""
+    name, url, meta, about = _week_item(item, kind)
+    name = " ".join(str(name or "").split())
+    values = [" ".join(str(value).split()) for value in meta if str(value or "").strip()]
+    suffix = values.pop(0) if kind == "music" and values else ""
+    # Что это за карточка — первым: «Фильм · драма · 🇩🇪 DE»; у сингла и EP вместо «Музыкальный альбом» — их тип.
+    release = next((value for value in values if value in _RELEASE_TYPES), "") if kind == "music" else ""
+    # Дата премьеры — сразу за типом, всегда («Фильм · в кино с 28 ноября 2026 · драма»).
+    values = [_RELEASE_TYPES.get(release) or _PREMIERE_TYPE[kind], premiere_date(kind, item),
+              *(value for value in values if value != release)]
+    # Описание премьеры (AI), без него — начало описания источника по-русски, а не пустота — строка по жанру.
+    about = _hub_about(item.get("note") or about) or (premiere_fallback_about(item, kind) if kind != "music" else "")
+    return name, str(url or "").strip(), suffix, values, about
+
+
+_ARTICLE_LINK = {"music": "Слушать на YouTube Music"}
+
+
+def premiere_article_title(monday) -> str:
+    """«Премьеры недели · 7–13 декабря»; неделя на стыке месяцев — «29 декабря – 4 января»."""
+    sunday = monday + timedelta(days=6)
+    if monday.month == sunday.month:
+        return f"Премьеры недели · {monday.day}–{sunday.day} {_MONTHS_RU[sunday.month]}"
+    return f"Премьеры недели · {_format_date_label(monday)} – {_format_date_label(sunday)}"
+
+
+def premiere_article_nodes(sections) -> list:
+    """Статья Telegraph из [(вид, [пункты])]: раздел «🎬 Фильмы» — у каждой премьеры обложка, имя, метаданные через
+    «·», описание и ссылка на трейлер или YouTube Music. Пустой раздел пропускается."""
+    nodes = []
+    for kind, items in sections:
+        if not items:
+            continue
+        emoji, tab = _WEEK_TABS[kind]
+        nodes.append({"tag": "h3", "children": [f"{emoji} {tab}"]})
+        for item in items:
+            name, url, suffix, values, about = _premiere_summary(kind, item)
+            image = str(item.get("cover" if kind == "music" else "poster") or "").strip()
+            if image.startswith("http"):
+                nodes.append({"tag": "figure", "children": [{"tag": "img", "attrs": {"src": image}}]})
+            nodes.append({"tag": "h4", "children": [f"{name} {suffix}".strip()]})
+            nodes.append({"tag": "p", "children": [{"tag": "em", "children": [" · ".join(values)]}]})
+            if about:
+                nodes.append({"tag": "p", "children": [about]})
+            if url:
+                nodes.append({"tag": "p", "children": [
+                    {"tag": "a", "attrs": {"href": url}, "children": [_ARTICLE_LINK.get(kind, "Смотреть трейлер")]}]})
+    return nodes
+
+
+_ARTICLE_COUNTS = {"movie": ("фильм", "фильма", "фильмов"), "series": ("сериал", "сериала", "сериалов"),
+                   "music": ("альбом", "альбома", "альбомов")}
+
+
+def premiere_article_message(title, sections, url) -> MessageSpec:
+    """«**Премьеры недели · 7–13 декабря**», «5 фильмов · 4 сериала · 5 альбомов» и ссылка на статью — Telegram
+    показывает под ней превью с Instant View."""
+    b = MessageBuilder()
+    b.title(title)
+    counts = [f"{len(items)} {ru_plural(len(items), *_ARTICLE_COUNTS[kind])}" for kind, items in sections if items]
+    if counts:
+        b.line(" · ".join(counts))
+        b.spacer()
+    b.line(url)
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("m_leisure")]))
+
+
+def premiere_article_note(text) -> MessageSpec:
+    """Статьи нет сразу (собирается, лента пустая, Telegraph недоступен): одна строка и навигация в Досуг."""
+    b = MessageBuilder()
+    b.line(text)
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("m_leisure")]))
+
+
 def premiere_card(feed, index=0, section="k", ref="") -> MessageSpec:
     """Карточка премьер раздела (feed — [(вид, пункт)]): Кино (section «k» — фильмы и сериалы) или Музыка («m» —
     релизы). «🎬 **Имя**» ссылкой, первой в метаданных — что это (Фильм, Сериал, Музыкальный альбом), описание в
@@ -1306,22 +1383,13 @@ def premiere_card(feed, index=0, section="k", ref="") -> MessageSpec:
     kind, item = feed[index]
     kind = kind if kind in WEEK_PAGES else "movie"
     emoji, _tab = _WEEK_TABS[kind]
-    name, url, meta, about = _week_item(item, kind)
-    name = " ".join(str(name or "").split())
+    name, url, suffix, values, about = _premiere_summary(kind, item)
     b.text_line(f"{emoji} ")
-    b.bold_link(name, str(url).strip()) if str(url or "").strip() else b.bold(name)
-    values = [" ".join(str(value).split()) for value in meta if str(value or "").strip()]
-    if kind == "music" and values:  # «Alvvays — «Blue Rev»» в заголовке, дальше жанр и страна
-        b.text_line(f" {values.pop(0)}")
+    b.bold_link(name, url) if url else b.bold(name)
+    if suffix:  # «Alvvays — «Blue Rev»» в заголовке, дальше жанр и страна
+        b.text_line(f" {suffix}")
     b.newline()
-    # Что это за карточка — первым: «Фильм · драма · 🇩🇪 DE»; у сингла и EP вместо «Музыкальный альбом» — их тип.
-    release = next((value for value in values if value in _RELEASE_TYPES), "") if kind == "music" else ""
-    # Дата премьеры — сразу за типом, всегда («Фильм · в кино с 28 ноября 2026 · драма»).
-    values = [_RELEASE_TYPES.get(release) or _PREMIERE_TYPE[kind], premiere_date(kind, item),
-              *(value for value in values if value != release)]
     b.line(" · ".join(values))
-    # Описание премьеры (AI), без него — начало описания источника по-русски, а не пустота — строка по жанру.
-    about = _hub_about(item.get("note") or about) or (premiere_fallback_about(item, kind) if kind != "music" else "")
     if about:
         b.spacer()
         b.line(about)
