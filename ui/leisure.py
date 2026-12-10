@@ -1266,7 +1266,6 @@ def _premiere_summary(kind, item) -> tuple:
     return name, str(url or "").strip(), suffix, values, about
 
 
-_ARTICLE_LINK = {"music": "Слушать на YouTube Music"}
 
 
 def premiere_article_title(monday) -> str:
@@ -1279,7 +1278,7 @@ def premiere_article_title(monday) -> str:
 
 def premiere_article_nodes(sections) -> list:
     """Статья Telegraph из [(вид, [пункты])]: раздел «🎬 Фильмы» — у каждой премьеры обложка, имя, метаданные через
-    «·», описание и ссылка на трейлер или YouTube Music. Пустой раздел пропускается."""
+    «·», описание; ссылка на трейлер или YouTube Music — в имени, между позициями — линия. Пустой раздел пропускается."""
     nodes = []
     if any(items for _kind, items in sections):  # первым абзацем — что подборка личная
         nodes.append({"tag": "p", "children": [{"tag": "em", "children": [_ARTICLE_INTRO]}]})
@@ -1288,18 +1287,20 @@ def premiere_article_nodes(sections) -> list:
             continue
         emoji, tab = _WEEK_TABS[kind]
         nodes.append({"tag": "h3", "children": [f"{emoji} {tab}"]})
-        for item in items:
+        for index, item in enumerate(items):
+            if index:  # между позициями раздела — тонкая линия
+                nodes.append({"tag": "hr"})
             name, url, suffix, values, about = _premiere_summary(kind, item)
             image = str(item.get("cover" if kind == "music" else "poster") or "").strip()
             if image.startswith("http"):
                 nodes.append({"tag": "figure", "children": [{"tag": "img", "attrs": {"src": image}}]})
-            nodes.append({"tag": "h4", "children": [f"{name} {suffix}".strip()]})
+            # Ссылка (трейлер / YouTube Music) — в самом названии, без отдельной строки «Смотреть трейлер».
+            label = f"{name} {suffix}".strip()
+            nodes.append({"tag": "h4", "children": [{"tag": "a", "attrs": {"href": url}, "children": [label]}
+                                                    if url else label]})
             nodes.append({"tag": "p", "children": [{"tag": "em", "children": [" · ".join(values)]}]})
             if about:
                 nodes.append({"tag": "p", "children": [about]})
-            if url:
-                nodes.append({"tag": "p", "children": [
-                    {"tag": "a", "attrs": {"href": url}, "children": [_ARTICLE_LINK.get(kind, "Смотреть трейлер")]}]})
     return nodes
 
 

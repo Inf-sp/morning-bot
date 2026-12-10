@@ -81,7 +81,12 @@ def test_nodes_have_up_to_five_per_kind_with_image_name_and_link(monkeypatch):
     assert nodes[0] == {"tag": "p", "children": [{"tag": "em", "children": [
         "Свежие фильмы, сериалы и альбомы — подобрал под твой вкус."]}]}  # первым абзацем — что подборка личная
     assert leisure_ui.premiere_article_nodes([("movie", []), ("music", [])]) == []
-    assert "Фильм 0 (Film 0)" in text and "Alvvays — «Blue Rev»" in text and "Слушать на YouTube Music" in text
+    # Ссылка — в названии (h4), отдельной строки «Смотреть трейлер» нет; между позициями раздела — линия.
+    titles = [n for n in nodes if n["tag"] == "h4"]
+    assert all(isinstance(t["children"][0], dict) and t["children"][0]["tag"] == "a" for t in titles)
+    assert "Смотреть трейлер" not in text and "Слушать на YouTube Music" not in text
+    assert sum(n["tag"] == "hr" for n in nodes) == 4  # 5 фильмов — 4 линии, у одиночных разделов линий нет
+    assert "Фильм 0 (Film 0)" in text and "Alvvays — «Blue Rev»" in text
     assert leisure_ui.premiere_article_title(date(2026, 12, 7)) == "Премьеры недели · 7–13 декабря"
     assert leisure_ui.premiere_article_title(date(2026, 12, 28)) == "Премьеры недели · 28 декабря – 3 января"
 
