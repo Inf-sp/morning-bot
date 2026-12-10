@@ -584,7 +584,10 @@ class MenuCleanupBot(ExtBot):
         api_kwargs = {"chat_id": chat_id, "html": html}
         api_kwargs.update({key: value for key, value in kwargs.items() if value is not None})
         send = asyncio.create_task(self.do_api_request("sendWidget", api_kwargs=api_kwargs, return_type=Message))
-        msg, _ = await asyncio.gather(send, self._pre_send(chat_id))
+        # Сбой уборки прошлой клавиатуры — не сбой виджета: иначе пришли бы и виджет, и запасной экран.
+        msg, _ = await asyncio.gather(send, self._pre_send(chat_id), return_exceptions=True)
+        if isinstance(msg, BaseException):
+            raise msg
         self._post_send(chat_id, msg, transient=transient, persistent_inline=False)
         return msg
 
