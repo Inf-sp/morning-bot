@@ -12,6 +12,7 @@ import callback_topics
 import cleanup
 import cooking
 import dictionary_tts
+import grammar_reference
 import home_cache
 import learning_dictionary as dictionary
 import learning_game
@@ -648,6 +649,7 @@ ROUTES = (
     R("m_leisure", lambda c: leisure_hub.send_hub(c.bot, c.cid, q=None if c.fresh else c.q)),
     R("m_*", _submenu),
     R("a_*", _safe(_action), sub="actions"),
+    R("gr_*", lambda c: grammar_reference.send(c.bot, c.cid, c.data)),  # справочник «Грамматика»
     R("ex_*", lambda c: learning_router.handle_callback(c.bot, c.cid, c.data, c.status, q=c.q),
       sub="learning_router"),
     R("noop", _noop),

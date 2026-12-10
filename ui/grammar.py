@@ -1,0 +1,71 @@
+"""Справочник «Грамматика»: оглавление, глава и карточка темы. Только текст и кнопки."""
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+from .builder import MessageBuilder
+from .navigation import nav_row
+from .text import ru_plural
+
+HOME = "gr_home"
+
+
+def chapter_cb(chapter_id):
+    return f"gr_c_{chapter_id}"
+
+
+def item_cb(chapter_id, item_id):
+    return f"gr_i_{chapter_id}_{item_id}"
+
+
+def _rows(buttons, per_row):
+    return [buttons[i:i + per_row] for i in range(0, len(buttons), per_row)]
+
+
+def _per_row(labels):
+    """Короткие подписи (предлоги) — по три в ряд, средние — по две, длинные — по одной."""
+    longest = max((len(label) for label in labels), default=0)
+    return 3 if longest <= 8 else 2 if longest <= 16 else 1
+
+
+def home(chapters):
+    """«📚 Грамматика · Нидерландский»: главы кнопками по две в ряд; внизу курсивом — сколько глав и карточек."""
+    cards = sum(len(ch["items"]) for ch in chapters)
+    b = MessageBuilder()
+    b.title("📚 Грамматика · Нидерландский")
+    b.line("Темы как в учебнике A1–B1: короткая карточка, примеры и как себя проверить.")
+    b.spacer()
+    b.italic(f"{len(chapters)} {ru_plural(len(chapters), 'глава', 'главы', 'глав')} · "
+             f"{cards} {ru_plural(cards, 'карточка', 'карточки', 'карточек')}")
+    buttons = [InlineKeyboardButton(ch["title"], callback_data=chapter_cb(ch["id"])) for ch in chapters]
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup(_rows(buttons, 2) + [nav_row("m_learn")]))
+
+
+def chapter(ch):
+    """Глава: «Предлоги · 19», суть одной строкой, пункты кнопками; внизу курсивом — подсказка."""
+    items = ch["items"]
+    b = MessageBuilder()
+    b.title(f"{ch['title']} · {len(items)}")
+    b.line(ch["about"])
+    b.spacer()
+    b.italic(ch.get("pick") or "Выбери тему — откроется карточка.")
+    labels = [item["title"] for item in items]
+    buttons = [InlineKeyboardButton(item["title"], callback_data=item_cb(ch["id"], item["id"])) for item in items]
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup(
+        _rows(buttons, _per_row(labels)) + [nav_row(HOME)]))
+
+
+def card(chapter_id, item):
+    """Карточка: «**Aan → у, на, за, к**», образ одной строкой, разделы списком с «Пример:», «Как проверить:»."""
+    b = MessageBuilder()
+    b.title(f"{item['title']} → {item['meaning']}")
+    b.line(item["idea"])
+    for section in item["sections"]:
+        b.spacer()
+        b.labeled_list(section["title"], section["items"])
+        example = section.get("example")
+        if example:
+            b.spacer()
+            b.labeled_line("Пример", f"{example[0]} → {example[1]}", lowercase=False)
+    if item.get("check"):
+        b.spacer()
+        b.labeled_list("Как проверить", item["check"])
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row(chapter_cb(chapter_id))]))

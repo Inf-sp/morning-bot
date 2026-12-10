@@ -1,0 +1,775 @@
+{
+  "chapters": [
+    {
+      "id": "prep",
+      "title": "Предлоги",
+      "about": "Значение предлога часто держится на глаголе или устойчивом сочетании — учи их парой.",
+      "pick": "Нажми предлог — откроется карточка.",
+      "items": [
+        {
+          "id": "aan", "title": "Aan", "meaning": "у, на, за, к",
+          "idea": "Касание края или боковой поверхности: op — сверху на столе, aan — сбоку, на стене, у воды.",
+          "sections": [
+            {"title": "Место", "items": ["aan zee — у моря", "aan de muur — на стене", "aan tafel — за столом"],
+             "example": ["We wonen aan zee.", "Мы живём у моря."]},
+            {"title": "Время и процесс", "items": ["aan het begin — в начале", "aan het eind — в конце", "aan het werk — за работой"],
+             "example": ["Hij is nog aan het werk.", "Он ещё работает."]},
+            {"title": "Включено, надето", "items": ["het licht is aan — свет включён", "de tv staat aan — телевизор включён", "een trui aanhebben — быть в свитере"],
+             "example": ["Ik heb een zwarte trui aan.", "На мне чёрный свитер."]},
+            {"title": "С глаголами", "items": ["denken aan — думать о", "vragen aan — спросить у", "geven aan — дать кому-то"],
+             "example": ["Ik denk vaak aan jou.", "Я часто думаю о тебе."]}
+          ],
+          "check": ["Касание, край, стена, вода → aan", "Прибор включён, вещь надета → aan", "denken aan, vragen aan — учить вместе с глаголом"]
+        },
+        {
+          "id": "op", "title": "Op", "meaning": "на, в",
+          "idea": "Сверху на поверхности. Плюс дни, даты и много устойчивых сочетаний.",
+          "sections": [
+            {"title": "Место", "items": ["op tafel — на столе", "op de fiets — на велосипеде", "op het werk — на работе"],
+             "example": ["Het boek ligt op tafel.", "Книга лежит на столе."]},
+            {"title": "Время", "items": ["op maandag — в понедельник", "op 5 mei — 5 мая", "op tijd — вовремя"],
+             "example": ["Op zaterdag werk ik niet.", "В субботу я не работаю."]},
+            {"title": "С глаголами", "items": ["wachten op — ждать", "letten op — следить за", "reageren op — реагировать на"],
+             "example": ["Ik wacht op de bus.", "Я жду автобус."]}
+          ],
+          "check": ["Сверху на поверхности → op", "Дни недели и даты → op", "wachten op — ждать кого-то или что-то"]
+        },
+        {
+          "id": "in", "title": "In", "meaning": "в",
+          "idea": "Внутри чего-то: комнаты, города, страны, отрезка времени.",
+          "sections": [
+            {"title": "Место", "items": ["in de kamer — в комнате", "in Utrecht — в Утрехте", "in Nederland — в Нидерландах"],
+             "example": ["Ik woon in Utrecht.", "Я живу в Утрехте."]},
+            {"title": "Время", "items": ["in mei — в мае", "in de zomer — летом", "in 2025 — в 2025 году"],
+             "example": ["In de zomer fietsen we veel.", "Летом мы много ездим на велосипеде."]},
+            {"title": "Язык и обстановка", "items": ["in het Nederlands — по-нидерландски", "in de regen — под дождём"],
+             "example": ["Zeg het maar in het Nederlands.", "Скажи это по-нидерландски."]},
+            {"title": "С глаголами", "items": ["geloven in — верить в", "geïnteresseerd zijn in — интересоваться"],
+             "example": ["Ik ben geïnteresseerd in design.", "Мне интересен дизайн."]}
+          ],
+          "check": ["Внутри пространства → in", "Месяцы, сезоны, годы → in", "Дни недели — op, не in"]
+        },
+        {
+          "id": "bij", "title": "Bij", "meaning": "у, при, рядом",
+          "idea": "Рядом с местом или у человека: у врача, у друга, в компании.",
+          "sections": [
+            {"title": "У кого, где", "items": ["bij het station — у вокзала", "bij mij thuis — у меня дома", "bij de dokter — у врача"],
+             "example": ["Ik ben morgen bij de tandarts.", "Завтра я у зубного."]},
+            {"title": "Работа", "items": ["werken bij — работать в (компании)", "bij een bank — в банке"],
+             "example": ["Ze werkt bij een bank.", "Она работает в банке."]},
+            {"title": "При, во время", "items": ["bij regen — в дождь", "bij het eten — за едой"],
+             "example": ["Bij regen neem ik de trein.", "В дождь я еду на поезде."]}
+          ],
+          "check": ["У человека или рядом с местом → bij", "Место работы → werken bij", "Во время, при условии → bij"]
+        },
+        {
+          "id": "met", "title": "Met", "meaning": "с",
+          "idea": "Вместе с кем-то или с помощью чего-то.",
+          "sections": [
+            {"title": "С кем", "items": ["met mijn zus — с сестрой", "met z'n tweeën — вдвоём"],
+             "example": ["Ik ga met mijn zus naar de film.", "Я иду в кино с сестрой."]},
+            {"title": "Чем, на чём", "items": ["met de trein — на поезде", "met de hand — вручную", "met een mes — ножом"],
+             "example": ["Ik ga met de fiets naar mijn werk.", "Я езжу на работу на велосипеде."]},
+            {"title": "С глаголами", "items": ["praten met — говорить с", "stoppen met — бросить", "trouwen met — вступить в брак с"],
+             "example": ["Hij is gestopt met roken.", "Он бросил курить."]}
+          ],
+          "check": ["Вместе с кем-то → met", "Транспорт и инструмент → met", "met + это → ermee: Wat doe je ermee?"]
+        },
+        {
+          "id": "naar", "title": "Naar", "meaning": "в, к, на (куда)",
+          "idea": "Движение к цели: куда идёшь, на что смотришь, что слушаешь.",
+          "sections": [
+            {"title": "Куда", "items": ["naar huis — домой", "naar school — в школу", "naar Rotterdam — в Роттердам"],
+             "example": ["Morgen ga ik naar Rotterdam.", "Завтра я еду в Роттердам."]},
+            {"title": "Смотреть, слушать", "items": ["kijken naar — смотреть на", "luisteren naar — слушать", "zoeken naar — искать"],
+             "example": ["Ik luister naar de radio.", "Я слушаю радио."]},
+            {"title": "Запах и вкус", "items": ["ruiken naar — пахнуть чем-то", "smaken naar — иметь вкус чего-то"],
+             "example": ["Het ruikt hier naar koffie.", "Здесь пахнет кофе."]}
+          ],
+          "check": ["Направление движения → naar", "Где уже находишься → in, op, bij", "kijken naar, luisteren naar — с предлогом"]
+        },
+        {
+          "id": "van", "title": "Van", "meaning": "от, из, у (чей)",
+          "idea": "Чьё и откуда: принадлежность, начало отрезка, материал.",
+          "sections": [
+            {"title": "Чьё", "items": ["de auto van mijn vader — машина отца", "van wie — чей", "van mij — мой"],
+             "example": ["Van wie is deze tas?", "Чья это сумка?"]},
+            {"title": "С какого момента, откуда", "items": ["van negen tot vijf — с девяти до пяти", "van Utrecht naar Gouda — из Утрехта в Гауду"],
+             "example": ["Ik werk van negen tot vijf.", "Я работаю с девяти до пяти."]},
+            {"title": "Из чего", "items": ["van hout — из дерева", "van katoen — из хлопка"],
+             "example": ["Deze tafel is van hout.", "Этот стол из дерева."]},
+            {"title": "С глаголами", "items": ["houden van — любить", "genieten van — наслаждаться", "schrikken van — испугаться"],
+             "example": ["Ik houd van koffie.", "Я люблю кофе."]}
+          ],
+          "check": ["Чьё → van", "Начало отрезка → van … tot, van … naar", "Страна происхождения — uit: Ik kom uit Rusland"]
+        },
+        {
+          "id": "voor", "title": "Voor", "meaning": "для, перед, на (срок)",
+          "idea": "Для кого-то и перед чем-то: в пространстве или во времени.",
+          "sections": [
+            {"title": "Для", "items": ["voor jou — для тебя", "voor het werk — для работы"],
+             "example": ["Deze bloemen zijn voor jou.", "Эти цветы для тебя."]},
+            {"title": "Перед, до", "items": ["voor het huis — перед домом", "voor zes uur — до шести", "vijf voor drie — без пяти три"],
+             "example": ["Bel me voor zes uur.", "Позвони мне до шести."]},
+            {"title": "На срок", "items": ["voor een week — на неделю", "voor altijd — навсегда"],
+             "example": ["Ik ga voor een week naar Spanje.", "Я еду в Испанию на неделю."]},
+            {"title": "С глаголами", "items": ["bang zijn voor — бояться", "zorgen voor — заботиться о"],
+             "example": ["Ze is bang voor honden.", "Она боится собак."]}
+          ],
+          "check": ["Для кого → voor", "Раньше момента → voor", "Срок наперёд → voor een week"]
+        },
+        {
+          "id": "om", "title": "Om", "meaning": "в (часы), вокруг, чтобы",
+          "idea": "Точное время на часах, движение вокруг и цель с om te.",
+          "sections": [
+            {"title": "Время на часах", "items": ["om acht uur — в восемь", "om half negen — в полдевятого", "om middernacht — в полночь"],
+             "example": ["De film begint om half negen.", "Фильм начинается в полдевятого."]},
+            {"title": "Вокруг", "items": ["om de hoek — за углом", "om het huis — вокруг дома"],
+             "example": ["De bakker is om de hoek.", "Пекарня за углом."]},
+            {"title": "Цель", "items": ["om te werken — чтобы работать", "om te leren — чтобы учиться"],
+             "example": ["Ik ga naar Nederland om te werken.", "Я еду в Нидерланды, чтобы работать."]},
+            {"title": "Через раз", "items": ["om de dag — через день", "om de week — раз в две недели"],
+             "example": ["We sporten om de dag.", "Мы тренируемся через день."]}
+          ],
+          "check": ["Время на часах → om", "Цель «чтобы» → om te + инфинитив", "Дни — op, месяцы — in, часы — om"]
+        },
+        {
+          "id": "over", "title": "Over", "meaning": "о, через, над",
+          "idea": "Над чем-то и через что-то. Плюс тема разговора и «через сколько».",
+          "sections": [
+            {"title": "Тема", "items": ["over het weer — о погоде", "een boek over Rembrandt — книга о Рембрандте"],
+             "example": ["We praten over het weekend.", "Мы говорим о выходных."]},
+            {"title": "Через сколько", "items": ["over een uur — через час", "over twee weken — через две недели"],
+             "example": ["De trein vertrekt over tien minuten.", "Поезд уходит через десять минут."]},
+            {"title": "Через, над", "items": ["over de brug — по мосту", "over de grens — за границу"],
+             "example": ["Fiets over de brug en dan links.", "Проедь по мосту, потом налево."]},
+            {"title": "Время на часах", "items": ["kwart over twee — четверть третьего", "tien over vijf — десять минут шестого"],
+             "example": ["Het is kwart over twee.", "Сейчас четверть третьего."]}
+          ],
+          "check": ["Тема разговора → over", "Через сколько времени → over", "За сколько времени — in: in een uur klaar"]
+        },
+        {
+          "id": "tot", "title": "Tot", "meaning": "до",
+          "idea": "Предел во времени или пространстве.",
+          "sections": [
+            {"title": "Время", "items": ["tot morgen — до завтра", "tot zes uur — до шести", "van … tot — с … до"],
+             "example": ["De winkel is open tot zes uur.", "Магазин открыт до шести."]},
+            {"title": "Место", "items": ["tot het station — до вокзала", "tot de hoek — до угла"],
+             "example": ["Ik loop met je mee tot de hoek.", "Я провожу тебя до угла."]},
+            {"title": "Прощание", "items": ["tot ziens — до свидания", "tot straks — до скорого", "tot zo — до скорого (вот-вот)"],
+             "example": ["Tot volgende week!", "До следующей недели!"]}
+          ],
+          "check": ["Конец срока → tot", "Пара → van … tot", "Раньше момента — voor: voor zes uur"]
+        },
+        {
+          "id": "uit", "title": "Uit", "meaning": "из",
+          "idea": "Изнутри наружу: из места, страны, закрытого пространства.",
+          "sections": [
+            {"title": "Откуда", "items": ["uit Rusland — из России", "uit de kast — из шкафа", "uit het raam — из окна"],
+             "example": ["Ik kom uit Rusland.", "Я из России."]},
+            {"title": "Выключено, закончено", "items": ["het licht is uit — свет выключен", "de film is uit — фильм закончился"],
+             "example": ["Doe de lamp uit.", "Выключи лампу."]},
+            {"title": "Выйти куда-то", "items": ["uit eten gaan — сходить в ресторан", "uitgaan — тусоваться"],
+             "example": ["Zullen we vanavond uit eten gaan?", "Сходим вечером в ресторан?"]}
+          ],
+          "check": ["Страна происхождения → uit", "Из закрытого пространства → uit", "Выключено, закончено → uit; наоборот — aan"]
+        },
+        {
+          "id": "door", "title": "Door", "meaning": "через, сквозь, из-за",
+          "idea": "Сквозь что-то и причина. В пассиве — кем сделано.",
+          "sections": [
+            {"title": "Сквозь", "items": ["door het park — через парк", "door de stad — по городу"],
+             "example": ["We lopen door het park.", "Мы идём через парк."]},
+            {"title": "Причина", "items": ["door de regen — из-за дождя", "door het werk — из-за работы"],
+             "example": ["Door de storm rijden er geen treinen.", "Из-за шторма поезда не ходят."]},
+            {"title": "Кем сделано", "items": ["door Rembrandt — Рембрандтом", "door de buren — соседями"],
+             "example": ["Het schilderij is gemaakt door Rembrandt.", "Картина написана Рембрандтом."]}
+          ],
+          "check": ["Насквозь, через середину → door", "Через мост, по поверхности → over", "Кем сделано в пассиве → door"]
+        },
+        {
+          "id": "onder", "title": "Onder", "meaning": "под, ниже, среди",
+          "idea": "Ниже чего-то и среди группы.",
+          "sections": [
+            {"title": "Место", "items": ["onder de tafel — под столом", "onder water — под водой"],
+             "example": ["De kat ligt onder het bed.", "Кошка лежит под кроватью."]},
+            {"title": "Меньше", "items": ["onder nul — ниже нуля", "onder de achttien — младше восемнадцати"],
+             "example": ["Het is vannacht onder nul.", "Ночью ниже нуля."]},
+            {"title": "Среди", "items": ["onder vrienden — среди друзей", "onder andere — в том числе"],
+             "example": ["Onder vrienden kun je alles zeggen.", "Среди друзей можно сказать всё."]}
+          ],
+          "check": ["Ниже чего-то → onder", "Меньше числа → onder", "Выше — boven: boven de tafel"]
+        },
+        {
+          "id": "tussen", "title": "Tussen", "meaning": "между",
+          "idea": "Между двумя точками или среди нескольких.",
+          "sections": [
+            {"title": "Место", "items": ["tussen de huizen — между домами", "tussen Amsterdam en Haarlem — между Амстердамом и Харлемом"],
+             "example": ["De bakker zit tussen de bank en de supermarkt.", "Пекарня между банком и супермаркетом."]},
+            {"title": "Время", "items": ["tussen twee en drie — между двумя и тремя", "tussen de middag — в обед"],
+             "example": ["Bel me tussen twee en drie uur.", "Позвони мне между двумя и тремя."]}
+          ],
+          "check": ["Между двумя → tussen … en …", "Обеденное время → tussen de middag"]
+        },
+        {
+          "id": "na", "title": "Na", "meaning": "после",
+          "idea": "После события или момента.",
+          "sections": [
+            {"title": "Время", "items": ["na het werk — после работы", "na de les — после урока", "na tienen — после десяти"],
+             "example": ["Na het werk ga ik sporten.", "После работы я иду на тренировку."]},
+            {"title": "Порядок", "items": ["na jou — после тебя", "de een na de ander — один за другим"],
+             "example": ["Jij eerst, ik kom na jou.", "Ты первый, я после тебя."]}
+          ],
+          "check": ["После события → na", "«Потом» без существительного → daarna", "Через какое-то время — over: over een uur"]
+        },
+        {
+          "id": "sinds", "title": "Sinds", "meaning": "с (тех пор)",
+          "idea": "С момента в прошлом, и действие длится до сих пор.",
+          "sections": [
+            {"title": "С момента", "items": ["sinds 2020 — с 2020 года", "sinds maandag — с понедельника", "sinds kort — с недавних пор"],
+             "example": ["Ik woon sinds 2020 in Nederland.", "Я живу в Нидерландах с 2020 года."]},
+            {"title": "Сколько уже", "items": ["al drie jaar — уже три года", "al lang — уже давно"],
+             "example": ["Ik woon hier al drie jaar.", "Я живу здесь уже три года."]}
+          ],
+          "check": ["Точка начала → sinds", "Длительность → al + срок", "Действие ещё длится → настоящее время: Ik woon hier al…"]
+        },
+        {
+          "id": "zonder", "title": "Zonder", "meaning": "без",
+          "idea": "Без чего-то или кого-то.",
+          "sections": [
+            {"title": "Без чего", "items": ["zonder suiker — без сахара", "zonder mij — без меня", "zonder twijfel — без сомнения"],
+             "example": ["Koffie zonder suiker, graag.", "Кофе без сахара, пожалуйста."]},
+            {"title": "Не сделав", "items": ["zonder te betalen — не заплатив", "zonder iets te zeggen — ничего не сказав"],
+             "example": ["Hij ging weg zonder iets te zeggen.", "Он ушёл, ничего не сказав."]}
+          ],
+          "check": ["Без чего-то → zonder", "Не сделав → zonder te + инфинитив"]
+        },
+        {
+          "id": "tegen", "title": "Tegen", "meaning": "против, к, около",
+          "idea": "Против чего-то, прислонено к чему-то и к кому обращаешься.",
+          "sections": [
+            {"title": "Против", "items": ["tegen de wind — против ветра", "tegen het plan — против плана"],
+             "example": ["Ik ben tegen dat idee.", "Я против этой идеи."]},
+            {"title": "Прислонено", "items": ["tegen de muur — к стене", "tegen de deur — к двери"],
+             "example": ["De fiets staat tegen de muur.", "Велосипед прислонён к стене."]},
+            {"title": "Кому", "items": ["zeggen tegen — сказать кому-то", "praten tegen — говорить кому-то"],
+             "example": ["Wat zei je tegen hem?", "Что ты ему сказал?"]},
+            {"title": "Около, к сроку", "items": ["tegen zessen — к шести", "tegen de avond — к вечеру"],
+             "example": ["Ik ben tegen zessen thuis.", "Я буду дома к шести."]}
+          ],
+          "check": ["Против → tegen", "Сказать кому-то → zeggen tegen", "Около, к сроку → tegen zessen"]
+        }
+      ]
+    },
+    {
+      "id": "art",
+      "title": "Артикли и род",
+      "about": "Два определённых артикля: de и het. Род учат вместе со словом.",
+      "items": [
+        {
+          "id": "dehet", "title": "De en het", "meaning": "определённый артикль",
+          "idea": "Большинство слов — de. Слова с het учат отдельно, вместе с артиклем.",
+          "sections": [
+            {"title": "De", "items": ["de man — мужчина", "de vrouw — женщина", "de fiets — велосипед"],
+             "example": ["De fiets staat buiten.", "Велосипед стоит на улице."]},
+            {"title": "Het", "items": ["het huis — дом", "het boek — книга", "het meisje — девочка"],
+             "example": ["Het huis is groot.", "Дом большой."]},
+            {"title": "Обычно het", "items": ["het Nederlands — нидерландский язык", "het zwemmen — плавание", "het goud — золото"],
+             "example": ["Het Nederlands is niet moeilijk.", "Нидерландский несложный."]},
+            {"title": "Множественное — de", "items": ["de huizen — дома", "de boeken — книги"],
+             "example": ["De boeken liggen op tafel.", "Книги лежат на столе."]}
+          ],
+          "check": ["Уменьшительное на -je → het", "Язык, инфинитив, металл → обычно het", "Множественное число → всегда de"]
+        },
+        {
+          "id": "een", "title": "Een", "meaning": "неопределённый артикль",
+          "idea": "Один из многих, впервые упомянутый. Для de и het одинаково, во множественном числе артикля нет.",
+          "sections": [
+            {"title": "Единственное", "items": ["een man — мужчина", "een huis — дом"],
+             "example": ["Ik heb een vraag.", "У меня вопрос."]},
+            {"title": "Множественное", "items": ["mannen — мужчины", "huizen — дома"],
+             "example": ["Er staan huizen aan het water.", "У воды стоят дома."]},
+            {"title": "Без артикля", "items": ["Ze is fotograaf — она фотограф", "Hij is student — он студент"],
+             "example": ["Ik ben ontwerper.", "Я дизайнер."]}
+          ],
+          "check": ["Упоминаешь впервые → een", "Множественное → без артикля", "Профессия после zijn → без артикля"]
+        },
+        {
+          "id": "je", "title": "-je", "meaning": "уменьшительное",
+          "idea": "Уменьшительная форма: -je, -tje, -pje, -etje. Все такие слова — het.",
+          "sections": [
+            {"title": "-je", "items": ["het huisje — домик", "het boekje — книжечка"],
+             "example": ["We hebben een huisje aan zee gehuurd.", "Мы сняли домик у моря."]},
+            {"title": "-tje", "items": ["het biertje — пивко", "het stoeltje — стульчик"],
+             "example": ["Zullen we een biertje drinken?", "Выпьем пивка?"]},
+            {"title": "-pje, -etje", "items": ["het boompje — деревце", "het balletje — мячик"],
+             "example": ["De kinderen spelen met een balletje.", "Дети играют с мячиком."]}
+          ],
+          "check": ["Любое слово на -je → het", "Множественное → + s: twee huisjes", "-je не всегда «маленький»: een kopje koffie — чашка кофе"]
+        }
+      ]
+    },
+    {
+      "id": "pron",
+      "title": "Местоимения",
+      "about": "Личные, притяжательные и возвратные. У многих есть ударная и безударная форма.",
+      "items": [
+        {
+          "id": "pers", "title": "Ik, jij, hij", "meaning": "личные местоимения",
+          "idea": "В разговоре чаще безударные формы: je, ze, we, me. Ударные — когда выделяешь.",
+          "sections": [
+            {"title": "Кто", "items": ["ik — я", "jij / je — ты", "u — Вы", "hij / zij / ze — он / она"],
+             "example": ["Kom jij ook?", "Ты тоже придёшь?"]},
+            {"title": "Множественное", "items": ["wij / we — мы", "jullie — вы", "zij / ze — они"],
+             "example": ["We gaan om acht uur.", "Мы идём в восемь."]},
+            {"title": "Кого, кому", "items": ["mij / me — меня, мне", "jou / je — тебя, тебе", "hem / haar — его / её", "ons — нас"],
+             "example": ["Kun je me helpen?", "Можешь мне помочь?"]}
+          ],
+          "check": ["Вежливо, незнакомым → u", "Без ударения → je, ze, we, me", "Кого, кому → mij, jou, hem, haar"]
+        },
+        {
+          "id": "poss", "title": "Mijn, jouw", "meaning": "притяжательные",
+          "idea": "Чей предмет. Форма не меняется по роду, кроме ons / onze.",
+          "sections": [
+            {"title": "Чей", "items": ["mijn — мой", "jouw / je — твой", "zijn / haar — его / её", "uw — Ваш"],
+             "example": ["Is dit jouw jas?", "Это твоя куртка?"]},
+            {"title": "Наш, ваш, их", "items": ["ons huis — наш дом", "onze fiets — наш велосипед", "jullie — ваш", "hun — их"],
+             "example": ["Onze kat slaapt de hele dag.", "Наша кошка спит весь день."]},
+            {"title": "Без существительного", "items": ["van mij — мой", "die van jou — твой"],
+             "example": ["Deze tas is van mij.", "Эта сумка моя."]}
+          ],
+          "check": ["het-слово в единственном числе → ons, иначе → onze", "«Мой» без существительного → van mij"]
+        },
+        {
+          "id": "zich", "title": "Zich", "meaning": "возвратные",
+          "idea": "Как русское «-ся»: действие на себя. Форма меняется по лицу.",
+          "sections": [
+            {"title": "Формы", "items": ["ik was me — я моюсь", "jij wast je — ты моешься", "hij wast zich — он моется", "we wassen ons — мы моемся"],
+             "example": ["Ik scheer me elke ochtend.", "Я бреюсь каждое утро."]},
+            {"title": "Частые глаголы", "items": ["zich voelen — чувствовать себя", "zich herinneren — вспоминать", "zich vergissen — ошибаться"],
+             "example": ["Hoe voel je je vandaag?", "Как ты себя сегодня чувствуешь?"]}
+          ],
+          "check": ["ik → me, jij → je, hij / zij → zich, wij → ons", "Не всякое «-ся» → zich: lachen — смеяться"]
+        },
+        {
+          "id": "hun", "title": "Hun, hen, ze", "meaning": "их, им",
+          "idea": "По норме hun — кому, hen — кого и после предлога. В речи для «их» чаще говорят ze.",
+          "sections": [
+            {"title": "Hun", "items": ["hun huis — их дом", "ik geef hun een boek — я даю им книгу"],
+             "example": ["Ik heb hun de foto's gestuurd.", "Я отправил им фото."]},
+            {"title": "Hen", "items": ["ik zie hen — я вижу их", "met hen — с ними"],
+             "example": ["Ik ga met hen naar de markt.", "Я иду с ними на рынок."]},
+            {"title": "В разговоре", "items": ["ik zie ze — я их вижу", "ik bel ze — я им позвоню"],
+             "example": ["Ik bel ze morgen.", "Я позвоню им завтра."]}
+          ],
+          "check": ["Кому, без предлога → hun", "Кого и после предлога → hen", "«Они» — только zij / ze, не hun"]
+        }
+      ]
+    },
+    {
+      "id": "pres",
+      "title": "Настоящее время",
+      "about": "Основа глагола плюс окончание. В вопросе глагол идёт первым.",
+      "items": [
+        {
+          "id": "conj", "title": "Werken", "meaning": "спряжение",
+          "idea": "Основа — инфинитив без -en. ik — основа, jij и hij — основа + t, множественное — как инфинитив.",
+          "sections": [
+            {"title": "Единственное", "items": ["ik werk — я работаю", "jij werkt — ты работаешь", "hij werkt — он работает"],
+             "example": ["Ik werk in Amsterdam.", "Я работаю в Амстердаме."]},
+            {"title": "Множественное", "items": ["wij werken — мы работаем", "jullie werken — вы работаете", "zij werken — они работают"],
+             "example": ["We werken vanuit huis.", "Мы работаем из дома."]},
+            {"title": "Вопрос с jij", "items": ["werk jij? — ты работаешь?", "woon je hier? — ты здесь живёшь?"],
+             "example": ["Werk je morgen?", "Ты завтра работаешь?"]}
+          ],
+          "check": ["jij, hij, u → основа + t", "jij после глагола → без -t: Werk jij?", "Основа на -t: ik zit, hij zit"]
+        },
+        {
+          "id": "spell", "title": "Lezen, liggen", "meaning": "как пишется основа",
+          "idea": "Основу пишут так, чтобы звук не менялся: долгая гласная — две буквы, двойная согласная — одна.",
+          "sections": [
+            {"title": "Долгая гласная", "items": ["lezen → ik lees — я читаю", "maken → ik maak — я делаю"],
+             "example": ["Ik lees elke avond.", "Я читаю каждый вечер."]},
+            {"title": "Двойная согласная", "items": ["liggen → ik lig — я лежу", "zitten → ik zit — я сижу"],
+             "example": ["Ik lig nog in bed.", "Я ещё лежу в кровати."]},
+            {"title": "v → f, z → s", "items": ["leven → ik leef — я живу", "reizen → ik reis — я путешествую"],
+             "example": ["Hij reist veel voor zijn werk.", "Он много ездит по работе."]}
+          ],
+          "check": ["Долгий звук → две гласные: lezen → lees", "Двойная согласная → одна: liggen → lig", "v → f, z → s в конце: leven → leef"]
+        },
+        {
+          "id": "irr", "title": "Zijn, hebben", "meaning": "неправильные глаголы",
+          "idea": "Самые частые глаголы и основа для perfectum. Формы учат наизусть.",
+          "sections": [
+            {"title": "Zijn", "items": ["ik ben — я есть", "jij bent — ты есть", "hij is — он есть", "wij zijn — мы есть"],
+             "example": ["Ik ben moe.", "Я устал."]},
+            {"title": "Hebben", "items": ["ik heb — у меня есть", "jij hebt — у тебя есть", "hij heeft — у него есть", "wij hebben — у нас есть"],
+             "example": ["Heb je tijd?", "У тебя есть время?"]},
+            {"title": "Gaan, doen", "items": ["ik ga — я иду", "hij gaat — он идёт", "ik doe — я делаю", "hij doet — он делает"],
+             "example": ["Wat doe je vanavond?", "Что делаешь вечером?"]}
+          ],
+          "check": ["Вежливо → u bent, u heeft", "jij после глагола → ben jij, heb jij", "zijn и hebben нужны для perfectum — учить первыми"]
+        },
+        {
+          "id": "quest", "title": "Vragen", "meaning": "вопросы",
+          "idea": "Да или нет — глагол первым. С вопросительным словом — сначала слово, потом глагол.",
+          "sections": [
+            {"title": "Да или нет", "items": ["Kom je? — ты придёшь?", "Heb je honger? — ты голоден?"],
+             "example": ["Ga je mee?", "Пойдёшь с нами?"]},
+            {"title": "Кто, что, где", "items": ["wie — кто", "wat — что", "waar — где"],
+             "example": ["Waar woon je?", "Где ты живёшь?"]},
+            {"title": "Когда, почему, как", "items": ["wanneer — когда", "waarom — почему", "hoe — как"],
+             "example": ["Hoe laat begint de film?", "Во сколько начинается фильм?"]}
+          ],
+          "check": ["Да или нет → глагол на первом месте", "Вопросительное слово → глагол сразу после него"]
+        }
+      ]
+    },
+    {
+      "id": "past",
+      "title": "Прошедшие времена",
+      "about": "Perfectum — для разговора о прошлом. Imperfectum — для рассказа и описаний.",
+      "items": [
+        {
+          "id": "perf", "title": "Perfectum", "meaning": "hebben / zijn + причастие",
+          "idea": "Главное прошедшее в разговоре: hebben или zijn на втором месте, причастие в конце.",
+          "sections": [
+            {"title": "Слабые глаголы", "items": ["ik heb gewerkt — я работал", "ik heb gemaakt — я сделал", "ik heb gewoond — я жил"],
+             "example": ["Ik heb gisteren lang gewerkt.", "Вчера я долго работал."]},
+            {"title": "Без ge-", "items": ["betalen → betaald — заплатил", "vertalen → vertaald — перевёл", "herhalen → herhaald — повторил"],
+             "example": ["Ik heb de rekening al betaald.", "Я уже оплатил счёт."]}
+          ],
+          "check": ["Основа на t, k, f, s, ch, p → -t: gewerkt; иначе → -d: gewoond", "Причастие — в конце предложения", "Приставка be-, ver-, her-, ont- → без ge-"]
+        },
+        {
+          "id": "hz", "title": "Hebben of zijn", "meaning": "какой вспомогательный",
+          "idea": "Обычно hebben. Zijn — при движении к цели и смене состояния.",
+          "sections": [
+            {"title": "Hebben", "items": ["ik heb gegeten — я поел", "ik heb geslapen — я поспал"],
+             "example": ["We hebben goed geslapen.", "Мы хорошо поспали."]},
+            {"title": "Zijn", "items": ["ik ben gegaan — я пошёл", "ik ben gekomen — я пришёл", "ik ben gebleven — я остался", "ik ben geworden — я стал"],
+             "example": ["Hij is gisteren naar Parijs gegaan.", "Вчера он уехал в Париж."]},
+            {"title": "Движение", "items": ["ik heb gefietst — я покатался", "ik ben naar huis gefietst — я доехал домой"],
+             "example": ["Ik ben naar mijn werk gefietst.", "Я доехал до работы на велосипеде."]}
+          ],
+          "check": ["По умолчанию → hebben", "Движение к цели → zijn: naar huis gefietst", "gaan, komen, blijven, worden, zijn → zijn"]
+        },
+        {
+          "id": "impf", "title": "Imperfectum", "meaning": "простое прошедшее",
+          "idea": "Для рассказа, фона и «раньше». Слабые глаголы: основа + -te или -de.",
+          "sections": [
+            {"title": "Слабые", "items": ["ik werkte — я работал", "ik woonde — я жил", "wij werkten — мы работали"],
+             "example": ["Vroeger woonde ik in Moskou.", "Раньше я жил в Москве."]},
+            {"title": "Zijn, hebben", "items": ["ik was / wij waren — я был / мы были", "ik had / wij hadden — у меня было / у нас было"],
+             "example": ["Het was een lange dag.", "Это был длинный день."]}
+          ],
+          "check": ["То же правило t, k, f, s, ch, p: werkte, но woonde", "Рассказ и «раньше» → imperfectum", "Результат к сейчас → perfectum"]
+        },
+        {
+          "id": "strong", "title": "Sterke werkwoorden", "meaning": "сильные глаголы",
+          "idea": "Меняют гласную. Три формы учат вместе.",
+          "sections": [
+            {"title": "Движение и восприятие", "items": ["gaan · ging · gegaan — идти", "komen · kwam · gekomen — приходить", "zien · zag · gezien — видеть"],
+             "example": ["Ik zag hem gisteren in de trein.", "Вчера я видел его в поезде."]},
+            {"title": "Еда и сон", "items": ["eten · at · gegeten — есть", "drinken · dronk · gedronken — пить", "slapen · sliep · geslapen — спать"],
+             "example": ["We aten pizza en dronken wijn.", "Мы ели пиццу и пили вино."]},
+            {"title": "Разговор и дела", "items": ["doen · deed · gedaan — делать", "zeggen · zei · gezegd — сказать", "vragen · vroeg · gevraagd — спросить"],
+             "example": ["Wat zei je?", "Что ты сказал?"]}
+          ],
+          "check": ["Три формы учить вместе: zien · zag · gezien", "Множественное в imperfectum → + en: zag → zagen", "zeggen и vragen — смешанные: zei, но gezegd"]
+        }
+      ]
+    },
+    {
+      "id": "fut",
+      "title": "Будущее",
+      "about": "В разговоре чаще всего настоящее время или gaan. Zullen — обещание, предложение и догадка.",
+      "items": [
+        {
+          "id": "gaan", "title": "Gaan + infinitief", "meaning": "собираюсь сделать",
+          "idea": "Самое частое будущее в речи: план или то, что вот-вот случится.",
+          "sections": [
+            {"title": "План", "items": ["ik ga koken — я буду готовить", "we gaan verhuizen — мы собираемся переезжать"],
+             "example": ["Vanavond ga ik koken.", "Вечером я буду готовить."]},
+            {"title": "Вот-вот", "items": ["het gaat regenen — сейчас пойдёт дождь", "dat gaat lukken — получится"],
+             "example": ["Kijk, het gaat regenen.", "Смотри, сейчас пойдёт дождь."]},
+            {"title": "Настоящее + время", "items": ["morgen werk ik — завтра я работаю", "volgende week ben ik vrij — на следующей неделе я свободен"],
+             "example": ["Morgen bel ik je.", "Завтра я тебе позвоню."]}
+          ],
+          "check": ["План или намерение → gaan + инфинитив", "Есть слово времени → хватает настоящего", "Инфинитив — в конце: Ik ga morgen koken"]
+        },
+        {
+          "id": "zullen", "title": "Zullen", "meaning": "буду, давай, наверное",
+          "idea": "Будущее чуть официальнее, обещание, предложение «давай» и догадка.",
+          "sections": [
+            {"title": "Формы", "items": ["ik zal — я буду", "jij zult / zal — ты будешь", "hij zal — он будет", "wij zullen — мы будем"],
+             "example": ["Ik zal je morgen bellen.", "Я позвоню тебе завтра."]},
+            {"title": "Давай", "items": ["Zullen we gaan? — пойдём?", "Zal ik helpen? — помочь?"],
+             "example": ["Zullen we koffie drinken?", "Выпьем кофе?"]},
+            {"title": "Наверное", "items": ["dat zal wel — наверное, так", "hij zal wel moe zijn — он, наверное, устал"],
+             "example": ["Ze zal wel thuis zijn.", "Она, наверное, дома."]}
+          ],
+          "check": ["Обещание → ik zal", "«Давай…?» → Zullen we…?", "«Наверное» → zal wel"]
+        }
+      ]
+    },
+    {
+      "id": "modal",
+      "title": "Модальные глаголы",
+      "about": "Модальный глагол на втором месте, инфинитив — в конце, без te.",
+      "items": [
+        {
+          "id": "kunnen", "title": "Kunnen", "meaning": "мочь, уметь",
+          "idea": "Возможность и умение. Ещё — вежливая просьба.",
+          "sections": [
+            {"title": "Формы", "items": ["ik kan — я могу", "jij kunt / kan — ты можешь", "wij kunnen — мы можем"],
+             "example": ["Ik kan morgen niet komen.", "Я не могу прийти завтра."]},
+            {"title": "Умение", "items": ["ik kan zwemmen — я умею плавать", "zij kan goed tekenen — она хорошо рисует"],
+             "example": ["Kun je Nederlands spreken?", "Ты говоришь по-нидерландски?"]},
+            {"title": "Просьба", "items": ["Kunt u…? — не могли бы Вы…?", "Kun je…? — можешь…?"],
+             "example": ["Kunt u dat herhalen?", "Не могли бы Вы повторить?"]}
+          ],
+          "check": ["Инфинитив — в конце: Ik kan morgen niet komen", "Вежливая просьба → Kunt u…?", "kan — есть возможность, mag — есть разрешение"]
+        },
+        {
+          "id": "moeten", "title": "Moeten", "meaning": "должен, надо",
+          "idea": "Обязанность и сильный совет. «Не надо» — через hoeven.",
+          "sections": [
+            {"title": "Надо", "items": ["ik moet — мне надо", "wij moeten — нам надо"],
+             "example": ["Ik moet morgen vroeg op.", "Мне завтра рано вставать."]},
+            {"title": "Не надо", "items": ["niet hoeven te — не нужно", "je hoeft niet te komen — можешь не приходить"],
+             "example": ["Je hoeft niet te betalen.", "Тебе не надо платить."]},
+            {"title": "Совет", "items": ["je moet … zien — обязательно посмотри", "je moet … proberen — обязательно попробуй"],
+             "example": ["Je moet die film zien!", "Обязательно посмотри этот фильм!"]}
+          ],
+          "check": ["Надо → moeten", "Не надо → niet hoeven te + инфинитив", "«Обязательно попробуй» → je moet…"]
+        },
+        {
+          "id": "mogen", "title": "Mogen", "meaning": "можно, разрешено",
+          "idea": "Разрешение и запрет. Про человека — «нравится».",
+          "sections": [
+            {"title": "Можно", "items": ["ik mag — мне можно", "Mag ik…? — можно мне…?"],
+             "example": ["Mag ik hier zitten?", "Можно здесь сесть?"]},
+            {"title": "Нельзя", "items": ["je mag niet — нельзя", "hier mag je niet roken — здесь нельзя курить"],
+             "example": ["Je mag hier niet parkeren.", "Здесь нельзя парковаться."]},
+            {"title": "Нравится", "items": ["ik mag haar wel — она мне нравится"],
+             "example": ["Ik mag hem wel.", "Он мне симпатичен."]}
+          ],
+          "check": ["Разрешение → mogen", "Запрет → niet mogen", "kan — есть возможность, mag — есть разрешение"]
+        },
+        {
+          "id": "willen", "title": "Willen", "meaning": "хотеть",
+          "idea": "Желание. В кафе и магазине — с graag.",
+          "sections": [
+            {"title": "Формы", "items": ["ik wil — я хочу", "jij wilt / wil — ты хочешь", "wij willen — мы хотим"],
+             "example": ["Ik wil een nieuwe fiets.", "Я хочу новый велосипед."]},
+            {"title": "Вежливо", "items": ["ik wil graag — я бы хотел", "ik zou graag … willen — я бы хотел"],
+             "example": ["Ik wil graag een koffie.", "Мне кофе, пожалуйста."]}
+          ],
+          "check": ["Без инфинитива тоже можно: Ik wil koffie", "В кафе вежливее: Ik wil graag… или Mag ik…?"]
+        }
+      ]
+    },
+    {
+      "id": "sep",
+      "title": "Отделяемые глаголы",
+      "about": "Ударная приставка уходит в конец предложения.",
+      "items": [
+        {
+          "id": "rule", "title": "Opbellen", "meaning": "отделяемая приставка",
+          "idea": "В главном предложении приставка в самом конце. В инфинитиве и придаточном — вместе.",
+          "sections": [
+            {"title": "Настоящее", "items": ["ik bel je op — я тебе позвоню", "ik neem het mee — я возьму с собой", "de trein komt aan — поезд прибывает"],
+             "example": ["Ik bel je morgen op.", "Я позвоню тебе завтра."]},
+            {"title": "Perfectum", "items": ["opgebeld — позвонил", "meegenomen — взял с собой", "aangekomen — прибыл"],
+             "example": ["De trein is net aangekomen.", "Поезд только что прибыл."]},
+            {"title": "С te", "items": ["mee te nemen — взять с собой", "op te bellen — позвонить"],
+             "example": ["Vergeet niet je paraplu mee te nemen.", "Не забудь взять зонт."]},
+            {"title": "Придаточное", "items": ["dat ik je opbel — что я тебе позвоню", "dat de trein aankomt — что поезд прибывает"],
+             "example": ["Ik denk dat de trein om tien uur aankomt.", "Думаю, поезд прибывает в десять."]}
+          ],
+          "check": ["Ударение на приставке → отделяется", "be-, ver-, her-, ont- → не отделяются", "ge- и te — между приставкой и глаголом"]
+        },
+        {
+          "id": "often", "title": "Opstaan, uitdoen", "meaning": "частые глаголы",
+          "idea": "Смысл часто не складывается из частей — учи целиком.",
+          "sections": [
+            {"title": "op-", "items": ["opstaan — вставать", "opruimen — убирать", "ophalen — забирать"],
+             "example": ["Ik sta om zeven uur op.", "Я встаю в семь."]},
+            {"title": "aan-, uit-", "items": ["aandoen — включать, надевать", "uitdoen — выключать, снимать", "uitgaan — тусоваться"],
+             "example": ["Doe je jas maar uit.", "Снимай куртку."]},
+            {"title": "mee-, terug-", "items": ["meegaan — идти вместе", "meedoen — участвовать", "terugkomen — возвращаться"],
+             "example": ["Ga je mee naar de markt?", "Пойдёшь со мной на рынок?"]}
+          ],
+          "check": ["op, aan, uit, mee, terug, af, weg → обычно отделяются", "Значение учи целиком, не по частям"]
+        }
+      ]
+    },
+    {
+      "id": "order",
+      "title": "Порядок слов",
+      "about": "Спрягаемый глагол на втором месте. В придаточном все глаголы в конце.",
+      "items": [
+        {
+          "id": "v2", "title": "Vandaag werk ik", "meaning": "глагол на втором месте",
+          "idea": "В главном предложении спрягаемый глагол всегда второй. Начал не с подлежащего — подлежащее идёт после глагола.",
+          "sections": [
+            {"title": "Подлежащее первым", "items": ["ik werk vandaag — я сегодня работаю", "we eten om zes uur — мы ужинаем в шесть"],
+             "example": ["Ik drink 's ochtends koffie.", "По утрам я пью кофе."]},
+            {"title": "Инверсия", "items": ["vandaag werk ik — сегодня я работаю", "in de zomer fiets ik veel — летом я много катаюсь"],
+             "example": ["Morgen ga ik naar Utrecht.", "Завтра я еду в Утрехт."]},
+            {"title": "Второй глагол — в конце", "items": ["ik heb gisteren gewerkt — я вчера работал", "ik wil morgen koken — я хочу завтра готовить"],
+             "example": ["Ik ga vanavond een film kijken.", "Вечером я буду смотреть фильм."]}
+          ],
+          "check": ["Спрягаемый глагол → второе место", "Начал с времени или места → глагол, потом подлежащее", "Инфинитив и причастие → в конце"]
+        },
+        {
+          "id": "sub", "title": "Omdat ik moe ben", "meaning": "придаточное",
+          "idea": "После dat, omdat, als, of и вопросительных слов все глаголы уходят в конец.",
+          "sections": [
+            {"title": "Союзы", "items": ["dat — что", "omdat — потому что", "als — если, когда", "of — ли"],
+             "example": ["Ik weet niet of hij komt.", "Не знаю, придёт ли он."]},
+            {"title": "Глагол в конце", "items": ["omdat ik ziek ben — потому что я болею", "dat hij morgen komt — что он завтра придёт"],
+             "example": ["Ik blijf thuis, omdat ik ziek ben.", "Я останусь дома, потому что болею."]},
+            {"title": "Придаточное первым", "items": ["als het regent, neem ik de trein — если дождь, я еду на поезде"],
+             "example": ["Als het mooi weer is, gaan we naar het strand.", "Если будет хорошая погода, пойдём на пляж."]}
+          ],
+          "check": ["omdat → глагол в конец", "want → обычный порядок: want ik ben moe", "Придаточное первым → дальше сразу глагол"]
+        },
+        {
+          "id": "tmp", "title": "Tijd, manier, plaats", "meaning": "когда, как, где",
+          "idea": "Обстоятельства обычно идут по порядку: когда → как → где.",
+          "sections": [
+            {"title": "Порядок", "items": ["morgen met de trein naar Gent — завтра на поезде в Гент", "vanavond samen thuis — вечером вместе дома"],
+             "example": ["Ik fiets elke dag met plezier naar mijn werk.", "Я каждый день с удовольствием езжу на работу на велосипеде."]}
+          ],
+          "check": ["Когда → как → где", "Тот же порядок в придаточном: omdat ik morgen met de trein ga"]
+        }
+      ]
+    },
+    {
+      "id": "neg",
+      "title": "Отрицание",
+      "about": "Geen — вместо een или перед существительным без артикля. В остальных случаях — niet.",
+      "items": [
+        {
+          "id": "geen", "title": "Geen", "meaning": "нет, никакой",
+          "idea": "Отрицает существительное с een или без артикля.",
+          "sections": [
+            {"title": "Нет чего-то", "items": ["ik heb geen tijd — у меня нет времени", "er is geen melk — молока нет", "ik heb geen auto — у меня нет машины"],
+             "example": ["Ik drink geen koffie.", "Я не пью кофе."]},
+            {"title": "Кто не", "items": ["hij is geen leraar — он не учитель", "dat is geen probleem — это не проблема"],
+             "example": ["Dat is geen goed idee.", "Это не лучшая идея."]}
+          ],
+          "check": ["een + слово или слово без артикля → geen", "de, het, mijn + слово → niet: Ik zie de bus niet"]
+        },
+        {
+          "id": "niet", "title": "Niet", "meaning": "не",
+          "idea": "Отрицает глагол, прилагательное, наречие или слово с de / het. Место зависит от того, что отрицаешь.",
+          "sections": [
+            {"title": "В конце", "items": ["ik werk niet — я не работаю", "ik zie hem niet — я его не вижу"],
+             "example": ["Ik begrijp het niet.", "Я не понимаю."]},
+            {"title": "Перед прилагательным и предлогом", "items": ["het is niet duur — это недорого", "ik ga niet naar huis — я не иду домой"],
+             "example": ["Het is niet ver.", "Это недалеко."]},
+            {"title": "Перед вторым глаголом", "items": ["ik kan niet komen — я не могу прийти", "ik heb niet gewerkt — я не работал"],
+             "example": ["Ik heb gisteren niet gewerkt.", "Вчера я не работал."]}
+          ],
+          "check": ["Отрицаешь действие → niet ближе к концу", "Перед прилагательным, предлогом, инфинитивом → niet", "Не подходит geen → значит niet"]
+        }
+      ]
+    },
+    {
+      "id": "adj",
+      "title": "Прилагательные",
+      "about": "Перед существительным почти всегда -e. Сравнение — через -er и dan.",
+      "items": [
+        {
+          "id": "ending", "title": "Mooi of mooie", "meaning": "окончание -e",
+          "idea": "Перед существительным добавляй -e. Без -e — het-слово в единственном числе после een, geen или без артикля.",
+          "sections": [
+            {"title": "С -e", "items": ["de mooie stad — красивый город", "het mooie huis — красивый дом", "mooie huizen — красивые дома"],
+             "example": ["De nieuwe fiets is snel.", "Новый велосипед быстрый."]},
+            {"title": "Без -e", "items": ["een mooi huis — красивый дом", "geen groot probleem — не большая проблема", "mooi weer — хорошая погода"],
+             "example": ["We hebben een klein huis.", "У нас маленький дом."]},
+            {"title": "После глагола", "items": ["het huis is mooi — дом красивый", "de soep is warm — суп тёплый"],
+             "example": ["Dit boek is interessant.", "Эта книга интересная."]}
+          ],
+          "check": ["Перед существительным → -e", "een, geen или без артикля + het-слово → без -e", "После zijn → без -e: het is mooi"]
+        },
+        {
+          "id": "spell", "title": "Grote, witte", "meaning": "написание с -e",
+          "idea": "С окончанием -e слово пишут так, чтобы звук не менялся.",
+          "sections": [
+            {"title": "Долгая гласная", "items": ["groot → grote — большой", "laag → lage — низкий"],
+             "example": ["Het is een grote stad.", "Это большой город."]},
+            {"title": "Краткая гласная", "items": ["dik → dikke — толстый", "wit → witte — белый"],
+             "example": ["Ik draag een witte trui.", "На мне белый свитер."]},
+            {"title": "f → v, s → z", "items": ["lief → lieve — милый", "vies → vieze — грязный"],
+             "example": ["Wat een lieve kat!", "Какая милая кошка!"]}
+          ],
+          "check": ["Долгая гласная → одна буква: groot → grote", "Краткая гласная → двойная согласная: wit → witte", "f → v, s → z: lief → lieve"]
+        },
+        {
+          "id": "comp", "title": "Groter, grootst", "meaning": "степени сравнения",
+          "idea": "Сравнительная: + er. Превосходная: + st. Сравниваешь — dan.",
+          "sections": [
+            {"title": "Сравнительная", "items": ["groot → groter — больше", "klein → kleiner — меньше", "duur → duurder — дороже"],
+             "example": ["Amsterdam is groter dan Utrecht.", "Амстердам больше Утрехта."]},
+            {"title": "Превосходная", "items": ["de grootste stad — самый большой город", "de mooiste dag — самый красивый день"],
+             "example": ["Dit is de mooiste dag van het jaar.", "Это самый красивый день в году."]},
+            {"title": "Неправильные", "items": ["goed · beter · best — хорошо, лучше, лучше всего", "veel · meer · meest — много, больше, больше всего", "graag · liever · liefst — охотно, охотнее, охотнее всего"],
+             "example": ["Ik drink liever thee.", "Я предпочитаю чай."]}
+          ],
+          "check": ["Сравнение → dan: groter dan", "Основа на -r → -der: duurder", "Так же, как → even … als: even groot als"]
+        }
+      ]
+    },
+    {
+      "id": "er",
+      "title": "Er",
+      "about": "Маленькое слово с несколькими ролями: «есть», «там», «их столько-то» и «предлог + это».",
+      "items": [
+        {
+          "id": "exist", "title": "Er is, er zijn", "meaning": "есть, имеется",
+          "idea": "Говоришь, что что-то где-то есть. Обычно с een или без артикля.",
+          "sections": [
+            {"title": "Есть", "items": ["er is een probleem — есть проблема", "er zijn veel toeristen — много туристов", "er staat een fiets — стоит велосипед"],
+             "example": ["Er is een bakker om de hoek.", "За углом есть пекарня."]}
+          ],
+          "check": ["«Есть, имеется» + een или без артикля → er is / er zijn", "Множественное → er zijn"]
+        },
+        {
+          "id": "place", "title": "Ik woon er", "meaning": "там, туда",
+          "idea": "Er заменяет уже названное место, без ударения. С ударением — daar.",
+          "sections": [
+            {"title": "Там", "items": ["ik woon er al jaren — я живу там уже много лет", "ik ben er geweest — я там был"],
+             "example": ["Ken je Gent? Ik ben er vorig jaar geweest.", "Знаешь Гент? Я был там в прошлом году."]},
+            {"title": "С ударением", "items": ["daar woon ik — вот там я живу", "daar is het station — вон там вокзал"],
+             "example": ["Daar is de ingang.", "Вон там вход."]}
+          ],
+          "check": ["Место уже названо → er", "Выделяешь место → daar"]
+        },
+        {
+          "id": "count", "title": "Ik heb er twee", "meaning": "их столько-то",
+          "idea": "С числом, veel или weinig er заменяет уже названное существительное.",
+          "sections": [
+            {"title": "Сколько", "items": ["ik heb er twee — у меня их два", "hij heeft er veel — у него их много", "ik wil er nog één — я хочу ещё один"],
+             "example": ["Hoeveel katten heb je? Ik heb er één.", "Сколько у тебя кошек? Одна."]}
+          ],
+          "check": ["Число без существительного → er: Ik heb er drie"]
+        },
+        {
+          "id": "prep", "title": "Erover, ermee", "meaning": "предлог + это",
+          "idea": "С вещами и идеями «предлог + het» превращается в er + предлог.",
+          "sections": [
+            {"title": "Er + предлог", "items": ["erover — об этом", "ermee — с этим", "erop — на этом", "ervan — от этого"],
+             "example": ["We praten er morgen over.", "Поговорим об этом завтра."]},
+            {"title": "Вопрос", "items": ["waarover — о чём", "waarmee — чем, с чем"],
+             "example": ["Waarmee kan ik je helpen?", "Чем могу помочь?"]}
+          ],
+          "check": ["Предлог + het (вещь) → er + предлог: met het → ermee", "Предлог часто уходит в конец: Ik denk er vaak aan", "met → mee, tot → toe: ermee, ertoe"]
+        }
+      ]
+    }
+  ]
+}

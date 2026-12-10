@@ -56,6 +56,7 @@ def test_learning_empty_state_has_one_clear_next_step():
     assert _labels(message.reply_markup) == [
         ["✅ Добавить слова"],
         ["✨ Сгенерировать набор слов"],
+        ["📚 Грамматика"],
         ["#️⃣ Главная"],
     ]
     # Грамматика дня — и без своих слов: сразу под заголовком.
@@ -94,7 +95,7 @@ def test_learning_entry_shows_empty_state_without_starting_seed(monkeypatch):
 
     assert Query.message.updated["text"].startswith("🇳🇱 Обучение · Нидерландский\n\nДобавляй сюда слова")
     assert _labels(Query.message.updated["reply_markup"]) == [
-        ["✅ Добавить слова"], ["✨ Сгенерировать набор слов"], ["#️⃣ Главная"],
+        ["✅ Добавить слова"], ["✨ Сгенерировать набор слов"], ["📚 Грамматика"], ["#️⃣ Главная"],
     ]
 
 
@@ -614,7 +615,7 @@ def test_learning_home_keeps_trainer_and_detective_as_wide_actions():
             "more": "Ik bel je terug zodra ik klaar ben.", "more_translation": "Я перезвоню тебе, как только закончу"},
         "stats": {"words": 120, "topics": 14}})
     assert _labels(message.reply_markup) == [
-        ["🎯 Запустить тренировку"], ["🕵️ Угадай слово"], ["🎚️ Настроить словарь", "#️⃣ Главная"]]
+        ["🎯 Запустить тренировку"], ["🕵️ Угадай слово"], ["📚 Грамматика"], ["🎚️ Настроить словарь", "#️⃣ Главная"]]
     assert message.text.split("\n\n")[1:] == [
         "Zodra → Как только",
         "В придаточном предложении глагол стоит в конце: zodra ik thuis ben.",

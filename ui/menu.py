@@ -227,6 +227,7 @@ def learning_menu(home: dict):
         return b.build_stripped(reply_markup=ikb([
             [("✅ Добавить слова", f"a_dictadd_smart_{code}")],
             [("✨ Сгенерировать набор слов", f"a_dictseed_start_{code}")],
+            *_grammar_row(code),
             [("#️⃣ Главная", "m_menu")],
         ]))
 
@@ -247,8 +248,14 @@ def learning_menu(home: dict):
     return b.build_stripped(reply_markup=ikb([
         [("🎯 Запустить тренировку", f"a_train_{code}")],
         [(ui_label("game", "Угадай слово"), "a_game")],
+        *_grammar_row(code),
         [("🎚️ Настроить словарь", f"a_dictlang_{code}_from_menu"), ("#️⃣ Главная", "m_menu")],
     ]))
+
+
+def _grammar_row(code):
+    """«📚 Грамматика» — справочник тем как в учебнике; база есть только для нидерландского."""
+    return [[("📚 Грамматика", "gr_home")]] if code == "nl" else []
 
 
 def _grammar_block(b, live):
