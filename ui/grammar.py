@@ -53,8 +53,13 @@ def chapter(ch):
         _rows(buttons, _per_row(labels)) + [nav_row(HOME)]))
 
 
+def add_cb(chapter_id, item_id):
+    return f"gr_a_{chapter_id}_{item_id}"
+
+
 def card(chapter_id, item):
-    """Карточка: «**Aan → у, на, за, к**», образ одной строкой, разделы списком с «Пример:», «Как проверить:»."""
+    """Карточка: «**Aan → у, на, за, к**», образ одной строкой, разделы списком с «Пример:», «Как проверить:»;
+    у темы со словом — «Добавить в тренировку»."""
     b = MessageBuilder()
     b.title(f"{item['title']} → {item['meaning']}")
     b.line(item["idea"])
@@ -68,4 +73,7 @@ def card(chapter_id, item):
     if item.get("check"):
         b.spacer()
         b.labeled_list("Как проверить", item["check"])
-    return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row(chapter_cb(chapter_id))]))
+    # «Добавить в тренировку» — только у темы со словом для словаря (word): предлог, модальный глагол, geen, er…
+    rows = ([[InlineKeyboardButton("✅ Добавить в тренировку", callback_data=add_cb(chapter_id, item["id"]))]]
+            if item.get("word") else [])
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows + [nav_row(chapter_cb(chapter_id))]))

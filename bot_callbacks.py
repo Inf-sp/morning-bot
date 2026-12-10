@@ -104,7 +104,7 @@ def _status_stages(data):
         return progress("🕵️ Ищу загадку...", "📖 Пишу описание...", "🧩 Прячу подсказки...", "🔎 Проверяю ответ...")
     if data.startswith("a_dictchoice_"):  # перевод выбран — карточка встанет на место уточнения
         return progress("✨ Собираю карточку...", "🔤 Проверяю форму...", "🧩 Подбираю пример...", "📝 Почти готово...")
-    if data.startswith(("a_dict", "word_")):
+    if data.startswith(("a_dict", "word_", "gr_a_")):  # gr_a_ — слово из справочника «Грамматика» в словарь
         return progress("📖 Ищу слово...", "🔤 Проверяю форму...", "🗂️ Раскладываю по темам...", "📝 Готовлю карточку...")
     if data.startswith(("a_train", "a_tr_", "ex_", "again_tr_", "vac_train")):
         return progress("🧠 Ищу задание...", "📚 Подбираю слова...", "🎯 Готовлю упражнение...", "✨ Почти готово...")
@@ -557,7 +557,8 @@ _KEEP = ("a_recipe_*", "food_go_*", "food_mine_*", "as_recipe*", "as_food", "as_
          "set_myday_new", "chat_retry", "ans_*", "as_export", "noop",
          "a_train_nl", "a_train_en",  # тренировка — новым сообщением, экран Обучения остаётся
          "game_opt_*", "game_reveal",  # разгадка — под загадкой, загадка остаётся
-         "lz_article")  # статья «Премьеры» — новым сообщением, хаб остаётся
+         "lz_article",  # статья «Премьеры» — новым сообщением, хаб остаётся
+         "gr_a_*")  # слово из справочника «Грамматика» — карточкой словаря, тема остаётся
 
 
 def _page(c):
@@ -654,6 +655,8 @@ ROUTES = (
     R("m_leisure", lambda c: leisure_hub.send_hub(c.bot, c.cid, q=None if c.fresh else c.q)),
     R("m_*", _submenu),
     R("a_*", _safe(_action), sub="actions"),
+    # «Добавить в тренировку» под темой справочника: слово — в словарь, карточка темы остаётся (_KEEP).
+    R("gr_a_*", lambda c: grammar_reference.add_to_training(c.bot, c.cid, c.data)),
     R("gr_*", lambda c: grammar_reference.send(c.bot, c.cid, c.data)),  # справочник «Грамматика»
     R("ex_*", lambda c: learning_router.handle_callback(c.bot, c.cid, c.data, c.status, q=c.q),
       sub="learning_router"),

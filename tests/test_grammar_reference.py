@@ -114,3 +114,35 @@ def test_every_grammar_callback_is_routed():
     data += [grammar_ui.item_cb(ch["id"], item["id"]) for ch, item in _all_items()]
     for callback in data:
         assert routing.resolve_callback_handler(callback)["handled"], callback
+
+
+def test_card_with_word_offers_add_to_training_and_routes_to_dictionary(monkeypatch):
+    import bot_callbacks
+    import dictionary_import
+    from dictionary_model import is_dictionary_word
+
+    for _ch, item in _all_items():
+        if item.get("word"):
+            assert is_dictionary_word(item["word"]), item["word"]  # словарь хранит только отдельные слова
+    aan = grammar_reference.screen("gr_i_prep_aan").reply_markup.inline_keyboard
+    assert [(b.text, b.callback_data) for b in aan[0]] == [("✅ Добавить в тренировку", "gr_a_prep_aan")]
+    plain = grammar_reference.screen("gr_i_art_dehet").reply_markup.inline_keyboard
+    assert [b.callback_data for row in plain for b in row] == ["gr_c_art", "m_menu"]  # темы без слова — без кнопки
+    assert routing.resolve_callback_handler("gr_a_prep_aan")["handled"]
+    assert bot_callbacks._first(bot_callbacks.ROUTES, "gr_a_prep_aan").keys == "gr_a_*"
+    assert "gr_a_*" in bot_callbacks._KEEP  # слово — новым сообщением, карточка темы остаётся
+
+    added, sent = [], []
+
+    async def add(bot, cid, payload, lang=None, source_text=""):
+        added.append((cid, payload, lang, source_text))
+
+    class Bot:
+        async def send_message(self, **kwargs):
+            sent.append(kwargs)
+
+    monkeypatch.setattr(dictionary_import, "add_dict_entry_from_chat", add)
+    asyncio.run(grammar_reference.add_to_training(Bot(), 7, "gr_a_prep_aan"))
+    assert added == [(7, "aan", "nl", "We wonen aan zee.")]
+    asyncio.run(grammar_reference.add_to_training(Bot(), 7, "gr_a_prep_zz"))  # старая кнопка — глава, не ошибка
+    assert len(added) == 1 and sent[0]["text"].startswith("Предлоги · 19")
