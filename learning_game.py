@@ -857,25 +857,35 @@ def _answer_fact(answer, english, lang) -> str:
     return fact
 
 
+_RESULT_WAIT = 6  # сек: факт и фото к ответу ищутся вместе и не дольше; не успели — ответ без них
+
+
 async def _send_game_result(bot, cid, st, ui, kb, solved=True):
     import travel_photos
     fact = "" if st.get("local") else st.get("explain", "")
+    jobs = {}
     if not fact:
         lang = store.game_config.get(str(cid), {}).get("lang") or "английский"
-        try:
-            fact = await asyncio.wait_for(asyncio.to_thread(
-                _answer_fact, st.get("answer", ""), st.get("answer_en", ""), lang), 8)
-        except Exception:
-            fact = ""
+        jobs["fact"] = asyncio.ensure_future(asyncio.to_thread(
+            _answer_fact, st.get("answer", ""), st.get("answer_en", ""), lang))
+    query = _get_english_query(st)
+    if query:
+        jobs["photo"] = asyncio.ensure_future(asyncio.to_thread(travel_photos.find_illustration, query))
+    if jobs:
+        await asyncio.wait(jobs.values(), timeout=_RESULT_WAIT)
+        for job in jobs.values():  # опоздавшие дорабатывают в потоке; их ошибка не всплывает в лог как забытая
+            job.add_done_callback(lambda finished: finished.cancelled() or finished.exception())
+
+    def done(name):
+        job = jobs.get(name)
+        if job is None or not job.done() or job.cancelled() or job.exception() is not None:
+            return None
+        return job.result()
+
+    fact = fact or done("fact") or ""
+    photo = done("photo")
     msg = learning_ui.game_found(ui, st.get("answer", ""), fact,
                                  title=ui["found"] if solved else ui.get("answer_was", ui["found"]))
-    query = _get_english_query(st)
-    photo = None
-    if query:
-        try:
-            photo = await asyncio.to_thread(travel_photos.find_illustration, query)
-        except Exception:
-            _log.debug("_send_game_result: ignored error", exc_info=True)
     if (_is_landscape_photo(photo)):
         try:
             await bot.send_photo(

@@ -1275,7 +1275,8 @@ async def _build_weekly_events_msg(cid, days=_WEEKLY_CONCERT_HORIZON_DAYS, title
         )
     # Сверка с открытыми источниками (поиск раз в неделю): любимый артист, которого нет в Ticketmaster, — в «Твои
     # артисты», остальные крупные концерты недели — к популярному.
-    web = [] if trip else await asyncio.to_thread(web_week_concerts, cc, period_start)
+    # Поиск недели прогревает ночная сборка; на экране — только сохранённое, нет его — сборка фоном.
+    web = [] if trip else web_week_concerts(cc, period_start, fetch=False)
     favorites = {_concert_identity_text(name) for name in _ensure_artists(cid)}
     known = {_concert_identity_text(item["artist"]) for item in mine}
     extra_mine = [item for item in concert_items_between(web, period_start, period_end, _WEEKLY_CONCERT_LIMIT)
@@ -1344,10 +1345,11 @@ _COUNTRY_EN = {"NL": "Netherlands", "BE": "Belgium", "DE": "Germany", "GB": "Uni
 _COUNTRY_VENUES = {"NL": "Ziggo Dome, AFAS Live, Johan Cruijff ArenA, Rotterdam Ahoy, GelreDome, TivoliVredenburg"}
 
 
-def web_week_concerts(cc, day) -> list:
+def web_week_concerts(cc, day, fetch=True) -> list:
     """Концерты недели (с понедельника по воскресенье) из открытых источников: поиск на английском и разбор ИИ —
     чтобы не пропустить популярных и любимых артистов, которых нет в Ticketmaster. Формат — как события
-    Ticketmaster (concert_items_between); кэш на неделю, сбой — пауза _WEB_CONCERTS_PAUSE, прежний список — запас."""
+    Ticketmaster (concert_items_between); кэш на неделю, сбой — пауза _WEB_CONCERTS_PAUSE, прежний список — запас.
+    fetch=False — без сети: сохранённое или [] и сборка в фоне."""
     from datetime import timedelta
     import research
     monday = day - timedelta(days=day.weekday())
@@ -1357,7 +1359,10 @@ def web_week_concerts(cc, day) -> list:
     if saved.get("events") is not None and not saved.get("failed"):
         return list(saved["events"])
     if saved.get("failed") and time.time() - float(saved.get("ts") or 0) < _WEB_CONCERTS_PAUSE:
-        return []
+        return list(saved.get("events") or [])
+    if not fetch:
+        util.build_off_loop(f"web_concerts|{key}", web_week_concerts, cc, day)
+        return list(saved.get("events") or [])
     country = _COUNTRY_EN.get(str(cc).upper(), str(cc))  # внешний поиск — на английском
     dates = f"{monday:%d %B} - {sunday:%d %B %Y}"
     venues = _COUNTRY_VENUES.get(str(cc).upper(), "")

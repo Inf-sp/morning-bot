@@ -23,8 +23,8 @@ ALERT_TYPES = ("DISRUPTION", "CALAMITY")
 
 
 def _get(path, params=None):
-    if not config.NS_API_KEY:
-        return None
+    if not config.NS_API_KEY or util.failed_recently("ns", path):
+        return None  # NS только что не ответил — не ждём таймаут на каждом экране
     started = time.monotonic()
     try:
         response = requests.get(
@@ -35,6 +35,7 @@ def _get(path, params=None):
         data = response.json()
     except Exception as error:
         _log.warning("NS API unavailable path=%s: %r", path, error)
+        util.mark_failed("ns", path)
         api_usage.record_request(  # учёт — для статуса и давности запросов в админке
             "ns", False, error=type(error).__name__,
             status_code=getattr(getattr(error, "response", None), "status_code", None),
@@ -192,10 +193,11 @@ def parse_works(raw, today):
 
 
 def planned_works(code, today):
-    """Работы на станции, идущие сегодня; список NS кэшируется на час. Сбой NS → []."""
+    """Работы на станции, идущие в день today; ответ NS по станции кэшируется на час (один на сегодня и завтра,
+    дата фильтруется при разборе). Сбой NS → []."""
     if not code:
         return []
-    cache_key = f"{code}|{today.isoformat()}"
+    cache_key = str(code)
     rows = util.ttl_get("ns_works", cache_key, _WORKS_TTL)
     if rows is None:
         data = _get(f"/disruptions/v3/station/{code}")

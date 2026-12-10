@@ -22,6 +22,7 @@ import trainer_engine
 import trainer_exercises
 import trainer_grading
 import trainer_session
+import util
 from learning_dictionary import entry_language, entry_term
 from trainer_engine import (
     EXERCISE_BUILD_SENTENCE,
@@ -100,19 +101,28 @@ def _correct_option_id(data, options):
     raise ValueError("training exercise has no correct option")
 
 
+_REFRESH_STARTED = set()  # записи, которые уже донасыщались в этом процессе
+_REFRESH_WAIT = 3.0  # сек: дольше первое задание не ждёт донасыщения записи
+
+
 async def _build_exercise(cid, item):
     repository = DictionaryRepository(cid)
     entry = item["entry"]
-    if (not item.get("_refresh_attempted")
-            and not _has_saved_example(entry)):
-        item["_refresh_attempted"] = True
-        # Старые записи без примера донасыщаются существующим механизмом один
-        # раз при подготовке материала; результат задания сам AI не вызывает.
-        from dictionary_import import _refresh_dict_entry
-        refreshed = await _refresh_dict_entry(cid, entry)
-        if refreshed:
-            entry = refreshed
-            item["entry"] = entry
+    if not _has_saved_example(entry):
+        # Старая запись без примера донасыщается один раз за процесс. Задание ждёт не дольше _REFRESH_WAIT:
+        # не успело — сейчас задание по тому, что есть, а запись дописывается фоном к следующему кругу.
+        key = f"{cid}|{entry_language(entry)}|{entry_term(entry).casefold()}"
+        if key not in _REFRESH_STARTED:
+            _REFRESH_STARTED.add(key)
+            from dictionary_import import _refresh_dict_entry
+            task = util.background(_refresh_dict_entry(cid, entry), "trainer entry refresh")
+            try:
+                refreshed = await asyncio.wait_for(asyncio.shield(task), _REFRESH_WAIT)
+            except asyncio.TimeoutError:
+                refreshed = None
+            if refreshed:
+                entry = refreshed
+                item["entry"] = entry
     exercise_type = item["exercise_type"]
     other_entries = repository.training_entries(entry_language(entry))
     data = trainer_exercises.build_exercise(entry, other_entries, exercise_type)

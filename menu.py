@@ -269,7 +269,7 @@ async def send_food_menu(bot, cid, status=None, refresh=False, q=None, meal=None
             return
 
     async def build_menu(status):
-        menu = await asyncio.to_thread(day_menu.get_day_menu, cid, None, refresh, cuisine)
+        menu = await asyncio.to_thread(day_menu.get_day_menu, cid, None, refresh, cuisine, False)
         msg = _day_menu_message(menu, cid)
         await status.replace(msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
 

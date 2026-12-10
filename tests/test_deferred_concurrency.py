@@ -105,3 +105,51 @@ def test_sqlite_busy_is_retried_before_giving_up(monkeypatch):
         pass
     else:
         raise AssertionError("expected StorageUnavailableError")
+
+
+def test_week_concerts_screen_never_searches(monkeypatch):
+    from datetime import date
+    import leisure_concerts
+    import research
+
+    started = []
+    monkeypatch.setattr(research, "web_search", lambda *a, **k: (_ for _ in ()).throw(AssertionError("network")))
+    monkeypatch.setattr(leisure_concerts.util, "build_off_loop", lambda key, func, *args: started.append(key))
+    monkeypatch.setattr(leisure_concerts.store, "_load", lambda key: {} if key == leisure_concerts.config.WEB_CONCERTS_KEY
+                        else None)
+    assert leisure_concerts.web_week_concerts("NL", date(2026, 12, 10), fetch=False) == []
+    assert started and started[0].startswith("web_concerts|NL|")
+
+
+def test_current_weather_skips_paused_openweather(monkeypatch):
+    import time as _time
+    import weather_provider as wp
+
+    monkeypatch.setattr(wp.config, "WEATHER_API_KEY", "k")
+    monkeypatch.setattr(wp, "_owm_down_until", [_time.time() + 60])
+    monkeypatch.setattr(wp, "_CURRENT_CACHE", {})
+    monkeypatch.setattr(wp, "_onecall_get", lambda *a, **k: (_ for _ in ()).throw(AssertionError("owm")))
+    monkeypatch.setattr(wp, "fetch_weather", lambda lat, lon: {"current": {"temperature_2m": 4, "weathercode": 3}})
+    assert wp.fetch_current_conditions(52.6, 4.7)["temperature_2m"] == 4
+
+
+def test_ns_failure_pauses_and_works_cache_is_shared(monkeypatch):
+    from datetime import date
+    import ns_api
+
+    calls = []
+
+    def get(url, **_k):
+        calls.append(url)
+        raise ns_api.requests.ConnectionError("down")
+
+    monkeypatch.setattr(ns_api.config, "NS_API_KEY", "k")
+    monkeypatch.setattr(ns_api.requests, "get", get)
+    monkeypatch.setattr(ns_api.util, "_TTL_CACHE", {})
+    assert ns_api.active_disruptions("XYZ") is None
+    assert ns_api.active_disruptions("XYZ") is None
+    assert len(calls) == 1  # NS только что не ответил — второй экран не ждёт таймаут
+    ns_api.util.ttl_set("ns_works", "ABC", [])
+    assert ns_api.planned_works("ABC", date(2026, 12, 10)) == []
+    assert ns_api.planned_works("ABC", date(2026, 12, 11)) == []
+    assert len(calls) == 1

@@ -42,7 +42,7 @@ def test_collect_takes_tomorrows_events_and_premieres(monkeypatch):
     monkeypatch.setattr(plan.store, "get_settings", lambda _cid: {"city": "Alkmaar", "cc": "DE"})
     monkeypatch.setattr(plan, "_weather_periods", lambda *_a: [])
     monkeypatch.setattr(plan, "daylight", lambda *_a: "")
-    monkeypatch.setattr(leisure_events, "feed", lambda _cid: [
+    monkeypatch.setattr(leisure_events, "feed", lambda _cid, parts=None: [
         {"kind": "city", "name": "Rink", "date": "2026-11-20", "end": "2027-01-03"},
         {"kind": "concert", "name": "Today", "date": "2026-11-24", "end": "2026-11-24"},
         {"kind": "premiere", "name": "Дюна", "date": "2026-11-25", "end": "2026-11-25"}])

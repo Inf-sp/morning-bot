@@ -15,6 +15,7 @@ import settings
 import store
 import tmdb
 import tracking
+import util
 import verify
 from leisure_collection import (
     canonical_movie_label,
@@ -308,26 +309,53 @@ async def _advance_movie(bot, cid, kind="movie"):
     проставлено в _show_discovered), следующая карточка ОБЯЗАНА остаться в той же категории —
     «Другое кино»/«В любимые»/«Уже видел» внутри «Комедии» не должны сбрасывать
     подбор на общий алгоритм. Без category — обычный путь Recommendations/Similar по любимым.
+    Подбор не уложился в лимит действия — короткое «пришлю позже», карточка приходит из фона.
     """
     rec = store.last_recos.get(_rec_key(cid, kind), {"kind": kind, "items": []})
     category = rec.get("category")
+    remaining = tracking.remaining_action_seconds()
+    task = asyncio.ensure_future(_next_pick(cid, kind, rec, category, remaining))
+    try:
+        if remaining is None:
+            it, tm = await task
+        else:
+            it, tm = await asyncio.wait_for(asyncio.shield(task), max(1.0, remaining - 1.0))
+    except asyncio.TimeoutError:
+        await bot.send_message(
+            chat_id=cid, text="Подбираю дольше обычного — пришлю карточку, как только найду.",
+            reply_markup=leisure_movies._movie_home_only_kb())
+
+        async def finish():
+            it, tm = await task
+            await _show_next(bot, cid, kind, rec, category, it, tm)
+
+        util.background(finish(), "movie advance later")
+        return
+    await _show_next(bot, cid, kind, rec, category, it, tm)
+
+
+async def _next_pick(cid, kind, rec, category, remaining=None):
     if category:
-        it, tm = await _advance_in_category(cid, category, kind)
-        if not it:
-            label = category["reason"]["label"]
-            text = f"В этом жанре «{label}» пока не нашёл нового. Попробуй другой."
-            kb = leisure_movies._movie_genre_menu_kb(kind=kind)
-            await bot.send_message(chat_id=cid, text=text, reply_markup=kb)
-            return
-    else:
-        it, tm = await _tmdb_engine_pick(cid, _kind_prefs(cid, kind))
-        if it is None:
-            used = leisure_movies._movie_used(cid) | {str(x).lower() for x in rec["items"]}
-            it, tm = await _llm_movie_pick(cid, used)
-            if not _of_kind(tm, kind):  # резерв AI не знает о типе — чужой тип не показываем
-                it, tm = None, None
-        if it is None:  # всё отфильтровано — смягчаем рейтинг и фильтры, а не ошибка
-            it, tm = await asyncio.to_thread(_relaxed_pick, cid, kind, rec["items"])
+        return await _advance_in_category(cid, category, kind)
+    engine_timeout = max(1.0, remaining - leisure_movies._RESERVE_SECONDS) if remaining is not None else None
+    it, tm = await _tmdb_engine_pick(cid, _kind_prefs(cid, kind), timeout=engine_timeout)
+    if it is None:
+        used = leisure_movies._movie_used(cid) | {str(x).lower() for x in rec["items"]}
+        it, tm = await _llm_movie_pick(cid, used)
+        if not _of_kind(tm, kind):  # резерв AI не знает о типе — чужой тип не показываем
+            it, tm = None, None
+    if it is None:  # всё отфильтровано — смягчаем рейтинг и фильтры, а не ошибка
+        it, tm = await asyncio.to_thread(_relaxed_pick, cid, kind, rec["items"])
+    return it, tm
+
+
+async def _show_next(bot, cid, kind, rec, category, it, tm):
+    if category and not it:
+        label = category["reason"]["label"]
+        text = f"В этом жанре «{label}» пока не нашёл нового. Попробуй другой."
+        kb = leisure_movies._movie_genre_menu_kb(kind=kind)
+        await bot.send_message(chat_id=cid, text=text, reply_markup=kb)
+        return
     if not it:
         await bot.send_message(
             chat_id=cid, text="Не удалось подобрать. Попробуй ещё раз.",
