@@ -162,8 +162,9 @@ def _named_in(kind, line) -> bool:
     return any(word in low for word in str(kind or "").casefold().split() if word not in _SERVICE_WORDS)
 
 
-def collect(cid, now=None) -> dict:
-    """Всё о завтрашнем дне для плана — из кэшей; каждый источник по отдельности: сбой одного не мешает остальным."""
+def collect(cid, now=None, live=True) -> dict:
+    """Всё о завтрашнем дне для плана — из кэшей; каждый источник по отдельности: сбой одного не мешает остальным.
+    live=False (кнопка) — описания событий только из кэша, новые дописываются фоном к следующему открытию."""
     now = now or datetime.now(config.TZ)
     tomorrow = now.date() + timedelta(days=1)
     place = {**(store.get_settings(cid) or {}), "_cid": cid}
@@ -198,7 +199,7 @@ def collect(cid, now=None) -> dict:
     import public_holidays
     plan["holidays"] = safe("holidays", lambda: public_holidays.week_holidays(place.get("cc"), tomorrow, tomorrow))
     import leisure_events
-    cards = safe("events", lambda: leisure_events.feed(cid))
+    cards = safe("events", lambda: leisure_events.feed(cid, parts=("concerts", "city", "premieres")))
     plan["events"] = [card for card in cards if card["kind"] not in ("premiere", "read", "holiday")
                       and card["date"] <= iso <= card["end"]][:4]
     # Премьеры завтра — из той же ленты, что в Досуге (фильм, сериал, альбом — по одному виду, только кэш);
@@ -207,7 +208,11 @@ def collect(cid, now=None) -> dict:
     plan["premieres"] = [] if plan["week_premieres"] else [
         card for card in cards if card["kind"] == "premiere" and card["date"] == iso][:2]
     # Каждому событию и премьере — короткое описание «чем интересно» (общий кэш описаний, один ИИ-запрос на новые).
-    safe("describe", lambda: leisure_events.describe(plan["events"] + plan["premieres"], plan["city"]) and [])
+    if live:
+        safe("describe", lambda: leisure_events.describe(plan["events"] + plan["premieres"], plan["city"]) and [])
+    else:
+        util.build_off_loop(f"plan_describe|{cid}", leisure_events.describe,
+                            [dict(card) for card in plan["events"] + plan["premieres"]], plan["city"])
     if plan["cc"] == "NL":
         import ns_alerts
         plan["works"] = safe("works", lambda: ns_alerts.todays_works(cid, tomorrow))
@@ -255,8 +260,8 @@ def _only_chosen(cid, plan) -> dict:
     return plan
 
 
-async def build(cid, reply_markup=None):
-    plan = await asyncio.to_thread(collect, cid)
+async def build(cid, reply_markup=None, live=True):
+    plan = await asyncio.to_thread(collect, cid, None, live)
     return myday_ui.tomorrow_plan(plan, reply_markup=reply_markup)
 
 
@@ -271,7 +276,7 @@ async def send(bot, cid, reply_markup=None, q=None):
     else:
         try:
             # Сборка доделывается фоном: кэши погоды, NS и афиши к следующему открытию уже прогреты.
-            msg = await asyncio.wait_for(asyncio.shield(util.background(build(cid, reply_markup), "tomorrow plan")),
+            msg = await asyncio.wait_for(asyncio.shield(util.background(build(cid, reply_markup, live=False), "tomorrow plan")),
                                          _BUTTON_WAIT)
         except asyncio.TimeoutError:
             _log.info("plan: build slower than %ss cid=%s", _BUTTON_WAIT, cid)

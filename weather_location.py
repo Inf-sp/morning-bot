@@ -9,7 +9,6 @@ import ai
 import config
 import store
 import verify
-import weather
 from ui import weather as weather_ui
 
 _log = logging.getLogger(__name__)
@@ -233,9 +232,9 @@ async def location_handler(update, context):
         _log.debug("location_handler: ignored error", exc_info=True)
     msg = weather_ui.location_changed(city, country, country_code)
     await update.message.reply_text(msg.text)
-    import city_news
-    city_news.kick_off(context.bot, cid)
-    try:
-        await weather.send_weather(context.bot, cid, "today")
+    try:  # как после ввода города: сразу «Мой день» нового места
+        await myday.send_plany(context.bot, cid)
     except Exception:
         _log.debug("location_handler: ignored error", exc_info=True)
+    import city_news
+    city_news.kick_off(context.bot, cid)

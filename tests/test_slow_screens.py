@@ -55,7 +55,7 @@ def test_tomorrow_plan_button_does_not_wait_forever(monkeypatch):
     monkeypatch.setattr(plan, "_BUTTON_WAIT", 0.05)
     done = []
 
-    async def slow_build(_cid, reply_markup=None):
+    async def slow_build(_cid, reply_markup=None, live=True):
         await asyncio.sleep(0.3)
         done.append(1)
 

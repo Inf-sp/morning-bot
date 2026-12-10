@@ -1421,7 +1421,9 @@ _CONCERTS_REFRESH = {}  # cid → идущее обновление афиши: 
 async def _warm_concerts(cid):
     """Обновляет афишу, если кэша нет или кому-то из артистов пора сверить концерты (новый артист, месяц
     без проверки, новая версия проверки); сверяются только такие артисты."""
-    _today, cc = _today_and_cc(cid)
+    today, cc = _today_and_cc(cid)
+    if not leisure_concerts.trip_end(cid, cc):  # концерты недели из открытых источников — экран берёт готовые
+        await asyncio.to_thread(leisure_concerts.web_week_concerts, cc, today)
     artists = leisure_concerts._ensure_artists(cid)
     if not artists:
         return

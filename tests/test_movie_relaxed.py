@@ -34,3 +34,36 @@ def test_relaxed_pick_loosens_filters_then_trending(monkeypatch):
     monkeypatch.setattr(movie_recommendation.tmdb, "trending", lambda kind: [
         {"name": "Seoul", "kind": "movie", "original_language": "ko"}, {"name": "Paris", "kind": "movie", "original_language": "fr"}])
     assert movie_recommendation._relaxed_pick("42", "movie")[0] == {"title": "Paris"}
+
+
+def test_advance_movie_over_budget_answers_now_and_sends_card_later(monkeypatch):
+    import asyncio
+
+    sent, cards = [], []
+
+    class Bot:
+        async def send_message(self, chat_id, text, **_k):
+            sent.append(text)
+
+    async def slow_pick(*_a, **_k):
+        await asyncio.sleep(0.05)
+        return {"title": "Late"}, {"name": "Late"}
+
+    async def card(bot, cid, it, ni, **_k):
+        cards.append(it["title"])
+
+    monkeypatch.setattr(movie_recommendation, "_next_pick", slow_pick)
+    monkeypatch.setattr(movie_recommendation.tracking, "remaining_action_seconds", lambda: 0.0)
+    real_wait_for = asyncio.wait_for
+    monkeypatch.setattr(movie_recommendation.asyncio, "wait_for",
+                        lambda aw, timeout: real_wait_for(aw, 0.001))
+    monkeypatch.setattr(leisure_movies, "_send_movie_card", card)
+    monkeypatch.setattr(movie_engine, "mark_shown", lambda *a: None)
+
+    async def run():
+        await movie_recommendation._advance_movie(Bot(), "42", "movie")
+        assert sent and "дольше" in sent[0] and not cards
+        await asyncio.sleep(0.1)
+
+    asyncio.run(run())
+    assert cards == ["Late"]

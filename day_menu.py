@@ -15,6 +15,7 @@ import ai
 import config
 import secure
 import store
+import util
 from recipe_generation import TYPICAL_DISHES, fits_meal
 
 _log = logging.getLogger(__name__)
@@ -397,6 +398,9 @@ def get_cached_day_menu(cid, now=None) -> dict | None:
     meals = home_meals(_settings().food_meals(cid))  # на экране одно блюдо дня — его и проверяем
     if menu.get("v") != _HOME_MENU_VERSION:
         return None  # меню старого вида — без короткого приготовления — собрать заново
+    for meal, dish in list(dishes.items()):  # приготовление, дописанное в словарь фоном после сборки меню
+        if isinstance(dish, dict) and dish.get("name") and not dish.get("how"):
+            dishes[meal] = _with_how(dish)
     for dish in (menu.get("dishes") or {}).values():  # длинное приготовление в кэше — одно-два предложения
         if isinstance(dish, dict) and dish.get("how") and short_how(dish["how"]) != dish["how"]:
             dish["how"] = short_how(dish["how"]) or " ".join(re.split(r"(?<=[.!?…])\s+", dish["how"])[:_HOW_SENTENCES])
@@ -818,7 +822,7 @@ def _ai_dishes(cid, cuisine, available, avoided_names, meals=MEALS, restrictions
     return data if isinstance(data, dict) else {}
 
 
-def build_day_menu(cid, now=None, cuisine=None, avoid=()) -> dict:
+def build_day_menu(cid, now=None, cuisine=None, avoid=(), live=True) -> dict:
     """Новое меню на день: блюда AI, прошедшие проверку, иначе типичные из списка."""
     day = _today(now)
     cuisine = cuisine or day_cuisine(cid, day)
@@ -897,12 +901,19 @@ def build_day_menu(cid, now=None, cuisine=None, avoid=()) -> dict:
     dishes = _proofread_notes(dishes, from_ai)
     if not trip:  # у каждого блюда — короткое приготовление: нет в ответе и в словаре — один запрос на недостающие
         bare = [(dish["name"], dish.get("note") or "") for dish in dishes.values() if not dish.get("how")]
-        if bare and extend_dish_how(dishes=bare):
-            dishes = {meal: dish if dish.get("how") else _with_how(dish) for meal, dish in dishes.items()}
         # Факт под заголовком — про блюдо дня: нет в базе и словаре — один запрос на эти блюда.
         unknown = [(dish["name"], dish.get("note") or "") for dish in dishes.values() if not dish_fact(cuisine, dish)]
-        if unknown:
-            extend_dish_facts(dishes=unknown)
+        if live:
+            if bare and extend_dish_how(dishes=bare):
+                dishes = {meal: dish if dish.get("how") else _with_how(dish) for meal, dish in dishes.items()}
+            if unknown:
+                extend_dish_facts(dishes=unknown)
+        else:  # кнопка не ждёт ИИ: словарь пополняется фоном, экран берёт приготовление из него при открытии
+            if bare:
+                util.build_off_loop(("dish_how", *sorted(name for name, _ in bare)), extend_dish_how, (), bare)
+            if unknown:
+                util.build_off_loop(("dish_facts", *sorted(name for name, _ in unknown)), extend_dish_facts, (),
+                                    unknown)
     menu = {"date": day.isoformat(), "cuisine": cuisine, "dishes": dishes}
     if not trip:
         menu["v"] = _HOME_MENU_VERSION
@@ -967,8 +978,9 @@ def trip_dish_today(cid) -> dict:
     return dict((menu.get("dishes") or {}).get(menu.get("top")) or {})
 
 
-def get_day_menu(cid, now=None, refresh=False, cuisine=None) -> dict:
-    """Меню дня из кэша или новое; refresh — «Другое меню на сегодня» (не повторяет текущее)."""
+def get_day_menu(cid, now=None, refresh=False, cuisine=None, live=True) -> dict:
+    """Меню дня из кэша или новое; refresh — «Другое меню на сегодня» (не повторяет текущее);
+    live=False (кнопка) — приготовление и факты, которых нет в словаре, дописываются фоном."""
     cached = get_cached_day_menu(cid, now)
     if cached and not refresh:
         return cached
@@ -979,7 +991,7 @@ def get_day_menu(cid, now=None, refresh=False, cuisine=None) -> dict:
     if (refresh or cached) and cuisine is None:
         cuisine = (cached or {}).get("cuisine")  # «Другое меню на сегодня» — та же кухня, что на экране
     current = [dish["name"] for dish in ((cached or {}).get("dishes") or {}).values()]
-    menu = build_day_menu(cid, now=now, cuisine=cuisine, avoid=current)
+    menu = build_day_menu(cid, now=now, cuisine=cuisine, avoid=current, live=live)
     month = _today(now).strftime("%Y-%m")
 
     def save(profile):

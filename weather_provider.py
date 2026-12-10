@@ -681,15 +681,27 @@ def fetch_current_temp(lat, lon):
         return None
 
 
+def _forecast_current(lat, lon):
+    """Текущая погода из прогноза (во время паузы OpenWeather — Open-Meteo): без отдельного запроса «current»."""
+    try:
+        current = (fetch_weather(lat, lon) or {}).get("current") or {}
+    except Exception:
+        return None
+    result = {name: current.get(name) for name in ("temperature_2m", "apparent_temperature", "weathercode",
+                                                   "visibility")}
+    return result if result["temperature_2m"] is not None else None
+
+
 def fetch_current_conditions(lat, lon):
-    """Current conditions for an explicit screen open, cached for 10 minutes."""
+    """Current conditions for an explicit screen open, cached for 10 minutes.
+    Без ключа или во время паузы OpenWeather — сразу текущая погода из прогноза, без ожидания таймаута."""
     key = (round(float(lat), 2), round(float(lon), 2))
     cached = _CURRENT_CACHE.get(key)
     if cached and time.time() - cached[0] < _CURRENT_TTL:
         return deepcopy(cached[1])
+    if not config.WEATHER_API_KEY or time.time() < _owm_down_until[0]:
+        return _forecast_current(lat, lon)
     try:
-        if not config.WEATHER_API_KEY:
-            return None
         payload = _onecall_get("current", lat, lon, timeout=15)
         items = _first_data_item(payload)
         if not items:
@@ -705,4 +717,6 @@ def fetch_current_conditions(lat, lon):
         _CURRENT_CACHE[key] = (time.time(), result)
         return deepcopy(result)
     except Exception:
-        return None
+        _owm_down_until[0] = time.time() + _OWM_PAUSE_SECONDS
+        _log.warning("weather: OpenWeather current failed, pausing it for %s min", _OWM_PAUSE_SECONDS // 60)
+        return _forecast_current(lat, lon)
