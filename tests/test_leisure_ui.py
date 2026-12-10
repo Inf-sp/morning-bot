@@ -725,7 +725,7 @@ def test_recommendation_cards_have_no_refresh_label():
         second = keyboard.inline_keyboard[1][0]
         assert (second.text, second.callback_data) == (other, callback)
         assert all("По жанру" not in b.text for row in keyboard.inline_keyboard for b in row)
-        assert keyboard.inline_keyboard[-1][0].callback_data in ("lz_prem_movie", "lz_prem_music")  # в свой раздел
+        assert keyboard.inline_keyboard[-1][0].callback_data == "m_leisure"  # карточка — сам раздел: «Назад» в Досуг
     # «Пропустить» — стандартного цвета, первой строкой; меняет кнопки на «Добавить в … / Уже видел».
     for keyboard, label, callback in (
         (leisure_movies._movie_kb(3), "Отметить", "movie_skip_3"),

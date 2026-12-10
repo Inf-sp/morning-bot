@@ -91,7 +91,7 @@ def test_hub_has_no_article_block_and_reads_are_a_button():
     msg = leisure_ui.leisure_today_screen([], library={"movies": 2, "artists": 1})
     assert "Прочитать" not in msg.text  # статьи — экраном «Статьи»
     rows = [[b.callback_data for b in row] for row in leisure_ui.leisure_hub_kb().inline_keyboard]
-    assert rows[:5] == [["lz_article"], ["lz_prem_movie"], ["lz_prem_series"], ["lz_prem_music"], ["lz_reads"]]  # Статьи — сразу лента
+    assert rows[:5] == [["lz_article"], ["movie_reco"], ["tv_reco"], ["lz_concerts"], ["lz_reads"]]  # Статьи — сразу лента
 
 
 def test_reads_are_a_circular_feed_most_interesting_first(monkeypatch):

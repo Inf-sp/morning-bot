@@ -235,7 +235,7 @@ async def send_favorite_movies(bot, cid, q=None):
     rows.append([InlineKeyboardButton(
         "📝 Выбрать предпочтения", callback_data="movie_prefs",
     )])
-    rows.append(nav_row("lz_prem_movie"))  # настройки кино — из раздела Кино
+    rows.append(nav_row("movie_reco"))  # настройки кино — из раздела Кино
     kb = InlineKeyboardMarkup(rows)
     await rich_delivery.show(bot, cid, msg, reply_markup=kb, query=q)
 
@@ -380,7 +380,7 @@ def _movie_kb(i, category=None, kind="movie"):
         # «По жанру» меняет кнопки под карточкой на выбор жанра (*_pick_*).
         [InlineKeyboardButton("Выбрать жанр", callback_data=f"{prefix}_pick_{i}")],
     ]  # «Настроить» на карточке нет — фильмотека настраивается в разделах Фильмы и Сериалы
-    rows.append(nav_row("lz_prem_series" if kind == "tv" else "lz_prem_movie"))  # «Назад» — в свой раздел
+    rows.append(nav_row("m_leisure"))  # Фильмы и Сериалы открывают сразу эту карточку — «Назад» в Досуг
     return InlineKeyboardMarkup(rows)
 
 

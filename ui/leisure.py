@@ -1020,30 +1020,18 @@ def reads_card(items, index=0, done=False) -> MessageSpec:
 
 def leisure_hub_kb():
     """Премьеры | Фильмы | Сериалы | Музыка | Статьи в один столбец: «Премьеры» — статья недели (Telegraph),
-    Фильмы, Сериалы и Музыка сразу открывают свои премьеры (под «Пропустить» —
-    кнопки раздела), Статьи — ленту. Старые кнопки (lz_kb*, lz_prem, movie_reco, tv_reco, music_reco) работают."""
+    Фильмы и Сериалы — сразу подбор (movie_reco, tv_reco), Музыка — концерты, Статьи — ленту. Старые кнопки
+    (lz_kb*, lz_prem*, music_reco) ведут сюда же."""
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🎟️ Премьеры", callback_data="lz_article")],  # статья недели в Telegraph
-        [InlineKeyboardButton("🎬 Фильмы", callback_data="lz_prem_movie")],  # в один столбец
-        [InlineKeyboardButton("📺 Сериалы", callback_data="lz_prem_series")],
-        [InlineKeyboardButton("🎧 Музыка", callback_data="lz_prem_music")],
+        [InlineKeyboardButton("🎬 Фильмы", callback_data="movie_reco")],  # в один столбец
+        [InlineKeyboardButton("📺 Сериалы", callback_data="tv_reco")],
+        [InlineKeyboardButton("🎧 Музыка", callback_data="lz_concerts")],
         [InlineKeyboardButton("📰 Статьи", callback_data="lz_reads")],
         # Настройки всех разделов — одним экраном; в разделах «Настроить фильмотеку / мою музыку / …» остаются.
         [InlineKeyboardButton("🎚️ Настроить досуг", callback_data="lz_settings")],
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ])
-
-
-def leisure_section_kb(section):
-    """Разделы под хабом: Кино — Премьеры · Фильм · Сериал; Музыка — Релизы · Артист дня · Концерты; «Назад» —
-    снова кнопки хаба (lz_kb)."""
-    rows = {
-        "kino": [("Премьеры", "lz_prem_movie"), ("Фильм", "movie_reco"), ("Сериал", "tv_reco")],
-        "music": [("Релизы", "lz_prem_music"), ("Найти концерты", "lz_concerts")],
-    }.get(section, [])
-    return InlineKeyboardMarkup([*([InlineKeyboardButton(text, callback_data=data)] for text, data in rows),
-                                 [InlineKeyboardButton("⬅️ Назад", callback_data="lz_kb"),
-                                  InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")]])
 
 
 _EVENT_KIND = {"concert": ("🎫", "Концерт"), "festival": ("🎪", "Фестиваль"), "exhibition": ("🖼️", "Выставка"),
@@ -1253,15 +1241,6 @@ def premiere_date(kind, item) -> str:
 _RELEASE_TYPES = {"сингл": "Сингл", "EP": "EP"}
 
 
-# Под листанием в премьерах — разделы: Кино — фильм и сериал дня, Музыка — концерты.
-_SECTION_BUTTONS = {"k": (("Найти другой фильм", "movie_reco"),), "s": (("Найти другой сериал", "tv_reco"),),
-                    "m": (("Найти концерты", "lz_concerts"),)}
-# Настройки раздела — бывшая «Моя библиотека»: над «Назад | Главная» в премьерах Кино и Музыки.
-_SECTION_SETTINGS = {"k": ("🎚️ Настроить досуг", "movie_favorites"),
-                     "s": ("🎚️ Настроить досуг", "movie_favorites"),
-                     "m": ("🎚️ Настроить досуг", "artist_favorites")}
-
-
 def concert_skip_kb(tail) -> InlineKeyboardMarkup:
     """После «Пропустить» под концертом (tail — «3» или «g2_3», с ключом концерта «3_r1a2b3c4d»): красная
     «Не рекомендовать» — концерт уходит; «Назад» — та же карточка."""
@@ -1271,24 +1250,8 @@ def concert_skip_kb(tail) -> InlineKeyboardMarkup:
     ])
 
 
-_PREMIERE_SKIP = {"k": "Отметить", "s": "Отметить", "m": "Отметить"}  # прежнее «Пропустить»
-_PREMIERE_LOVE = {"m": "✅ Добавить в мою музыку"}  # артист релиза — в «Мою музыку»; кино — в фильмотеку
-
-
-def premiere_skip_kb(section, index, ref="") -> InlineKeyboardMarkup:
-    """После «Отметить …» под премьерой: зелёная «Добавить в фильмотеку / мою музыку» и красная «Не рекомендовать» —
-    премьера уходит, на её месте следующая; «Назад» — прежняя карточка. ref — ключ премьеры (card_ref)."""
-    tail = f"{section}_{index}_{ref}" if ref else f"{section}_{index}"
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton(_PREMIERE_LOVE.get(section, "✅ Добавить в фильмотеку"), callback_data=f"lz_prem_love_{tail}")],
-        [InlineKeyboardButton("Не рекомендовать", callback_data=f"lz_prem_seen_{tail}",
-                              api_kwargs={"style": "danger"})],
-        [InlineKeyboardButton("⬅️ Назад", callback_data=f"lz_prem_{section}_{index}")],
-    ])
-
-
 def _premiere_summary(kind, item) -> tuple:
-    """(имя, ссылка, продолжение имени у альбома, метаданные, описание) премьеры — для карточки и статьи."""
+    """(имя, ссылка, продолжение имени у альбома, метаданные, описание) премьеры — для статьи «Премьеры»."""
     name, url, meta, about = _week_item(item, kind)
     name = " ".join(str(name or "").split())
     values = [" ".join(str(value).split()) for value in meta if str(value or "").strip()]
@@ -1360,55 +1323,6 @@ def premiere_article_note(text) -> MessageSpec:
     b = MessageBuilder()
     b.line(text)
     return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("m_leisure")]))
-
-
-def premiere_card(feed, index=0, section="k", ref="") -> MessageSpec:
-    """Карточка премьер раздела (feed — [(вид, пункт)]): Кино (section «k» — фильмы и сериалы) или Музыка («m» —
-    релизы). «🎬 **Имя**» ссылкой, первой в метаданных — что это (Фильм, Сериал, Музыкальный альбом), описание в
-    одно-два предложения; сверху «Пропустить» (lz_prem_x_<раздел>_<n>), ← n/N → по кругу внутри раздела
-    (lz_prem_<раздел>_<n>), «Назад» — в хаб. Картинку (постер, обложку) прикладывает обработчик."""
-    b = MessageBuilder()
-    if not feed:
-        title, line = {"m": ("🎧 Релизы недели", "Новых релизов на этой неделе пока нет."),
-                       "s": ("📺 Сериалы недели", "Новых сериалов и сезонов на этой неделе пока нет.")}.get(
-            section, ("🎬 Премьеры недели", "Премьер на эту неделю пока нет."))
-        b.title(title)
-        b.line(line)
-        return b.build_stripped(reply_markup=InlineKeyboardMarkup([  # разделы — и без премьер
-            *([InlineKeyboardButton(text, callback_data=data)] for text, data in _SECTION_BUTTONS.get(section, ())),
-            *([[InlineKeyboardButton(_SECTION_SETTINGS[section][0], callback_data=_SECTION_SETTINGS[section][1])]]
-              if section in _SECTION_SETTINGS else []),
-            nav_row("m_leisure")]))
-    index %= len(feed)
-    kind, item = feed[index]
-    kind = kind if kind in WEEK_PAGES else "movie"
-    emoji, _tab = _WEEK_TABS[kind]
-    name, url, suffix, values, about = _premiere_summary(kind, item)
-    b.text_line(f"{emoji} ")
-    b.bold_link(name, url) if url else b.bold(name)
-    if suffix:  # «Alvvays — «Blue Rev»» в заголовке, дальше жанр и страна
-        b.text_line(f" {suffix}")
-    b.newline()
-    b.line(" · ".join(values))
-    if about:
-        b.spacer()
-        b.line(about)
-    # Сверху — «Отметить фильм / сериал / релиз» стандартного цвета: меняет кнопки на «Добавить в
-    # фильмотеку / Не рекомендовать» (как у карточки фильма); дальше листание и кнопки раздела. Старые lz_prem_x_* из истории работают.
-    rows = []
-    if section in _PREMIERE_SKIP and feed:
-        rows.append([InlineKeyboardButton(_PREMIERE_SKIP[section], callback_data=f"lz_prem_skip_{section}_{index}"
-                                                                             + (f"_{ref}" if ref else ""))])
-    if len(feed) > 1:
-        rows.append([
-            InlineKeyboardButton("◀️", callback_data=f"lz_prem_{section}_{(index - 1) % len(feed)}"),
-            InlineKeyboardButton(f"{index + 1}/{len(feed)}", callback_data="noop"),
-            InlineKeyboardButton("▶️", callback_data=f"lz_prem_{section}_{(index + 1) % len(feed)}"),
-        ])
-    rows += [[InlineKeyboardButton(text, callback_data=data)] for text, data in _SECTION_BUTTONS[section]]
-    rows.append([InlineKeyboardButton(_SECTION_SETTINGS[section][0], callback_data=_SECTION_SETTINGS[section][1])])
-    rows.append(nav_row("m_leisure"))
-    return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
 
 def leisure_library_menu(back="m_leisure") -> MessageSpec:

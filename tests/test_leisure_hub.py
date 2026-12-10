@@ -24,6 +24,14 @@ from ui import menu as menu_ui
 from fakes import RecordingBot
 
 
+def _card(feed, index=0, _section=None):
+    """Текст позиции статьи «Премьеры» (бывшая карточка ленты): «🎬 Имя», метаданные, описание."""
+    kind, item = feed[index]
+    name, _url, suffix, values, about = leisure_ui._premiere_summary(kind, item)
+    head = f"{leisure_ui._WEEK_TABS[kind][0]} {name}" + (f" {suffix}" if suffix else "")
+    return "\n\n".join(part for part in (head, " · ".join(values), about) if part)
+
+
 def _labels(markup):
     return [[button.text for button in row] for row in markup.inline_keyboard]
 
@@ -108,48 +116,21 @@ def test_week_premieres_list_the_same_items_hub_shows_each_day(monkeypatch):
     assert [item["title"] for _weekday, item in films] == [f"Фильм {i}" for i in range(9)]
 
     items = leisure_ui.week_items("movie", films)
-    card = leisure_ui.premiere_card([("movie", item) for item in items], 0)
-    # Карточка ленты: имя, метаданные, описание; ← 1/9 → по кругу, «Назад» — в хаб.
-    # Что это за карточка — первой строкой метаданных, сразу дата премьеры.
-    assert card.text == "🎬 Фильм 0\n\nФильм · в кино с 15 октября 2026\n\nОписание."
-    # Сверху «Пропустить» (стандартного цвета), листание, ниже — «Подобрать фильм» и настройки.
-    assert _labels(card.reply_markup) == [["Отметить"], ["◀️", "1/9", "▶️"], ["Найти другой фильм"],
-                                          ["🎚️ Настроить досуг"], ["⬅️ Назад", "#️⃣ Главная"]]
-    assert _callbacks(card.reply_markup) == ["lz_prem_skip_k_0", "lz_prem_k_8", "noop", "lz_prem_k_1", "movie_reco",
-                                             "movie_favorites", "m_leisure", "m_menu"]
-    import telegram_runtime  # в чате листание без «1/7»
-    shown = telegram_runtime._enhance_markup(card.reply_markup)["inline_keyboard"]
-    assert [b["text"] for b in shown[1]] == ["←", "→"] and "style" not in shown[0][0]
-    music = leisure_ui.premiere_card([("music", {"title": "SUIATSU", "artist": "Stray Kids"})], 0, "m")
-    assert _labels(music.reply_markup)[:2] == [["Отметить"], ["Найти концерты"]]
-    assert _labels(leisure_ui.premiere_card([], 0, "m").reply_markup)[:1] == [["Найти концерты"]]
-    assert not card.reply_markup.inline_keyboard[1][0].api_kwargs  # стандартного цвета
-    raw = card.text.encode("utf-16-le")
-    marked = [(e.type, raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")) for e in card.entities]
-    assert ("bold", "Фильм 0") in marked
+    # Позиция статьи: имя, метаданные (что это — первым, сразу дата премьеры), описание.
+    assert _card([("movie", item) for item in items]) == "🎬 Фильм 0\n\nФильм · в кино с 15 октября 2026\n\nОписание."
 
     # Сериалы — без даты выхода не попадают (без жанра или страны — попадают, если вышли на неделе).
     series_items = leisure_ui.week_items("series", leisure_hub.week_data("42", "series", day=monday))
-    tab = leisure_ui.premiere_card([("series", item) for item in series_items], 0, "s")
-    assert tab.text == "📺 Суд\n\nСериал · с 14 октября 2026 · драма · 🇺🇸 USA · HBO\n\nОписание."
-    raw = tab.text.encode("utf-16-le")
-    marked = [(e.type, raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")) for e in tab.entities]
-    assert ("bold", "Суд") in marked and ("text_link", "Суд") in marked  # имя — жирная ссылка
-    assert _labels(tab.reply_markup) == [["Отметить"], ["Найти другой сериал"], ["🎚️ Настроить досуг"],
-                                         ["⬅️ Назад", "#️⃣ Главная"]]  # одна — без стрелок; Сериалы — свой экран
+    assert _card([("series", item) for item in series_items]) == (
+        "📺 Суд\n\nСериал · с 14 октября 2026 · драма · 🇺🇸 USA · HBO\n\nОписание.")
 
-    album = leisure_ui.premiere_card([("music", {
+    album = _card([("music", {
         "title": "Blue Rev", "artist": "Alvvays", "date": "2026-10-16", "genre_label": "Инди", "country_label": "🇨🇦 CA",
         "url": "https://music.example/a", "about": "Мечтательный инди-поп.",
         "note": "Мечтательный инди-поп с шумными гитарами. Третий альбом группы. Лишнее третье предложение."})])
     # Сначала исполнитель; описание премьеры — не больше двух предложений.
-    assert album.text == ("🎧 Alvvays — «Blue Rev»\n\nМузыкальный альбом · 16 октября 2026 · Инди · 🇨🇦 CA\n\n"
+    assert album == ("🎧 Alvvays — «Blue Rev»\n\nМузыкальный альбом · 16 октября 2026 · Инди · 🇨🇦 CA\n\n"
                           "Мечтательный инди-поп с шумными гитарами. Третий альбом группы.")
-    empty = leisure_ui.premiere_card([])
-    assert empty.text == "🎬 Премьеры недели\n\nПремьер на эту неделю пока нет."
-    assert _callbacks(empty.reply_markup) == ["movie_reco", "movie_favorites", "m_leisure",
-                                              "m_menu"]  # раздел и настройки — и без премьер
-    assert leisure_ui.premiere_card([], 0, "s").text.startswith("📺 Сериалы недели")
 
 
 def test_premieres_feed_mixes_five_best_of_each_kind_newest_first(monkeypatch):
@@ -184,21 +165,6 @@ def test_premieres_feed_mixes_five_best_of_each_kind_newest_first(monkeypatch):
     assert days[len(released):] == sorted(days[len(released):])
     assert dict((item.get("title"), item["note"]) for _kind, item in feed)["Фильм 4"] == "Описание премьеры."
 
-
-def test_premiere_flip_replaces_photo_in_place(monkeypatch):
-    import leisure_hub
-    films = [("Пн", {"title": "A", "poster": "a.jpg", "overview": "Первый.", "note": "Первый."}),
-             ("Вт", {"title": "B", "poster": "b.jpg", "overview": "Второй.", "note": "Второй."})]
-    monkeypatch.setattr(leisure_hub, "premieres_feed", lambda *_a: [("movie", item) for _day, item in films])
-    edited = []
-
-    class Query:
-        async def edit_message_media(self, **kwargs):
-            edited.append(kwargs)
-
-    asyncio.run(leisure_hub.send_week_premieres(object(), "42", "3", q=Query()))
-
-    assert edited[0]["media"].media == "b.jpg" and "Второй." in edited[0]["media"].caption  # 3 % 2 → вторая
 
 def test_music_week_is_fixed_from_friday_to_thursday(monkeypatch):
     import leisure_hub
@@ -267,7 +233,7 @@ def test_concerts_screen_is_a_carousel_of_cards(monkeypatch):
     assert "Placebo" in shown[0].text and "твой артист" in shown[0].text and "Muse" not in shown[0].text
     skip, *rest = _callbacks(shown[0].reply_markup)
     assert re.fullmatch(r"lz_cskip_0_r[0-9a-f]{8}", skip)  # «Пропустить» несёт ключ концерта, а не только позицию
-    assert rest == ["lz_conc_1", "noop", "lz_conc_1", "a_concerts_find", "lz_prem_music", "m_menu"]
+    assert rest == ["lz_conc_1", "noop", "lz_conc_1", "a_concerts_find", "m_leisure", "m_menu"]
     assert "Muse" in shown[1].text  # листание — следующая карточка
     for data in ("lz_concerts", "lz_conc_3"):
         assert routing.resolve_callback_handler(data)["handled"]
@@ -323,17 +289,14 @@ def test_premieres_and_library_submenus():
     assert _callbacks(library.reply_markup) == ["movie_favorites", "artist_favorites", "lz_rt", "m_leisure", "m_menu"]
     assert library.text.startswith("🎚️ Настроить досуг\n\nМоя фильмотека: любимые фильмы и сериалы")
     # Настройки — в своих разделах: «Назад» из Моего кино и Моих артистов — в Кино и Музыку.
-    assert cleanup.COLLECTIONS["cinema_favorites"]["back"] == "lz_prem_movie"
-    assert cleanup.COLLECTIONS["music_favorite_artists"]["back"] == "lz_prem_music"
+    assert cleanup.COLLECTIONS["cinema_favorites"]["back"] == "movie_reco"
+    assert cleanup.COLLECTIONS["music_favorite_artists"]["back"] == "lz_concerts"
     assert _callbacks(leisure_ui.leisure_hub_kb())[-2:] == ["lz_settings", "m_menu"]  # «Настроить досуг» над «Главной»
-    music = leisure_ui.premiere_card([("music", {"title": "SUIATSU", "artist": "Stray Kids"})], 0, "m")
-    assert "artist_favorites" in _callbacks(music.reply_markup)
 
 
 def test_every_hub_and_submenu_button_has_a_route():
     markups = (
         leisure_ui.leisure_hub_kb(),
-        leisure_ui.premiere_card([("movie", {"title": "A"}), ("music", {"title": "B", "artist": "C"})]).reply_markup,
         leisure_ui.leisure_library_menu().reply_markup,
     )
     for data in {data for markup in markups for data in _callbacks(markup)}:
@@ -373,21 +336,25 @@ def _dispatch(monkeypatch, data, module, name):
 
 @pytest.mark.parametrize("data, module, name", [
     ("m_leisure", leisure_hub, "send_hub"),
-    ("lz_prem", leisure_hub, "send_week_premieres"),
+    ("lz_prem", leisure_movies, "send_current_movie"),  # ленты премьер нет: старые кнопки — подбор
     ("tv_reco", leisure_movies, "send_current_movie"),
     ("tv_next", leisure_movies, "send_recos"),
     ("tv_g_10765", leisure_movies, "send_movie_by_genre"),
     ("tv_no_0", leisure_movies, "movie_dislike"),
-    ("lz_prem_movie", leisure_hub, "send_week_premieres"),
+    ("lz_prem_movie", leisure_movies, "send_current_movie"),
+    ("lz_prem_k_3", leisure_movies, "send_current_movie"),
+    ("lz_prem_skip_s_1_rabc", leisure_movies, "send_current_movie"),
+    ("lz_prem_music", leisure_hub, "send_concerts"),
+    ("lz_prem_x_m_2", leisure_hub, "send_concerts"),
     ("lz_lib", leisure_hub, "send_library_menu"),
     ("movie_reco", leisure_movies, "send_current_movie"),
     ("movie_next", leisure_movies, "send_recos"),
-    # Старые кнопки подбора артиста дня из истории чата — экран «Музыка».
-    ("music_reco", leisure_hub, "send_week_premieres"),
-    ("music_next", leisure_hub, "send_week_premieres"),
-    ("listen_skip", leisure_hub, "send_week_premieres"),
-    ("music_g_indie", leisure_hub, "send_week_premieres"),
-    ("music_task_x", leisure_hub, "send_week_premieres"),
+    # Старые кнопки подбора артиста дня из истории чата — экран «Музыка» (концерты).
+    ("music_reco", leisure_hub, "send_concerts"),
+    ("music_next", leisure_hub, "send_concerts"),
+    ("listen_skip", leisure_hub, "send_concerts"),
+    ("music_g_indie", leisure_hub, "send_concerts"),
+    ("music_task_x", leisure_hub, "send_concerts"),
     # Старые кнопки игр из истории чата открывают хаб.
     ("vg_reco", leisure_hub, "send_hub"),
     ("vg_premieres", leisure_hub, "send_hub"),
@@ -501,35 +468,6 @@ def test_series_card_and_genre_menu_stay_in_series():
         assert routing.resolve_callback_handler(data)["handled"], data
 
 
-def test_premieres_open_waits_for_notes_and_fetches_country_in_background(monkeypatch):
-    import leisure_hub
-    calls, notes, shown = [], {}, []
-
-    def feed(_cid, _day=None, fetch=False):
-        calls.append(fetch)
-        return [("music", {"title": "Blue Rev", "artist": "Alvvays", "note": notes.get("blue rev", "")})]
-
-    async def describe(_feed):
-        notes["blue rev"] = "Мечтательный инди-поп."
-
-    async def show(_bot, _cid, msg, _image, _q=None):
-        shown.append(msg.text)
-
-    monkeypatch.setattr(leisure_hub, "premieres_feed", feed)
-    monkeypatch.setattr(leisure_hub, "describe_premieres", describe)
-    monkeypatch.setattr(leisure_hub, "_show_card", show)
-    monkeypatch.setattr(leisure_hub, "_refresh_favorite_releases", lambda _cid: None)
-
-    async def main():
-        await leisure_hub.send_week_premieres(None, "notes-42", "music")
-        for _ in range(5):
-            await asyncio.sleep(0.01)
-
-    asyncio.run(main())
-    assert shown[0].endswith("Мечтательный инди-поп.")  # открытие дождалось описания
-    assert calls == [False, False, True]  # открытие — из кэша, страна — догрузка в фоне
-
-
 def test_empty_hub_refreshes_day_cards_in_background_without_waiting(monkeypatch):
     import leisure_hub
     refreshed, shown = [], []
@@ -599,9 +537,7 @@ def test_without_film_series_is_main_and_premieres_button_is_first(monkeypatch):
 
     kb = leisure_ui.leisure_hub_kb()
     assert _labels(kb)[:5] == [["🎟️ Премьеры"], ["🎬 Фильмы"], ["📺 Сериалы"], ["🎧 Музыка"], ["📰 Статьи"]]  # в один столбец
-    assert [len(row) for row in leisure_ui.leisure_section_kb("kino").inline_keyboard][:3] == [1, 1, 1]
-    assert _callbacks(leisure_ui.leisure_section_kb("kino"))[:3] == ["lz_prem_movie", "movie_reco", "tv_reco"]
-    assert _callbacks(leisure_ui.leisure_section_kb("music"))[:2] == ["lz_prem_music", "lz_concerts"]
+    assert _callbacks(kb)[:4] == ["lz_article", "movie_reco", "tv_reco", "lz_concerts"]  # сразу подбор и концерты
     for old in ("lz_kb", "lz_kb_kino", "lz_kb_music", "lz_prem", "lz_concerts", "lz_holidays", "lz_ev_3",
                 "movie_reco", "tv_reco", "music_reco"):  # новые и старые кнопки — с обработчиком
         assert routing.resolve_callback_handler(old)["handled"]
@@ -627,7 +563,7 @@ def test_hub_open_reads_caches_without_network_or_ai(monkeypatch):
 
     text = bot.sent[0]["text"]
     assert text.startswith("🍿 Досуг · Нидерланды\n\n") and "Восставший" not in text  # фильм — кнопкой
-    assert _callbacks(bot.sent[0]["reply_markup"])[:2] == ["lz_article", "lz_prem_movie"]  # статья, Кино — сразу премьеры
+    assert _callbacks(bot.sent[0]["reply_markup"])[:2] == ["lz_article", "movie_reco"]  # статья, Фильмы — сразу подбор
 
 
 def test_runtime_label_and_weekday_limit():
@@ -815,10 +751,6 @@ def test_not_interested_hides_the_premiere_for_good(monkeypatch):
     import leisure_hub
     hidden = []
     monkeypatch.setattr("recommendation_stoplist.add", lambda cid, kind, value, reason: hidden.append((kind, value)))
-    leisure_hub.hide_premiere("42", "series", {"name": "Суд"})
-    leisure_hub.hide_premiere("42", "music", {"title": "Blue Rev", "artist": "Alvvays"})
-    assert hidden == [("movie", "Суд"), ("album", "Blue Rev")]
-
     day = datetime.now(config.TZ).date().isoformat()
     movies = [{"id": 1, "title": "Дюна", "overview": "О.", "date": day},
               {"id": 2, "title": "Майор Гром", "overview": "О.", "date": day}]
@@ -830,9 +762,8 @@ def test_not_interested_hides_the_premiere_for_good(monkeypatch):
 
 
 def test_single_premiere_says_it_is_a_single():
-    card = leisure_ui.premiere_card([("music", {"title": "Hit", "artist": "A", "genre_label": "сингл",
-                                                "date": "2026-11-27"})])
-    assert card.text.split("\n")[2] == "Сингл · 27 ноября 2026"
+    card = _card([("music", {"title": "Hit", "artist": "A", "genre_label": "сингл", "date": "2026-11-27"})])
+    assert card.split("\n")[2] == "Сингл · 27 ноября 2026"
 
 
 def test_holidays_tab_shows_month_of_holidays_and_events(monkeypatch):
@@ -881,7 +812,7 @@ def test_holidays_tab_shows_month_of_holidays_and_events(monkeypatch):
 
 def test_premiere_card_always_has_a_date_in_users_country_or_month_and_year():
     film = {"title": "Wicked", "date": "2026-11-28", "genres": "мюзикл", "overview": "О."}
-    assert leisure_ui.premiere_card([("movie", film)]).text.split("\n")[2] == "Фильм · в кино с 28 ноября 2026 · мюзикл"
+    assert _card([("movie", film)]).split("\n")[2] == "Фильм · в кино с 28 ноября 2026 · мюзикл"
     assert leisure_ui.premiere_date("series", {"release_date": "2026-12"}) == "с декабря 2026"  # дня нет — месяц и год
     assert leisure_ui.premiere_date("music", {"date": "2027"}) == "2027 год"
     assert leisure_ui.premiere_date("series", {}) == "дата пока неизвестна"
@@ -895,33 +826,6 @@ def test_movie_premiere_of_the_day_is_only_a_really_new_release():
     assert not leisure_hub.is_new_release({"date": "2026-11-25", "first_release": "2019-12-04"})
     assert not leisure_hub.is_new_release({"date": "2026-11-25", "first_release": "2025-09-01"})
     assert leisure_hub.is_new_release({"date": "2026-11-25"})  # старый кэш без поля — по дате проката
-
-
-def test_movie_premieres_and_music_releases_are_separate_screens(monkeypatch):
-    feed = [("movie", {"title": "Wicked", "date": "2026-11-25"}), ("music", {"title": "SUIATSU", "artist": "Stray Kids"}),
-            ("series", {"name": "Нили", "release_date": "2026-11-26"})]
-    shown = []
-    monkeypatch.setattr(leisure_hub, "premieres_feed", lambda *_a, **_k: list(feed))
-    monkeypatch.setattr(leisure_hub, "describe_premieres", lambda _feed: asyncio.sleep(0))
-    monkeypatch.setattr(leisure_hub, "_refresh_favorite_releases", lambda _cid: None)
-
-    async def show(_bot, _cid, msg, _image, _q=None):
-        shown.append(msg)
-
-    async def no_image(*_a):
-        return ""
-
-    monkeypatch.setattr(leisure_hub, "_show_card", show)
-    monkeypatch.setattr(leisure_hub, "_premiere_image", no_image)
-    for arg in ("movie", "series", "music"):
-        asyncio.run(leisure_hub.send_week_premieres(None, "42", arg))
-    films, series, music = (msg.text for msg in shown)
-    assert "Wicked" in films and "Нили" not in films and "SUIATSU" not in films  # Фильмы — только фильмы
-    assert "Нили" in series and "Wicked" not in series  # Сериалы — свой экран
-    assert "SUIATSU" in music and "Wicked" not in music
-    assert "lz_prem_x_m_0" not in _callbacks(shown[2].reply_markup)  # «Пропустить» под премьерой нет
-    assert leisure_hub._premiere_section("3") == ("k", "3", "")  # старые кнопки из истории — Кино
-    assert leisure_hub._premiere_section("x_m_2") == ("m", "2", "x")
 
 
 def test_month_concert_cards_put_my_artists_first(monkeypatch):
@@ -1006,25 +910,11 @@ def test_old_concert_genre_buttons_still_filter_the_carousel(monkeypatch):
     assert routing.resolve_callback_handler("lz_conc_g")["handled"]
 
 
-def test_empty_series_list_is_not_kept_for_a_week_and_screen_fetches_it(monkeypatch):
+def test_empty_series_list_is_not_kept_for_a_week(monkeypatch):
     from datetime import date
     profile = {"hub_series": {"v": leisure_hub._SERIES_VERSION, "date": "2026-11-28", "items": []}}
     monkeypatch.setattr(leisure_hub.store, "get_profile", lambda _cid: profile)
     assert leisure_hub._cached_series("42", date(2026, 11, 29)) is None  # пустота — не кэш, собрать снова
-    warmed, shown = [], []
-
-    async def warm(cid):
-        warmed.append(cid)
-
-    async def show(_bot, _cid, msg, _image, _q=None):
-        shown.append(msg)
-
-    monkeypatch.setattr(leisure_hub, "_warm_series", warm)
-    monkeypatch.setattr(leisure_hub, "premieres_feed", lambda *_a, **_k: [])
-    monkeypatch.setattr(leisure_hub, "_show_card", show)
-    monkeypatch.setattr(leisure_hub, "_refresh_favorite_releases", lambda _cid: None)
-    asyncio.run(leisure_hub.send_week_premieres(None, "42", "series"))
-    assert warmed == ["42"] and shown  # открытие пустых «Сериалов» само запускает сбор
 
 
 def test_hub_collects_a_missing_section_instead_of_showing_it_empty(monkeypatch):
@@ -1134,33 +1024,6 @@ def test_failed_attempts_are_not_repeated_on_every_open(monkeypatch):
     assert local_events._paused("k") and not local_events._paused("other")
 
 
-def test_premiere_countries_are_fetched_in_background_once_a_day_per_chat(monkeypatch):
-    feed = [("movie", {"title": "Wicked", "date": "2026-11-25"})]
-    started = []
-    monkeypatch.setattr(leisure_hub, "_COUNTRIES_RUN", {})
-    monkeypatch.setattr(leisure_hub, "premieres_feed", lambda *_a, **_k: list(feed))
-    monkeypatch.setattr(leisure_hub, "describe_premieres", lambda _feed: asyncio.sleep(0))
-    monkeypatch.setattr(leisure_hub, "_refresh_favorite_releases", lambda _cid: None)
-
-    def background(coro, name):
-        coro.close()
-        started.append(name)
-
-    async def show(*_a, **_k):
-        return None
-
-    async def no_image(*_a):
-        return ""
-
-    monkeypatch.setattr(leisure_hub.util, "background", background)
-    monkeypatch.setattr(leisure_hub, "_show_card", show)
-    monkeypatch.setattr(leisure_hub, "_premiere_image", no_image)
-    for arg in ("movie", "k_1", "movie"):
-        asyncio.run(leisure_hub.send_week_premieres(None, "42", arg))
-    assert started.count("premiere countries") == 1
-
-
-
 def test_premieres_keep_a_series_of_the_week_without_genre_or_country(monkeypatch):
     import leisure_hub
     from datetime import date
@@ -1251,7 +1114,7 @@ def test_foreign_premiere_gets_russian_title_and_never_an_empty_description(monk
     film = {"id": 9, "title": "Dolazi mali sivi vuk", "genres": ["documentary"], "country_label": "🇭🇷 HR",
             "date": "2026-12-03", "overview": ""}
     # Описания ещё нет — карточка не пустая: строка по жанру, название — оригинал.
-    card = leisure_ui.premiere_card([("movie", film)], 0).text
+    card = _card([("movie", film)])
     assert card.startswith("🎬 Dolazi mali sivi vuk") and card.endswith("Документальный фильм.")
     # ИИ дал описание и русское название — «Русское (оригинал)».
     saved = {}
@@ -1272,7 +1135,7 @@ def test_foreign_premiere_gets_russian_title_and_never_an_empty_description(monk
     key = leisure_hub._premiere_key("movie", film)
     assert saved[key]["title"] == "Идёт серенький волчок" and "title_ru" in prompts[0]
     named = {**film, "title_ru": leisure_hub._premiere_titles()[key], "note": saved[key]["value"]}
-    card = leisure_ui.premiere_card([("movie", named)], 0).text
+    card = _card([("movie", named)])
     assert card.startswith("🎬 Идёт серенький волчок (Dolazi mali sivi vuk)") and "Хорватский документальный" in card
     # Старое описание без русского названия у фильма не по-русски — спросить снова.
     saved[key] = {"ts": leisure_hub.time.time(), "value": "Старое описание."}
@@ -1283,7 +1146,7 @@ def test_foreign_premiere_gets_russian_title_and_never_an_empty_description(monk
 
 def test_premiere_title_always_starts_with_a_capital():
     film = {"title": "поезд", "genres": ["action"], "date": "2026-12-04", "overview": "Боевик в поезде."}
-    assert leisure_ui.premiere_card([("movie", film)], 0).text.startswith("🎬 Поезд\n")
+    assert _card([("movie", film)]).startswith("🎬 Поезд\n")
     foreign = {"title": "dolazi mali sivi vuk", "title_ru": "идёт серенький волчок", "date": "2026-12-03"}
     assert leisure_ui.premiere_name(foreign, "movie") == "Идёт серенький волчок (Dolazi mali sivi vuk)"
     assert leisure_ui.today_week_premiere("movie", film)["name"] == "Поезд"

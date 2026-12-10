@@ -488,10 +488,6 @@ def _pools(cid, today, fetch=False, *, music=False) -> dict:
     return pools
 
 
-# Вид премьеры → тип стоп-листа (фильмы и сериалы — «movie», альбомы — «album»).
-_PREMIERE_STOP = {"movie": "movie", "series": "movie", "music": "album"}
-
-
 def _identity(value) -> str:
     return " ".join(str(value or "").casefold().split())
 
@@ -506,35 +502,6 @@ def _hidden(cid, stop_kind) -> set:
         out.add(_identity(re.sub(r"\s*\(\s*\d{4}\s*\)\s*$", "", str(value or ""))))
     out.discard("")
     return out
-
-
-def _keep_premiere(cid, kind, item, how):
-    """Премьера фильма или сериала — в «Мою фильмотеку» (how="love") или в «Смотрел» ("seen"), без дублей; релиз
-    музыки (love) — его артист в «Мою музыку». «Не рекомендовать» сюда не ходит: только стоп-лист."""
-    from leisure_collection import movie_title_for_lookup
-    if kind == "music":
-        artist = str(item.get("artist") or "").strip()
-        if how == "love" and artist:
-            import leisure_music
-            leisure_music._add_unique(config.FAVORITE_ARTISTS_KEY, cid, artist)
-        return
-    title = " ".join(str((item.get("name") if kind == "series" else item.get("title")) or item.get("name") or "")
-                     .split())
-    if not title or kind not in ("movie", "series"):
-        return
-    key = config.FAVORITE_MOVIES_KEY if how == "love" else config.MOVIE_SEEN_KEY
-    have = {movie_title_for_lookup(str(value.get("value") if isinstance(value, dict) else value)).casefold()
-            for value in store.get_list(key, cid)}
-    if movie_title_for_lookup(title).casefold() not in have:
-        store.add_to_list(key, cid, title)
-
-
-def hide_premiere(cid, kind, item):
-    """«Пропустить» под премьерой: в стоп-лист навсегда — по названию."""
-    import recommendation_stoplist
-    title = item.get("name") if kind == "series" else item.get("title")
-    if str(title or "").strip():
-        recommendation_stoplist.add(cid, _PREMIERE_STOP.get(kind, "movie"), title, "hidden")
 
 
 def _with_labels(data, fetch=False) -> dict:
@@ -1201,7 +1168,7 @@ async def send_concerts(bot, cid, arg="", q=None):
     prefix = f"lz_conc_g{genre_number}_" if filtered else "lz_conc_"
     msg = leisure_ui.event_card(cards, index, prefix=prefix, empty=empty, skip=True,
                                 skip_prefix=f"lz_conc_x_g{genre_number}_" if filtered else "",
-                                extra=[("🎚️ Настроить афишу", "a_concerts_find")], back="lz_prem_music",
+                                extra=[("🎚️ Настроить афишу", "a_concerts_find")], back="m_leisure",
                                 skip_ref=leisure_ui.card_ref(leisure_concerts.concert_key(cards[index])) if cards else "")
     if pick and genres:  # старая «По жанру» из истории чата: та же карточка, кнопки — жанры афиши
         msg = replace(msg, reply_markup=leisure_ui.concert_genres_kb(genres))
@@ -1257,112 +1224,7 @@ async def send_holidays(bot, cid, q=None):
     await _show(bot, cid, replace(msg, reply_markup=InlineKeyboardMarkup([nav_row("m_leisure")])), q)
 
 
-_PREMIERE_NOTES_WAIT = 10  # описания ленты при открытии ждём не дольше; не успели — дописываются в фоне
-_COUNTRIES_RUN = {}  # чат → день фоновой сборки стран премьер (premieres_feed fetch=True)
-_NOTES_TASKS = {}  # запрос описаний чата уже идёт: листание не плодит запросы к AI
-
-
-# Фильмы, Сериалы (премьеры и новые сезоны) и Музыка (релизы) — отдельные экраны.
-_SERIES_WAIT = 25  # открытие «Сериалов» без списка недели ждёт сбора не дольше
-PREMIERE_SECTIONS = {"k": ("movie",), "s": ("series",), "m": ("music",)}
-
-
-def _premiere_section(arg) -> tuple:
-    """lz_prem_* → (раздел, номер, пропустить): «movie» / «k_3» — Фильмы, «series» / «s_3» — Сериалы, «music» /
-    «m_3» — Музыка, «x_k_3» — «Пропустить»; старые «3», «x_3» и голая lz_prem — Фильмы."""
-    skip = next((mark for mark in ("x_", "love_", "seen_") if arg.startswith(mark)), "")
-    arg = arg[len(skip):]
-    skip = skip.rstrip("_")  # "x" — пропустить, "love" — в фильмотеку, "seen" — уже видел
-    head, _sep, rest = arg.partition("_")
-    if head in PREMIERE_SECTIONS:
-        return head, rest, skip
-    if head in ("music", "series"):
-        return {"music": "m", "series": "s"}[head], "", skip
-    return "k", arg if arg.isdigit() else "", skip
-
-
-async def send_week_premieres(bot, cid, arg="", q=None):
-    """Премьеры — два отдельных экрана: Кино (фильмы и сериалы, lz_prem_movie, листание lz_prem_k_<n>) и Музыка
-    (релизы, lz_prem_music, lz_prem_m_<n>); музыка не попадает в кино и наоборот. Карточка с постером или
-    обложкой, ← n/N → по кругу внутри раздела в том же сообщении."""
-    section, number, skip = _premiere_section(arg)
-    kinds = PREMIERE_SECTIONS[section]
-
-    async def load():
-        full = await asyncio.to_thread(premieres_feed, cid)
-        return full, [entry for entry in full if entry[0] in kinds]
-
-    full, feed = await load()
-    if not feed and section == "s":  # сериалов недели ещё нет (прогрев не успел или не удался) — собираем сейчас
-        try:
-            await asyncio.wait_for(_warm_series(cid), _SERIES_WAIT)
-            full, feed = await load()
-        except Exception:
-            _log.warning("series premieres: refresh on open failed cid=%s", cid, exc_info=True)
-    number, ref = leisure_ui.split_ref(number)
-    if skip and feed and number.isdigit():  # «Пропустить»: премьера уходит навсегда, на её месте — следующая
-        # Премьера — по ключу кнопки, а не по позиции: лента могла сдвинуться. Нет такой (или старая кнопка без
-        # ключа) — ничего не меняем: подсказка и актуальная лента.
-        position = next((i for i, (kind, item) in enumerate(feed)
-                         if ref and leisure_ui.card_ref(_premiere_key(kind, item)) == ref), None)
-        if position is None:
-            import ack
-            await ack.notice(bot, cid, "Лента премьер обновилась — вот актуальная.")
-        else:
-            kind, item = feed[position]
-            if skip == "love":  # «Добавить в фильмотеку»; «Не рекомендовать» — только стоп-лист
-                await asyncio.to_thread(_keep_premiere, cid, kind, item, skip)
-            await asyncio.to_thread(hide_premiere, cid, kind, item)
-            number = str(position)
-            full, feed = await load()
-    if any(not item.get("note") for _kind, item in full):
-        task = _NOTES_TASKS.get(str(cid))
-        if task is None or task.done():
-            task = _NOTES_TASKS[str(cid)] = util.background(describe_premieres(full), "premiere notes")
-        if not number.isdigit():  # открытие ленты ждёт описания; листание — нет
-            try:
-                await asyncio.wait_for(asyncio.shield(task), _PREMIERE_NOTES_WAIT)
-                full, feed = await load()
-            except Exception:
-                _log.info("premieres: notes not ready cid=%s", cid)
-    index = int(number) % len(feed) if feed and number.isdigit() else 0
-    kind, item = feed[index] if feed else ("", {})
-    if kind in ("movie", "series") and not item.get("trailer_url") and item.get("id"):
-        item = {**item, "trailer_url": await _premiere_trailer(kind, item)}
-        feed[index] = (kind, item)
-    image = await _premiere_image(kind, item) if feed else ""
-    ref = leisure_ui.card_ref(_premiere_key(kind, item)) if feed else ""
-    await _show_card(bot, cid, leisure_ui.premiere_card(feed, index, section, ref), image, q)
-    today = datetime.now(config.TZ).date().isoformat()
-    if any(not item.get("country_label") for _kind, item in full) and _COUNTRIES_RUN.get(str(cid)) != today:
-        _COUNTRIES_RUN[str(cid)] = today  # страна — в фоне, к следующему открытию; раз в день, а не на каждое листание
-        util.background(asyncio.to_thread(premieres_feed, cid, None, True), "premiere countries")
-    _refresh_favorite_releases(cid)  # релизы любимых сегодня ещё не проверялись — в фоне, к следующему открытию
-
-
-async def _premiere_trailer(kind, item) -> str:
-    """YouTube-трейлер премьеры из TMDb (кэш неделю); не успели — поиск трейлера на YouTube в ссылке."""
-    import tmdb
-    try:
-        return str(await asyncio.wait_for(asyncio.to_thread(
-            tmdb.trailer_url, item["id"], "tv" if kind == "series" else "movie"), 4.0) or "")
-    except Exception:
-        _log.debug("premieres: trailer unavailable", exc_info=True)
-        return ""
-
-
-async def _premiere_image(kind, item) -> str:
-    """Постер фильма или сериала, обложка альбома."""
-    image = str(item.get("cover" if kind == "music" else "poster") or "").strip()
-    if image or kind != "series" or not item.get("id"):
-        return image
-    import tmdb  # список недели, собранный до сохранения постеров, — постер сезона из TMDb
-    try:
-        return str(await asyncio.wait_for(asyncio.to_thread(
-            tmdb.card_image, item["id"], "tv", item.get("season_number") or None), 4.0) or "").strip()
-    except Exception:
-        _log.debug("premieres: series poster unavailable", exc_info=True)
-        return ""
+_NOTES_TASKS = {}  # запрос описаний чата уже идёт: повторное открытие не плодит запросы к AI
 
 
 async def _show_card(bot, cid, msg, image, q=None):
