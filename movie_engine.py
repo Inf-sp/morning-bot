@@ -270,5 +270,8 @@ def recommend(cid, prefs=None, limit=10, relaxed=False, allow_shown=False):
         return [], taste
     only = (prefs or {}).get("only")  # «Фильмы» / «Сериалы»: ступень качества — среди своего типа
     pool = {key: c for key, c in pool.items() if not only or (c.get("kind") or "movie") == only}
+    wanted = set((prefs or {}).get("genre_ids") or [])  # любимые жанры — строгий фильтр (хотя бы один)
+    if wanted:
+        pool = {key: c for key, c in pool.items() if wanted & set(c.get("genre_ids") or [])}
     filtered = filter_candidates(cid, pool, float((prefs or {}).get("min_rating") or 0), relaxed, allow_shown)
     return rank(filtered, taste, prefs)[:limit], taste

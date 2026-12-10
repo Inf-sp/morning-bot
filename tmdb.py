@@ -560,13 +560,13 @@ def trailer_url(tmdb_id, kind="movie"):
 
 
 def discover(kind, genre_ids=None, min_rating=None, year_gte=None, year_lte=None, region=None,
-             keywords=None, sort_by="popularity.desc", page=1):
-    """Подбор кандидатов по жанру/фильтрам/настроению."""
+             keywords=None, sort_by="popularity.desc", page=1, any_genre=False):
+    """Подбор кандидатов по жанру/фильтрам/настроению. any_genre — хотя бы один из жанров (OR), иначе все сразу."""
     if not config.TMDB_API_KEY or kind not in ("movie", "tv"):
         return []
     params = {"sort_by": sort_by, "page": page, "vote_count.gte": 50}
     if genre_ids:
-        params["with_genres"] = ",".join(str(g) for g in genre_ids)
+        params["with_genres"] = ("|" if any_genre else ",").join(str(g) for g in genre_ids)
     if min_rating:
         params["vote_average.gte"] = min_rating
     if keywords:

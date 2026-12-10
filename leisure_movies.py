@@ -368,58 +368,17 @@ async def delete_favorite_movie(bot, cid, token, short_id, genre_index=None, pag
     await send_favorite_movies(bot, cid, q=q)
 
 
-def _movie_kb(i, category=None, kind="movie"):
-    """Клавиатура карточки кино с быстрым подбором по жанру.
-
-    category используется только для контекста подбора; kind="tv" — карточка «Сериалов» (tv_*).
-    """
-    prefix = "tv" if kind == "tv" else "movie"
-    rows = [
-        # «Отметить фильм / сериал» (прежнее «Пропустить») — первой, стандартного цвета: меняет кнопки под карточкой на «Добавить в фильмотеку / Не рекомендовать».
-        [InlineKeyboardButton("Отметить", callback_data=f"{prefix}_skip_{i}")],
-        # «По жанру» меняет кнопки под карточкой на выбор жанра (*_pick_*).
-        [InlineKeyboardButton("Выбрать жанр", callback_data=f"{prefix}_pick_{i}")],
-    ]  # «Настроить» на карточке нет — фильмотека настраивается в разделах Фильмы и Сериалы
-    rows.append(nav_row("m_leisure"))  # Фильмы и Сериалы открывают сразу эту карточку — «Назад» в Досуг
-    return InlineKeyboardMarkup(rows)
-
-
-def _movie_skip_kb(i, kind="movie"):
-    """После «Пропустить»: «Не рекомендовать» (красная) и «Добавить в фильмотеку» — каждая сразу открывает следующий фильм;
-    «Назад» — прежние кнопки."""
+def _movie_kb(i, kind="movie"):
+    """Кнопки карточки подбора: «Добавить в фильмотеку» и «Не рекомендовать» — сразу под карточкой, каждая открывает
+    следующий вариант; kind="tv" — карточка «Сериалов» (tv_*). Жанры — в «Моя фильмотека → Выбрать предпочтения»."""
     prefix = "tv" if kind == "tv" else "movie"
     return InlineKeyboardMarkup([
-        # «Не рекомендовать» — красная по просьбе владельца (явный style: место не меняется): в стоп-лист.
-        [InlineKeyboardButton("Не рекомендовать", callback_data=f"{prefix}_seen_{i}", api_kwargs={"style": "danger"})],
         [InlineKeyboardButton("✅ Добавить в фильмотеку", callback_data=f"{prefix}_love_{i}")],
-        [InlineKeyboardButton("⬅️ Назад", callback_data=f"{prefix}_card_{i}")],
+        # «Не рекомендовать» — красная по просьбе владельца (явный style): в стоп-лист.
+        [InlineKeyboardButton("Не рекомендовать", callback_data=f"{prefix}_seen_{i}", api_kwargs={"style": "danger"})],
+        nav_row("m_leisure"),  # Фильмы и Сериалы открывают сразу эту карточку — «Назад» в Досуг
     ])
 
-
-# Популярные жанры для быстрого меню «Выбрать жанр»; «Анимация» — аниме и мультфильмы.
-_GENRE_MENU = [
-    ("Комедия", 35), ("Ужасы", 27),
-    ("Фантастика", 878), ("Триллер", 53),
-    ("Романтика", 10749), ("Драма", 18),
-    ("Анимация", _ANIMATION_GENRE_ID),
-]
-# У сериалов в TMDb свои жанры: ужасов, триллеров и мелодрам нет, фантастика — 10765.
-_TV_GENRE_MENU = [
-    ("Комедия", 35), ("Драма", 18),
-    ("Фантастика", 10765), ("Детектив", 9648),
-    ("Криминал", 80), ("Боевик", 10759),
-    ("Анимация", _ANIMATION_GENRE_ID),
-]
-
-def _movie_genre_menu_kb(back="m_leisure", kind="movie"):
-    """Выбор после «Выбрать жанр»: жанры (стандартные, без цвета)."""
-    if kind == "tv":
-        rows = [[InlineKeyboardButton(label, callback_data=f"tv_g_{gid}")] for label, gid in _TV_GENRE_MENU]
-        rows.append(nav_row(back))
-        return InlineKeyboardMarkup(rows)
-    rows = [[InlineKeyboardButton(label, callback_data=f"movie_g_{gid}")] for label, gid in _GENRE_MENU]
-    rows.append(nav_row(back))
-    return InlineKeyboardMarkup(rows)
 
 MIN_TMDB_RATING = 7.0
 _DISCOVER_PAGES = 8
@@ -535,7 +494,7 @@ def card_title(cid, ref):
     return ((store._load(config.MOVIE_CARD_REFS_KEY) or {}).get(str(cid)) or {}).get(str(ref))
 
 
-async def _send_movie_card(bot, cid, it, _index=None, tm="__lookup__", category=None, status=None, kind="movie"):
+async def _send_movie_card(bot, cid, it, _index=None, tm="__lookup__", status=None, kind="movie"):
     """_index — позиция в сессии подбора; в кнопки идёт ключ фильма (movie_ref)."""
     it = it if isinstance(it, dict) else {"title": str(it)}
     if tm == "__lookup__":
@@ -575,7 +534,7 @@ async def _send_movie_card(bot, cid, it, _index=None, tm="__lookup__", category=
         _remember_ref(cid, ref, _display_title(it, tm))
     except Exception:
         _log.warning("movie card ref not saved cid=%s", cid, exc_info=True)
-    kb = _movie_kb(ref, category=category, kind=kind)
+    kb = _movie_kb(ref, kind=kind)
     if tm and tm.get("poster"):
         try:
             await bot.send_photo(chat_id=cid, photo=tm["poster"], caption=msg.text, caption_entities=msg.entities, reply_markup=kb)
@@ -652,8 +611,8 @@ async def get_current_movie(cid, kind="movie"):
         for candidate_kind in requested_kinds:
             try:
                 candidates = await asyncio.to_thread(
-                    tmdb.discover, candidate_kind, None,
-                    max(MIN_TMDB_RATING, float(prefs.get("min_rating") or MIN_TMDB_RATING)), 2000)
+                    tmdb.discover, candidate_kind, prefs.get("genre_ids") or None,
+                    max(MIN_TMDB_RATING, float(prefs.get("min_rating") or MIN_TMDB_RATING)), 2000, any_genre=True)
             except Exception as error:
                 _log.info("movie home TMDb unavailable: %s", type(error).__name__)
                 candidates = []
@@ -674,7 +633,7 @@ async def get_current_movie(cid, kind="movie"):
         it, tm = await _tmdb_engine_pick(cid, prefs)
         if it is None:
             it, tm = await _llm_movie_pick(cid, _movie_used(cid))
-    if not it or not _of_kind(tm, kind):
+    if not it or not _of_kind(tm, kind) or not genre_ok(tm, prefs):  # любимые жанры — строгий фильтр
         return None, None
     tm = await _with_details(tm)  # длительность и студия — для строки «Досуга на сегодня»
     if tm.get("id") and not tm.get("trailer_url"):  # ссылка в «Досуге на сегодня» — трейлер на YouTube
@@ -737,8 +696,8 @@ async def _discover_movie_pick(cid, prefs, region=None):
         for page in range(1, _DISCOVER_PAGES + 1):
             try:
                 items = await asyncio.to_thread(
-                    tmdb.discover, candidate_kind, None, min_rating, 2000, page=page,
-                    **({"region": region} if region else {}))
+                    tmdb.discover, candidate_kind, prefs.get("genre_ids") or None, min_rating, 2000, page=page,
+                    any_genre=True, **({"region": region} if region else {}))
             except Exception:
                 items = []
             if not items:
@@ -746,7 +705,8 @@ async def _discover_movie_pick(cid, prefs, region=None):
             items = [movie for movie in items
                      if int(movie.get("vote_count") or 0) >= movie_engine.MIN_VOTE_COUNT
                      and movie_engine._norm(movie.get("name")) not in hard_excluded
-                     and countries.allowed(movie, off)]  # выключенный регион — строгий фильтр
+                     and countries.allowed(movie, off)  # выключенный регион — строгий фильтр
+                     and genre_ok(movie, prefs)]  # и любимые жанры
             fresh = movie_engine.top_quality([movie for movie in items
                                               if movie_engine._norm(movie.get("name")) not in excluded], min_rating)
             if fresh:
@@ -793,6 +753,8 @@ async def send_recos(bot, cid, kind, status=None):
         await _inclusive_movie_pick(cid, prefs)
         if inclusive_recommendations.is_due(cid, "movie") else None
     )
+    if inclusive_pick and not genre_ok(inclusive_pick[1], prefs):  # любимые жанры — строгий фильтр
+        inclusive_pick = None
     # Даже без любимых открытие раздела должно дать современную качественную
     # рекомендацию; вкус начнёт уточняться после первых отметок в любимом.
     # Явный запрос всегда получает новый вариант, а не утреннюю карточку из кэша.
@@ -816,6 +778,8 @@ async def send_recos(bot, cid, kind, status=None):
         it, tm = await _llm_movie_pick(cid, _movie_used(cid))
         if it and not tm:
             tm = await _lookup_movie_tm(it)
+    if it and not genre_ok(tm, prefs):  # ЛГБТ-подборка, страна поездки и резерв AI не знают о любимых жанрах
+        it, tm = None, None
     # Без данных TMDb карточка выходит пустой («Название» + сырой hook) — не показываем;
     # чужой тип (сериал в «Фильмах») — тоже.
     if it and tm:
@@ -872,8 +836,8 @@ async def _deliver_later(bot, cid, kind, status=None):
         if it and tm:
             await send_current_movie(bot, cid, kind=kind)
         else:
-            await bot.send_message(chat_id=cid, text="Не удалось подобрать. Попробуй ещё раз.",
-                                   reply_markup=_movie_home_only_kb())
+            import movie_recommendation
+            await movie_recommendation.send_nothing_found(bot, cid, kind)
 
     _LATER_TASKS[key] = util.background(finish(), "movie pick later")
 
@@ -905,6 +869,7 @@ from movie_recommendation import (  # noqa: E402 — movie_recommendation uses n
     _PREF_RATING,
     _movie_prefs,
     _kind_prefs,
+    genre_ok,
     _rec_key,
     _of_kind,
     fits_runtime,
@@ -918,17 +883,9 @@ from movie_recommendation import (  # noqa: E402 — movie_recommendation uses n
     _llm_movie_pick,
     movie_dislike,
     _advance_movie,
-    _advance_in_category,
-    send_movie_genre_menu,
-    _show_menu_over_card,
     _movie_prefs_kb,
     send_movie_prefs,
     toggle_movie_pref,
-    _genre_label,
-    send_movie_by_genre,
-    _show_discovered,
-    _passes_genre_gate,
-    _discover_pick,
     movie_love,
     movie_seen,
 )

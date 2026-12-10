@@ -11,13 +11,11 @@ def _rows(markup):
             for row in telegram_runtime._enhance_markup(markup)["inline_keyboard"]]
 
 
-def test_skip_is_red_on_top_and_opens_reasons():
-    card = _rows(leisure_movies._movie_kb(2))
-    assert card[0] == [("Отметить", None, "movie_skip_2")]  # стандартного цвета
-    reasons = _rows(leisure_movies._movie_skip_kb(2, kind="tv"))
-    assert [row[0][:2] for row in reasons] == [("Добавить в фильмотеку", "success"), ("Не рекомендовать", "danger"),
-                                               ("Назад", "primary")]
-    assert [row[0][2] for row in reasons] == ["tv_love_2", "tv_seen_2", "tv_card_2"]
+def test_add_and_do_not_recommend_are_right_under_the_card():
+    card = _rows(leisure_movies._movie_kb(2, kind="tv"))  # без промежуточного «Отметить»
+    assert [row[0] for row in card[:2]] == [("Добавить в фильмотеку", "success", "tv_love_2"),
+                                            ("Не рекомендовать", "danger", "tv_seen_2")]
+    assert all(b[0] not in ("Отметить", "Выбрать жанр") for row in card for b in row)
 
 
 def test_do_not_recommend_goes_to_stoplist_and_opens_next(monkeypatch):
@@ -85,7 +83,7 @@ def test_card_buttons_carry_the_movie_key_and_survive_a_restart(monkeypatch):
                                                 tm={"name": "Dune", "year": "2021", "kind": "movie"}))
     ref = leisure_movies.movie_ref({"title": "Dune"}, {"name": "Dune", "year": "2021"})
     buttons = [b.callback_data for row in sent[0]["reply_markup"].inline_keyboard for b in row]
-    assert f"movie_skip_{ref}" in buttons and "movie_skip_3" not in buttons
+    assert f"movie_love_{ref}" in buttons and f"movie_seen_{ref}" in buttons and "movie_love_3" not in buttons
     assert leisure_movies.card_title("43", ref) == "Dune (2021)"  # из базы, не из памяти процесса
     assert leisure_movies.movie_ref({}, {"id": 438631}) == "k438631"
 

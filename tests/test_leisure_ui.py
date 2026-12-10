@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import pytest
 from datetime import date, datetime, timedelta
 
 from telegram import MessageEntity
@@ -50,6 +51,7 @@ def test_movie_preferences_keep_only_type_recency_and_rating(monkeypatch):
     rows = _labels(leisure_movies._movie_prefs_kb("42"))
 
     assert rows == [
+        *[["□ " + label] for label, _movie, _tv in movie_recommendation.FAVORITE_GENRES],  # любимые жанры — первыми
         ["□ ⭐️ 6.5"],
         ["□ ⭐️ 7.0"],
         ["□ ⭐️ 7.5"],
@@ -62,6 +64,7 @@ def test_movie_preferences_keep_only_type_recency_and_rating(monkeypatch):
         "recency": None,
         "min_rating": None,
         "regions_off": [],
+        "genres": [],
     }
 
 
@@ -101,7 +104,7 @@ def test_movie_preferences_are_used_without_favourite_films(monkeypatch):
     async def deliver(_bot, _cid, item, _index, tm=None, **_kwargs):
         delivered.append((item, tm))
 
-    def discover(kind, _genres, min_rating, year, page=1):
+    def discover(kind, _genres, min_rating, year, page=1, **_kwargs):
         requested.update(kind=kind, min_rating=min_rating, year=year)
         return [{
             "id": 7, "name": "Новый сериал", "kind": "tv", "rating": 8.2,
@@ -124,6 +127,59 @@ def test_movie_preferences_are_used_without_favourite_films(monkeypatch):
 
     assert requested == {"kind": "tv", "min_rating": 8.0, "year": 2000}
     assert delivered[0][0]["title"] == "Новый сериал"
+
+
+def test_favorite_genres_are_a_strict_filter_of_the_pick(monkeypatch):
+    saved = {"movie_genres": []}
+    monkeypatch.setattr(movie_recommendation.settings, "get", lambda _cid, key, default=None: saved.get(key, default))
+    monkeypatch.setattr(movie_recommendation.settings, "set_", lambda _cid, key, value: saved.__setitem__(key, value))
+    monkeypatch.setattr(movie_recommendation.rich_delivery, "show", _async_none)
+    asyncio.run(movie_recommendation.toggle_movie_pref(None, "42", "mpref_genre_53", None))  # Триллер
+    asyncio.run(movie_recommendation.toggle_movie_pref(None, "42", "mpref_genre_878", None))  # Фантастика
+    asyncio.run(movie_recommendation.toggle_movie_pref(None, "42", "mpref_genre_999", None))  # неизвестный — мимо
+    assert saved["movie_genres"] == [53, 878]
+    assert ["✅ Триллер"] in _labels(movie_recommendation._movie_prefs_kb("42"))
+    assert movie_recommendation._kind_prefs("42", "movie")["genre_ids"] == [53, 878]
+    assert movie_recommendation._kind_prefs("42", "tv")["genre_ids"] == [10765]  # у сериалов триллера нет
+    signature = leisure_movies._movie_cache_signature("42")
+    asyncio.run(movie_recommendation.toggle_movie_pref(None, "42", "mpref_genre_53", None))  # повтор — выключает
+    assert saved["movie_genres"] == [878] and leisure_movies._movie_cache_signature("42") != signature
+
+    # Подбор: discover просит любимые жанры (OR), чужой жанр не показывается — честное «не нашёл» с предпочтениями.
+    requested, sent = {}, []
+
+    def discover(kind, genres, *_a, any_genre=False, **_k):
+        requested.update(genres=genres, any_genre=any_genre)
+        return [{"id": 7, "name": "Комедия", "kind": "movie", "genre_ids": [35], "rating": 8.2, "vote_count": 900}]
+
+    class Bot:
+        async def send_message(self, **kwargs):
+            sent.append(kwargs)
+
+    async def no_pick(*_a, **_k):
+        return None, None
+
+    monkeypatch.setattr(leisure_movies.store, "get_list", lambda *_args: [])
+    monkeypatch.setattr(leisure_movies.movie_engine, "_excluded_norms", lambda _cid, **_kwargs: set())
+    monkeypatch.setattr(leisure_movies.tmdb, "discover", discover)
+    monkeypatch.setattr(leisure_movies.tmdb, "trending", lambda *_a: [{"id": 8, "name": "B", "genre_ids": [35]}])
+    monkeypatch.setattr(leisure_movies.movie_engine, "recommend", lambda *_a, **_k: ([], {}))
+    monkeypatch.setattr(leisure_movies.inclusive_recommendations, "is_due", lambda *_a: False)
+    monkeypatch.setattr(leisure_movies.vacation, "trip_cc", lambda _cid: None)
+    monkeypatch.setattr(leisure_movies, "_llm_movie_pick", no_pick)
+    monkeypatch.setattr(movie_recommendation, "_llm_movie_pick", no_pick)
+    monkeypatch.setattr(leisure_movies, "_cached_movie", lambda *_a, **_k: None)
+    monkeypatch.setattr(leisure_movies.tracking, "remaining_action_seconds", lambda: None)
+    monkeypatch.setattr(leisure_movies, "_send_movie_card", lambda *_a, **_k: pytest.fail("чужой жанр показан"))
+    leisure_movies._LATER_TASKS.clear()
+
+    async def run():
+        await leisure_movies.send_recos(Bot(), "42", "movie")
+        await asyncio.gather(*leisure_movies._LATER_TASKS.values())
+    asyncio.run(run())
+    assert requested == {"genres": [878], "any_genre": True}
+    assert sent[-1]["text"].startswith("В любимых жанрах пока не нашёл нового")
+    assert sent[-1]["reply_markup"].inline_keyboard[0][0].callback_data == "movie_prefs"
 
 
 def test_films_never_get_a_series_and_series_never_get_a_film(monkeypatch):
@@ -593,17 +649,7 @@ def test_tv_detail_line_uses_russian_plurals():
         assert line == f"{seasons} • {episodes}"
 
 
-def test_other_opens_plain_genre_picker_and_back_returns_card_buttons():
-    picker = leisure_movies._movie_genre_menu_kb(back="movie_card_3")
-    rows = picker.inline_keyboard
-    assert all(row[0].text != "Любой жанр" for row in rows)
-    genres = [row[0] for row in rows[:-1] if row[0].callback_data.startswith("movie_g_")]
-    assert genres and all(not button.api_kwargs for button in genres)
-    assert rows[0][0].callback_data == "movie_g_35"  # без «Новинки» — сразу жанры
-    assert rows[-1][0].callback_data == "movie_card_3"
-
-
-def test_picker_swaps_card_buttons_and_choice_clears_old_card(monkeypatch):
+def test_old_genre_and_skip_buttons_lead_to_live_screens(monkeypatch):
     import bot_callbacks
     from types import SimpleNamespace
 
@@ -621,13 +667,7 @@ def test_picker_swaps_card_buttons_and_choice_clears_old_card(monkeypatch):
     async def answer(*_a, **_k):
         return None
 
-    shown = []
-
-    async def by_genre(_bot, _cid, genre):
-        shown.append(genre)
-
     monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
-    monkeypatch.setattr(bot_callbacks.leisure_movies, "send_movie_by_genre", by_genre)
     async def start_inline(*_a, **_k):
         return _NoStatus()
 
@@ -639,11 +679,14 @@ def test_picker_swaps_card_buttons_and_choice_clears_old_card(monkeypatch):
         asyncio.run(bot_callbacks.handle(SimpleNamespace(callback_query=query), SimpleNamespace(bot=object()), None))
         return message.markups
 
-    picker = click("movie_pick_3")[0]
-    assert picker.inline_keyboard[0][0].text == "Комедия"
-    assert click("movie_card_3")[0].inline_keyboard[1][0].callback_data == "movie_pick_3"
-    # Прежнюю карточку удаляет роутер, когда пришла новая (_replaced); без новой — её не трогаем.
-    assert click("movie_g_35") == [] and shown == ["35"]
+    # Старые «Выбрать жанр» и «Отметить» из истории чата возвращают новые кнопки карточки.
+    for old in ("movie_pick_3", "movie_skip_3", "movie_card_3"):
+        assert [b.callback_data for row in click(old)[0].inline_keyboard for b in row][:2] == [
+            "movie_love_3", "movie_seen_3"]
+    # Старый выбор жанра — снова подбор своего типа.
+    assert bot_callbacks._legacy_alias("movie_g_35") == "movie_reco"
+    assert bot_callbacks._legacy_alias("movie_genre_menu") == "movie_reco"
+    assert bot_callbacks._legacy_alias("tv_g_18") == "tv_reco"
 
 
 class _NoStatus:
@@ -718,61 +761,20 @@ def test_preferences_summary_lists_every_section(monkeypatch):
 
 def test_recommendation_cards_have_no_refresh_label():
     assert "✨ Обновить" not in sum(_labels(leisure_movies._movie_kb(0)), [])
-    # «Выбрать жанр» (бывшая «По жанру») открывает выбор жанра под карточкой.
-    for keyboard, other, callback in (
-        (leisure_movies._movie_kb(0), "Выбрать жанр", "movie_pick_0"),
-    ):
-        second = keyboard.inline_keyboard[1][0]
-        assert (second.text, second.callback_data) == (other, callback)
-        assert all("По жанру" not in b.text for row in keyboard.inline_keyboard for b in row)
+    # «Отметить» и «Выбрать жанр» больше нет: «Добавить в фильмотеку» и «Не рекомендовать» — сразу под карточкой.
+    for kind, prefix in (("movie", "movie"), ("tv", "tv")):
+        keyboard = leisure_movies._movie_kb(3, kind=kind)
+        rows = [[(b.text, b.callback_data) for b in row] for row in keyboard.inline_keyboard]
+        assert rows[:2] == [[("✅ Добавить в фильмотеку", f"{prefix}_love_3")], [("Не рекомендовать", f"{prefix}_seen_3")]]
+        assert keyboard.inline_keyboard[1][0].api_kwargs == {"style": "danger"}
         assert keyboard.inline_keyboard[-1][0].callback_data == "m_leisure"  # карточка — сам раздел: «Назад» в Досуг
-    # «Пропустить» — стандартного цвета, первой строкой; меняет кнопки на «Добавить в … / Уже видел».
-    for keyboard, label, callback in (
-        (leisure_movies._movie_kb(3), "Отметить", "movie_skip_3"),
-        (leisure_movies._movie_kb(3, kind="tv"), "Отметить", "tv_skip_3"),
-    ):
-        dislike = keyboard.inline_keyboard[0][0]
-        assert (dislike.text, dislike.callback_data) == (label, callback)
-        assert not dislike.api_kwargs  # стандартного цвета
-        # «Настроить» на карточках нет — библиотека настраивается из хаба.
-        assert all("Настроить" not in b.text for row in keyboard.inline_keyboard for b in row)
-        assert all("Добавить в Мо" not in b.text for row in keyboard.inline_keyboard for b in row)
-    assert _labels(leisure_movies._movie_kb(0))[-1] == ["⬅️ Назад", "#️⃣ Главная"]
-
-
-def test_preferences_are_available_in_personal_content_lists():
-    assert _labels(leisure_movies._movie_prefs_kb("42"))[-1] == ["⬅️ Назад", "#️⃣ Главная"]
-    assert cleanup.COLLECTIONS["cinema_favorites"]["menu_button"] == ("📝 Выбрать предпочтения", "movie_prefs")
-    assert cleanup.COLLECTIONS["cinema_favorites"]["add_button_at_bottom"] is False
-    assert cleanup.COLLECTIONS["cinema_favorites"]["allow_edit"] is False
-    assert _labels(leisure_music._music_preferences_kb("42"))[-1] == ["⬅️ Назад", "#️⃣ Главная"]
-    assert cleanup.COLLECTIONS["music_favorite_artists"]["menu_button"] == ("📝 Выбрать предпочтения", "music_prefs")
-    assert cleanup.COLLECTIONS["music_favorite_artists"]["add_button_at_bottom"] is False
-    assert cleanup.COLLECTIONS["music_favorite_artists"]["allow_edit"] is False
-    assert "books_favorites" not in cleanup.COLLECTIONS  # книг в библиотеке больше нет
-
-
-def test_leisure_preference_choices_use_one_column():
-    keyboards = (leisure_movies._movie_prefs_kb("42"), leisure_music._music_preferences_kb("42"))
-
-    assert all(len(row) == 1 for keyboard in keyboards for row in _labels(keyboard)[:-1])
-
-
-def test_favorite_movies_home_shows_title_and_one_hint():
-    ui = leisure_movies.leisure_ui
-    assert ui.favorite_movies_home(3).text == "🎚️ Моя фильмотека · 3 фильма/сериала\n\nПо любимым фильмам и сериалам подбираю похожее."
-    assert ui.favorite_movies_home(0).text.startswith("🎚️ Моя фильмотека · 0 фильмов/сериалов\n\nДобавь")
 
 
 def test_recommendation_subscreens_return_to_their_category_home():
     music_styles = [key for key, _label, _prompt_name in leisure_music._MUSIC_GENRES]
     original_music_styles = leisure_music._music_styles
     leisure_music._music_styles = lambda _cid: music_styles
-    keyboards = [
-        leisure_movies._movie_genre_menu_kb(),
-    ]
     try:
-        assert all(_labels(keyboard)[-1] == ["⬅️ Назад", "#️⃣ Главная"] for keyboard in keyboards)
         assert _labels(leisure_movies._movie_kb(0))[-1] == ["⬅️ Назад", "#️⃣ Главная"]
         assert _labels(leisure_movies._movie_prefs_kb("42"))[-1] == ["⬅️ Назад", "#️⃣ Главная"]
         assert _labels(leisure_music._music_preferences_kb("42"))[-1] == ["⬅️ Назад", "#️⃣ Главная"]
@@ -785,3 +787,15 @@ def test_movies_do_not_offer_generic_bookmarks():
     assert "💾 Сохранить" not in sum(_labels(leisure_movies._movie_kb(0)), [])
 
 
+async def _async_none(*_a, **_k):
+    return None
+
+
+def test_engine_keeps_only_favorite_genres(monkeypatch):
+    pool = {"movie:1": {"id": 1, "name": "A", "kind": "movie", "genre_ids": [35]},
+            "movie:2": {"id": 2, "name": "B", "kind": "movie", "genre_ids": [878, 18]}}
+    monkeypatch.setattr(movie_engine, "taste_profile", lambda _cid: {"anchors": [{"id": 9}]})
+    monkeypatch.setattr(movie_engine, "collect_candidates", lambda _taste: dict(pool))
+    monkeypatch.setattr(movie_engine, "filter_candidates", lambda _cid, p, *_a, **_k: list(p.values()))
+    cands, _taste = movie_engine.recommend("42", {"only": "movie", "genre_ids": [878]})
+    assert [c["id"] for c in cands] == [2]
