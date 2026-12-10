@@ -238,9 +238,7 @@ async def seed_add_selected(bot, cid, q=None):
             reply_markup=back_menu_keyboard("m_learn"))
         return
     if st.get("confirmed"):
-        await bot.send_message(
-            chat_id=cid, text="Эта подборка уже обработана.",
-            reply_markup=back_menu_keyboard("m_learn"))
+        await ack.notice(bot, cid, "Эта подборка уже обработана.", reply_markup=back_menu_keyboard("m_learn"))
         return
     if st.get("kind", "word") != "word":
         _seed_state_clear(cid)

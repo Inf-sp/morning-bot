@@ -1,4 +1,5 @@
 import asyncio
+import ack
 import logging
 from datetime import datetime
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -574,7 +575,6 @@ async def swap_item(bot, cid, index, q=None):
     new = await asyncio.to_thread(swap_choice, w, current, index, weather_ctx, store.get_wardrobe_history(cid),
                                   _settings.wardrobe_prefs_context(cid), styles, tried)
     if new is None:
-        import ack
         await ack.notice(bot, cid, "Другой подходящей вещи под эту погоду нет.")
         return
     best_sorted = sorted([*current[:index], new, *current[index + 1:]], key=outfit_display_order)
@@ -1045,7 +1045,7 @@ async def send_item_card(bot, cid, item_id, q=None):
     _cancel_wardrobe_input(cid)
     zone, _subcat, item = _find_item(cid, item_id)
     if not item:
-        await bot.send_message(chat_id=cid, text="Этой вещи уже нет в шкафу.", reply_markup=closet_kb())
+        await ack.notice(bot, cid, "Этой вещи уже нет в шкафу.", reply_markup=closet_kb())
         return
     msg = wardrobe_ui.item_card(item, **item_rating(cid, {**item, "zone": zone}))
     zone_slug = ZONE_SLUG.get(zone, "oth")
@@ -1280,7 +1280,7 @@ async def send_wear_with(bot, cid, item_id, q=None):
     «Назад» — снова карточка вещи. Без AI: правила сочетаний кода."""
     zone, _subcat, item = _find_item(cid, item_id)
     if not item:
-        await bot.send_message(chat_id=cid, text="Этой вещи уже нет в шкафу.", reply_markup=closet_kb())
+        await ack.notice(bot, cid, "Этой вещи уже нет в шкафу.", reply_markup=closet_kb())
         return
     weather_ctx, _flags = await asyncio.to_thread(_wear_weather, store.get_settings(cid), cid)
     matches = await asyncio.to_thread(wear_with, store.load_wardrobe(cid), item_id, weather_ctx,

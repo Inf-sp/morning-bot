@@ -1721,7 +1721,7 @@ async def retry_pending_dict_add(bot, cid):
               if word_id else []),
             nav_row(f"a_dictlang_{entry['lang']}"),
         ])
-        await bot.send_message(chat_id=cid, text="Больше вариантов перевода не нашлось.", reply_markup=kb)
+        await ack.notice(bot, cid, "Больше вариантов перевода не нашлось.", reply_markup=kb)
         return
     updated = _overwrite_dict_entry_fields(cid, entry["lang"], entry["term"], {
         "translation": new_entry["translation"],
@@ -1742,8 +1742,7 @@ async def retry_pending_dict_add(bot, cid):
 
 async def cancel_pending_dict_add(bot, cid):
     store.dict_pending_add.pop(str(cid), None)
-    await bot.send_message(
-        chat_id=cid, text="Отменено.", reply_markup=_dictionary_nav(cid))
+    await ack.notice(bot, cid, "Отменено.", reply_markup=_dictionary_nav(cid))
 
 
 async def confirm_pending_dict_add(bot, cid):
@@ -1861,8 +1860,7 @@ async def confirm_dict_batch(bot, cid):
 
 async def cancel_dict_batch(bot, cid):
     store.dict_pending_batch.pop(str(cid), None)
-    await bot.send_message(
-        chat_id=cid, text="Хорошо, не добавляю.", reply_markup=_dictionary_nav(cid))
+    await ack.notice(bot, cid, "Хорошо, не добавляю.", reply_markup=_dictionary_nav(cid))
 
 
 async def _offer_manual_batch_preview(bot, cid, lines, lang):

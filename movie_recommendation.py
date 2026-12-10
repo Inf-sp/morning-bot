@@ -307,6 +307,8 @@ async def movie_dislike(bot, cid, ref, kind="movie"):
         await _stale_card(bot, cid, kind)
         return
     recommendation_stoplist.add(cid, "movie", title, "hidden")
+    import ack
+    await ack.notice(bot, cid, f"Больше не предложу «{title}».")  # видно только нажавшему, исчезает само
     await _advance_movie(bot, cid, kind)
 
 def _relaxed_pick(cid, kind="movie", avoid=()):
@@ -486,4 +488,6 @@ async def movie_love(bot, cid, ref, q=None, kind="movie"):
     }
     if movie_title_for_lookup(title).casefold() not in existing:
         store.add_to_list(config.FAVORITE_MOVIES_KEY, cid, title)
+    import ack
+    await ack.notice(bot, cid, f"«{title}» — в фильмотеке.")  # видно только нажавшему, исчезает само
     await _advance_movie(bot, cid, kind)
