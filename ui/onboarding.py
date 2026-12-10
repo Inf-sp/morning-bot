@@ -2,9 +2,13 @@ from .builder import MessageBuilder, MessageSpec
 from .constants import ui_label
 
 
-def onboard_start():
+def onboard_start(inviter: str = ""):
+    """Первый экран знакомства; пришёл по приглашению владельца (t.me/botinvite) — «Приглашение от Dmitry.»."""
     b = MessageBuilder()
     b.section(ui_label("welcome", "Добро пожаловать!"))
+    if inviter:
+        b.line(f"Приглашение от {inviter}.")
+        b.spacer()
     b.line("Давай познакомимся — это займёт меньше минуты, и бот сразу будет знать тебя.")
     b.spacer()
     b.line("Как тебя зовут?")

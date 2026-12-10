@@ -224,6 +224,28 @@ async def _skip_stale_message(update, _context):
         raise ApplicationHandlerStop
 
 
+def invite_inviter(message) -> dict:
+    """Кто пригласил по t.me/botinvite/<bot> (Bot API 10.5, `WriteAccessAllowed.inviter`); PTB 22.8 кладёт поле
+    в api_kwargs. Нет приглашения — {}."""
+    allowed = getattr(message, "write_access_allowed", None)
+    inviter = getattr(allowed, "inviter", None) or (getattr(allowed, "api_kwargs", None) or {}).get("inviter")
+    if inviter is not None and not isinstance(inviter, dict):
+        inviter = inviter.to_dict()
+    return inviter or {}
+
+
+async def write_access_handler(update, context):
+    """Владелец пригласил человека из контактов (t.me/botinvite/<bot>): доступ без инвайт-кода и знакомство.
+    Приглашение не от владельца или человек уже с доступом — ничего не делаем."""
+    cid = str(update.effective_chat.id)
+    inviter = invite_inviter(update.message)
+    if not inviter or not access.is_owner(inviter.get("id")) or access.is_allowed(cid):
+        return
+    access.allow_user(cid)
+    tracking.touch(cid)
+    await onboard.start(context.bot, cid, inviter=str(inviter.get("first_name") or "").strip())
+
+
 async def message_activity_handler(update, _context):
     """Учитывает любое сообщение, включая команды, документы и геопозицию."""
     cid = getattr(getattr(update, "effective_chat", None), "id", None)
@@ -694,6 +716,7 @@ def _build_application():
     app.add_error_handler(global_error_handler)
     app.add_handler(MessageHandler(filters.ALL, _skip_stale_message), group=-2)
     app.add_handler(MessageHandler(filters.ALL, message_activity_handler), group=-1)
+    app.add_handler(MessageHandler(filters.StatusUpdate.WRITE_ACCESS_ALLOWED, write_access_handler))
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("menu", menu_command))
     app.add_handler(CommandHandler("settings", settings_command))

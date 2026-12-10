@@ -528,15 +528,16 @@ async def send_users(bot, cid, q=None):
     «Создать инвайт» — сразу ссылка на этом же экране, «Удалить инвайт» — все неиспользованные."""
     invites = access.pending_invites()
     username = ""
-    if invites:
-        try:
-            username = (await bot.get_me()).username
-        except Exception:
-            _log.debug("send_users: bot username unavailable", exc_info=True)
+    try:
+        username = (await bot.get_me()).username
+    except Exception:
+        _log.debug("send_users: bot username unavailable", exc_info=True)
     links = [(f"https://t.me/{username}?start={code}" if username else code, access.invite_left(ts))
              for code, ts in sorted(invites.items(), key=lambda pair: -pair[1])]
     users_list = _users_list(cid)
     rows = [[InlineKeyboardButton("✅ Создать инвайт", callback_data="adm_invite_create", api_kwargs=_GREEN)]]
+    if username:  # Bot API 10.5: владелец выбирает до 10 контактов, они получают доступ сразу (bot.write_access_handler)
+        rows.append([InlineKeyboardButton("Пригласить из контактов", url=f"https://t.me/botinvite/{username}")])
     if invites:
         rows.append([InlineKeyboardButton(delete_label("Удалить инвайт"), callback_data="adm_invite_del")])
     if _removable_users():
