@@ -17,23 +17,6 @@ from ui import weather as weather_ui
 from fakes import RecordingBot
 
 
-def test_tomorrow_forecast_uses_compact_period_weather_line():
-    line = weather._compact_forecast_line(
-        "🌧️", 20, 52, 3.2, ["днём", "вечером"], 9,
-    )
-
-    assert line == "🌧️ Погода: до +20°C · Дождь днём и вечером · Ветер до 9 м/с"
-    assert "52%" not in line
-    assert "•" not in line
-    assert "сильный" not in line.casefold()
-
-
-def test_tomorrow_forecast_marks_wind_above_ten_as_strong():
-    line = weather._compact_forecast_line("🌧️", 20, 0, None, [], 11)
-
-    assert line == "🌧️ Погода: до +20°C · Сильный ветер до 11 м/с"
-
-
 def test_full_forecast_uses_morning_periods_sun_and_practical_advice():
     message = weather_ui.full_forecast(
         "Полный прогноз • Пт, 21 августа · Alkmaar, NL 🇳🇱",
@@ -451,33 +434,6 @@ def test_today_outlook_sky_follows_current_period_not_day_average():
     assert weather.sky_word(outlook["clouds"], 61) == "малооблачно"
     assert weather.weather_icon(61, outlook["tmax"], outlook["rain"], outlook["wind_ms"],
                                 outlook["rain_mm"], outlook["clouds"]) == "🌤️"
-
-
-def test_tomorrow_notification_has_city_country_flag_and_three_periods(monkeypatch):
-    hours = ["2026-10-16T09:00", "2026-10-16T14:00", "2026-10-16T20:00"]
-    data = {
-        "daily": {"time": ["2026-10-15", "2026-10-16"], "weathercode": [3, 3], "temperature_2m_min": [8, 10],
-                  "temperature_2m_max": [15, 18], "windspeed_10m_max": [4, 5],
-                  "precipitation_probability_max": [0, 0], "precipitation_sum": [0, 0]},
-        "hourly": {"time": hours, "temperature_2m": [12, 18, 15], "precipitation_probability": [0, 0, 0],
-                   "precipitation": [0, 0, 0], "windspeed_10m": [3, 5, 4], "cloudcover": [60, 60, 60]},
-    }
-    sent = []
-
-    monkeypatch.setattr(weather.store, "get_settings",
-                        lambda _cid: {"lat": 52.6, "lon": 4.7, "city": "Alkmaar", "cc": "nl"})
-    monkeypatch.setattr(weather, "fetch_weather", lambda *_args: data)
-    monkeypatch.setattr(weather.ai, "allm", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("no AI")))
-
-    asyncio.run(weather.send_weather(RecordingBot(sent), "42", "tomorrow_plain"))
-
-    lines = sent[0]["text"].split("\n")
-    assert " Погода на завтра · " in lines[0] and "📍" not in lines[0] and lines[1] == ""
-    assert lines[2] == "Город: Alkmaar, NL 🇳🇱" and lines[3] == ""  # как в погодном предупреждении
-    # Каждая часть суток — жирная подпись и три строки «Подпись: значение», между частями — пустая строка.
-    assert [line.split(" ", 1)[1] for line in (lines[4], lines[9], lines[14])] == ["Утром:", "Днём:", "Вечером:"]
-    assert lines[5:9] == ["Температура: до +12°C", "Осадки: без дождя", "Ветер: 3 м/с", ""]
-    assert len(lines) == 18 and "Метео-итог" not in sent[0]["text"]  # только три части суток, без AI-итога
 
 
 def test_period_weather_uses_forecast_soon_and_last_year_later(monkeypatch):

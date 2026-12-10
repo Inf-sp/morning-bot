@@ -103,12 +103,11 @@ def _labels(names) -> str:
 
 
 ICE_TMAX = 3  # °C: в эту часть суток не теплее — при минусе ночью возможна наледь
-SCARF_TMIN = 6  # °C: холоднее — шарф
 
 
 def weather_day(periods, summary=None) -> dict:
     """Завтрашняя погода одной строкой вместо трёх частей суток: значок, небо или дождь, от и до, ветер, наледь;
-    и что взять с собой. Без AI; частей суток нет — {}."""
+    Без AI; частей суток нет — {}."""
     import weather
     if not periods:
         return {}
@@ -131,26 +130,11 @@ def weather_day(periods, summary=None) -> dict:
              f"{'сильный ветер' if wind >= weather.STRONG_WIND_MS else 'ветер'} до {wind:.0f} м/с"]
     if ice:
         parts.append(f"{'гололёд' if wet else 'наледь'} {_labels(ice)}")
-    take = (["шапку", "перчатки"] if low <= 0 else ["шарф"] if low <= SCARF_TMIN else []) + (["зонт"] if wet else [])
     # ❄️ — только снег или мороз весь день (не выше 0°); в плюс без снега — знак дождя или неба.
     snowy = any(weather.snowfall(period) for period in periods) or round(high) <= 0
     icon = ("❄️" if snowy else max(wet, key=lambda period: period["rain"])["icon"] if wet
             else weather.FOG_ICON if fog else summary["single_icon"] if summary else main["icon"])
-    return {"icon": icon, "line": " · ".join(parts), "take": take}
-
-
-def daylight(place, day) -> str:
-    """Световой день «08:22–16:35» по координатам (sun.py, без сети); нет координат — ""."""
-    import sun
-    import vacation
-    try:
-        tz = vacation.local_tz(place.get("_cid"))
-        lat, lon = float(place["lat"]), float(place["lon"])
-        rise = sun.crossing(lat, lon, day, -0.833, tz, rising=True)
-        sunset = sun.crossing(lat, lon, day, -0.833, tz, rising=False)
-    except (KeyError, TypeError, ValueError):
-        return ""
-    return f"{rise:%H:%M}–{sunset:%H:%M}" if rise and sunset else ""
+    return {"icon": icon, "line": " · ".join(parts)}
 
 
 _SERVICE_WORDS = {"и", "на", "сильный"}
@@ -176,7 +160,6 @@ def collect(cid, now=None, live=True) -> dict:
             "concerts_soon": [], "releases": []}
     data = _weather_data(place)
     plan.update(weather=weather_day(_weather_periods(data, now), _tomorrow_summary(data)),
-                light=daylight(place, tomorrow),
                 bike=bike_window(data.get("hourly"), tomorrow))
 
     def safe(name, call):
@@ -255,8 +238,6 @@ def _only_chosen(cid, plan) -> dict:
         if block not in wanted:
             for field in fields:
                 plan[field] = "" if field == "bike" else []
-    if "take" not in wanted and isinstance(plan.get("weather"), dict):
-        plan["weather"] = {**plan["weather"], "take": []}
     return plan
 
 

@@ -36,7 +36,7 @@ def _leisure(cid):
 def _myday(cid):
     import myday
     cache = myday._load_day_cache(cid, datetime.now(config.TZ).strftime("%Y-%m-%d"))
-    return cache is not None and not myday._cache_misses_ready_sections(cache, cid)
+    return cache is not None
 
 
 _CHECKS = {

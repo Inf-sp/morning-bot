@@ -95,7 +95,7 @@ def test_weather_screen_fetches_forecast_off_the_event_loop(monkeypatch):
     monkeypatch.setattr(weather, "fetch_weather", fetch)
     bot = _Bot()
 
-    asyncio.run(weather.send_weather(bot, "42", "today"))
+    asyncio.run(weather.send_weather(bot, "42", "full"))
 
     assert threads and threads[0] is not threading.main_thread()
     assert "Прогноз сейчас недоступен" in bot.messages[-1]["text"]

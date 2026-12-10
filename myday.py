@@ -456,10 +456,6 @@ def _save_day_cache(cid, today, text, entities, ts):
     return cached
 
 
-def _cache_misses_ready_sections(cache, cid):
-    """Сводка собрана раньше соседних карточек: образ и блюдо в «Моём дне» больше не показываются — пересборка не нужна."""
-    return False
-
 def _day_menu_kb(cid=None):
     import vacation
     trip = [[InlineKeyboardButton("🏠 Вернуться из отпуска", callback_data="set_vachome")]] \
@@ -635,7 +631,7 @@ def _vacation_blocks(cid) -> dict:
     }
 
 
-def _build_day_text(cid, *, refresh_current=False):
+def _build_day_text(cid):
     import settings as user_settings
 
     def on(block):
@@ -807,8 +803,6 @@ async def send_plany(bot, cid, force=False, show_loading=True, status=None, repl
     reply_markup — свои кнопки (утренняя рассылка в отпуске: «Настроить уведомления | Главная»)."""
     today = datetime.now(TZ).strftime("%Y-%m-%d")
     cache = None if force else _load_day_cache(cid, today, fresh_weather=True)
-    if cache is not None and _cache_misses_ready_sections(cache, cid):
-        cache = None
     stale = cache is None
     if stale:
         if status is None:
@@ -862,7 +856,7 @@ _REFRESH_HOURS = ((6, 30), (23, 0))  # подогрев только днём
 
 async def _rebuild_day_cache(cid, today, force=False):
     import time as _time
-    text, entities = await asyncio.to_thread(_build_day_text, cid, refresh_current=force)
+    text, entities = await asyncio.to_thread(_build_day_text, cid)
     return _save_day_cache(cid, today, text, entities, _time.time())
 
 
@@ -930,8 +924,8 @@ async def warm_day_cache(cid, bot=None, force=False):
     except Exception:
         _log.warning("myday warm: city stats failed cid=%s", cid, exc_info=True)
     cached = _load_day_cache(cid, today)
-    if cached is not None and not force and not _cache_misses_ready_sections(cached, cid):
+    if cached is not None and not force:
         return True
-    text, entities = await asyncio.to_thread(_build_day_text, cid, refresh_current=force)
+    text, entities = await asyncio.to_thread(_build_day_text, cid)
     _save_day_cache(cid, today, text, entities, _time.time())
     return True
