@@ -21,20 +21,13 @@ def _back(markup):
 
 
 def _screens():
-    movie = ("movie", {"title": "A"})
     return {
         "hub": leisure_ui.leisure_hub_kb(),
-        "films": leisure_ui.premiere_card([movie, movie], 0, "k").reply_markup,
-        "films_empty": leisure_ui.premiere_card([], 0, "k").reply_markup,
-        "series": leisure_ui.premiere_card([("series", {"name": "B"})], 0, "s").reply_markup,
-        "series_empty": leisure_ui.premiere_card([], 0, "s").reply_markup,
-        "music": leisure_ui.premiere_card([("music", {"title": "C", "artist": "D"})], 0, "m").reply_markup,
-        "music_empty": leisure_ui.premiere_card([], 0, "m").reply_markup,
         "movie_card": leisure_movies._movie_kb(0),
         "tv_card": leisure_movies._movie_kb(0, kind="tv"),
         "artists_added": leisure_music._favorite_artist_added_kb(),
         "concerts": leisure_ui.event_card([{"kind": "concert", "name": "U2", "date": "2027-06-05"}] * 2, 0,
-                                          prefix="lz_conc_", skip=True, back="lz_prem_music",
+                                          prefix="lz_conc_", skip=True, back="m_leisure",
                                           extra=[("🎚️ Настроить афишу", "a_concerts_find")]).reply_markup,
         "reads": leisure_ui.reads_card([{"title": "T", "link": "https://x"}] * 2, 0).reply_markup,
     }
@@ -50,14 +43,14 @@ def test_every_leisure_button_has_a_handler_and_no_stale_screens():
 
 def test_back_returns_to_the_section_the_screen_was_opened_from():
     screens = _screens()
-    expected = {"films": "m_leisure", "series": "m_leisure", "music": "m_leisure", "reads": "m_leisure",
-                "movie_card": "lz_prem_movie", "tv_card": "lz_prem_series",
-                "concerts": "lz_prem_music", "artists_added": "lz_prem_music"}
+    # Фильмы и Сериалы открывают сразу карточку подбора, Музыка — концерты: «Назад» с них — в Досуг.
+    expected = {"reads": "m_leisure", "movie_card": "m_leisure", "tv_card": "m_leisure",
+                "concerts": "m_leisure", "artists_added": "lz_concerts"}
     for name, back in expected.items():
         assert _back(screens[name]) == back, name
     # «Назад» из фильмотеки и моей музыки — в свой раздел, не в «Мою библиотеку».
-    assert cleanup.COLLECTIONS["cinema_favorites"]["back"] == "lz_prem_movie"
-    assert cleanup.COLLECTIONS["music_favorite_artists"]["back"] == "lz_prem_music"
+    assert cleanup.COLLECTIONS["cinema_favorites"]["back"] == "movie_reco"
+    assert cleanup.COLLECTIONS["music_favorite_artists"]["back"] == "lz_concerts"
 
 
 def test_labels_follow_the_button_contract():
@@ -66,8 +59,8 @@ def test_labels_follow_the_button_contract():
             text = re.sub(r"^\W+\s*", "", button.text)
             assert text not in ("Настроить", "Добавить", "Меню"), (name, button.text)
             assert not text.startswith("Мои ") and not text.startswith("Моё "), (name, button.text)
-    labels = [b.text for b in _buttons(_screens()["films"])]
-    assert "🎚️ Настроить досуг" in labels and "Найти другой фильм" in labels
+    hub = [b.callback_data for b in _buttons(_screens()["hub"])]
+    assert hub[:4] == ["lz_article", "movie_reco", "tv_reco", "lz_concerts"]
     assert cleanup.COLLECTIONS["cinema_favorites"]["title"] == "🎚️ Моя фильмотека"
     assert cleanup.COLLECTIONS["cinema_favorites"]["add_button"][0] == "✅ Добавить в фильмотеку"
     assert cleanup.COLLECTIONS["music_favorite_artists"]["title"] == "🎚️ Моя музыка"

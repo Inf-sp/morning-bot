@@ -77,7 +77,7 @@ def _status_stages(data):
     if data == "lz_article":
         return progress("🎬 Смотрю премьеры недели...", "📺 Смотрю новые сериалы...", "🎧 Слушаю свежие альбомы...",
                         "📰 Верстаю статью...")
-    if data in ("m_leisure", "lz_more", "watch", "read", "listen", "lz_prem") or data.startswith("lz_prem_"):
+    if data in ("m_leisure", "lz_more", "watch", "read", "listen"):
         return progress("🎬 Смотрю афиши кинотеатров...", "📺 Смотрю новые сериалы...", "🎧 Слушаю свежие альбомы...",
                         "🍿 Собираю досуг...")
     if data == "plan_tomorrow":
@@ -371,7 +371,7 @@ ACTIONS = (
     R("setcity", _set_city),
     R(("watch", "read", "listen"), lambda c: leisure_hub.send_hub(c.bot, c.cid, q=c.q)),
     R(("watchlist", "watchclean"), lambda c: cleanup.open_collection(
-        c.bot, c.cid, "cinema_favorites", back="lz_prem_movie")),
+        c.bot, c.cid, "cinema_favorites", back="movie_reco")),
     R(("concerts_find", "concerts_nearby", "artist_concerts"), _find_concerts(lambda _c: "home")),
     R("concerts_search", lambda c: leisure_concerts.prompt_artist_search(c.bot, c.cid)),
     R("concerts_pick", lambda c: leisure_concerts.concert_pick_country(c.bot, c.cid, q=c.q)),
@@ -682,18 +682,14 @@ ROUTES = (
         c.bot, c.cid, "music_favorite_artists", back="music_prefs")),
     R("movie_prefs", lambda c: leisure_movies.send_movie_prefs(c.bot, c.cid, c.q)),
     R("lz_article", lambda c: leisure_article.send_article(c.bot, c.cid)),  # «Премьеры»: статья недели (Telegraph)
-    R("lz_prem", lambda c: leisure_hub.send_week_premieres(c.bot, c.cid, q=c.q)),  # лента премьер, первая карточка
     # «Пропустить» под премьерой фильма или сериала — кнопки меняются на «Добавить в фильмотеку / Не рекомендовать».
-    R("lz_prem_skip_*", _swap_kb(lambda c: leisure_ui.premiere_skip_kb(*c.data.removeprefix("lz_prem_skip_").split("_")))),
-    R("lz_prem_*", lambda c: leisure_hub.send_week_premieres(c.bot, c.cid, c.data.removeprefix("lz_prem_"), q=c.q)),
     # «Новых премьер» и «Другого варианта» больше нет: старые кнопки из истории чата открывают хаб.
     R(("lz_more", "lz_today_*"), lambda c: leisure_hub.send_hub(c.bot, c.cid, q=c.q)),
     # «Настроить досуг» в хабе; lz_lib — прежняя «Моя библиотека» из истории чата.
     R(("lz_settings", "lz_lib"), lambda c: leisure_hub.send_library_menu(c.bot, c.cid, q=c.q)),
     # Кино / Музыка в хабе: кнопки разделов на месте, «Назад» — кнопки хаба.
-    R("lz_kb", _swap_kb(lambda c: leisure_ui.leisure_hub_kb())),
-    R("lz_kb_kino", _swap_kb(lambda c: leisure_ui.leisure_section_kb("kino"))),
-    R("lz_kb_music", _swap_kb(lambda c: leisure_ui.leisure_section_kb("music"))),
+    # Прежние подменю «Кино» и «Музыка» — кнопки хаба.
+    R(("lz_kb", "lz_kb_kino", "lz_kb_music"), _swap_kb(lambda c: leisure_ui.leisure_hub_kb())),
     R("lz_rt", lambda c: leisure_hub.send_read_themes(c.bot, c.cid, q=c.q)),  # темы статей
     R("lz_rt_*", lambda c: leisure_hub.send_read_themes(c.bot, c.cid, c.data.removeprefix("lz_rt_"), q=c.q)),
     R("lz_country", lambda c: leisure_hub.send_trip_country(c.bot, c.cid, q=c.q)),
@@ -746,12 +742,12 @@ ROUTES = (
     # Старые кнопки подбора артиста дня из истории чата — на экран «Музыка».
     R(("music_reco", "music_next", "music_pick", "music_card", "music_archive", "music_genre_menu",
        "listen_love", "listen_skip", "listen_card", "listen_seen", "listen_no"),
-      lambda c: leisure_hub.send_week_premieres(c.bot, c.cid, "music", q=c.q)),
-    R("music_task_*", lambda c: leisure_hub.send_week_premieres(c.bot, c.cid, "music", q=c.q)),
+      lambda c: leisure_hub.send_concerts(c.bot, c.cid, q=c.q)),
+    R("music_task_*", lambda c: leisure_hub.send_concerts(c.bot, c.cid, q=c.q)),
     # «Настроить» под карточкой Досуга: настройки раздела новым сообщением, карточка остаётся.
     R("lz_cfg_movie", lambda c: leisure_movies.send_favorite_movies(c.bot, c.cid)),
-    R("lz_cfg_music", lambda c: cleanup.open_collection(c.bot, c.cid, "music_favorite_artists", back="lz_prem_music")),
-    R("music_g_*", lambda c: leisure_hub.send_week_premieres(c.bot, c.cid, "music", q=c.q)),
+    R("lz_cfg_music", lambda c: cleanup.open_collection(c.bot, c.cid, "music_favorite_artists", back="lz_concerts")),
+    R("music_g_*", lambda c: leisure_hub.send_concerts(c.bot, c.cid, q=c.q)),
     # Избранное кино.
     R("movie_favorites", lambda c: leisure_movies.send_favorite_movies(c.bot, c.cid, q=c.q)),
     R("movie_seasons", lambda c: leisure_hub.send_hub(c.bot, c.cid, q=c.q)),  # старая «Новые сезоны» — теперь в хабе
@@ -763,7 +759,7 @@ ROUTES = (
     R("mfdok:*", _delete_favorite_movie),
     # Предпочтения.
     R("artist_favorites", lambda c: cleanup.open_collection(
-        c.bot, c.cid, "music_favorite_artists", back="lz_prem_music")),
+        c.bot, c.cid, "music_favorite_artists", back="lz_concerts")),
     R("music_prefs", lambda c: leisure_music.send_music_preferences(c.bot, c.cid, c.q)),
     R("music_style_*", _acked(lambda c: leisure_music.toggle_music_style(
         c.bot, c.cid, c.data[len("music_style_"):], c.q))),
@@ -833,13 +829,20 @@ LEGACY_ALIASES = (
       "leisure_prefs_books*", "as_loveadd_books", "ls_loveadd_books", "lv_books", "lvls_books", "hid_books", "yt:book:*",
       "a_read*"), "m_leisure"),
     ("m_food_gen", "m_food"),  # прежняя кнопка «🍳 Что приготовить»
+    # Ленты премьер больше нет (премьеры — статья «Премьеры», lz_article): старые кнопки листания, «Отметить» и
+    # разделов ведут на экраны хаба — Фильмы → подбор фильма, Сериалы → подбор сериала, Музыка → концерты.
+    (("lz_prem_series", "lz_prem_s_*", "lz_prem_x_s_*", "lz_prem_skip_s_*", "lz_prem_love_s_*", "lz_prem_seen_s_*"),
+     "tv_reco"),
+    (("lz_prem_music", "lz_prem_m_*", "lz_prem_x_m_*", "lz_prem_skip_m_*", "lz_prem_love_m_*", "lz_prem_seen_m_*"),
+     "lz_concerts"),
+    (("lz_prem", "lz_prem_*"), "movie_reco"),
     # Гардероб: прежние «Теплее / Прохладнее» и кнопки «Других образов» (поводы, «Ещё сочетания») — главный экран.
     (("w_warm", "w_cool", "w_occ_more_*", "w_occ_go_*", "w_occ_list_*", "w_occ_card_*"), "m_wardrobe"),
 )
 
 
 # В отпуске у Досуга один экран — досуг страны: старые кнопки премьер, рекомендаций и концертов ведут в него.
-TRIP_LEISURE_KEYS = ("lz_prem*", "lz_article", "movie_reco", "tv_reco", "lz_concerts", "lz_conc_*", "lz_reads*", "lz_rdone*", "lz_read_next", "lz_ev*",
+TRIP_LEISURE_KEYS = ("lz_article", "movie_reco", "tv_reco", "lz_concerts", "lz_conc_*", "lz_reads*", "lz_rdone*", "lz_read_next", "lz_ev*",
                      "lz_lib", "lz_settings")
 
 

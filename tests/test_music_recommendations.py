@@ -4,7 +4,6 @@ import asyncio
 import pytest
 from datetime import date, timedelta
 
-from telegram import MessageEntity
 
 os.environ.setdefault("TELEGRAM_TOKEN", "test-token")
 os.environ.setdefault("GEMINI_API_KEY", "test-key")
@@ -22,9 +21,8 @@ def test_music_module_has_no_learning_language_priority():
 def test_music_premieres_link_to_youtube_music():
     album = {"title": "Blue Rev", "artist": "Alvvays", "url": "https://music.apple.com/nl/album/1"}
 
-    for message in (leisure_ui.premiere_card([("music", album)]),):
-        links = [entity.url for entity in message.entities if entity.type == MessageEntity.TEXT_LINK]
-        assert links == ["https://music.youtube.com/search?q=Alvvays+Blue+Rev"]  # не Apple Music
+    _name, url, *_rest = leisure_ui._premiere_summary("music", album)
+    assert url == "https://music.youtube.com/search?q=Alvvays+Blue+Rev"  # не Apple Music
 
 
 def test_link_previews_are_never_attached():

@@ -452,7 +452,7 @@ async def love_add_done(bot, cid, key, text, origin="base", *, confirmed=False, 
 
 def _section_back(collection_id) -> str:
     """«Назад» из коллекции — в её раздел Досуга: кино → Фильмы, артисты → Музыка."""
-    return "lz_prem_music" if str(collection_id).startswith("music") else "lz_prem_movie"
+    return "lz_concerts" if str(collection_id).startswith("music") else "movie_reco"
 
 
 async def _open_legacy_collection(bot, cid, key):

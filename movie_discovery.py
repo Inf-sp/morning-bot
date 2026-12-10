@@ -226,7 +226,7 @@ def _movie_premieres_view(cid, items, page=0):
             InlineKeyboardButton(f"{page + 1}/{len(items)}", callback_data="noop"),
             InlineKeyboardButton("▶️", callback_data=f"movie_premiere_page:{(page + 1) % len(items)}"),
         ])
-    rows.append(nav_row("lz_prem"))
+    rows.append(nav_row("m_leisure"))
     return msg, InlineKeyboardMarkup(rows), page
 
 
@@ -379,7 +379,7 @@ def _series_premieres_view(items, page=0):
             InlineKeyboardButton(f"{page + 1}/{len(items)}", callback_data="noop"),
             InlineKeyboardButton("▶️", callback_data=f"series_premiere_page:{(page + 1) % len(items)}"),
         ])
-    rows.append(nav_row("lz_prem"))
+    rows.append(nav_row("m_leisure"))
     return msg, InlineKeyboardMarkup(rows), page
 
 
@@ -437,7 +437,7 @@ def _combined_premieres_view(items, page=0):
             InlineKeyboardButton(f"{page + 1}/{len(items)}", callback_data="noop"),
             InlineKeyboardButton("▶️", callback_data=f"combined_premiere_page:{(page + 1) % len(items)}"),
         ])
-    rows.append(nav_row("lz_prem"))
+    rows.append(nav_row("m_leisure"))
     return msg, InlineKeyboardMarkup(rows), page
 
 
