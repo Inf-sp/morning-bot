@@ -21,11 +21,18 @@ _profile_lock = threading.Lock()
 def get_settings(chat_id):
     return _load(config.SETTINGS_FILE).get(str(chat_id)) or dict(config.DEFAULT_CITY)
 
-def set_settings(chat_id, lat, lon, city, country="", cc=""):
+def set_settings(chat_id, lat, lon, city, country="", cc="", *, remember_previous=False):
+    """Город пользователя. remember_previous — смена города самим человеком (Настройки, геопозиция): прежний город
+    сохраняется в «prev» для кнопки «Вернуть …»; переезды отпуска его не трогают."""
     def change(data):
         data = data if isinstance(data, dict) else {}
+        old = data.get(str(chat_id)) if isinstance(data.get(str(chat_id)), dict) else {}
+        prev = old.get("prev")
+        if remember_previous and old.get("city") and str(old.get("city")).casefold() != str(city or "").casefold():
+            prev = {key: old.get(key) for key in ("lat", "lon", "city", "country", "cc")}
         data[str(chat_id)] = {
             "lat": lat, "lon": lon, "city": city, "country": country, "cc": cc,
+            **({"prev": prev} if prev else {}),
         }
         return data, None
 

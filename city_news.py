@@ -215,10 +215,9 @@ async def send(bot, cid):
         return False
     today = datetime.now(config.TZ).date()
     liked = interests(cid)
-    opened, matched_opened = for_user(found["opened"], liked)
-    soon, matched_soon = for_user(found["soon"], liked)
-    msg = weather_ui.city_news(city, util.flag_from_cc(cc), today.year, opened, soon,
-                               personal=bool(matched_opened or matched_soon))
+    opened, _matched = for_user(found["opened"], liked)  # первыми — места по интересам
+    soon, _matched = for_user(found["soon"], liked)
+    msg = weather_ui.city_news(city, util.flag_from_cc(cc), today.year, opened, soon)
     await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities)
     _mark_sent(cid, key)
     return True

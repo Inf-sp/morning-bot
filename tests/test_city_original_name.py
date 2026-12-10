@@ -23,7 +23,7 @@ def _patch(monkeypatch, options, saved):
 
     monkeypatch.setattr(weather_location, "geocode_options", geocode_options)
     monkeypatch.setattr(weather_location.ai, "allm", no_ai)
-    monkeypatch.setattr(weather_location.store, "set_settings", lambda cid, lat, lon, city, *rest: saved.append(city))
+    monkeypatch.setattr(weather_location.store, "set_settings", lambda cid, lat, lon, city, *rest, **_kw: saved.append(city))
 
 
 def test_city_is_saved_with_its_original_name(monkeypatch):

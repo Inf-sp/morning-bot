@@ -166,6 +166,28 @@ async def pick_city(bot, cid, index, q=None):
     await _save_city(bot, cid, options[index], True, True)
 
 
+def previous_city(cid) -> dict:
+    """Город до последней смены (store.set_settings → «prev»); нет — {}."""
+    prev = store.get_settings(cid).get("prev")
+    return prev if isinstance(prev, dict) and prev.get("city") and prev.get("lat") is not None else {}
+
+
+async def return_previous(bot, cid):
+    """«Вернуть Alkmaar» на экране смены города: прежний город снова текущий (а текущий — прежним), как обычная смена.
+    Прежнего нет (старая кнопка) — снова просим написать город."""
+    store.pending_input.pop(str(cid), None)
+    prev = previous_city(cid)
+    if not prev:
+        store.pending_input[str(cid)] = "setcity"
+        await bot.send_message(chat_id=cid, text="📍 Напиши название города ещё раз — переключу на него.")
+        return False
+    import vacation
+    vacation.forget(cid)  # обычная смена города заканчивает отпуск
+    return await _save_city(bot, cid, {
+        "name": prev["city"], "latitude": prev["lat"], "longitude": prev["lon"],
+        "country": prev.get("country") or "", "country_code": prev.get("cc") or ""}, True, True)
+
+
 async def _save_city(bot, cid, city, show_brief=True, announce=True):
     try:
         country = city.get("country", "")
@@ -173,7 +195,7 @@ async def _save_city(bot, cid, city, show_brief=True, announce=True):
         # Название — оригинальное, без перевода: по нему ищутся станции NS, факты CBS и афиша города.
         city_name = city["name"]
         store.set_settings(
-            cid, city["latitude"], city["longitude"], city_name, country, country_code,
+            cid, city["latitude"], city["longitude"], city_name, country, country_code, remember_previous=True,
         )
         try:
             import myday
@@ -223,7 +245,7 @@ async def location_handler(update, context):
         _log.warning("location_handler: reverse geocode failed: %s", error)
         country_code = ""
     store.set_settings(
-        cid, location.latitude, location.longitude, city, country, country_code,
+        cid, location.latitude, location.longitude, city, country, country_code, remember_previous=True,
     )
     try:
         import myday
