@@ -3,11 +3,11 @@ import logging
 import time
 from datetime import datetime, timezone
 
-from telegram import ReplyKeyboardRemove
+from telegram import ReplyKeyboardRemove, Update
 from telegram.error import Conflict
 from telegram.request import HTTPXRequest
 from telegram.ext import (Application, ApplicationHandlerStop, CommandHandler, MessageHandler, filters,
-                          ContextTypes, CallbackQueryHandler, PollAnswerHandler)
+                          ContextTypes, CallbackQueryHandler, PollAnswerHandler, TypeHandler)
 
 import config
 import ai
@@ -222,6 +222,23 @@ async def _skip_stale_message(update, _context):
         _log.info("skip stale message chat=%s age=%.0fs", getattr(update.effective_chat, "id", "?"),
                   (datetime.now(timezone.utc) - sent).total_seconds())
         raise ApplicationHandlerStop
+
+
+# Bot API 10.4: запросы HTML-виджетов (`widget_query`) приходят, только если поле есть в allowed_updates. Список —
+# прежний набор по умолчанию (без chat_member и реакций) плюс widget_query; PTB 22.8 его не знает и кладёт в api_kwargs.
+ALLOWED_UPDATES = [kind for kind in Update.ALL_TYPES
+                   if kind not in (Update.CHAT_MEMBER, Update.MESSAGE_REACTION, Update.MESSAGE_REACTION_COUNT)
+                   ] + ["widget_query"]
+
+
+async def widget_query_handler(update, context):
+    """Запрос виджета «Карточки» (word_cards.handle_query); остальные апдейты пропускает дальше."""
+    query = (getattr(update, "api_kwargs", None) or {}).get("widget_query")
+    if not isinstance(query, dict):
+        return
+    import word_cards
+    await word_cards.handle_query(context.bot, query)
+    raise ApplicationHandlerStop
 
 
 def invite_inviter(message) -> dict:
@@ -714,6 +731,7 @@ def _build_application():
     app = (Application.builder().bot(bot).post_init(post_init)
            .concurrent_updates(update_processor.PerChatUpdateProcessor()).build())
     app.add_error_handler(global_error_handler)
+    app.add_handler(TypeHandler(Update, widget_query_handler), group=-3)
     app.add_handler(MessageHandler(filters.ALL, _skip_stale_message), group=-2)
     app.add_handler(MessageHandler(filters.ALL, message_activity_handler), group=-1)
     app.add_handler(MessageHandler(filters.StatusUpdate.WRITE_ACCESS_ALLOWED, write_access_handler))
@@ -855,7 +873,7 @@ def main():
         )
         # Сообщения и нажатия, присланные во время перезапуска (каждый пуш в main — деплой), не выбрасываются:
         # старые текстовые сообщения после долгого простоя отсекает _skip_stale_message.
-        app.run_polling(drop_pending_updates=False, bootstrap_retries=0)
+        app.run_polling(drop_pending_updates=False, bootstrap_retries=0, allowed_updates=ALLOWED_UPDATES)
     finally:
         _log.info(
             "Process stopping pid=%s hostname=%s",

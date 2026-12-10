@@ -106,7 +106,8 @@ def test_grammar_button_only_for_dutch():
         assert "gr_home" not in callbacks(_learning("en", has_material))
     rows = _learning("nl").reply_markup.inline_keyboard
     labels = [[b.text for b in row] for row in rows]
-    assert labels.index(["📚 Грамматика"]) == labels.index([b.text for b in rows[1]]) + 1  # под «Угадай слово»
+    game = next(i for i, row in enumerate(rows) if row[0].callback_data == "a_game")
+    assert labels.index(["📚 Грамматика"]) == game + 1  # под «Угадай слово»
 
 
 def test_every_grammar_callback_is_routed():

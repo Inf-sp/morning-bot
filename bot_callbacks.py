@@ -106,6 +106,8 @@ def _status_stages(data):
         return progress("✨ Собираю карточку...", "🔤 Проверяю форму...", "🧩 Подбираю пример...", "📝 Почти готово...")
     if data.startswith(("a_dict", "word_", "gr_a_")):  # gr_a_ — слово из справочника «Грамматика» в словарь
         return progress("📖 Ищу слово...", "🔤 Проверяю форму...", "🗂️ Раскладываю по темам...", "📝 Готовлю карточку...")
+    if data.startswith("a_cards_"):  # «Карточки» — виджет из слов словаря
+        return progress("🃏 Подбираю слова на повтор...", "🗂️ Раскладываю карточки...", "✨ Почти готово...")
     if data.startswith(("a_train", "a_tr_", "ex_", "again_tr_", "vac_train")):
         return progress("🧠 Ищу задание...", "📚 Подбираю слова...", "🎯 Готовлю упражнение...", "✨ Почти готово...")
     if data in ("m_learn",) or topic == "learning":
@@ -556,6 +558,7 @@ _SECTION_ENTRIES = frozenset({"m_myday", "m_wardrobe", "m_food", "m_learn", "m_l
 _KEEP = ("a_recipe_*", "food_go_*", "food_mine_*", "as_recipe*", "as_food", "as_fridge_cook", "m_menu", "weather_myday", "notify_*",
          "set_myday_new", "chat_retry", "ans_*", "as_export", "noop",
          "a_train_nl", "a_train_en",  # тренировка — новым сообщением, экран Обучения остаётся
+         "a_cards_nl", "a_cards_en",  # «Карточки» (виджет) — так же
          "game_opt_*", "game_reveal",  # разгадка — под загадкой, загадка остаётся
          "lz_article",  # статья «Премьеры» — новым сообщением, хаб остаётся
          "gr_a_*")  # слово из справочника «Грамматика» — карточкой словаря, тема остаётся

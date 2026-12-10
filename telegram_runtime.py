@@ -577,6 +577,24 @@ class MenuCleanupBot(ExtBot):
         ))
         return await draft
 
+    async def send_widget(self, chat_id, html, **kwargs):
+        """Bot API 10.4 ``sendWidget``: HTML-виджет (в проде — только личный чат). Ошибку получает вызывающий:
+        он показывает обычный экран вместо виджета."""
+        transient = kwargs.pop("transient", False)
+        api_kwargs = {"chat_id": chat_id, "html": html}
+        api_kwargs.update({key: value for key, value in kwargs.items() if value is not None})
+        send = asyncio.create_task(self.do_api_request("sendWidget", api_kwargs=api_kwargs, return_type=Message))
+        msg, _ = await asyncio.gather(send, self._pre_send(chat_id))
+        self._post_send(chat_id, msg, transient=transient, persistent_inline=False)
+        return msg
+
+    async def answer_widget_query(self, widget_query_id, data=None):
+        """Bot API 10.4 ``answerWidgetQuery``: ответ на каждый запрос виджета в течение 15 с."""
+        api_kwargs = {"widget_query_id": widget_query_id}
+        if data:
+            api_kwargs["data"] = data
+        return await self.do_api_request("answerWidgetQuery", api_kwargs=api_kwargs)
+
     async def send_rich_message_draft(self, chat_id, draft_id, rich_message, **kwargs):
         """Send the short-lived Rich draft used by the free-chat stream."""
         api_kwargs = {
