@@ -62,6 +62,10 @@ def test_admin_row_names_notification_time_and_reason(monkeypatch):
     assert service_monitor.telegram_row({"status": service_monitor.DOWN}).endswith("пользователь заблокировал бота")
     _usage(monkeypatch, "Telegram не ответил · Погода", now - 2 * 86400)
     assert service_monitor.telegram_row({"status": service_monitor.OK}) == ""
+    # Старый сбой при красном статусе и красный без записи — не голое «ошибка отправки» навсегда.
+    assert service_monitor.telegram_row({"status": service_monitor.DOWN}) == ""
+    _usage(monkeypatch, "", 0)
+    assert service_monitor.telegram_row({"status": service_monitor.DOWN}) == ""
 
 
 def test_admin_header_counts_telegram_failure(monkeypatch):
