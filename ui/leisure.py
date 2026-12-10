@@ -1278,18 +1278,23 @@ def premiere_article_title(monday) -> str:
 
 def premiere_article_nodes(sections) -> list:
     """Статья Telegraph из [(вид, [пункты])]: раздел «🎬 Фильмы» — у каждой премьеры обложка, имя, метаданные через
-    «·», описание; ссылка на трейлер или YouTube Music — в имени, между позициями — линия. Пустой раздел пропускается."""
-    nodes = []
-    if any(items for _kind, items in sections):  # первым абзацем — что подборка личная
-        nodes.append({"tag": "p", "children": [{"tag": "em", "children": [_ARTICLE_INTRO]}]})
-    for kind, items in sections:
-        if not items:
-            continue
+    «·», описание; ссылка на трейлер или YouTube Music — в имени. Разделы — aside «🎬 Фильмы · 5» и линия между
+    ними, позиции — через пустую строку; сверху оглавление. Пустой раздел пропускается."""
+    filled = [(kind, items) for kind, items in sections if items]
+    if not filled:
+        return []
+    # Вступление (подборка личная) и оглавление: сразу видно, что внутри три разные категории.
+    nodes = [{"tag": "p", "children": [{"tag": "em", "children": [_ARTICLE_INTRO]}]},
+             {"tag": "p", "children": ["В выпуске: " + " · ".join(" ".join(_WEEK_TABS[kind]) for kind, _i in filled)]}]
+    for number, (kind, items) in enumerate(filled):
         emoji, tab = _WEEK_TABS[kind]
-        nodes.append({"tag": "h3", "children": [f"{emoji} {tab}"]})
+        if number:  # линия — только между разделами, не между позициями: так разделы не сливаются
+            nodes.append({"tag": "hr"})
+        # Заголовок раздела — aside (в Telegraph крупно и по центру), не путается с h4-названием позиции.
+        nodes.append({"tag": "aside", "children": [f"{emoji} {tab} · {len(items)}"]})
         for index, item in enumerate(items):
-            if index:  # между позициями раздела — тонкая линия
-                nodes.append({"tag": "hr"})
+            if index:  # между позициями — пустая строка; следующая и так начинается с обложки
+                nodes.append({"tag": "p", "children": [{"tag": "br"}]})
             name, url, suffix, values, about = _premiere_summary(kind, item)
             image = str(item.get("cover" if kind == "music" else "poster") or "").strip()
             if image.startswith("http"):
