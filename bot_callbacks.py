@@ -348,8 +348,7 @@ async def _submenu(c):
 
 
 async def _set_city(c):
-    store.pending_input[c.cid] = "setcity"
-    await c.bot.send_message(chat_id=c.cid, text="📍 Напиши название города — переключу на него.")
+    await settings.send_city_input(c.bot, c.cid)
 
 
 def _find_concerts(country):

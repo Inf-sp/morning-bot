@@ -1,5 +1,7 @@
 """Погодные сообщения: полный прогноз, неделя, предупреждения и смена города — на MessageBuilder."""
 
+from urllib.parse import quote_plus
+
 from .builder import MessageBuilder, MessageSpec, from_html
 from util import cap_sentence, country_flag, flag_from_cc
 
@@ -179,27 +181,39 @@ def _news_month(value, year):
         return ""
 
 
-def city_news(city, flag, year, opened, soon, personal=False):
-    """«🆕 Новое в Maastricht · 2026 🇳🇱», «**Открылось:**» и «**Скоро откроется:**» пунктами «• Name — что это ·
-    месяц» (название — ссылка на источник), внизу курсивом подсказка; personal — первыми места по интересам."""
-    from ui.builder import MessageBuilder
+def _news_item(b, place, city, year, *, first):
+    """«май · **KOMBU** — ресторан в подвале»: месяц — метаданные впереди, название — жирная ссылка на Google Maps."""
+    month = _news_month(place.get("month"), year)
+    if month:
+        b.text_line(f"{cap_sentence(month) if first else month} · ")
+    name = str(place.get("name") or "").strip()
+    query = ", ".join(part for part in (name, city) if part)
+    b.bold_link(name, "https://www.google.com/maps/search/?api=1&query=" + quote_plus(query))
+    about = str(place.get("about") or "").strip().rstrip(".")
+    b.line(f" — {about}" if about else "")
 
+
+def city_news(city, flag, year, opened, soon):
+    """«🆕 Новое в Maastricht · 2026 🇳🇱», «**Открылось:**» и «**Скоро откроется:**»: одно место — в той же строке
+    («**Открылось:** май · **KOMBU** — ресторан в подвале»), несколько — пунктами «• Май · **KOMBU** — …»; название —
+    ссылка на Google Maps; внизу курсивом — проверить даты."""
     b = MessageBuilder()
     b.title(f"🆕 Новое в {city} · {year}" + (f" {flag}" if flag else ""))
     for title, places in (("Открылось", opened), ("Скоро откроется", soon)):
+        places = [place for place in places or () if str(place.get("name") or "").strip()]
         if not places:
             continue
-        b.section(f"{title}:")
+        b.spacer()
+        if len(places) == 1:
+            b.bold(f"{title}:")
+            b.text_line(" ")
+            _news_item(b, places[0], city, year, first=False)
+            continue
+        b.bold(f"{title}:")
+        b.newline()
         for place in places:
-            b.add("• ")
-            if place.get("url"):
-                b.link(place["name"], place["url"])
-            else:
-                b.add(place["name"])
-            tail = " · ".join(part for part in (place.get("about"), _news_month(place.get("month"), year)) if part)
-            b.add(f" — {tail}" if place.get("about") else (f" · {tail}" if tail else ""))
-            b.newline()
+            b.text_line("• ")
+            _news_item(b, place, city, year, first=True)
     b.spacer()
-    b.italic("Сначала — по твоим кухням и интересам · даты лучше проверить перед походом" if personal
-             else "Нашёл в новостях города — даты лучше проверить перед походом")
+    b.italic("Даты открытия лучше проверить перед походом")
     return b.build_stripped()

@@ -1264,6 +1264,17 @@ async def set_colors_avoid_toggle(bot, cid, i, q=None):
     await send_colors_avoid(bot, cid, q=q)
 
 
+async def send_city_input(bot, cid):
+    """«📍 Напиши город — переключу.» и, если город уже менялся, кнопка «Вернуть Alkmaar 🇳🇱»."""
+    import util
+    import weather_location
+    store.pending_input[str(cid)] = "setcity"
+    prev = weather_location.previous_city(cid)
+    label = f"{prev['city']} {util.flag_from_cc(prev.get('cc') or '')}".strip() if prev else ""
+    msg = settings_ui.city_input(label)
+    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
+
+
 async def send_constraints(bot, cid, q=None):
     """Ограничения: практические правила подбора (не факты тела) — напр. «не предлагать
     облегающий верх», «визуально вытягивать силуэт»."""
@@ -1547,9 +1558,10 @@ async def handle_callback(bot, cid, data, q=None):
         if not await vacation.return_home(bot, cid):
             await vacation.notice_over(bot, cid)
     elif data == "set_city":
-        store.pending_input[cid] = "setcity"
-        msg = settings_ui.city_input()
-        await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities)
+        await send_city_input(bot, cid)
+    elif data == "set_city_prev":
+        import weather_location
+        await weather_location.return_previous(bot, cid)
     elif data == "set_body":
         # Compat-редирект для старых сообщений: поле переехало в "Ограничения".
         await send_constraints(bot, cid)

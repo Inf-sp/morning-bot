@@ -43,14 +43,21 @@ def test_soon_beyond_six_months_is_dropped(monkeypatch):
 
 def test_message_lists_opened_and_soon_with_months():
     msg = weather_ui.city_news("Maastricht", "🇳🇱", 2026,
-                               [{"name": "Café Zuid", "about": "кафе на площади", "month": "2026-03", "url": "https://a"}],
+                               [{"name": "Café Zuid", "about": "кафе на площади", "month": "2026-03", "url": "https://a"},
+                                {"name": "KOMBU", "about": "ресторан в подвале.", "month": "2026-05"}],
                                [{"name": "Museum Noord", "about": "музей", "month": "2027-02", "url": ""}])
 
+    # Месяц — метаданные впереди; одно место — в строке подписи, несколько — пунктами.
     assert msg.text == (
         "🆕 Новое в Maastricht · 2026 🇳🇱\n\n"
-        "Открылось:\n• Café Zuid — кафе на площади · март\n\n"
-        "Скоро откроется:\n• Museum Noord — музей · февраль 2027\n\n"
-        "Нашёл в новостях города — даты лучше проверить перед походом")
+        "Открылось:\n• Март · Café Zuid — кафе на площади\n• Май · KOMBU — ресторан в подвале\n\n"
+        "Скоро откроется: февраль 2027 · Museum Noord — музей\n\n"
+        "Даты открытия лучше проверить перед походом")
+    links = [e.url for e in msg.entities if e.type == "text_link"]
+    assert links == [  # название — ссылка на Google Maps (с городом), а не на источник
+        "https://www.google.com/maps/search/?api=1&query=Caf%C3%A9+Zuid%2C+Maastricht",
+        "https://www.google.com/maps/search/?api=1&query=KOMBU%2C+Maastricht",
+        "https://www.google.com/maps/search/?api=1&query=Museum+Noord%2C+Maastricht"]
 
 
 def test_nothing_found_or_already_sent_sends_nothing(monkeypatch):
