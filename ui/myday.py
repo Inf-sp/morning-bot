@@ -1,4 +1,5 @@
 import re
+from contextlib import nullcontext
 from datetime import date
 from telegram import MessageEntity
 
@@ -75,11 +76,12 @@ def _works_group(b, works_list) -> None:
     b.text_line("🚧 ")
     b.bold("Работы на ЖД:")  # подпись к списку — жирным с двоеточием
     b.newline()
-    for works in works_list:
-        section = _works_section(works.get("title")).replace(" - ", " – ")
-        period = _works_period(works.get("start"), works.get("end"), today)
-        level = "" if same else _works_level(works.get("level"))
-        b.line("• " + " · ".join(part for part in (section, period, level) if part))
+    with b.expandable() if len(works_list) > 3 else nullcontext():  # длинный список — свёрнут
+        for works in works_list:
+            section = _works_section(works.get("title")).replace(" - ", " – ")
+            period = _works_period(works.get("start"), works.get("end"), today)
+            level = "" if same else _works_level(works.get("level"))
+            b.line("• " + " · ".join(part for part in (section, period, level) if part))
     if same:
         level = next(iter(levels))
         where = "на обоих направлениях" if len(works_list) == 2 else "на всех направлениях"

@@ -224,8 +224,9 @@ def food_card(data, cuisine_emoji_fallback=None, show_cuisine_emoji=True):
         b.spacer()
         b.bold("Приготовление:")
         b.newline()
-        for step in steps:
-            b.bullet(step)
+        with b.expandable():  # шаги свёрнуты: видны первые, остальное — по нажатию
+            for step in steps:
+                b.bullet(step)
     if chef_tip:
         b.spacer()
         b.italic(chef_tip)  # финальная подсказка экрана — курсивом

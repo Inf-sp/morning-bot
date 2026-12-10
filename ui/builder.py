@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from telegram import InlineKeyboardMarkup, MessageEntity
@@ -114,6 +115,20 @@ class MessageBuilder:
 
     def quote(self, text: str):
         return self.add(text, MessageEntity.BLOCKQUOTE)
+
+    @contextmanager
+    def expandable(self):
+        """Всё, что добавлено внутри `with b.expandable():`, — сворачиваемая цитата Telegram
+        (видны первые строки, остальное — по нажатию). Пробелы и переводы строк по краям не входят."""
+        start = len(self.text)
+        yield self
+        text = self.text
+        tail = text[start:]
+        begin = start + len(tail) - len(tail.lstrip())
+        end = len(text.rstrip())
+        if end > begin:
+            self._entities.append(MessageEntity(
+                MessageEntity.EXPANDABLE_BLOCKQUOTE, u16_len(text[:begin]), u16_len(text[begin:end])))
 
     def link(self, text: str, url: str):
         self._ensure_gap_after_title(text)
