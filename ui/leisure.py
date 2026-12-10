@@ -1277,29 +1277,31 @@ def premiere_article_title(monday) -> str:
 
 
 def premiere_article_nodes(sections) -> list:
-    """Статья Telegraph из [(вид, [пункты])]: раздел «🎬 Фильмы» — у каждой премьеры обложка, имя, метаданные через
-    «·», описание; ссылка на трейлер или YouTube Music — в имени. Разделы — aside «🎬 Фильмы · 5» и линия между
-    ними, позиции — через пустую строку; сверху оглавление. Пустой раздел пропускается."""
+    """Статья Telegraph из [(вид, [пункты])]: у каждой премьеры обложка, имя (ссылка на трейлер или YouTube Music),
+    метаданные через «·», описание. Сверху — вступление и оглавление ссылками на разделы; раздел — заголовок h3
+    «Фильмы» (Telegraph даёт якорь только h3/h4: #Фильмы — одним словом, без эмодзи), позиции — через линию hr,
+    разделы — через «• • •» по центру (aside). Чисел в статье нет. Пустой раздел пропускается."""
     filled = [(kind, items) for kind, items in sections if items]
     if not filled:
         return []
-    # Вступление (подборка личная) и оглавление: сразу видно, что внутри три разные категории.
-    nodes = [{"tag": "p", "children": [{"tag": "em", "children": [_ARTICLE_INTRO]}]},
-             {"tag": "p", "children": ["В выпуске: " + " · ".join(" ".join(_WEEK_TABS[kind]) for kind, _i in filled)]}]
-    for number, (kind, items) in enumerate(filled):
+    contents = ["В выпуске: "]
+    for number, (kind, _items) in enumerate(filled):
         emoji, tab = _WEEK_TABS[kind]
-        if number:  # линия — только между разделами, не между позициями: так разделы не сливаются
-            nodes.append({"tag": "hr"})
-        # Заголовок раздела — aside (в Telegraph крупно и по центру), не путается с h4-названием позиции.
-        nodes.append({"tag": "aside", "children": [f"{emoji} {tab} · {len(items)}"]})
+        contents += [" · "] if number else []
+        contents.append({"tag": "a", "attrs": {"href": f"#{tab}"}, "children": [f"{emoji} {tab}"]})
+    nodes = [{"tag": "p", "children": [{"tag": "em", "children": [_ARTICLE_INTRO]}]},
+             {"tag": "p", "children": contents}]
+    for number, (kind, items) in enumerate(filled):
+        if number:  # между разделами — три точки по центру: сильнее линии между позициями
+            nodes.append({"tag": "aside", "children": [_SECTION_BREAK]})
+        nodes.append({"tag": "h3", "children": [_WEEK_TABS[kind][1]]})
         for index, item in enumerate(items):
-            if index:  # между позициями — пустая строка; следующая и так начинается с обложки
-                nodes.append({"tag": "p", "children": [{"tag": "br"}]})
+            if index:  # между позициями — линия: видно, где кончилась одна и началась другая
+                nodes.append({"tag": "hr"})
             name, url, suffix, values, about = _premiere_summary(kind, item)
             image = str(item.get("cover" if kind == "music" else "poster") or "").strip()
             if image.startswith("http"):
                 nodes.append({"tag": "figure", "children": [{"tag": "img", "attrs": {"src": image}}]})
-            # Ссылка (трейлер / YouTube Music) — в самом названии, без отдельной строки «Смотреть трейлер».
             label = f"{name} {suffix}".strip()
             nodes.append({"tag": "h4", "children": [{"tag": "a", "attrs": {"href": url}, "children": [label]}
                                                     if url else label]})
@@ -1309,6 +1311,7 @@ def premiere_article_nodes(sections) -> list:
     return nodes
 
 
+_SECTION_BREAK = "• • •"
 _ARTICLE_INTRO = "Свежие фильмы, сериалы и альбомы — подобрал под твой вкус."
 _ARTICLE_COUNTS = {"movie": ("фильм", "фильма", "фильмов"), "series": ("сериал", "сериала", "сериалов"),
                    "music": ("альбом", "альбома", "альбомов")}

@@ -76,20 +76,25 @@ def test_nodes_have_up_to_five_per_kind_with_image_name_and_link(monkeypatch):
     assert [len(items) for _kind, items in sections] == [5, 1, 1]
     nodes = leisure_ui.premiere_article_nodes(sections + [("music", [])])
     text = json.dumps(nodes, ensure_ascii=False)
-    # Разделы отделены: крупный aside с числом, линия только между разделами, оглавление сверху.
-    assert [n["children"][0] for n in nodes if n["tag"] == "aside"] == ["🎬 Фильмы · 5", "📺 Сериалы · 1", "🎧 Музыка · 1"]
-    assert not [n for n in nodes if n["tag"] == "h3"]
-    assert nodes[1] == {"tag": "p", "children": ["В выпуске: 🎬 Фильмы · 📺 Сериалы · 🎧 Музыка"]}
-    assert text.count('"img"') == 7 and text.count('"href"') == 7 and "None" not in text
+    # Разделы: заголовок h3 без числа (якорь для оглавления), между разделами — «• • •» по центру.
+    assert [n["children"][0] for n in nodes if n["tag"] == "h3"] == ["Фильмы", "Сериалы", "Музыка"]
+    assert [n["children"][0] for n in nodes if n["tag"] == "aside"] == ["• • •", "• • •"]
+    assert not [n for n in nodes if n["tag"] in ("h3", "aside") and "·" in n["children"][0]]  # без чисел
+    # Оглавление — ссылки на разделы внутри статьи.
+    assert nodes[1] == {"tag": "p", "children": [
+        "В выпуске: ", {"tag": "a", "attrs": {"href": "#Фильмы"}, "children": ["🎬 Фильмы"]},
+        " · ", {"tag": "a", "attrs": {"href": "#Сериалы"}, "children": ["📺 Сериалы"]},
+        " · ", {"tag": "a", "attrs": {"href": "#Музыка"}, "children": ["🎧 Музыка"]}]}
+    assert text.count('"img"') == 7 and text.count('"href"') == 7 + 3 and "None" not in text  # + оглавление
     assert nodes[0] == {"tag": "p", "children": [{"tag": "em", "children": [
         "Свежие фильмы, сериалы и альбомы — подобрал под твой вкус."]}]}  # первым абзацем — что подборка личная
     assert leisure_ui.premiere_article_nodes([("movie", []), ("music", [])]) == []
-    # Ссылка — в названии (h4), отдельной строки «Смотреть трейлер» нет; между позициями раздела — линия.
+    # Ссылка — в названии (h4), отдельной строки «Смотреть трейлер» нет.
     titles = [n for n in nodes if n["tag"] == "h4"]
     assert all(isinstance(t["children"][0], dict) and t["children"][0]["tag"] == "a" for t in titles)
     assert "Смотреть трейлер" not in text and "Слушать на YouTube Music" not in text
-    assert sum(n["tag"] == "hr" for n in nodes) == 2  # три раздела — две линии, между позициями линий нет
-    assert sum(n == {"tag": "p", "children": [{"tag": "br"}]} for n in nodes) == 4  # 5 фильмов — 4 пустые строки
+    assert sum(n["tag"] == "hr" for n in nodes) == 4  # линия — между позициями раздела: 5 фильмов — 4 линии
+    assert not [n for n in nodes if n == {"tag": "p", "children": [{"tag": "br"}]}]
     assert "Фильм 0 (Film 0)" in text and "Alvvays — «Blue Rev»" in text
     assert leisure_ui.premiere_article_title(date(2026, 12, 7)) == "Премьеры недели · 7–13 декабря"
     assert leisure_ui.premiere_article_title(date(2026, 12, 28)) == "Премьеры недели · 28 декабря – 3 января"
