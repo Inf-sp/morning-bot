@@ -1276,6 +1276,21 @@ def premiere_article_title(monday) -> str:
     return f"Премьеры недели · {_format_date_label(monday)} – {_format_date_label(sunday)}"
 
 
+_LANDSCAPE_SIZE = "/w1280/"  # горизонтальный кадр TMDb (tmdb._BACKDROP) — в статью не идёт
+
+
+def _article_image(kind, item) -> str:
+    """Вертикальная обложка статьи: у музыки — обложка альбома, у фильма и сериала — постер TMDb
+    (poster_vertical; в старых кэшах — "poster", если он не горизонтальный кадр). Нет — без картинки."""
+    if kind == "music":
+        image = str(item.get("cover") or "").strip()
+    else:
+        image = str(item.get("poster_vertical") or "").strip()
+        poster = str(item.get("poster") or "").strip()
+        image = image or ("" if _LANDSCAPE_SIZE in poster else poster)
+    return image if image.startswith("http") else ""
+
+
 def premiere_article_nodes(sections) -> list:
     """Статья Telegraph из [(вид, [пункты])]: у каждой премьеры обложка, имя (ссылка на трейлер или YouTube Music),
     метаданные через «·», описание. Сверху — вступление и оглавление ссылками на разделы; раздел — заголовок h3
@@ -1299,8 +1314,8 @@ def premiere_article_nodes(sections) -> list:
             if index:  # между позициями — линия: видно, где кончилась одна и началась другая
                 nodes.append({"tag": "hr"})
             name, url, suffix, values, about = _premiere_summary(kind, item)
-            image = str(item.get("cover" if kind == "music" else "poster") or "").strip()
-            if image.startswith("http"):
+            image = _article_image(kind, item)
+            if image:
                 nodes.append({"tag": "figure", "children": [{"tag": "img", "attrs": {"src": image}}]})
             label = f"{name} {suffix}".strip()
             nodes.append({"tag": "h4", "children": [{"tag": "a", "attrs": {"href": url}, "children": [label]}
