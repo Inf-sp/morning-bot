@@ -152,17 +152,8 @@ async def handle_action(bot, cid, q, act, run_with_status):
             await q.message.edit_text(text, entities=entities, reply_markup=kb)
         except Exception:
             await bot.send_message(chat_id=cid, text=text, entities=entities, reply_markup=kb)
-    elif act == "lthemes":
-        await dictionary.send_learning_themes(bot, cid, q=q)
-    elif act.startswith("lthemes_c_"):
-        await dictionary.send_learning_theme_category(bot, cid, act[len("lthemes_c_"):], q=q)
-    elif act.startswith("lthemes_t_"):
-        import learning_themes
-        number = act[len("lthemes_t_"):]
-        found = learning_themes.theme(number)
-        if found:
-            learning_themes.toggle(cid, int(number))
-            await dictionary.send_learning_theme_category(bot, cid, found[1], q=q)
+    elif act == "lthemes" or act.startswith("lthemes_"):  # «Темы обучения» убраны: старая кнопка — в словарь
+        await dictionary.send_dict_lang(bot, cid, "nl", q=q)
     elif act in ("dictlang_nl_keep", "dictlang_en_keep"):
         await dictionary.send_dict_lang(bot, cid, act.split("_")[1])
     elif act == "dictlang_active":

@@ -39,15 +39,11 @@ def test_topic_of_day_follows_enabled_themes_and_skip_marks_the_theme_learned(mo
     learning_themes.mark_done("42", 1)  # «Пропустить»
     nxt = live_language.grammar_of_day("42", "nl", renew=True)
     # Следом — Werkwoordconstructies (№ 41 стоит сразу за временами), затем Perfectum.
-    assert learning_themes.theme_of(nxt["id"]) == 41 and not learning_themes.is_on("42", 1)
+    assert learning_themes.theme_of(nxt["id"]) == 41 and 1 not in learning_themes.enabled("42")
     assert learning_themes.theme_of("nl-223") == 41  # blijven + infinitief — конструкция, не время
-    learning_themes.toggle("42", 41)  # выключил в настройках
+    saved[learning_themes.OFF_KEY] = [41]  # выключенная раньше (экрана тем больше нет) — пропускается
     assert learning_themes.theme_of(live_language.grammar_of_day("42", "nl", renew=True)["id"]) == 2
-    learning_themes.toggle("42", 1)  # включил снова — изученная снова в обучении
-    assert learning_themes.is_on("42", 1) and 1 not in learning_themes.state("42")["done"]
-    for number in range(1, 29):
-        if learning_themes.is_on("42", number):
-            learning_themes.toggle("42", number)
+    saved[learning_themes.OFF_KEY] = [*range(1, 29), 41]
     lexical = live_language.grammar_of_day("42", "nl", renew=True)
     assert lexical["id"] == "nl-theme-29" and lexical["topic"] == "Werk en carrière"  # тема лексики — из самой темы
 
@@ -81,19 +77,22 @@ def test_blijven_card_without_ai_has_one_meaning_full_explanation_and_period():
     assert msg.text.endswith("Грамматика (Werkwoordconstructies)")
 
 
-def test_themes_button_is_green_under_language_and_categories_have_no_counts(monkeypatch):
+def test_dictionary_has_no_themes_button_and_old_one_opens_the_dictionary(monkeypatch):
     import asyncio
-    import dictionary_views
+    import learning_router
     import telegram_runtime
-    assert telegram_runtime._PREFS_RE.match("Темы обучения")  # настройка — синяя, над «Назад | Главная»
-    shown = []
+    assert not telegram_runtime._PREFS_RE.match("Темы обучения")
+    opened = []
 
-    async def show(_bot, _cid, _text, _entities, markup, q=None):
-        shown.append([b.text for row in markup.inline_keyboard for b in row])
+    async def send_dict_lang(_bot, _cid, lang, **_k):
+        opened.append(lang)
 
-    monkeypatch.setattr(dictionary_views, "_show_screen", show)
-    asyncio.run(dictionary_views.send_learning_themes(None, "42"))
-    assert shown[0][:5] == [full for _n, full, _s in learning_themes.CATEGORIES]  # без «· 12 из 16»
+    monkeypatch.setattr(learning_router.dictionary, "send_dict_lang", send_dict_lang)
+    for old in ("lthemes", "lthemes_c_1", "lthemes_t_5"):  # кнопки из истории чата
+        asyncio.run(learning_router.handle_action(None, "42", None, old, None))
+    assert opened == ["nl", "nl", "nl"]
+    source = Path("dictionary_views.py").read_text(encoding="utf-8")
+    assert "Темы обучения" not in source and "a_lthemes" not in source
 
 
 def test_fit_check_button_is_green_like_preferences():
