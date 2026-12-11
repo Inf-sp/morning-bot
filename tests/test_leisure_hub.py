@@ -1325,3 +1325,11 @@ def test_movie_hidden_from_card_with_year_is_hidden_in_premieres(monkeypatch):
     monkeypatch.setattr(recommendation_stoplist, "values", lambda _cid, _kind: ["Dune: Part Three (2026)"])
     hidden = leisure_hub._hidden("42", "movie")
     assert leisure_hub._identity("Dune: Part Three") in hidden and leisure_hub._identity("Dune: Part Three (2026)") in hidden
+
+
+def test_hub_music_premiere_names_the_artist():
+    from ui import leisure as leisure_ui
+    pick = leisure_ui.today_week_premiere("music", {"artist": "VLNY", "title": "Полночь", "genre_label": "сингл",
+                                                    "date": "2026-12-11"})
+    text = leisure_ui.leisure_today_screen({"sections": {"music": [pick]}}).text
+    assert "• VLNY — «Полночь» (сингл · 11 декабря)" in text

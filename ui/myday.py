@@ -513,7 +513,8 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
             extra.append((emoji, None, " · ".join([card["name"], *details]), [about]))
     for kind, item in plan.get("week_premieres") or []:  # «🎬 Премьера фильма: Название · драма · описание»
         pick = leisure_ui.today_week_premiere(kind, item)
-        meta = [value for value in pick["meta"][1:] if value and not value[:1].isdigit()]  # без «фильм» и даты
+        # Без «фильм» / «сериал» и даты; у музыки первым идёт тип релиза («сингл») — он нужен.
+        meta = [value for value in pick["meta"][0 if kind == "music" else 1:] if value and not value[:1].isdigit()]
         extra.append((*_TOMORROW_PREMIERE[kind],
                       with_about([pick["name"], *meta], leisure_ui._one_sentence(pick.get("about")))))
     for card in plan.get("premieres") or []:
