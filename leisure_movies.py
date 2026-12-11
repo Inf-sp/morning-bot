@@ -628,7 +628,7 @@ async def get_current_movie(cid, kind="movie"):
             "genres": {}, "countries": {}, "kind_pref": None,
         }, prefs)
         tm = await _first_fitting(candidates, prefs)
-        it = {"title": (tm or {}).get("name", ""), "hook": _FRESH_HOOK[kind]} if tm else None
+        it = {"title": (tm or {}).get("name", ""), "hook": ""} if tm else None  # без шаблонной причины
     else:
         it, tm = await _tmdb_engine_pick(cid, prefs)
         if it is None:
@@ -672,8 +672,6 @@ async def _first_fitting(ranked, prefs):
     return await _with_details(ranked[0]) if ranked else None
 
 
-_FRESH_HOOK = {"movie": "Свежий фильм с хорошими оценками — можно начать с него.",
-               "tv": "Свежий сериал с хорошими оценками — можно начать с него."}
 
 async def _discover_movie_pick(cid, prefs, region=None):
     """Свежий качественный фильм из TMDb discover без AI.
@@ -726,7 +724,7 @@ async def _discover_movie_pick(cid, prefs, region=None):
         tm = min(repeats, key=lambda movie: order.get(movie_engine._norm(movie.get("name")), -1))
     if not tm:
         return None, None
-    return {"title": tm.get("name", ""), "hook": _FRESH_HOOK.get(tm.get("kind") or "movie", _FRESH_HOOK["movie"])}, tm
+    return {"title": tm.get("name", ""), "hook": ""}, tm  # шаблонной строки «Свежий фильм…» в карточке нет
 
 
 async def _lookup_movie_tm(it):

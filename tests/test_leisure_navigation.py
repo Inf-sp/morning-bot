@@ -223,3 +223,26 @@ def test_artist_genre_from_musicbrainz_tags(monkeypatch):
     assert countries._artist_genre("BTS") == "K-pop"  # самый частый тег — первым
     monkeypatch.setattr(countries, "_musicbrainz_artists", lambda _n: [])
     assert countries._artist_genre("Неизвестный") == ""
+
+
+def test_fresh_discover_pick_has_no_template_reason_line(monkeypatch):
+    import asyncio
+
+    import leisure_movies
+    import movie_engine
+    import movie_recommendation
+    from ui import leisure as leisure_ui
+    film = {"id": 24428, "name": "Мстители", "kind": "movie", "rating": 8.1, "vote_count": 30000,
+            "genres": "фантастика, боевик", "overview": "Локи и Тессеракт.", "release_date": "2012-04-25"}
+    monkeypatch.setattr(leisure_movies.tmdb, "discover", lambda *_a, **_k: [dict(film)])
+    monkeypatch.setattr(movie_engine, "_excluded_norms", lambda *_a, **_k: set())
+    monkeypatch.setattr(movie_recommendation, "regions_off", lambda _cid: set())
+
+    async def details(tm):
+        return tm
+
+    monkeypatch.setattr(leisure_movies, "_with_details", details)
+    item, tm = asyncio.run(leisure_movies._discover_movie_pick("42", {"type_pref": "movie"}))
+    assert tm["name"] == "Мстители" and item["hook"] == ""
+    _title, msg = leisure_ui.movie_card(item, tm)
+    assert "можно начать" not in msg.text and "Свежий фильм" not in msg.text
