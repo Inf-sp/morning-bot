@@ -77,16 +77,13 @@ def test_nodes_have_up_to_five_per_kind_with_image_name_and_link(monkeypatch):
     assert [len(items) for _kind, items in sections] == [5, 1, 1]
     nodes = leisure_ui.premiere_article_nodes(sections + [("music", [])])
     text = json.dumps(nodes, ensure_ascii=False)
-    # Разделы: заголовок h3 без числа (якорь для оглавления), между разделами — «• • •» по центру.
+    # Разделы: заголовок h3 без числа, перед каждым (и первым) — «• • •» по центру.
     assert [n["children"][0] for n in nodes if n["tag"] == "h3"] == ["Фильмы", "Сериалы", "Музыка"]
-    assert [n["children"][0] for n in nodes if n["tag"] == "aside"] == ["• • •", "• • •"]
+    assert [n["children"][0] for n in nodes if n["tag"] == "aside"] == ["• • •", "• • •", "• • •"]
+    assert nodes[1] == {"tag": "aside", "children": ["• • •"]} and nodes[2] == {"tag": "h3", "children": ["Фильмы"]}
     assert not [n for n in nodes if n["tag"] in ("h3", "aside") and "·" in n["children"][0]]  # без чисел
-    # Оглавление — ссылки на разделы внутри статьи.
-    assert nodes[1] == {"tag": "p", "children": [
-        "В выпуске: ", {"tag": "a", "attrs": {"href": "#Фильмы"}, "children": ["🎬 Фильмы"]},
-        " · ", {"tag": "a", "attrs": {"href": "#Сериалы"}, "children": ["📺 Сериалы"]},
-        " · ", {"tag": "a", "attrs": {"href": "#Музыка"}, "children": ["🎧 Музыка"]}]}
-    assert text.count('"img"') == 7 and text.count('"href"') == 7 + 3 and "None" not in text  # + оглавление
+    assert "В выпуске" not in text  # оглавления нет
+    assert text.count('"img"') == 7 and text.count('"href"') == 7 and "None" not in text
     assert nodes[0] == {"tag": "p", "children": [{"tag": "em", "children": [
         "Свежие фильмы, сериалы и альбомы — подобрал под твой вкус."]}]}  # первым абзацем — что подборка личная
     assert leisure_ui.premiere_article_nodes([("movie", []), ("music", [])]) == []

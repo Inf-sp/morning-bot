@@ -1293,22 +1293,16 @@ def _article_image(kind, item) -> str:
 
 def premiere_article_nodes(sections) -> list:
     """Статья Telegraph из [(вид, [пункты])]: у каждой премьеры обложка, имя (ссылка на трейлер или YouTube Music),
-    метаданные через «·», описание. Сверху — вступление и оглавление ссылками на разделы; раздел — заголовок h3
-    «Фильмы» (Telegraph даёт якорь только h3/h4: #Фильмы — одним словом, без эмодзи), позиции — через линию hr,
-    разделы — через «• • •» по центру (aside). Чисел в статье нет. Пустой раздел пропускается."""
+    метаданные через «·», описание. Сверху — вступление (без оглавления); каждый раздел, первый тоже, открывают
+    «• • •» по центру (aside) и заголовок h3 «Фильмы» без эмодзи; позиции — через линию hr.
+    Чисел в статье нет. Пустой раздел пропускается."""
     filled = [(kind, items) for kind, items in sections if items]
     if not filled:
         return []
-    contents = ["В выпуске: "]
-    for number, (kind, _items) in enumerate(filled):
-        emoji, tab = _WEEK_TABS[kind]
-        contents += [" · "] if number else []
-        contents.append({"tag": "a", "attrs": {"href": f"#{tab}"}, "children": [f"{emoji} {tab}"]})
-    nodes = [{"tag": "p", "children": [{"tag": "em", "children": [_ARTICLE_INTRO]}]},
-             {"tag": "p", "children": contents}]
-    for number, (kind, items) in enumerate(filled):
-        if number:  # между разделами — три точки по центру: сильнее линии между позициями
-            nodes.append({"tag": "aside", "children": [_SECTION_BREAK]})
+    nodes = [{"tag": "p", "children": [{"tag": "em", "children": [_ARTICLE_INTRO]}]}]
+    for kind, items in filled:
+        # Перед каждым разделом — три точки по центру: сильнее линии между позициями.
+        nodes.append({"tag": "aside", "children": [_SECTION_BREAK]})
         nodes.append({"tag": "h3", "children": [_WEEK_TABS[kind][1]]})
         for index, item in enumerate(items):
             if index:  # между позициями — линия: видно, где кончилась одна и началась другая
