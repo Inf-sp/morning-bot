@@ -110,7 +110,7 @@ def test_home_suitcase_asks_city_and_dates_then_builds_and_confirms(monkeypatch)
 
     assert profile["suitcase_draft"]["trip"]["cc"] == "ZA" and "42" not in wardrobe_suitcase.store.pending_input
     assert [[b.callback_data for b in row] for row in bot.sent[-1]["reply_markup"].inline_keyboard] == [
-        ["w_pack_ok"], ["w_pack_add"], ["w_pack_back", "m_menu"]]  # «Пересобрать» нет — его закрывает «Добавить»
+        ["w_pack_ok"], ["w_pack_add"], ["w_pack_r"], ["w_pack_back", "m_menu"]]  # «Пересобрать» нет — его закрывает «Добавить»
     monkeypatch.setattr(wardrobe_suitcase, "_clothes", lambda _cid: CLOTHES)
     monkeypatch.setattr(wardrobe_suitcase, "_weather", lambda _trip: {"tmin": 18, "tmax": 24, "rainy": 0})
 
@@ -119,7 +119,7 @@ def test_home_suitcase_asks_city_and_dates_then_builds_and_confirms(monkeypatch)
     rows = bot.sent[-1]["reply_markup"].inline_keyboard
     assert bot.sent[-1]["text"].startswith("🧳 Что не берёшь? · Кейптаун · 8 дней")
     assert [[b.text for b in row] for row in rows] == [
-        ["✅ Добавить ещё вещь"], ["Белая футболка"], ["⬅️ Назад", "#️⃣ Главная"]]
+        ["✅ Добавить вещь"], ["Белая футболка"], ["⬅️ Назад", "#️⃣ Главная"]]
     assert [rows[0][0].callback_data, rows[1][0].callback_data, rows[2][0].callback_data] == [
         "w_pack_add", "w_pack_t:0", "w_pack_view"]
     import telegram_runtime
@@ -128,7 +128,7 @@ def test_home_suitcase_asks_city_and_dates_then_builds_and_confirms(monkeypatch)
         return [[(b["text"], b.get("style")) for b in row]
                 for row in telegram_runtime._enhance_markup(markup)["inline_keyboard"]]
 
-    assert colors(bot.sent[-1]["reply_markup"])[:2] == [[("Добавить ещё вещь", "success")],
+    assert colors(bot.sent[-1]["reply_markup"])[:2] == [[("Добавить вещь", "success")],
                                                        [("Белая футболка", None)]]
     asyncio.run(wardrobe_suitcase.handle(bot, "42", "w_pack_t:0"))
     assert profile["suitcase_draft"]["result"]["groups"] == [] and profile["suitcase_draft"]["declined"] == [
@@ -155,7 +155,7 @@ def test_home_suitcase_asks_city_and_dates_then_builds_and_confirms(monkeypatch)
                                     "Футболки и рубашки (1 вещь): серая футболка\n\nВсего в списке: 1 вещь\n\n"
                                     "20 октября утром спрошу, включить ли режим отпуска.")
     assert [[b.callback_data for b in row] for row in bot.sent[-1]["reply_markup"].inline_keyboard] == [
-        ["w_pack_add_s"], ["w_pack_del"], ["w_pack_back", "m_menu"]]
+        ["w_pack_add_s"], ["w_pack_r_s"], ["w_pack_del"], ["w_pack_back", "m_menu"]]
     assert wardrobe_suitcase.saved_suitcase("42")["declined"] == ["Белая футболка"]  # отказ помнится и после «Подтвердить»
 
     # «Собрать чемодан» дома теперь сразу открывает сохранённый чемодан, а не спрашивает о поездке.
@@ -182,7 +182,7 @@ def test_on_vacation_the_confirmed_suitcase_of_this_country_is_shown(monkeypatch
 
     assert "белая футболка" in bot.sent[-1]["text"] and "сохранён" not in bot.sent[-1]["text"]  # без новой сборки
     assert [[b.callback_data for b in row] for row in bot.sent[-1]["reply_markup"].inline_keyboard] == [
-        ["w_pack_add_s"], ["w_pack_del"], ["w_pack_back", "m_menu"]]
+        ["w_pack_add_s"], ["w_pack_r_s"], ["w_pack_del"], ["w_pack_back", "m_menu"]]
 
 
 def test_pack_button_at_home_and_on_vacation(monkeypatch):
@@ -651,3 +651,46 @@ def test_three_day_december_trip_is_not_the_whole_wardrobe(monkeypatch):
     assert groups["Низ"] == ["Серые брюки", "Бежевые брюки", "Чёрные брюки от дождя"]  # без шорт, дождевые — сверху
     assert "Дождевик" in groups["Верхняя одежда"] and len(groups["Верхняя одежда"]) == 2
     assert "Не больше: Верх — 3" in prompts[0] and "шорты и сандалии — только если днём от +20°" in prompts[0]
+
+
+def test_replace_item_keeps_its_place_in_the_zone():
+    result = {"groups": [("Верх", ["Белая футболка", "Серая футболка"]), ("Низ", ["Джинсы"])]}
+
+    replaced, old = wardrobe_suitcase.replace_item(result, 0, "Чёрная футболка")
+    assert old == "Белая футболка"
+    assert replaced["groups"] == [("Верх", ["Чёрная футболка", "Серая футболка"]), ("Низ", ["Джинсы"])]
+    assert wardrobe_suitcase.replace_item(result, 9, "Чёрная футболка") == (result, "")
+
+
+@pytest.mark.parametrize("saved", [False, True])
+def test_replace_button_swaps_an_item_for_a_closet_item_of_the_same_zone(monkeypatch, saved):
+    profile = _memory_profile(monkeypatch)
+    key, s = ("suitcase_saved", ":s") if saved else ("suitcase_draft", "")
+    profile[key] = {"trip": TRIP, "declined": ["Джинсы"], "result": {
+        "place": "Кейптаун", "days": 8,
+        "groups": [("Верх", ["Белая футболка"]), ("Низ", ["Бежевые чиносы"]), ("Обувь", ["Белые кеды"])]}}
+    monkeypatch.setattr(wardrobe_suitcase, "_clothes", lambda _cid: CLOTHES)
+    monkeypatch.setattr(wardrobe_suitcase.vacation, "active", lambda _cid: False)
+    bot = Bot()
+
+    asyncio.run(wardrobe_suitcase.handle(bot, "42", "w_pack_r_s" if saved else "w_pack_r"))
+    rows = bot.sent[-1]["reply_markup"].inline_keyboard
+    assert bot.sent[-1]["text"].startswith("🧳 Заменить вещь · Кейптаун")
+    assert [[b.text for b in row] for row in rows[:-1]] == [["Белая футболка"], ["Бежевые чиносы"], ["Белые кеды"]]
+    assert rows[1][0].callback_data == f"w_pack_r:1{s}"
+    assert rows[-1][0].callback_data == ("w_pack_saved" if saved else "w_pack_view")
+
+    asyncio.run(wardrobe_suitcase.handle(bot, "42", f"w_pack_r:1{s}"))  # чиносы → брюки шкафа без уложенных
+    rows = bot.sent[-1]["reply_markup"].inline_keyboard
+    assert [[b.text for b in row] for row in rows[:-1]] == [["Джинсы"]]
+    assert rows[0][0].callback_data == f"w_pack_rw:1:1{s}"
+
+    asyncio.run(wardrobe_suitcase.handle(bot, "42", f"w_pack_rw:1:1{s}"))
+    suitcase = profile[key]
+    assert suitcase["result"]["groups"] == [("Верх", ["Белая футболка"]), ("Низ", ["Джинсы"]),
+                                            ("Обувь", ["Белые кеды"])]
+    assert suitcase["declined"] == ["Бежевые чиносы"]  # прежняя больше не предлагается, выбранная — снова можно
+    assert ("suitcase_draft" in profile) is not saved  # сохранённый меняется сразу, без черновика
+
+    asyncio.run(wardrobe_suitcase.handle(bot, "42", f"w_pack_r:2{s}"))  # других кед в шкафу нет
+    assert "В шкафу нет другой вещи этой категории." in bot.sent[-1]["text"]

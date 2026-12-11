@@ -559,18 +559,35 @@ def _suitcase_head(title, data):
 
 def suitcase_edit_screen(data):
     """«Что не берёшь?» (старая кнопка «Пересобрать» из истории чата): вещи чемодана кнопками — нажал, и вещь уходит
-    сразу; «Добавить ещё вещь» — из шкафа."""
+    сразу; «Добавить вещь» — из шкафа."""
     b = MessageBuilder()
     b.title(_suitcase_head("🧳 Что не берёшь?", data))
-    b.line("Нажми на вещь, которую не берёшь, — уберу её сразу. Чтобы взять другую, нажми «Добавить ещё вещь».")
+    b.line("Нажми на вещь, которую не берёшь, — уберу её сразу. Чтобы взять другую, нажми «Добавить вещь».")
     return b.build_stripped()
 
 
 def suitcase_add_screen(data):
-    """Категории шкафа для «Добавить ещё вещь»."""
+    """Категории шкафа для «Добавить вещь»."""
     b = MessageBuilder()
     b.title(_suitcase_head("🧳 Добавить в чемодан", data))
     b.line("Выбери категорию — покажу вещи из шкафа.")
+    return b.build_stripped()
+
+
+def suitcase_replace_screen(data):
+    """«Заменить вещь»: вещи чемодана кнопками."""
+    b = MessageBuilder()
+    b.title(_suitcase_head("🧳 Заменить вещь", data))
+    b.line("Нажми на вещь, которую хочешь заменить.")
+    return b.build_stripped()
+
+
+def suitcase_replace_item_screen(data, name, has_options=True):
+    """Замена одной вещи: вещи шкафа той же категории, которых нет в чемодане."""
+    b = MessageBuilder()
+    b.title(_suitcase_head(f"🧳 Заменить — {name}", data))
+    b.line("Выбери вещь из шкафа — она встанет на её место." if has_options
+           else "В шкафу нет другой вещи этой категории.")
     return b.build_stripped()
 
 

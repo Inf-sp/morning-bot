@@ -5,9 +5,10 @@ Open-Meteo, а для поездки дальше 16 дней — те же дн
 по номерам из списка шкафа — код оставляет только существующие номера, придуманные вещи не попадают; без AI — набор
 по зонам и погоде; пустой шкаф — базовый набор под погоду. В чемодане всегда есть верх, низ и обувь. Черновик можно
 «✅ Подтвердить» (сохраняется один чемодан — его открывает «Собрать чемодан», в отпуске образ дня собирается из него)
-или дополнить: «Добавить ещё вещь» — вещи шкафа по категориям, нажал — вещь в чемодане, нажал зелёную — убрал
+или дополнить: «Добавить вещь» — вещи шкафа по категориям, нажал — вещь в чемодане, нажал зелёную — убрал
 (старая кнопка «Пересобрать» из истории чата открывает «Что не берёшь?» — вещи чемодана, нажал — убрал). Отклонённые
-вещи запоминаются за поездкой и больше не предлагаются. У подтверждённого чемодана — «Добавить ещё вещь» (сразу в
+вещи запоминаются за поездкой и больше не предлагаются. «Заменить вещь» — вещи чемодана кнопками, нажал — вещи шкафа
+той же категории, выбрал — она встаёт на место прежней. У подтверждённого чемодана — «Добавить вещь» (сразу в
 него), «Образы на каждый день» (карточка дня с листанием; план хранится с чемоданом и пересчитывается раз в день по
 свежему прогнозу) и «Удалить подборку». В отпуске Гардероб открывает образ на сегодня из этого плана.
 """
@@ -408,6 +409,18 @@ def toggle_item(result, zone, name) -> tuple:
     return _regroup(result, groups), added
 
 
+def replace_item(result, index, new_name) -> tuple:
+    """«Заменить вещь»: вещь номер index меняется на new_name на том же месте своей зоны. → (чемодан, прежняя или "")."""
+    flat = _flat(result)
+    if not 0 <= index < len(flat) or not new_name:
+        return result, ""
+    zone, old = flat[index]
+    groups = {group_zone: [new_name if (group_zone, item) == (zone, old) else item for item in names
+                           if not (group_zone == zone and item == new_name)]
+              for group_zone, names in result.get("groups") or []}
+    return _regroup(result, groups), old
+
+
 _STRONG_WIND_MS = 8  # как weather.STRONG_WIND_MS: ветровка и без открытой обуви
 
 
@@ -722,30 +735,33 @@ def _set_draft(cid, draft):
     store.mutate_profile(cid, lambda profile: ({**profile, "suitcase_draft": draft}, None))
 
 
-_ADD_LABEL = "✅ Добавить ещё вещь"  # зелёная, первой под списком (как все «Добавить…»)
+_ADD_LABEL = "✅ Добавить вещь"  # зелёная, первой под списком (как все «Добавить…»)
+_REPLACE_LABEL = "🔁 Заменить вещь"  # стандартного цвета, сразу под «Добавить вещь»
 
 
 def _draft_kb(basic=False):
-    """Черновик: «Подтвердить» и «Добавить ещё вещь» (в категориях вещь и кладётся, и убирается — отдельного
+    """Черновик: «Подтвердить» и «Добавить вещь» (в категориях вещь и кладётся, и убирается — отдельного
     «Пересобрать» нет); у базового набора пустого шкафа добавлять нечего."""
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("✅ Подтвердить", callback_data="w_pack_ok")],
-        *([] if basic else [[InlineKeyboardButton(_ADD_LABEL, callback_data="w_pack_add")]]),
+        *([] if basic else [[InlineKeyboardButton(_ADD_LABEL, callback_data="w_pack_add")],
+                            [InlineKeyboardButton(_REPLACE_LABEL, callback_data="w_pack_r")]]),
         nav_row("w_pack_back"),
     ])
 
 
 def _saved_kb(basic=False):
-    """Сохранённый чемодан: «Добавить ещё вещь» кладёт и убирает вещи сразу в нём (w_pack_add_s) — отдельного
+    """Сохранённый чемодан: «Добавить вещь» кладёт и убирает вещи сразу в нём (w_pack_add_s) — отдельного
     «Пересобрать» нет; у базового набора пустого шкафа добавлять нечего."""
     # «Образы на каждый день» убраны из «Мой чемодан»; старая кнопка w_pack_looks в истории чата работает.
-    rows = [] if basic else [[InlineKeyboardButton(_ADD_LABEL, callback_data="w_pack_add_s")]]
+    rows = [] if basic else [[InlineKeyboardButton(_ADD_LABEL, callback_data="w_pack_add_s")],
+                             [InlineKeyboardButton(_REPLACE_LABEL, callback_data="w_pack_r_s")]]
     return InlineKeyboardMarkup([*rows, [InlineKeyboardButton("❌ Удалить подборку", callback_data="w_pack_del")],
                                  nav_row("w_pack_back")])
 
 
 def _edit_kb(draft):
-    """Вещи чемодана по одной в строке, стандартного цвета: нажал — вещь уходит сразу. «✅ Добавить ещё вещь»
+    """Вещи чемодана по одной в строке, стандартного цвета: нажал — вещь уходит сразу. «✅ Добавить вещь»
     (зелёная) — выбрать вещи шкафа по категориям."""
     rows = [[InlineKeyboardButton(name[:40], callback_data=f"w_pack_t:{index}")]
             for index, (_zone, name) in enumerate(_flat(draft["result"]))]
@@ -781,7 +797,7 @@ def _add_items_kb(cid, result, number, suffix=""):
 
 
 async def _add_flow(bot, cid, data, q=None):
-    """«✅ Добавить ещё вещь»: категории шкафа → вещи категории; нажатие кладёт или убирает вещь сразу — в черновик
+    """«✅ Добавить вещь»: категории шкафа → вещи категории; нажатие кладёт или убирает вещь сразу — в черновик
     или (суффикс «_s» / «:s») прямо в сохранённый чемодан, без «Подтвердить»: образы на каждый день пересчитаются.
     Положенная вручную вещь перестаёт быть отклонённой."""
     saved = data.endswith(("_s", ":s"))
@@ -807,6 +823,48 @@ async def _add_flow(bot, cid, data, q=None):
         store.mutate_profile(cid, lambda profile: ({**profile, key: suitcase}, None))
     await _show(bot, cid, {}, _add_items_kb(cid, suitcase["result"], number, suffix), q,
                 msg=wardrobe_ui.suitcase_add_zone_screen(_view(suitcase["result"]), zone))
+
+
+async def _replace_flow(bot, cid, data, q=None):
+    """«Заменить вещь»: w_pack_r — вещи чемодана кнопками; w_pack_r:I — вещи шкафа той же категории, которых нет в
+    чемодане; w_pack_rw:I:J — вещь шкафа J встаёт на место вещи I. Суффикс «_s» / «:s» — сразу в сохранённом чемодане.
+    Прежняя вещь становится отклонённой, выбранная — нет."""
+    saved = data.endswith(("_s", ":s"))
+    suffix, key = (":s", "suitcase_saved") if saved else ("", "suitcase_draft")
+    suitcase = _profile(cid).get(key) or {}
+    result = suitcase.get("result")
+    if not result:
+        await send(bot, cid, q)
+        return
+    back = "w_pack_saved" if saved else "w_pack_view"
+    flat = _flat(result)
+    parts = [int(part) if part.isdigit() else -1 for part in data.removesuffix(":s").partition(":")[2].split(":")]
+    index = parts[0] if parts and parts[0] >= 0 else -1
+    if not 0 <= index < len(flat):  # w_pack_r / w_pack_r_s или чемодан уже изменился — вещи чемодана
+        rows = [[InlineKeyboardButton(name[:40], callback_data=f"w_pack_r:{number}{suffix}")]
+                for number, (_zone, name) in enumerate(flat)]
+        await _show(bot, cid, {}, InlineKeyboardMarkup([*rows, nav_row(back)]), q,
+                    msg=wardrobe_ui.suitcase_replace_screen(_view(result)))
+        return
+    zone, name = flat[index]
+    closet = _closet_by_zone(cid).get(zone) or []
+    if data.startswith("w_pack_rw:") and len(parts) > 1 and 0 <= parts[1] < len(closet):
+        new_name = closet[parts[1]]
+        result, old = replace_item(result, index, new_name)
+        if old and old != new_name:
+            declined = set(suitcase.get("declined") or [])
+            suitcase = {**suitcase, "result": result, "declined": sorted((declined | {old}) - {new_name})}
+            store.mutate_profile(cid, lambda profile: ({**profile, key: suitcase}, None))
+        if saved:
+            await _show_saved(bot, cid, suitcase, q)
+        else:
+            await _show(bot, cid, result, _draft_kb(result.get("basic")), q)
+        return
+    packed = {item for item_zone, item in flat if item_zone == zone}
+    rows = [[InlineKeyboardButton(option[:40], callback_data=f"w_pack_rw:{index}:{number}{suffix}")]
+            for number, option in enumerate(closet) if option not in packed]
+    await _show(bot, cid, {}, InlineKeyboardMarkup([*rows, nav_row(f"w_pack_r{'_s' if saved else ''}")]), q,
+                msg=wardrobe_ui.suitcase_replace_item_screen(_view(result), name, bool(rows)))
 
 
 def _offer_label(cid, result) -> str:
@@ -978,7 +1036,7 @@ def _forget(cid):
 
 async def handle(bot, cid, data, q=None):
     """w_pack_ok — подтвердить черновик; w_pack_again / w_pack_edit — отметить, что не берёшь (черновик /
-    сохранённый); w_pack_t:N — убрать вещь; w_pack_add / w_pack_z:Z / w_pack_a:Z:I — добавить из шкафа в черновик,
+    сохранённый); w_pack_t:N — убрать вещь; w_pack_r / w_pack_r:I / w_pack_rw:I:J — заменить вещь; w_pack_add / w_pack_z:Z / w_pack_a:Z:I — добавить из шкафа в черновик,
     с «_s» / «:s» — сразу в сохранённый; w_pack_view — черновик; w_pack_saved —
     сохранённый; w_pack_looks — образы на каждый день; w_pack_del — удалить подборку."""
     profile = _profile(cid)
@@ -1047,6 +1105,9 @@ async def handle(bot, cid, data, q=None):
         return
     if data in ("w_pack_add", "w_pack_add_s") or data.startswith(("w_pack_z:", "w_pack_a:")):
         await _add_flow(bot, cid, data, q)
+        return
+    if data in ("w_pack_r", "w_pack_r_s") or data.startswith(("w_pack_r:", "w_pack_rw:")):
+        await _replace_flow(bot, cid, data, q)
         return
     if data == "w_pack_swap" and draft.get("result"):  # старая кнопка «Подобрать замену» — к списку вещей
         await _edit(bot, cid, draft, q)
