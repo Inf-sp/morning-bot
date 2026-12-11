@@ -122,6 +122,8 @@ def _movie_premiere_item(movie, today):
         "genres": ", ".join(getattr(movie, "genres", None) or [])[:70],
         "overview": str(getattr(movie, "overview", "") or "").strip(),
         "poster": str(getattr(movie, "poster_url", "") or "").strip(),
+        # Вертикальный постер TMDb — для статьи «Премьеры»; "poster" карточки потом меняется на горизонтальный кадр.
+        "poster_vertical": str(getattr(movie, "poster_url", "") or "").strip(),
         "rating": float(getattr(movie, "rating", 0) or 0),
         "popularity": float(getattr(movie, "popularity", 0) or 0),
         "vote_count": int(getattr(movie, "vote_count", 0) or 0),
@@ -364,6 +366,7 @@ async def get_series_premieres(cid):
         asyncio.gather(*(asyncio.to_thread(tmdb.trailer_url, item.get("id"), "tv") for item in result)),
     )
     for item, poster, trailer in zip(result, posters, trailers):
+        item["poster_vertical"] = str(item.get("poster") or "")  # вертикальный TMDb — для статьи «Премьеры»
         item["poster"] = str(poster or "").strip() or str(item.get("poster") or "")
         item["trailer_url"] = str(trailer or "").strip()
     return result  # без постера — карточка без картинки, но премьера в ленте

@@ -165,3 +165,26 @@ def test_hub_button_route_vacation_and_warm_step():
     assert bot_callbacks._status_stages("lz_article")[-1][1] == "📰 Верстаю статью..."
     assert "premiere_article" in leisure_hub.WARM_PARTS["premieres"]
     assert config.TELEGRAPH_KEY == "telegraph.json"
+
+
+def test_article_uses_vertical_posters_not_landscape_frames():
+    from ui import leisure as leisure_ui
+    landscape = "https://image.tmdb.org/t/p/w1280/frame.jpg"
+    vertical = "https://image.tmdb.org/t/p/w500/poster.jpg"
+    nodes = leisure_ui.premiere_article_nodes([
+        ("movie", [{"title": "Новый", "poster": landscape, "poster_vertical": vertical},
+                   {"title": "Старый кэш", "poster": landscape}]),
+        ("music", [_ALBUM])])
+    images = [child["attrs"]["src"] for node in nodes if node.get("tag") == "figure" for child in node["children"]]
+    assert images == [vertical, _ALBUM["cover"]]  # кадр w1280 — не в статью, обложка альбома — как была
+
+
+def test_premiere_items_keep_the_vertical_tmdb_poster():
+    import movie_discovery
+    from datetime import date
+    from types import SimpleNamespace
+    movie = SimpleNamespace(id=1, title="Film", original_title="Film", release_date=date(2026, 12, 10),
+                            genres=[], overview="", poster_url="https://image.tmdb.org/t/p/w500/p.jpg",
+                            rating=7, popularity=1, vote_count=10, original_language="en")
+    item = movie_discovery._movie_premiere_item(movie, date(2026, 12, 10))
+    assert item and item["poster_vertical"] == "https://image.tmdb.org/t/p/w500/p.jpg"

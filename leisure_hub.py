@@ -93,7 +93,7 @@ async def _warm_series(cid):
     import movie_discovery
     items = await movie_discovery.get_series_premieres(cid)
     keep = ("id", "name", "kind", "season_number", "release_date", "overview", "url", "rating",
-            "origin_country", "original_language", "genres", "popularity", "poster", "trailer_url", "name_en", "favorite", "network")
+            "origin_country", "original_language", "genres", "popularity", "poster", "poster_vertical", "trailer_url", "name_en", "favorite", "network")
     items = [{key: item.get(key) for key in keep} for item in items or []]
     if not items:  # TMDb не ответил или ничего не нашёл — не запоминаем пустоту на неделю
         _log.warning("series premieres: empty result cid=%s", cid)
