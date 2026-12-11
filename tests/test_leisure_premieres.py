@@ -122,6 +122,7 @@ def test_movie_premieres_keep_only_current_year_and_cache_by_country(monkeypatch
     assert second == first
     assert calls == [("now", "ru-RU"), ("upcoming", "ru-RU")]
     assert saved["NL"]["week"] == leisure_movies._now_playing_week_key()
+    assert saved["NL"]["built"] == leisure_movies.datetime.now(leisure_movies.config.TZ).date().isoformat()
     assert saved["NL"]["expires"] == (today + timedelta(days=7)).isoformat()
 
 

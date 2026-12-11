@@ -244,3 +244,30 @@ def test_title_recommended_by_several_favorites_ranks_higher():
     twice = {"name": "B", "rating": 7.6, "vote_count": 2000, "popularity": 40, "freq": 3}
 
     assert [c["name"] for c in movie_engine.rank([once, twice], taste)] == ["B", "A"]
+
+
+def test_streaming_premiere_is_found_before_release(monkeypatch):
+    """Netflix-фильм завтра: провайдера у TMDb ещё нет — находит запрос без фильтра подписки; старый фильм в цифровом
+    прокате — нет. Платформа — по студии Netflix."""
+    tomorrow = date(2026, 12, 12)
+    monkeypatch.setattr(tmdb.config, "TMDB_API_KEY", "test")
+    monkeypatch.setattr(tmdb.util, "ttl_get", lambda *a, **k: None)
+    monkeypatch.setattr(tmdb.util, "ttl_set", lambda *a, **k: None)
+
+    def get(path, params, **_k):
+        if path == "/discover/movie":
+            if params.get("with_watch_monetization_types"):
+                return {"results": []}  # до выхода провайдера нет
+            return {"results": [{"id": 1, "title": "Bad Day", "release_date": "2026-12-12", "popularity": 90},
+                                {"id": 2, "title": "Old Film", "release_date": "2024-03-01", "popularity": 80}]}
+        if path == "/movie/1/watch/providers":
+            return {"results": {}}
+        if path == "/movie/1":
+            return {"production_companies": [{"name": "Netflix"}]}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(tmdb, "_get", get)
+    monkeypatch.setattr(tmdb, "_regional_digital_release_date", lambda mid, cc: tomorrow)
+    found = tmdb.digital_releases("NL", date(2026, 12, 4), date(2026, 12, 24))
+    assert [movie.title for movie in found] == ["Bad Day"] and found[0].release_date == tomorrow
+    assert tmdb.watch_provider(1, "movie", "NL") == "Netflix"

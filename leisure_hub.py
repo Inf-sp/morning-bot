@@ -420,13 +420,14 @@ async def _warm_album_notes(cid):
     await describe_albums(albums)
 
 
-_NEAR_WEEK_DAYS = 14  # в неделе нет премьер вида — ближайшие этого года: до двух недель назад и неделя вперёд
+_NEAR_WEEK_DAYS = 14  # в неделе мало премьер вида — ближайшие: до двух недель назад и неделя вперёд, не старше
+_AIRING_FRESH_DAYS = 30  # идущий сезон — премьера недели, только если начался не раньше чем за месяц до неё
 
 
 def this_week(items, today, movie=False, minimum=None) -> list:
     """Премьеры текущей недели (понедельник — воскресенье) с датой выхода в этом году; у фильма — только новый фильм,
-    а не повторный прокат (is_new_release). Меньше minimum (по умолчанию _FEED_MIN) — добираются ближайшие по дате
-    (до двух недель назад и неделя вперёд), чтобы в каждой категории было что листать."""
+    а не повторный прокат (is_new_release). Меньше minimum (по умолчанию _FEED_MIN) — добираются ближайшие по дате,
+    но только до двух недель назад и неделю вперёд: премьеры прошлых месяцев не добираются, лучше меньше."""
     monday = _week_start(today)
     sunday = monday + timedelta(days=6)
 
@@ -440,17 +441,18 @@ def this_week(items, today, movie=False, minimum=None) -> list:
     fitting = [(item, day) for item, day in fitting
                if day and day.year == today.year and (not movie or is_new_release(item))]
     # Сериал идёт на стриминге на этой неделе (airing: сезон этого года, новые серии сейчас) — премьера недели.
-    week = [item for item, day in fitting if monday <= day <= sunday or item.get("airing")]
+    # Сезон, начавшийся месяцы назад, — уже не премьера, хоть серии и идут.
+    def this(item, day):
+        return monday <= day <= sunday or (item.get("airing") and day >= monday - timedelta(days=_AIRING_FRESH_DAYS))
+
+    week = [item for item, day in fitting if this(item, day)]
     minimum = _FEED_MIN if minimum is None else minimum
     if len(week) >= minimum:
         return week
-    rest = [(item, day) for item, day in fitting if not (monday <= day <= sunday or item.get("airing"))]
-    near = sorted((pair for pair in rest
-                   if monday - timedelta(days=_NEAR_WEEK_DAYS) <= pair[1] <= sunday + timedelta(days=7)),
+    near = sorted((pair for pair in fitting if not this(*pair)
+                   and monday - timedelta(days=_NEAR_WEEK_DAYS) <= pair[1] <= sunday + timedelta(days=7)),
                   key=lambda pair: abs((pair[1] - today).days))
-    # Ближайших мало — остальные премьеры этого года по близости даты: в категории всегда не меньше minimum.
-    far = sorted((pair for pair in rest if pair not in near), key=lambda pair: abs((pair[1] - today).days))
-    return week + [item for item, _day in [*near, *far][:minimum - len(week)]]
+    return week + [item for item, _day in near[:minimum - len(week)]]
 
 
 def _pools(cid, today, fetch=False, *, music=False) -> dict:

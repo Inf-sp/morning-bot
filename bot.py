@@ -791,11 +791,11 @@ def _build_application():
     jq.run_daily(job_vacation_return, time=_t("00:01"), days=tuple(range(7)),
                  **_job_options("vacation_return_daily"))
     jq.run_daily(job_warm_weather_cache, time=_t("07:55"), days=tuple(range(7)), **_job_options("warm_weather_cache_daily"))
-    # Внешние афиши прогреваются отдельно: премьеры — по понедельникам,
+    # Внешние афиши прогреваются отдельно: премьеры — каждую ночь (анонсы стримингов выходят среди недели),
     # концерты — перед пятничной подборкой. Внутренние TTL не дают дублировать запросы.
     jq.run_daily(
-        job_warm_movie_premieres_cache, time=_t("02:10"), days=(0,),
-        **_job_options("movie_premieres_cache_weekly"),
+        job_warm_movie_premieres_cache, time=_t("02:10"), days=tuple(range(7)),
+        **_job_options("movie_premieres_cache_daily"),
     )
     jq.run_daily(job_new_seasons, time=_t("03:20"), days=tuple(range(7)), **_job_options("new_seasons_daily"))
     # Концерты прогреваются до самого раннего времени «Концертов недели» (09:00).

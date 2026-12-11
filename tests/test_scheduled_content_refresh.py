@@ -13,7 +13,7 @@ def test_external_showcases_have_automatic_refresh_jobs(monkeypatch):
     names = {job.name for job in application.job_queue.jobs()}
 
     assert {
-        "movie_premieres_cache_weekly",
+        "movie_premieres_cache_daily",
         "concerts_cache_weekly",
     } <= names
 

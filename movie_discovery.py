@@ -60,7 +60,7 @@ def daily_movie_rebus(day):
 
 
 async def warm_movie_premieres_cache(cid):
-    """Обновляет недельную витрину премьер из расписания по понедельникам."""
+    """Обновляет витрину премьер (−7…+13 дней) из ночного расписания, каждый день."""
     await get_movie_premieres(cid, refresh=True)
     return True
 
@@ -70,7 +70,8 @@ def _movie_premieres_cache_get(country_code, today, *, allow_stale=False):
     entry = data.get(str(country_code or "").upper()) if isinstance(data, dict) else None
     if not isinstance(entry, dict) or entry.get("version") != leisure_movies._MOVIE_PREMIERES_CACHE_VERSION:
         return None
-    if not allow_stale and entry.get("week") != _now_playing_week_key():
+    # Свежая — собранная сегодня: ночной прогрев обновляет витрину каждый день (Netflix анонсирует и среди недели).
+    if not allow_stale and entry.get("built") != today.isoformat():
         return None
     try:
         expires = datetime.fromisoformat(str(entry.get("expires") or "")).date()
@@ -90,6 +91,7 @@ def _movie_premieres_cache_set(country_code, expires, items):
         data[country_code] = {
             "version": leisure_movies._MOVIE_PREMIERES_CACHE_VERSION,
             "week": _now_playing_week_key(),
+            "built": datetime.now(config.TZ).date().isoformat(),
             "expires": expires.isoformat(),
             "items": [dict(item) for item in items if isinstance(item, dict)],
         }

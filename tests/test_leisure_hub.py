@@ -1148,7 +1148,7 @@ def test_premiere_title_always_starts_with_a_capital():
     assert leisure_ui.today_week_premiere("movie", film)["name"] == "Поезд"
 
 
-def test_series_category_always_has_at_least_seven():
+def test_series_category_fills_only_with_near_premieres():
     from datetime import date
     today = date(2026, 11, 30)  # неделя 30 ноября — 6 декабря
     items = [{"name": "Неделя", "release_date": "2026-12-02"},
@@ -1156,8 +1156,11 @@ def test_series_category_always_has_at_least_seven():
              *({"name": f"Раньше {n}", "release_date": f"2026-0{n}-10"} for n in range(3, 9)),
              {"name": "Прошлый год", "release_date": "2025-11-30"}]
     picked = [item["name"] for item in leisure_hub.this_week(items, today)]
-    assert picked[:2] == ["Неделя", "Идёт на Netflix"] and len(picked) == 7  # добрано ближайшими этого года
-    assert "Прошлый год" not in picked
+    # Сезон с 3 октября и премьеры весны–лета — не премьеры недели: лучше меньше, чем неактуальное.
+    assert picked == ["Неделя"]
+    fresh = [{"name": "Идёт с ноября", "release_date": "2026-11-12", "airing": True},
+             {"name": "Две недели назад", "release_date": "2026-11-18"}]
+    assert [item["name"] for item in leisure_hub.this_week(fresh, today)] == ["Идёт с ноября", "Две недели назад"]
 
 
 

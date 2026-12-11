@@ -780,25 +780,45 @@ def _regional_digital_release_date(movie_id, country_code):
     return result
 
 
-def digital_releases(country_code, start_date, end_date, language=_LANG):
-    """Фильмы, вышедшие в окне на стриминге страны (подписка: Netflix, Prime Video…), популярные первыми.
-    Дата — цифровой релиз в стране; first_release — мировая премьера (перевыпуск старого фильма не новинка)."""
-    if not config.TMDB_API_KEY:
-        return []
-    cc = (country_code or "").upper()
-    params = {"region": cc, "watch_region": cc, "with_watch_monetization_types": "flatrate",
-              "with_release_type": 4, "release_date.gte": start_date.isoformat(),
-              "release_date.lte": end_date.isoformat(), "sort_by": "popularity.desc"}
+_DIGITAL_NEW_DAYS = 30  # анонс без провайдера: мировая премьера не раньше — новый фильм, а не прокат старого
+
+
+def _digital_discover(params, cc, language):
     ck = "digital|" + "|".join(f"{key}={value}" for key, value in sorted(params.items())) + f"|{language}"
     cached = util.ttl_get("tmdb_digital", ck, 21600)
     if cached is None:
         data = _get("/discover/movie", params, timeout=15, language=language)
         if not isinstance(data, dict):
-            return []  # сбой не кэшируем
+            return None  # сбой не кэшируем
         cached = [m for x in data.get("results") or [] if x.get("id") and (m := _cinema_movie(x, cc)) is not None]
         util.ttl_set("tmdb_digital", ck, cached)
+    return cached
+
+
+def digital_releases(country_code, start_date, end_date, language=_LANG):
+    """Фильмы, вышедшие в окне на стриминге страны (подписка: Netflix, Prime Video…), популярные первыми.
+    Дата — цифровой релиз в стране; first_release — мировая премьера (перевыпуск старого фильма не новинка).
+    Ещё не вышедшие (Netflix завтра) у TMDb без провайдера — их даёт второй запрос, без фильтра подписки: только
+    новые фильмы (мировая премьера не раньше чем за _DIGITAL_NEW_DAYS до окна), а не цифровой прокат старых."""
+    if not config.TMDB_API_KEY:
+        return []
+    cc = (country_code or "").upper()
+    window = {"region": cc, "with_release_type": 4, "release_date.gte": start_date.isoformat(),
+              "release_date.lte": end_date.isoformat(), "sort_by": "popularity.desc"}
+    streaming = _digital_discover({**window, "watch_region": cc, "with_watch_monetization_types": "flatrate"},
+                                  cc, language)
+    announced = _digital_discover(window, cc, language) or []
+    if streaming is None and not announced:
+        return []
+    newest = start_date - timedelta(days=_DIGITAL_NEW_DAYS)
+    cached, seen = [], set()
+    for movie in [*(streaming or [])[:20],
+                  *(m for m in announced[:20] if m.release_date and m.release_date >= newest)]:
+        if movie.id not in seen:
+            seen.add(movie.id)
+            cached.append(movie)
     out = []
-    for movie in cached[:20]:
+    for movie in cached:
         local = _regional_digital_release_date(movie.id, cc)
         if local and start_date <= local <= end_date:
             out.append(replace(movie, release_date=local, first_release=movie.release_date or local))
@@ -820,6 +840,13 @@ def watch_provider(tmdb_id, kind, country_code) -> str:
     flatrate = ((data.get("results") or {}).get(cc) or {}).get("flatrate") or []
     name = str((flatrate[0] or {}).get("provider_name") or "") if flatrate else ""
     name = {"Amazon Prime Video": "Prime Video", "Apple TV Plus": "Apple TV+"}.get(name, name)
+    if not name:  # до выхода провайдера у TMDb ещё нет: оригинал Netflix узнаём по студии или каналу
+        details = _get(f"/{kind}/{tmdb_id}", {}, timeout=10)
+        if not isinstance(details, dict):
+            return ""
+        owners = [str(item.get("name") or "") for field in ("production_companies", "networks")
+                  for item in details.get(field) or [] if isinstance(item, dict)]
+        name = "Netflix" if any(owner.casefold().startswith("netflix") for owner in owners) else ""
     util.ttl_set("tmdb_watch_provider", key, name)
     return name
 
