@@ -678,23 +678,10 @@ async def send_weather(bot, cid, mode="full", status=None, reply_markup=None):
         feels = feels_text(raw_periods)  # будет ли холодно — первым в той же строке: «🥶 На улице холодно · восход …»
         if feels:
             sunrise_line = f"{feels} · {sunrise_line[:1].lower()}{sunrise_line[1:]}" if sunrise_line else feels
-        # Вечерний золотой час — по координатам города, без внешних API; идёт в «Полезно».
-        # Золотой час — отдельной строкой под частями суток, если он ещё впереди; совет — курсивом в самом низу.
-        today_local = datetime.now(local)
-        window = None
-        if s.get("lat") is not None and s.get("lon") is not None:
-            window = sun.light_windows(float(s["lat"]), float(s["lon"]), today_local.date(), local)["evening_golden"]
-        if window and window[1] > today_local:  # «Золотой час с 15:25 по 16:53»
-            span = sun.evening_golden_range(s.get("lat"), s.get("lon"), today_local.date(), local)
-            golden = f"Золотой час {span}" if span else ""
-        else:  # сегодняшний уже прошёл — завтрашний: «Золотой час завтра с 15:34 по 16:58»
-            span = sun.evening_golden_range(s.get("lat"), s.get("lon"), today_local.date() + timedelta(days=1), local)
-            golden = f"Золотой час завтра {span}" if span else ""
-        sunset_line = golden
         advice = _qualitative_outlook([day_conditions(data, 1)], "Завтра")
         kb = InlineKeyboardMarkup([nav_row("m_myday")])  # «Погода на неделю» — под «Полным прогнозом» в «Моём дне»
         msg = weather_ui.full_forecast(
-            header, None, periods, sunrise_line, sunset_line, advice,
+            header, None, periods, sunrise_line, advice,
         )
         await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=kb)
         return

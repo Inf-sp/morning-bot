@@ -72,9 +72,9 @@ def weather_warning(events, when="", icon="⚠️", country="", city="", tomorro
     return b.build_stripped()
 
 
-def full_forecast(header, current, periods, sunrise_line="", sunset_line="", advice=""):
-    """Шапка одной строкой «Полный прогноз · Сб, 5 декабря · Alkmaar, NL 🇳🇱»; свет, части суток, «Золотой час…»,
-    совет курсивом внизу."""
+def full_forecast(header, current, periods, sunrise_line="", advice=""):
+    """Шапка одной строкой «Полный прогноз · Сб, 5 декабря · Alkmaar, NL 🇳🇱»; свет, части суток, совет курсивом
+    внизу. Золотого часа здесь нет — он в «Моём дне»."""
     b = MessageBuilder()
     b.bold(header)
     b.newline()
@@ -98,9 +98,6 @@ def full_forecast(header, current, periods, sunrise_line="", sunset_line="", adv
         b.section(period.get("title") or period.get("label") or "Прогноз")
         for line in period.get("lines") or []:
             b.bullet(line)
-    if sunset_line:  # «Золотой час с 15:35 по 16:59»; строки «Без дождя» нет — дождь видно по частям суток
-        b.spacer()
-        b.line(sunset_line)
     if advice:  # совет — последней строкой курсивом
         b.spacer()
         b.italic(advice)
