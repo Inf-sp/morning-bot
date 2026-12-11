@@ -373,12 +373,23 @@ def _and_list(values):
     return f"{head}, и {values[-1]}" if len(values) == 2 and "," in values[0] else f"{head} и {values[-1]}"
 
 
-def weather_reason(ctx, items):
-    """«Дождь и порывы ветра до 16 м/с. Надень непромокаемую верхнюю одежду и закрытую обувь.»
+def feel_line(ctx) -> str:
+    """«🥶 На улице холодно из-за ветра» — как в «Полном прогнозе», по «ощущается» на часы носки; данных нет — ""."""
+    if ctx.get("feels_min") is None or ctx.get("feels_max") is None:
+        return ""
+    import weather
+    return weather.feels_phrase(ctx["feels_min"], ctx["feels_max"], ctx.get("tmin"))
+
+
+def weather_reason(ctx, items, feel=False):
+    """«Дождь и порывы ветра до 16 м/с. Надень непромокаемую куртку и закрытую обувь.»
 
     Погода, затем что надеть — отдельным предложением, без тире. В спокойную погоду — сводка «Сухо, до +14°,
     ветер до 5 м/с.»; без прогноза — "". Аксессуар, который уже в образе (items), не советуется.
+    feel — первым предложением «🥶 На улице холодно из-за ветра.» (образ дня); тогда «Холодно, ощущается …» не
+    повторяется.
     """
+    feeling = feel_line(ctx) if feel else ""
     weather, consequences = [], []
     if ctx.get("has_rain"):
         hour = ctx.get("rain_from")
@@ -386,11 +397,11 @@ def weather_reason(ctx, items):
                        else "дождь")
         outer = next((item for item in items if item.get("zone") == "Верхняя одежда"), None)
         if outer and outer.get("rain_ok"):
-            consequences.append("непромокаемую верхнюю одежду")
+            consequences.append("непромокаемую куртку")
         if any(item.get("zone") == "Обувь" for item in items):
             consequences.append("закрытую обувь")
         if any(item.get("over") for item in items):
-            consequences.append("брюки от дождя поверх обычных")
+            consequences.append("дождевые брюки")
     gust = ctx.get("gust_max")
     if ctx.get("strong_wind"):
         weather.append(f"порывы ветра до {gust} м/с" if gust else "сильный ветер")
@@ -404,7 +415,7 @@ def weather_reason(ctx, items):
         parts.append(f"тепло до {round(feels_high(ctx)):+d}° и сухо")
         consequences.append("лёгкие вещи")
     low = feels_low(ctx)
-    if not parts and low is not None and low <= COLD_FEELS:
+    if not parts and not feeling and low is not None and low <= COLD_FEELS:
         parts.append(f"холодно, ощущается {round(low):+d}°")
     consequences.extend(accessory_advice(ctx, items))
     if not parts and ctx.get("tmax") is not None:
@@ -415,7 +426,7 @@ def weather_reason(ctx, items):
     if not parts:
         return ""
     text = ", ".join(parts)
-    text = text[:1].upper() + text[1:]
+    text = text[:1].upper() + text[1:] + "."
     if consequences:
-        return f"{text}. Надень {_and_list(consequences)}."
-    return text + "."
+        text += f" Надень {_and_list(consequences)}."
+    return f"{feeling}. {text}" if feeling else text
