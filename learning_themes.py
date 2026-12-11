@@ -1,9 +1,9 @@
-"""Темы обучения нидерландскому (B1): 5 категорий, 41 тема — то, что видно в «Настроить словарь → Темы обучения».
+"""Темы обучения нидерландскому (B1): 5 категорий, 41 тема — порядок темы дня в «Обучении».
 
 Каждая тема собирает подходящие грамматические темы из `grammar_topics.json` (по id); у тем лексики и
-коммуникации своих грамматических тем нет — тема дня строится из самой темы (`theme_topic`). Включение и
-«Пропустить» — в настройках пользователя: `learn_themes_off` (выключил сам) и `learn_themes_done` (изучена или
-пропущена). «Обучение» берёт следующую тему из включённых и не изученных.
+коммуникации своих грамматических тем нет — тема дня строится из самой темы (`theme_topic`). В настройках
+пользователя: `learn_themes_off` (выключил раньше, экрана «Темы обучения» больше нет) и `learn_themes_done` (изучена
+или пропущена). «Обучение» берёт следующую тему из включённых и не изученных.
 """
 
 CATEGORIES = (
@@ -131,39 +131,6 @@ def enabled(cid) -> list:
     """Включённые и ещё не изученные темы — по порядку списка."""
     current = state(cid)
     return [theme[0] for theme in THEMES if theme[0] not in current["off"] | current["done"]]
-
-
-def is_on(cid, number) -> bool:
-    current = state(cid)
-    return int(number) not in current["off"] | current["done"]
-
-
-def toggle(cid, number) -> None:
-    """Включена — выключить; выключена или изучена — снова включить (из «изученных» тоже убирается)."""
-    import settings as user_settings
-    if int(number) not in _BY_NUMBER:
-        return
-    current = state(cid)
-    if int(number) in current["off"] | current["done"]:
-        user_settings.set_(cid, OFF_KEY, sorted(current["off"] - {int(number)}))
-        user_settings.set_(cid, DONE_KEY, sorted(current["done"] - {int(number)}))
-        _forget_seen(cid, number)  # включил снова — тема проходится заново
-    else:
-        user_settings.set_(cid, OFF_KEY, sorted(current["off"] | {int(number)}))
-
-
-def _forget_seen(cid, number) -> None:
-    import store
-    ids = set(_BY_NUMBER[int(number)][4]) | {f"{THEME_TOPIC_PREFIX}{number}"}
-
-    def mutate(profile):
-        progress = dict(profile.get("grammar_progress") or {})
-        nl = dict(progress.get("nl") or {})
-        nl["seen"] = [topic_id for topic_id in nl.get("seen") or [] if topic_id not in ids]
-        progress["nl"] = nl
-        return {**profile, "grammar_progress": progress}, None
-
-    store.mutate_profile(cid, mutate)
 
 
 def mark_done(cid, number) -> None:
