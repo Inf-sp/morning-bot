@@ -20,21 +20,23 @@ def _w(*items):
     return {"zones": zones}
 
 
-def test_no_missing_item_hint_and_advice_goes_to_the_bottom():
+def test_weather_with_advice_on_top_wardrobe_at_the_bottom():
     w = _w(("Верхняя одежда", "Зелёная куртка", {}), ("Аксессуары", "Чёрная шапка", {}))
     stats = wardrobe.wardrobe_counts(w, FROST)
     assert "gap" not in stats and "добавь" not in wardrobe_ui.closing_line(stats)
     msg = wardrobe_ui.render_wardrobe_message({
         "primary_style": "Повседневный", "stats": stats,
         "items": [{"name": "Чёрная футболка", "zone": "Верх"}, {"name": "Чёрная ветровка", "zone": "Верхняя одежда"}],
-        "weather_reason": "Дождь с 09:00 и порывы ветра до 16 м/с. Надень непромокаемую верхнюю одежду и шарф."})
+        "weather_reason": "🥶 На улице холодно из-за ветра. Дождь с 09:00 и порывы ветра до 16 м/с. "
+                          "Надень непромокаемую куртку и шарф."})
     lines = msg.text.split("\n")
-    assert lines[2] == "Дождь с 09:00 и порывы ветра до 16 м/с."  # погода — сверху
-    assert lines[-1] == "Надень непромокаемую верхнюю одежду и шарф."  # совет — последней строкой курсивом
+    assert lines[2] == ("🥶 На улице холодно из-за ветра. Дождь с 09:00 и порывы ветра до 16 м/с. "
+                        "Надень непромокаемую куртку и шарф.")  # погода с советом — сверху
+    assert lines[-1] == "Твой шкаф · 2 вещи · 1 куртка или пальто"  # внизу курсивом — шкаф, без повтора совета
     utf16 = msg.text.encode("utf-16-le")  # offsets entities — в UTF-16 (🧢 в заголовке — две единицы)
     italic = [utf16[2 * e.offset:2 * (e.offset + e.length)].decode("utf-16-le")
               for e in msg.entities if e.type == "italic"]
-    assert italic == [lines[-1]] and "Твой шкаф" not in msg.text and "добавь" not in msg.text
+    assert italic == [lines[-1]] and msg.text.count("Надень") == 1 and "добавь" not in msg.text
 
 
 def test_forgotten_item_moves_to_rebuild_screen():
@@ -51,8 +53,18 @@ def test_forgotten_item_moves_to_rebuild_screen():
 def test_footer_counts_one_category_a_day():
     w = _w(*[("Верх", f"Футболка {n}", {}) for n in range(12)], ("Кофты", "Худи", {}), ("Кофты", "Свитер", {}))
     lines = {wardrobe_ui.closing_line(wardrobe.wardrobe_counts(w, today=date(2026, 12, day))) for day in (5, 6)}
-    assert lines == {"Твой шкаф · 12 рубашек и футболок", "Твой шкаф · 2 свитера и худи"}
+    assert lines == {"Твой шкаф · 14 вещей · 12 рубашек и футболок", "Твой шкаф · 14 вещей · 2 свитера и худи"}
+    only = _w(*[("Верх", f"Футболка {n}", {}) for n in range(3)])  # одна категория — без повтора числа
+    assert wardrobe_ui.closing_line(wardrobe.wardrobe_counts(only)) == "Твой шкаф · 3 рубашки и футболки"
 
 
 def test_plain_count_when_there_is_nothing_to_say():
     assert wardrobe_ui.closing_line({"items": 36, "gap": "", "forgotten": {}}) == "Твой шкаф · 36 вещей"
+
+
+def test_feel_line_replaces_cold_phrase():
+    import wardrobe_rules
+    reason = wardrobe_rules.weather_reason(FROST, [], feel=True)
+    assert reason == "🥶 На улице мороз из-за ветра. Сухо, до -1°. Надень шапку и перчатки."
+    assert wardrobe_rules.weather_reason(FROST, []) == "Холодно, ощущается -9°. Надень шапку и перчатки."
+    assert wardrobe_rules.feel_line({"tmax": 5}) == ""  # без «ощущается» — без строки

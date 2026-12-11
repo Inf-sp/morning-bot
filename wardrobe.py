@@ -514,7 +514,7 @@ def _look_data(cid, w, best_sorted, weather_ctx, flags, selected_styles, previou
         ],
         "style_tip": fallback_tip,
         "how_to_wear": build_how_to_wear(best_sorted, fallback_tip),
-        "weather_reason": wardrobe_rules.weather_reason(real, shown),
+        "weather_reason": wardrobe_rules.weather_reason(real, shown, feel=True),
         "weather": weather_signature(weather_ctx, flags),
     }
     # Заголовок — группа стиля: нажатая кнопка, иначе стиль самого образа.
@@ -751,8 +751,13 @@ async def send_looks(bot, cid, status=None, kb=None, previous_item_ids=None,
         if not look_data.get("weather_reason") and weather_now[1] is not None:
             # Образ собран раньше, чем строка о погоде стала обязательной: дописываем её сверху.
             reason = wardrobe_rules.weather_reason(weather_now[0].get("real") or weather_now[0],
-                                                   look_data.get("items") or [])
+                                                   look_data.get("items") or [], feel=True)
             look_data = {**look_data, "weather_reason": reason} if reason else look_data
+        reason = look_data.get("weather_reason") or ""
+        if reason and "На улице" not in reason and weather_now[1] is not None:
+            # Образ собран до строки «как ощущается»: дописываем её первой, вещи и совет — прежние.
+            feel = wardrobe_rules.feel_line(weather_now[0].get("real") or weather_now[0])
+            look_data = {**look_data, "weather_reason": f"{feel}. {reason}"} if feel else look_data
         look_data = _with_trip_flag(cid, look_data)
         text, entities = _build_look_message(look_data)
         store.last_answer[str(cid)] = text

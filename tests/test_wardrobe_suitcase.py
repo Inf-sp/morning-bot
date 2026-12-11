@@ -587,7 +587,7 @@ def test_trip_reason_explains_outfit_like_home(monkeypatch):
     rainy = wardrobe_suitcase._trip_reason("42", items, {"rain": True, "wind": 10, "tmax": 32, "tmin": 21,
                                                          "rain_periods": ["вечером", "ночью"]})
     assert rainy.startswith("Дождь с 18:00 и порывы ветра до 10 м/с")
-    assert "непромокаемую верхнюю одежду" in rainy and "закрытую обувь" in rainy
+    assert "непромокаемую куртку" in rainy and "закрытую обувь" in rainy
     calm = wardrobe_suitcase._trip_reason("42", items[:2], {"rain": False, "wind": 3, "tmax": 22, "tmin": 15})
     assert calm.startswith("Сухо, до +22°")
 

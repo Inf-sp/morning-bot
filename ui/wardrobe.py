@@ -79,31 +79,22 @@ def render_wardrobe_message(look_data):
     # Старые сохранённые образы хранят строку со значком погоды.
     for icon in ("☂️", "💨", "🌡️", "☀️"):
         weather_reason = weather_reason.removeprefix(icon).strip()
-    # Погода — сверху обычным текстом; совет «Надень …» — нижней строкой курсивом.
-    weather, advice = split_weather_advice(weather_reason)
-    if weather:
+    # Погода сверху одним абзацем: «🥶 На улице холодно из-за ветра. Дождь с 09:00 … Надень …».
+    if weather_reason:
         b.spacer()
-        b.line(weather)
+        b.line(weather_reason)
 
     if items:  # вещи группами: «**Одежда:**», «**Обувь и верхняя одежда:**», «**Аксессуары:**» — ниже пункты «•»
         _look_groups(b, look_data.get("items") or [])
 
-    # Нижняя строка курсивом: «Надень …» по погоде, иначе «Твой шкаф · 12 рубашек и футболок».
-    closing = advice or closing_line(look_data.get("stats") or {})
+    # Нижняя строка курсивом — шкаф: «Твой шкаф · 36 вещей · 12 рубашек и футболок»; совет уже сверху.
+    closing = closing_line(look_data.get("stats") or {})
     if closing:
         b.spacer()
         b.italic(closing)
         b.newline()
 
     return b.build_stripped()
-
-
-def split_weather_advice(reason) -> tuple[str, str]:
-    """«Дождь с 09:00 и порывы ветра до 16 м/с. Надень непромокаемую верхнюю одежду…» → (погода, «Надень …»);
-    без совета — (погода, "")."""
-    reason = _clean_text(reason)
-    weather, sep, advice = reason.partition(" Надень ")
-    return (weather, f"Надень {advice}") if sep else (reason, "")
 
 
 def _look_groups(b: MessageBuilder, items) -> None:
@@ -219,20 +210,17 @@ _ZONE_FORMS = {  # «Твой шкаф · 12 рубашек и футболок�
 }
 
 
-def zone_stats_line(zone, count) -> str:
-    """«Твой шкаф · 12 рубашек и футболок»; неизвестная категория — «Твой шкаф · 12 вещей»."""
-    count = int(count or 0)
-    forms = _ZONE_FORMS.get(zone)
-    return f"Твой шкаф · {count} {ru_plural(count, *forms)}" if forms else wardrobe_stats_line(count)
-
-
 def closing_line(stats) -> str:
-    """«Твой шкаф · 12 рубашек и футболок» (каждый день другая категория) / «Твой шкаф · 36 вещей»; пустой шкаф — "".
-    Строки «Для холода нет шарфа — добавь…» нет; давно не надетая вещь — на экране «Пересобрать»."""
-    zone = stats.get("day_zone")
-    if zone and (stats.get("zones") or {}).get(zone):
-        return zone_stats_line(zone, stats["zones"][zone])
-    return wardrobe_stats_line(stats.get("items")) if stats.get("items") else ""
+    """«Твой шкаф · 36 вещей · 12 рубашек и футболок» — всего и категория дня (каждый день другая); без всего —
+    только категория; пустой шкаф — "". Строки «Для холода нет шарфа — добавь…» нет; давно не надетая вещь — на
+    экране «Пересобрать»."""
+    zone, items = stats.get("day_zone"), int(stats.get("items") or 0)
+    count = (stats.get("zones") or {}).get(zone) if zone else 0
+    forms = _ZONE_FORMS.get(zone)
+    if count and forms:
+        line = f"{count} {ru_plural(int(count), *forms)}"
+        return f"{wardrobe_stats_line(items)} · {line}" if items > count else f"Твой шкаф · {line}"
+    return wardrobe_stats_line(items) if items else ""
 
 
 def wardrobe_stats_line(items) -> str:

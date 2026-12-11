@@ -73,8 +73,10 @@ def test_plus_18_rain_and_wind_never_gives_shorts():
         assert not _ids(outfit) & {"shorts", "sandals", "suede", "denim"}
         assert "rain" in _ids(outfit)
     reason = rules.weather_reason(ctx, outfits[0])
-    assert reason == ("Дождь с 13:00 и порывы ветра до 12 м/с. Надень непромокаемую верхнюю одежду "
-                      "и закрытую обувь.")
+    assert reason == "Дождь с 13:00 и порывы ветра до 12 м/с. Надень непромокаемую куртку и закрытую обувь."
+    # Образ дня — первым предложением «как ощущается», как в «Полном прогнозе».
+    assert rules.weather_reason(ctx, outfits[0], feel=True).endswith(". " + reason)
+    assert rules.weather_reason(ctx, outfits[0], feel=True).startswith("🙂 На улице комфортно. ")
 
 
 def test_plus_28_dry_allows_shorts():
@@ -245,7 +247,8 @@ def test_send_looks_without_ai_uses_window_weather(monkeypatch):
     asyncio.run(wardrobe.send_looks(None, 1, silent=True))
 
     assert set(saved["ids"]) == {"tee", "jeans", "sneakers", "rain"}
-    assert saved["look"]["weather_reason"].startswith("Дождь и порывы ветра до 12 м/с. Надень")
+    assert "На улице" in saved["look"]["weather_reason"]
+    assert ". Дождь и порывы ветра до 12 м/с. Надень" in saved["look"]["weather_reason"]
     assert "sock_recommendation" not in saved["look"] and "main_accent" not in saved["look"]
 
 
@@ -579,7 +582,7 @@ def test_rain_pants_are_never_the_bottom_only_over_trousers_in_heavy_rain():
     assert wardrobe_rules.weather_rain_pants(rainy, items) == []  # обычный дождь — без них
     over = wardrobe_rules.weather_rain_pants({**rainy, "heavy_rain": True}, items)
     assert [it["id"] for it in over] == ["rp"]  # ливень — поверх брюк
-    assert "брюки от дождя поверх обычных" in wardrobe_rules.weather_reason({**rainy, "heavy_rain": True}, over)
+    assert "дождевые брюки" in wardrobe_rules.weather_reason({**rainy, "heavy_rain": True}, over)
     assert not wardrobe_rules.is_rain_pants({"name": "Trainingsbroek"})
 
 

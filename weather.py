@@ -600,11 +600,17 @@ def feels_text(periods) -> str:
     values = [float(v) for p in day for v in p.get("feels") or ()]
     if not values:
         return ""
-    low, high = min(values), max(values)
+    real = min((float(p["tmin"]) for p in day if p.get("tmin") is not None), default=None)
+    return feels_phrase(min(values), max(values), real)
+
+
+def feels_phrase(low, high, real=None) -> str:
+    """«🥶 На улице холодно из-за ветра» по «ощущается» (low — самый холодный час, high — самый тёплый) и термометру
+    (real — его минимум). Общая строка «Полного прогноза» и Гардероба."""
+    low, high = float(low), float(high)
     icon, word = (("🥵", "жарко") if high >= 28 else ("🥶", "мороз") if low <= -5 else ("🥶", "холодно") if low <= 5
                   else ("🧣", "прохладно") if low <= 12 else ("😎", "тепло") if high >= 23 else ("🙂", "комфортно"))
-    real = min((float(p["tmin"]) for p in day if p.get("tmin") is not None), default=None)
-    windy = word in ("мороз", "холодно", "прохладно") and real is not None and real - low >= 3
+    windy = word in ("мороз", "холодно", "прохладно") and real is not None and float(real) - low >= 3
     return f"{icon} На улице {word}" + (" из-за ветра" if windy else "")
 
 
