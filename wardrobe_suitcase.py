@@ -154,12 +154,49 @@ def _evening_low(weather):
     return round(min(lows)) if lows else weather.get("tmin")
 
 
-def rule_pick(clothes, weather, days) -> list:
-    """Набор без AI: по зонам, по погоде — индексы вещей из clothes."""
+def _want(weather, days) -> dict:
+    """Сколько вещей каждой зоны нужно на поездку: верх — по дню (до 6), низ — один на три дня (2–4), обувь — 2;
+    кофты и куртка — в прохладу; в прохладу с частым дождём — ещё непромокаемая куртка."""
     cold = weather.get("tmin", 20) < 18
     rainy = _rainy_trip(weather)
-    want = {"Верх": min(days, 6), "Кофты": 2 if cold else 0, "Низ": min(max(2, days // 3), 4), "Обувь": 2,
-            "Верхняя одежда": 1 if cold or rainy else 0}
+    return {"Верх": min(days, 6), "Кофты": 2 if cold else 0, "Низ": min(max(2, days // 3), 4), "Обувь": 2,
+            "Верхняя одежда": (1 if cold or rainy else 0) + (1 if cold and rainy else 0)}
+
+
+_SUMMER_RE = re.compile(r"шорт|сандал|шл[её]п", re.IGNORECASE)
+_SUMMER_DAY = 20  # шорты и сандалии — только если днём от +20°
+
+
+def _trimmed(clothes, picked, weather, days) -> list:
+    """Ответ AI в рамках поездки: вещь не по погоде (шорты в декабре) уходит; в каждой зоне — не больше, чем нужно
+    (_want, кофта и куртка — хотя бы одна, если AI их положил); брюки от дождя — одни и только в дождливую поездку,
+    сверх брюк. Порядок AI сохраняется, у курток в дождь непромокаемая — первой."""
+    import wardrobe_rules
+    want, rainy = _want(weather, days), _rainy_trip(weather)
+    warm_day = "tmax" not in weather or weather["tmax"] >= _SUMMER_DAY
+    keep = [i for i in picked if _fits(clothes[i][1], weather)
+            and (warm_day or not _SUMMER_RE.search(str(clothes[i][1].get("name") or "")))]
+    if rainy:
+        keep.sort(key=lambda i: clothes[i][0] == "Верхняя одежда" and not clothes[i][1].get("rain_ok"))
+    out, counts, rain_pants = [], {}, False
+    for i in keep:
+        zone, item = clothes[i]
+        if zone == "Низ" and wardrobe_rules.is_rain_pants(item):
+            if rainy and not rain_pants:
+                rain_pants = True
+                out.append(i)
+            continue
+        cap = max(want.get(zone, 1), 1 if zone in ("Кофты", "Верхняя одежда") else 0)
+        if counts.get(zone, 0) < cap:
+            counts[zone] = counts.get(zone, 0) + 1
+            out.append(i)
+    return sorted(out, key=picked.index)
+
+
+def rule_pick(clothes, weather, days) -> list:
+    """Набор без AI: по зонам, по погоде — индексы вещей из clothes."""
+    rainy = _rainy_trip(weather)
+    want = _want(weather, days)
     picked = []
     for zone, count in want.items():
         fitting = [i for i, (item_zone, item) in enumerate(clothes) if item_zone == zone and _fits(item, weather)]
@@ -248,7 +285,7 @@ def basic_set(weather, days) -> list:
     return [(zone, items) for zone, items in groups if items]
 
 
-def _ai_pick(cid, clothes, trip, weather_text, days, avoid=()) -> list:
+def _ai_pick(cid, clothes, trip, weather_text, days, avoid=(), want=None) -> list:
     """Номера вещей от AI; сбой или пустой ответ — []. avoid — вещи прошлого варианта. Совет к погоде
     пишет код (_weather_tip), не AI."""
     listing = [f"{i}. {item['name']} ({zone}, {item.get('warmth') or 'обычные'})" for i, (zone, item) in enumerate(clothes)]
@@ -263,7 +300,9 @@ def _ai_pick(cid, clothes, trip, weather_text, days, avoid=()) -> list:
         + secure.wrap_untrusted("\n".join(listing), "шкаф") + "\n"
         "Выбери номера вещей: сколько нужно на эти дни и эту погоду (если прогноз короче поездки — дальше типичная "
         "погода сезона), без лишнего, сочетающиеся между собой; непромокаемое — только если дождь почти каждый "
-        "день, при паре дождливых дней хватит ветровки." + other + ' JSON: {"items": [номера]}'
+        "день, при паре дождливых дней хватит ветровки; шорты и сандалии — только если днём от +20°."
+        + (" Не больше: " + ", ".join(f"{zone} — {count}" for zone, count in want.items() if count) + "."
+           if want else "") + other + ' JSON: {"items": [номера]}'
     )
     try:
         answer = ai.llm_json(prompt, 600, tier="cheap", module="wardrobe", fallback_allowed=True,
@@ -305,7 +344,8 @@ def pack(cid, trip, avoid=(), declined=()) -> dict:
     per_city = "; ".join(f"{leg['city']} {leg['start']} – {leg['end']}: {vacation.trip_weather_line(leg)}"
                          for leg in weather.get("legs") or [])
     ai_line = (per_city or line) + (f", утром и вечером до {evening:+d}°" if line and evening is not None else "")
-    picked = _ai_pick(cid, clothes, trip, ai_line, days, avoid)
+    picked = _trimmed(clothes, _ai_pick(cid, clothes, trip, ai_line, days, avoid, _want(weather, days)),
+                      weather, days)
     if not picked:
         picked = rule_pick(clothes, weather, days)
     picked = _without_raincoat(clothes, picked, weather)

@@ -628,3 +628,26 @@ def test_finished_trip_suitcase_is_dropped_at_home(monkeypatch):
     assert not wardrobe_suitcase.drop_finished("42")  # последний день поездки — ещё нужен
     monkeypatch.setattr(wardrobe_suitcase, "_today", lambda: date(2026, 10, 28))
     assert wardrobe_suitcase.drop_finished("42") and "suitcase_saved" not in profile
+
+
+def test_three_day_december_trip_is_not_the_whole_wardrobe(monkeypatch):
+    """AI вернул почти весь шкаф — в чемодане на 3 дня в декабре остаётся нужное: без шорт, без пяти курток."""
+    tops = [("Верх", _item(f"Футболка {n}", (-5, 30))) for n in range(13)]
+    clothes = [*tops, ("Кофты", _item("Серая худи", (-5, 18))),
+               ("Низ", _item("Серые брюки", (-10, 25))), ("Низ", _item("Бежевые брюки", (-10, 25))),
+               ("Низ", _item("Чёрные брюки от дождя", (-10, 25))), ("Низ", _item("Серые шорты", (-10, 35))),
+               *[("Верхняя одежда", _item(f"Ветровка {n}", (0, 20))) for n in range(4)],
+               ("Верхняя одежда", _item("Дождевик", (0, 20), rain_ok=True)),
+               *[("Обувь", _item(f"Кеды {n}", (-5, 30))) for n in range(5)]]
+    prompts = []
+    monkeypatch.setattr(wardrobe_suitcase, "_clothes", lambda _cid: clothes)
+    monkeypatch.setattr(wardrobe_suitcase, "_weather", lambda _trip: {
+        "tmin": 6, "tmax": 9, "rainy": 2, "days": 3, "wind": 6, "typical": False})
+    monkeypatch.setattr(wardrobe_suitcase.ai, "llm_json", lambda prompt, *_a, **_k: prompts.append(prompt) or {
+        "items": list(range(len(clothes)))})
+    trip = {**TRIP, "start": "2026-12-11", "end": "2026-12-13"}
+    groups = dict(wardrobe_suitcase.pack("42", trip)["groups"])
+    assert len(groups["Верх"]) == 3 and len(groups["Обувь"]) == 2
+    assert groups["Низ"] == ["Серые брюки", "Бежевые брюки", "Чёрные брюки от дождя"]  # без шорт, дождевые — сверху
+    assert "Дождевик" in groups["Верхняя одежда"] and len(groups["Верхняя одежда"]) == 2
+    assert "Не больше: Верх — 3" in prompts[0] and "шорты и сандалии — только если днём от +20°" in prompts[0]
