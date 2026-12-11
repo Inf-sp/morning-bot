@@ -157,7 +157,7 @@ _NOTIF_TITLES = {
 MYDAY_BLOCKS = [
     ("weather", "Погода"), ("golden", "Золотой час"), ("air", "Воздух и пыльца"), ("rail", "Работы на ЖД"),
     ("holidays", "Праздники и мероприятия"), ("word", "Фраза или ребус дня"), ("dish", "Что попробовать"),
-    ("fact", "Факт о стране"), ("leisure", "Событие дня"), ("premiere", "Премьера дня"),
+    ("fact", "Факт о стране"), ("leisure", "Событие дня"), ("premiere", "Премьера или новая музыка"),
     ("city", "Город в цифрах"), ("quote", "Цитата"),
 ]
 _MYDAY_HOME_ONLY, _MYDAY_TRIP_ONLY = {"premiere", "city"}, {"dish", "fact"}
@@ -213,10 +213,12 @@ async def send_myday_settings(bot, cid, q=None):
 
 
 async def send_myday_blocks(bot, cid, q=None):
-    rows = [[InlineKeyboardButton(("✅ " if myday_block_on(cid, key) else "□ ") + label,
-                                  callback_data=f"set_mydaytgl_{key}")]
-            for key, label in myday_blocks_now(cid)]
-    rows.append([InlineKeyboardButton("🌿 Аллергия на пыльцу", callback_data="set_pollen")])  # пыльца в «Моём дне»
+    rows = []
+    for key, label in myday_blocks_now(cid):
+        rows.append([InlineKeyboardButton(("✅ " if myday_block_on(cid, key) else "□ ") + label,
+                                          callback_data=f"set_mydaytgl_{key}")])
+        if key == "air":  # пыльца — сразу под своим блоком, а не после «Цитаты»
+            rows.append([InlineKeyboardButton("🌿 Аллергия на пыльцу", callback_data="set_pollen")])
     rows.append(nav_row("set_myday"))  # вход — «Выбрать предпочтения» в «Настроить день»
     await rich_delivery.show(bot, cid, settings_ui.myday_blocks(), reply_markup=InlineKeyboardMarkup(rows), query=q)
 

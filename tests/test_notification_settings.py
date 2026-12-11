@@ -297,3 +297,8 @@ def test_myday_settings_has_location_and_preferences_inside(monkeypatch):
     asyncio.run(settings.handle_callback(RecordingBot(sent), "42", "set_mydayprefs"))
     callbacks = [b.callback_data for row in sent[-1]["reply_markup"].inline_keyboard for b in row]
     assert "set_mydaytgl_weather" in callbacks and "set_pollen" in callbacks and "set_myday" in callbacks
+    # Пыльца — сразу под «Воздух и пыльца»; названия — как в сводке; заголовок — не «Мой день».
+    assert callbacks.index("set_pollen") == callbacks.index("set_mydaytgl_air") + 1
+    labels = [b.text for row in sent[-1]["reply_markup"].inline_keyboard for b in row]
+    assert "✅ Премьера или новая музыка" in labels
+    assert sent[-1]["text"].startswith("☀️ Предпочтения дня\n\n")
