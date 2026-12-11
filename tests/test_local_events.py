@@ -72,3 +72,45 @@ def test_agenda_line_puts_date_time_and_place_together():
          "start": "2026-12-11", "end": "2026-12-11", "time": "19:00", "place": "Waagplein", "section": "other"}])
     assert "• 11 декабря · 19:00 · Waagplein · Cheese Christmas Tree Lighting — освещение сырного рождественского " \
            "дерева" in msg.text
+
+
+def test_extract_keeps_place_and_time_only_when_the_page_says_them(monkeypatch):
+    page = {"url": "https://sidequest.example/alkmaar", "title": "SideQuest Festival",
+            "content": "SideQuest Festival on 22 July 2026 from 19:00 at Grote Kerk, Kerkplein 1 — winter festival "
+                       "for young people with games, music and workshops."}
+    about = "Зимний фестиваль для молодёжи: игры, музыка и мастер-классы в старой церкви — вход по регистрации."
+    _ai(monkeypatch, [
+        {"name": "SideQuest Festival", "about": about, "start": "2026-07-22", "end": "2026-07-22",
+         "url": page["url"], "evidence": "SideQuest Festival on 22 July 2026", "place": "Grote Kerk, Kerkplein 1",
+         "time": "19:00"},
+        {"name": "Kermis", "about": "Ярмарка.", "start": "2026-07-22", "end": "2026-07-22", "url": page["url"],
+         "evidence": "on 22 July 2026", "place": "Waagplein", "time": "21:00"},  # места и времени нет на странице
+    ])
+    found = {event["name"]: event for event in local_events._extract("Alkmaar", [page], TODAY)}
+    assert found["SideQuest Festival"]["place"] == "Grote Kerk, Kerkplein 1"
+    assert found["SideQuest Festival"]["time"] == "19:00" and found["SideQuest Festival"]["about"] == about
+    assert "place" not in found["Kermis"] and "time" not in found["Kermis"]
+
+
+def test_event_page_json_ld_gives_address_and_time(monkeypatch):
+    page = ('<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Event", '
+            '"name": "SideQuest", "startDate": "2026-12-12T19:30:00+01:00", "location": {"@type": "Place", '
+            '"name": "Grote Kerk", "address": {"streetAddress": "Kerkplein 1"}}}]}</script>')
+    assert local_events._page_event(page) == {"place": "Grote Kerk, Kerkplein 1", "time": "19:30"}
+    assert local_events._page_event("<html></html>") == {"place": "", "time": ""}
+    monkeypatch.setattr(local_events, "_page_html", lambda _url: page)
+    event = {"name": "SideQuest", "url": "https://sidequest.example", "start": "2026-12-12", "end": "2026-12-12"}
+    detailed = local_events._with_details([event])[0]
+    assert detailed["place"] == "Grote Kerk, Kerkplein 1" and detailed["time"] == "19:30"
+    # Место из текста страницы не перезаписывается.
+    kept = local_events._with_details([{**event, "place": "Waagplein"}])[0]
+    assert kept["place"] == "Waagplein" and kept["time"] == "19:30"
+
+
+def test_city_event_card_keeps_its_time(monkeypatch):
+    import leisure_events
+    monkeypatch.setattr(local_events, "agenda", lambda *_a, **_k: [
+        {"name": "SideQuest Festival", "start": "2026-12-12", "end": "2026-12-12", "place": "Grote Kerk",
+         "time": "19:00", "about": "Зимний фестиваль."}])
+    card = leisure_events._city("42", date(2026, 12, 11))[0]
+    assert card["time"] == "19:00" and card["place"] == "Grote Kerk"
