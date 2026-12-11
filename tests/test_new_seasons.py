@@ -137,12 +137,14 @@ def test_hub_premieres_are_personal(monkeypatch):
     monkeypatch.setattr(leisure_hub, "_hidden", lambda *_a: set())
     monkeypatch.setattr(leisure_movies, "favorite_new_seasons", lambda *_a, **_k: [
         {"name": "Dark", "season_number": 4, "release_date": "2026-11-20"},  # прошлый месяц — нет
+        {"name": "3 Body Problem", "season_number": 2, "release_date": "2027-01-13"},  # дальше Severance
         {"name": "Severance", "season_number": 3, "release_date": "2026-12-13"},
         {"name": "Silo", "season_number": 4, "release_date": "2027-07-08"}])  # дальше следующего месяца — нет
     out = leisure_hub.hub_premieres("42", TODAY)
     assert [item["title"] for item in out["movie"]] == ["Dune: Part Three"]
+    # По одной премьере вида — ближайшей к сегодня.
     assert [item["name"] for item in out["series"]] == ["Severance"]  # только сезоны фильмотеки
-    assert [item["title"] for item in out["music"]] == ["Fresh", "Soon"]
+    assert [item["title"] for item in out["music"]] == ["Fresh"]
 
 
 def test_best_movie_fits_taste_and_is_nearest():
@@ -177,3 +179,19 @@ def test_old_cache_with_failed_lookups_is_rechecked(monkeypatch):
     items = leisure_movies.favorite_new_seasons("42", today=TODAY)  # прежняя версия кэша — проверить всё
     assert [item["name"] for item in items] == ["The Bear", "Severance"]
     assert profile["new_seasons"]["v"] == leisure_movies._NEW_SEASONS_VERSION
+
+
+def test_hub_shows_one_premiere_per_kind_nearest_to_today(monkeypatch):
+    import countries
+    import leisure_hub
+    profile = {"hub_music_fav": {"items": [{"artist": "Tokio Hotel", "title": "ENCORE", "date": "2026-12-04"},
+                                           {"artist": "VLNY", "title": "Полночь", "date": "2026-12-11"}]}}
+    monkeypatch.setattr(leisure_hub.store, "get_profile", lambda _cid: profile)
+    monkeypatch.setattr(leisure_hub, "_hidden", lambda *_a: set())
+    monkeypatch.setattr(countries, "foreign_title", lambda *_a: False)
+    monkeypatch.setattr(leisure_movies, "favorite_new_seasons", lambda *_a, **_k: [
+        {"name": "3 Body Problem", "season_number": 2, "release_date": "2027-01-13"},
+        {"name": "Common Side Effects", "season_number": 2, "release_date": "2027-01-24"}])
+    out = leisure_hub.hub_premieres("42", date(2026, 12, 11))
+    assert [item["name"] for item in out["series"]] == ["3 Body Problem"]
+    assert [item["title"] for item in out["music"]] == ["Полночь"]
