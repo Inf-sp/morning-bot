@@ -146,7 +146,13 @@ Kiezen → выбирать
 строки «Формы:» нет. «Спряжение:» — настоящее время, последними пунктами «• прошедшее — werkte» и «• перфект — heeft
 gewerkt» (английский — «• прошедшее — drew», «• перфект — have drawn»; `dictionary_model.past_forms`). Прошедшее берётся
 из разбора глагола (нидерландский — `_enrich_dutch_verb`/блок `verb`, английский — `_apply_english_verb_analysis`) и
-показывается только при уверенности ≥ 0,75; иначе — только настоящее. Прислали форму глагола («drew», «tekende») —
+показывается только при уверенности ≥ 0,75; иначе — только настоящее. Настоящее строится правилом без AI
+(`dictionary_model._present_lines`, проверено таблицей `tests/test_dutch_conjugation.py`): -ien/-oen → «zie, ziet»,
+«voldoe»; -iën → «skie»; -ëren → «kopieer»; открытый слог удваивает a/e/o/u («eet», «maak»), но не i («verdedig»);
+неправильные внутри составных — «kom aan», «versta» (`_DUTCH_IRREGULAR_TAILS`); отделяемые приставки, в том числе
+voor/door/over — «stel voor», «neem over»; не отделяются слова из `_DUTCH_INSEPARABLE` («ik voorzie», «ik overleg»),
+основы короче 4 букв или с гласной («bijten», «openen») и заимствования на ударное -eren («informeer»). Двусмысленные
+(`_DUTCH_AMBIGUOUS`: voorkomen — «voorkom» или «kom voor») — без настоящего, только проверенное прошедшее. Прислали форму глагола («drew», «tekende») —
 карточка заводится на инфинитив («Draw», «Tekenen»), если разбор подтвердил, что это форма того же глагола
 (`dictionary_import._verb_form_of`); иначе остаётся присланное слово. Старые английские глаголы получают прошедшее после
 «Обновить карточку».

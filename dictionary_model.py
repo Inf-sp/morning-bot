@@ -198,23 +198,40 @@ _DUTCH_PRESENT_IRREGULAR = {
     "willen": ("wil", "wilt", "wil"),
     "zullen": ("zal", "zult", "zal"),
     "weten": ("weet", "weet", "weet"),
+    "staan": ("sta", "staat", "staat"),
+    "slaan": ("sla", "slaat", "slaat"),
 }
+# Неправильные внутри составных: «aankomen» → «kom aan», «verstaan» → «versta».
+_DUTCH_IRREGULAR_TAILS = ("gaan", "staan", "slaan", "doen", "komen")
+# Длинные раньше коротких: «overeen» раньше «over», «verder» раньше всех на «ver».
 _DUTCH_SEPARABLE_PREFIXES = (
-    "achter", "binnen", "boven", "buiten", "tegen", "terug", "samen",
-    "vast", "verder", "aan", "af", "bij", "in", "mee", "na", "om",
+    "overeen", "achter", "binnen", "boven", "buiten", "tegen", "terug", "samen",
+    "verder", "vast", "voor", "door", "over", "aan", "af", "bij", "in", "mee", "na", "om",
     "op", "toe", "uit", "weg",
 )
+# Начинаются как отделяемая приставка, но не отделяются: «ik voorzie», «ik overleg».
+_DUTCH_INSEPARABLE = frozenset((
+    "voorzien", "voorspellen", "overleggen", "overwegen", "overtuigen", "overleven", "overlijden",
+    "overwinnen", "overtreffen", "overdrijven", "overvallen", "overschrijden", "overhandigen", "overzien",
+    "overbruggen", "overhoren", "overnachten", "overdenken", "doorzoeken", "doorgronden", "doorstaan",
+    "achterhalen", "achtervolgen", "aanbidden", "aanvaarden", "aanschouwen", "omarmen", "omringen",
+    "omhelzen", "omsingelen", "omvatten", "toetsen", "naderen", "opperen",
+))
+# И так, и так, смотря по смыслу (voorkómen «предотвратить» / vóórkomen «встречаться») — настоящее время не строим.
+_DUTCH_AMBIGUOUS = frozenset(("voorkomen", "doorlopen", "doorbreken", "overkomen", "omschrijven"))
 
 
 _DUTCH_UNSTRESSED_PREFIXES = ("ver", "her", "ont", "be", "ge", "er")
 _DUTCH_LONG_VOWELS = ("aa", "ee", "oo", "uu", "ei", "ij", "ui", "oe", "ou", "au", "eu", "ie")
 # ponytail: эвристика ударения по написанию; редкие исключения — списками ниже.
 _DUTCH_STRESSED_EREN = ("sseren",)  # passeren -> passeer
-_DUTCH_UNSTRESSED_EREN = ("beteren", "leveren", "veroveren")
+_DUTCH_UNSTRESSED_EREN = ("beteren", "leveren", "veroveren", "naderen")
 
 
 def _dutch_unstressed_ending(word):
-    """-eren/-elen/-enen с безударным e: veranderen, wandelen, rekenen."""
+    """-eren/-elen/-enen с безударным e: veranderen, wandelen, rekenen; и ademen (но nemen → neem)."""
+    if word.endswith("ademen"):
+        return True
     if not word.endswith(("eren", "elen", "enen")):
         return False
     root = word[:-4]
@@ -230,22 +247,33 @@ def _dutch_unstressed_ending(word):
     if word.endswith(_DUTCH_UNSTRESSED_EREN):
         return True
     # luisteren, veranderen (стечение согласных) и weigeren (долгий гласный)
-    # безударны; studeren, regeren — заимствования с ударным -eren.
-    return (len(root) >= 2 and root[-1] not in "aeiou" and root[-2] not in "aeiou") \
-        or root[-3:-1] in _DUTCH_LONG_VOWELS
+    # безударны; studeren, regeren — заимствования с ударным -eren. Двусложный корень (informeren,
+    # presenteren) и стечение на r / ll (parkeren, sorteren, installeren) — тоже заимствования.
+    if len(re.findall(r"[aeiou]+", root)) >= 2:
+        return False
+    cluster = (len(root) >= 2 and root[-1] not in "aeiou" and root[-2] not in "aeiou"
+               and root[-2] != "r" and root[-2:] != "ll")
+    return cluster or root[-3:-1] in _DUTCH_LONG_VOWELS
 
 
 def _dutch_present_stem(infinitive):
     word = str(infinitive or "").casefold()
+    if word.endswith("iën") and len(word) >= 4:
+        return word[:-2] + "e"  # skiën → skie
+    if word.endswith("ëren") and len(word) >= 6:
+        return word[:-4] + ("eer" if word[-5] == "i" else "ëer")  # kopiëren → kopieer, creëren → creëer
     if not word.endswith("en") or len(word) < 4:
         return ""
+    if word.endswith("oen") or (word.endswith("ien") and word[-4] not in "aeiou"):
+        return word[:-1]  # zien → zie, voorzien → voorzie, voldoen → voldoe; groeien → groei — ниже
     stem = word[:-2]
     if _dutch_unstressed_ending(word):
         return stem
     if len(stem) >= 2 and stem[-1] == stem[-2]:
         stem = stem[:-1]
-    elif (len(stem) >= 3 and stem[-1] not in "aeiou"
-          and stem[-2] in "aeiou" and stem[-3] not in "aeiou"):
+    elif (len(stem) >= 2 and stem[-1] not in "aeiou" and stem[-2] in "aeou"
+          and (len(stem) == 2 or stem[-3] not in "aeiou")):
+        # Открытый слог — долгая гласная: maken → maak, eten → eet; «i» не удваивается: verdedigen → verdedig.
         stem = stem[:-1] + stem[-2] + stem[-1]
     if stem.endswith("v"):
         stem = stem[:-1] + "f"
@@ -282,7 +310,33 @@ def past_forms(entry):
 def present_conjugation(entry):
     """Спряжение глагола без AI-запроса: настоящее время, ниже — прошедшее и перфект, если они проверены."""
     present = _present_lines(entry)
+    if not present and isinstance(entry, dict) and entry_language(entry) == "nl" and str(
+            entry.get("infinitive") or entry_term(entry)).strip().casefold() in _DUTCH_AMBIGUOUS:
+        return past_forms(entry)  # voorkomen: настоящее зависит от смысла, прошедшее из разбора — верное
     return present + past_forms(entry) if present else []
+
+
+def _dutch_loan_eren(prefix, core):
+    """Заимствование на ударное -eren (inspireren, informeren, opereren): приставки в нём нет. «in» + длинная
+    основа на -eren (informeren, installeren) — заимствование; leveren, keren, voeren, wakkeren — свои."""
+    if not core.endswith("eren") or core.endswith(_DUTCH_UNSTRESSED_EREN):
+        return False
+    if prefix == "in" and len(core) >= 7:
+        return True
+    return (core[-5] not in "aeiou" and any(char in "aeiou" for char in core[:-4])
+            and not _dutch_unstressed_ending(core))
+
+
+def _dutch_separable_prefix(word):
+    """Отделяемая приставка или "": основа после неё — от 4 букв и с согласной (bijten, openen — не составные)."""
+    if word in _DUTCH_INSEPARABLE:
+        return ""
+    for prefix in _DUTCH_SEPARABLE_PREFIXES:
+        core = word[len(prefix):]
+        if (word.startswith(prefix) and len(core) >= 4 and core[0] not in "aeiouéë"
+                and not _dutch_loan_eren(prefix, core)):
+            return prefix
+    return ""
 
 
 def _present_lines(entry):
@@ -310,14 +364,20 @@ def _present_lines(entry):
             f"wij/jullie/zij {infinitive}",
         ]
     else:
-        prefix = next((p for p in _DUTCH_SEPARABLE_PREFIXES if infinitive.startswith(p)
-                       and len(infinitive) > len(p) + 2), "")
-        core = infinitive[len(prefix):] if prefix else infinitive
-        stem = _dutch_present_stem(core)
-        if not stem:
+        if infinitive in _DUTCH_AMBIGUOUS:
             return []
+        prefix = _dutch_separable_prefix(infinitive)
+        core = infinitive[len(prefix):]
+        tail = next((tail for tail in _DUTCH_IRREGULAR_TAILS if core.endswith(tail)), "")
+        if tail:  # aankomen → kom aan, verstaan → versta
+            head = core[:-len(tail)]
+            stem, with_t = (head + form for form in _DUTCH_PRESENT_IRREGULAR[tail][:2])
+        else:
+            stem = _dutch_present_stem(core)
+            if not stem:
+                return []
+            with_t = stem if stem.endswith("t") else stem + "t"
         first = f"{stem} {prefix}".strip()
-        with_t = stem if stem.endswith("t") else stem + "t"
         second = third = f"{with_t} {prefix}".strip()
     return [
         f"ik {first}", f"jij/u/hij {second}", f"wij/jullie/zij {infinitive}",
