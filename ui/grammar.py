@@ -1,4 +1,6 @@
 """Справочник «Грамматика»: оглавление, глава и карточка темы. Только текст и кнопки."""
+import re
+
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from .builder import MessageBuilder
@@ -57,23 +59,28 @@ def add_cb(chapter_id, item_id):
     return f"gr_a_{chapter_id}_{item_id}"
 
 
+def _capital(text) -> str:
+    """Пункт с заглавной: «ik werk vandaag» → «Ik werk vandaag»; у «'s ochtends» — следующее слово («'s Ochtends»)."""
+    text = str(text or "").strip()
+    match = re.match(r"('[a-z]+ )(\w)", text)
+    if match:
+        return match.group(1) + match.group(2).upper() + text[match.end():]
+    return text[:1].upper() + text[1:]
+
+
 def card(chapter_id, item):
-    """Карточка: «**Aan → у, на, за, к**», образ одной строкой, разделы списком с «Пример:», «Как проверить:»;
-    у темы со словом — «Добавить в тренировку»."""
+    """Карточка: «**Aan → у, на, за, к**», образ одной строкой, разделы списком (пункты — с заглавной, без строки
+    «Пример:» — пункты сами примеры), «Как проверить:» обычным списком; у темы со словом — «Добавить в тренировку».
+    section["example"] в данных — контекст слова для «Добавить в тренировку», в карточке не показывается."""
     b = MessageBuilder()
     b.title(f"{item['title']} → {item['meaning']}")
     b.line(item["idea"])
     for section in item["sections"]:
         b.spacer()
-        b.labeled_list(section["title"], section["items"])
-        example = section.get("example")
-        if example:
-            b.spacer()
-            b.labeled_line("Пример", f"{example[0]} → {example[1]}", lowercase=False)
+        b.labeled_list(section["title"], [_capital(point) for point in section["items"]])
     if item.get("check"):
         b.spacer()
-        with b.expandable():  # самопроверка свёрнута — открывается по нажатию
-            b.labeled_list("Как проверить", item["check"])
+        b.labeled_list("Как проверить", item["check"])
     # «Добавить в тренировку» — только у темы со словом для словаря (word): предлог, модальный глагол, geen, er…
     rows = ([[InlineKeyboardButton("✅ Добавить в тренировку", callback_data=add_cb(chapter_id, item["id"]))]]
             if item.get("word") else [])

@@ -1,4 +1,4 @@
-"""Сворачиваемые цитаты: шаги рецепта, «Как проверить» в грамматике, длинный список работ ЖД в «Моём дне»."""
+"""Сворачиваемые цитаты: шаги рецепта, длинный список работ ЖД в «Моём дне»; «Как проверить» в грамматике — нет."""
 from datetime import date
 
 import grammar_reference
@@ -37,10 +37,15 @@ def test_recipe_steps_are_collapsed():
     assert _expandable(msg) == ["• Смешать всё.\n• Дать постоять.\n• Жарить."]
 
 
-def test_grammar_check_is_collapsed():
+def test_grammar_check_is_a_plain_list():
     msg = grammar_reference.screen("gr_i_prep_aan")
-    (block,) = _expandable(msg)
-    assert block.startswith("Как проверить:\n• ") and msg.text.endswith(block)
+    assert _expandable(msg) == [] and "\n\nКак проверить:\n• " in msg.text  # не цитата — обычный список
+
+
+def test_grammar_points_start_with_a_capital():
+    from ui import grammar as grammar_ui
+    assert grammar_ui._capital("ik werk vandaag — я сегодня работаю") == "Ik werk vandaag — я сегодня работаю"
+    assert grammar_ui._capital("'s ochtends drink ik koffie") == "'s Ochtends drink ik koffie"
 
 
 def test_long_rail_works_list_is_collapsed():
