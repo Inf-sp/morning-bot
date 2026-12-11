@@ -92,7 +92,7 @@ def _no_rss_reads(monkeypatch):
     monkeypatch.setattr(leisure_reads, "_image", lambda _link, _summary="": "")
     monkeypatch.setattr(leisure_reads, "_excerpt", lambda _link: "")
     import local_events
-    monkeypatch.setattr(local_events, "_page_image", lambda _url: "")
+    monkeypatch.setattr(local_events, "_page_html", lambda _url: "")
     import countries
     monkeypatch.setattr(countries, "wiki_image", lambda _query, fetch=True: "")
     monkeypatch.setattr(countries, "stock_photo", lambda _topic, fetch=True: "")

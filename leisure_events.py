@@ -68,6 +68,7 @@ def _city(cid, today) -> list:
         kind = event.get("kind") if event.get("kind") in ("festival", "exhibition", "concert", "holiday") else "city"
         cards.append({"kind": kind, "name": event["name"], "url": event.get("url") or "",
                       "date": event["start"], "end": event["end"], "place": event.get("place") or "",
+                      "time": event.get("time") or "",
                       "free": bool(event.get("free")), "about": event.get("about") or "",
                       "image": event.get("image") or ""})
     return cards
