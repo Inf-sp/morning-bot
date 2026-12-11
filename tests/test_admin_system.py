@@ -64,9 +64,8 @@ def test_old_system_callback_opens_admin_home_without_system_button(monkeypatch)
     assert "API работают" not in bot.sent[0]["text"]
     assert all(button.text != "🛠 Система" for row in markup for button in row)
     assert [[button.text for button in row] for row in markup] == [
-        ["🩺 Проверить API"], ["🔄 Запустить сборку"], ["👥 Пользователи"], ["⬅️ Назад", "#️⃣ Главная"],
-    ]  # действия — по одному, «Назад | Главная» — в два столбца
-    assert markup[-1][0].callback_data == "m_settings"
+        ["🩺 Проверить API"], ["🔄 Запустить сборку"], ["👥 Пользователи"], ["#️⃣ Главная"],
+    ]  # действия — по одному; на главном экране админки «Назад» нет
     assert all(button.callback_data != "adm_logs" for row in markup for button in row)  # ошибок нет — нет и кнопки
 
 
