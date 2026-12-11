@@ -753,11 +753,11 @@ async def send_looks(bot, cid, status=None, kb=None, previous_item_ids=None,
             reason = wardrobe_rules.weather_reason(weather_now[0].get("real") or weather_now[0],
                                                    look_data.get("items") or [], feel=True)
             look_data = {**look_data, "weather_reason": reason} if reason else look_data
-        reason = look_data.get("weather_reason") or ""
-        if reason and "На улице" not in reason and weather_now[1] is not None:
-            # Образ собран до строки «как ощущается»: дописываем её первой, вещи и совет — прежние.
-            feel = wardrobe_rules.feel_line(weather_now[0].get("real") or weather_now[0])
-            look_data = {**look_data, "weather_reason": f"{feel}. {reason}"} if feel else look_data
+        if look_data.get("weather_reason") and weather_now[1] is not None:
+            # Погода — фразой на весь день по текущему прогнозу, без цифр; вещи и совет «Надень …» — прежние.
+            reason = wardrobe_rules.with_day_opening(look_data["weather_reason"],
+                                                     weather_now[0].get("real") or weather_now[0])
+            look_data = {**look_data, "weather_reason": reason}
         look_data = _with_trip_flag(cid, look_data)
         text, entities = _build_look_message(look_data)
         store.last_answer[str(cid)] = text

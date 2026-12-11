@@ -65,6 +65,22 @@ def test_plain_count_when_there_is_nothing_to_say():
 def test_feel_line_replaces_cold_phrase():
     import wardrobe_rules
     reason = wardrobe_rules.weather_reason(FROST, [], feel=True)
-    assert reason == "🥶 На улице мороз из-за ветра. Сухо, до -1°. Надень шапку и перчатки."
+    assert reason == "🥶 На улице мороз из-за ветра. Надень шапку и перчатки."  # без цифр — они в прогнозе
     assert wardrobe_rules.weather_reason(FROST, []) == "Холодно, ощущается -9°. Надень шапку и перчатки."
     assert wardrobe_rules.feel_line({"tmax": 5}) == ""  # без «ощущается» — без строки
+
+
+def test_wardrobe_weather_is_one_phrase_for_the_day_without_numbers():
+    import wardrobe_rules
+    ctx = {"tmin": 6, "tmax": 8, "feels_min": 1, "feels_max": 4, "has_rain": True, "rain_from": 9,
+           "window": (8, 22), "strong_wind": True, "gust_max": 16}
+    items = [{"zone": "Верхняя одежда", "rain_ok": True}, {"zone": "Обувь"}, {"zone": "Низ", "over": True}]
+    expected = ("🥶 На улице холодно из-за ветра и дождя днём. "
+                "Надень непромокаемую куртку, закрытую обувь, дождевые брюки и шарф.")
+    assert wardrobe_rules.weather_reason(ctx, items, feel=True) == expected
+    # Образ, собранный утром со старой строкой: погода — заново фразой дня, совет — прежний, короче.
+    old = ("🥶 На улице холодно из-за ветра. Дождь с 09:00 и порывы ветра до 16 м/с. Надень непромокаемую "
+           "верхнюю одежду, закрытую обувь, брюки от дождя поверх обычных и шарф.")
+    assert wardrobe_rules.with_day_opening(old, ctx) == expected
+    warm = {"tmin": 15, "tmax": 18, "feels_min": 14, "feels_max": 18, "has_rain": True, "rain_from": 18}
+    assert wardrobe_rules.day_opening(warm) == "🙂 На улице комфортно, вечером дождь"
