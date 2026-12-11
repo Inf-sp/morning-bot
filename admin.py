@@ -112,7 +112,7 @@ async def send_home(bot, cid, q=None):
         [InlineKeyboardButton("🩺 Проверить API", callback_data="adm_api_check")],
         [InlineKeyboardButton("🔄 Запустить сборку", callback_data="adm_refresh_cards")],
         [InlineKeyboardButton("👥 Пользователи", callback_data="adm_users")],
-        nav_row("m_settings"),  # «Назад» — в Настройки, откуда админка открывается
+        [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],  # главный экран админки — без «Назад»
     ])
     msg = ui.home(
         system_rows=monitor_rows,
