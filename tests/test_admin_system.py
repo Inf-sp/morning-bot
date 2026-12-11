@@ -64,8 +64,9 @@ def test_old_system_callback_opens_admin_home_without_system_button(monkeypatch)
     assert "API работают" not in bot.sent[0]["text"]
     assert all(button.text != "🛠 Система" for row in markup for button in row)
     assert [[button.text for button in row] for row in markup] == [
-        ["🩺 Проверить API"], ["🔄 Запустить сборку"], ["👥 Пользователи"], ["#️⃣ Главная"],
-    ]  # админка — все кнопки в один столбец
+        ["🩺 Проверить API"], ["🔄 Запустить сборку"], ["👥 Пользователи"], ["⬅️ Назад", "#️⃣ Главная"],
+    ]  # действия — по одному, «Назад | Главная» — в два столбца
+    assert markup[-1][0].callback_data == "m_settings"
     assert all(button.callback_data != "adm_logs" for row in markup for button in row)  # ошибок нет — нет и кнопки
 
 
@@ -75,10 +76,11 @@ def test_admin_card_refresh_menu_has_all_cards():
     asyncio.run(admin.send_card_refresh_menu(bot, "42"))
 
     markup = bot.sent[0]["reply_markup"].inline_keyboard
-    assert [row[0].text for row in markup[:-2]] == [
+    assert [row[0].text for row in markup[:-1]] == [
         "☀️ Мой день", "👔 Гардероб", "🥣 Кухня", "🧠 Обучение", "🍿 Досуг",
     ]
-    assert all(len(row) == 1 for row in markup)  # один столбец, «Назад» и «Главная» — отдельными строками
+    assert all(len(row) == 1 for row in markup[:-1])  # карточки — по одной в строке
+    assert [button.text for button in markup[-1]] == ["⬅️ Назад", "#️⃣ Главная"]  # навигация — в два столбца
     assert bot.sent[0]["text"].startswith("🔄 Запуск сборки")
 
 
@@ -112,7 +114,7 @@ def test_logs_have_only_clear_and_navigation_rows(monkeypatch):
     asyncio.run(admin.send_logs(bot, "42"))
 
     labels = [[button.text for button in row] for row in bot.sent[0]["reply_markup"].inline_keyboard]
-    assert labels == [["📄 Подробно файлом"], ["❌ Очистить ошибки"], ["⬅️ Назад"], ["#️⃣ Главная"]]
+    assert labels == [["📄 Подробно файлом"], ["❌ Очистить ошибки"], ["⬅️ Назад", "#️⃣ Главная"]]
     assert all("Скопировать" not in button for row in labels for button in row)
 
 
@@ -401,7 +403,7 @@ def test_api_check_screen_shows_results_and_buttons(monkeypatch):
     assert "✅ Gemini · 1,2 с" in bot.sent[0]["text"]
     markup = bot.sent[0]["reply_markup"].inline_keyboard
     assert [[(b.text, b.callback_data) for b in row] for row in markup] == [
-        [("🩺 Проверить снова", "adm_api_check")], [("⬅️ Назад", "adm_home")], [("#️⃣ Главная", "m_menu")],
+        [("🩺 Проверить снова", "adm_api_check")], [("⬅️ Назад", "adm_home"), ("#️⃣ Главная", "m_menu")],
     ]
 
 
