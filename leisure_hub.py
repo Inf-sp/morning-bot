@@ -649,8 +649,6 @@ TODAY_SECTIONS = ("movie", "series", "music")  # «Досуг»: премьер�
 
 
 
-_HUB_SERIES_MAX = 3  # новых сезонов в хабе — ближайшие
-_HUB_MUSIC_MAX = 3  # альбомов любимых артистов — ближайшие к сегодня
 _HUB_MOVIE_KEY = "hub_movie_pick"  # профиль: {"date", "item"} — фильм по вкусу из ближайших премьер, на день
 _HUB_MOVIE_TOP = 3  # из трёх самых подходящих — с ближайшей датой
 
@@ -664,10 +662,18 @@ def hub_premieres(cid, today) -> dict:
     """«Премьеры» главного экрана Досуга из кэшей, без сети: {вид: [пункты]}.
     Всё — с 1-го числа текущего месяца и не дальше конца следующего: ноябрьское 7 декабря и «Укрытие» через полгода
     здесь не показываются.
-    movie — один фильм по вкусу (_warm_hub_movie);
-    series — новые сезоны сериалов фильмотеки с известной датой (другие новые сериалы здесь не показываются);
-    music — альбомы любимых артистов: вышедшие в этом месяце и анонсированные, ближайшие к сегодня. Пусто — вида нет."""
+    По одной премьере каждого вида — ближайшей к сегодня (раньше или позже):
+    movie — фильм по вкусу (_warm_hub_movie);
+    series — новый сезон сериала фильмотеки с известной датой (другие новые сериалы здесь не показываются);
+    music — релиз любимого артиста: вышедший в этом месяце или анонсированный. Пусто — вида нет."""
     out = {}
+
+    def distance(item, key="date"):
+        try:
+            return abs((date.fromisoformat(str(item.get(key) or "")[:10]) - today).days)
+        except ValueError:
+            return 10 ** 6
+
     since = today.replace(day=1).isoformat()
     horizon = _end_of_next_month(today).isoformat()
     saved = (store.get_profile(cid) or {}).get(_HUB_MOVIE_KEY) or {}
@@ -675,30 +681,18 @@ def hub_premieres(cid, today) -> dict:
     if movie and today.isoformat() <= str(movie.get("date") or "")[:10] <= horizon:
         out["movie"] = [movie]
     seasons = [item for item in leisure_movies.favorite_new_seasons(cid, fetch=False, today=today)
-               if since <= str(item.get("release_date") or "")[:10] <= horizon][:_HUB_SERIES_MAX]
+               if since <= str(item.get("release_date") or "")[:10] <= horizon]
     if seasons:
-        out["series"] = seasons
+        out["series"] = [min(seasons, key=lambda item: distance(item, "release_date"))]
     fav = (store.get_profile(cid) or {}).get("hub_music_fav") or {}
     until = horizon
     hidden = _hidden(cid, "album")
     import countries  # релиз тёзки из старого кэша — не показываем и до пересборки (без сети)
-
-    def distance(item):
-        try:
-            return abs((date.fromisoformat(str(item.get("date") or "")[:10]) - today).days)
-        except ValueError:
-            return 10 ** 6
-
-    albums, seen = [], set()
-    for item in sorted(fav.get("items") or [], key=distance):
-        key = (_identity(item.get("artist")), _identity(item.get("title")))
-        if (isinstance(item, dict) and since <= str(item.get("date") or "")[:10] <= until
-                and key[1] not in hidden and key not in seen
+    for item in sorted((item for item in fav.get("items") or [] if isinstance(item, dict)), key=distance):
+        if (since <= str(item.get("date") or "")[:10] <= until and _identity(item.get("title")) not in hidden
                 and not countries.foreign_title(item.get("artist"), item.get("title"))):
-            seen.add(key)
-            albums.append(item)
-    if albums:
-        out["music"] = sorted(albums[:_HUB_MUSIC_MAX], key=lambda item: str(item.get("date") or ""))
+            out["music"] = [item]  # ближайший к сегодня релиз
+            break
     return out
 
 
