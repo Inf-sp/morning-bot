@@ -28,7 +28,7 @@ def myday_settings(location="", shown=0, total=0, evening=""):
 
 def myday_blocks():
     b = MessageBuilder()
-    b.title("☀️ Мой день")
+    b.title("☀️ Предпочтения дня")
     b.line("Выбери, что показывать в сводке. Зелёные — показываются, без цвета — скрыты.")
     return b.build_stripped()
 
