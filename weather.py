@@ -628,6 +628,12 @@ def _daylight_line(sunrise, sunset) -> str:
 
 
 # ---------- отправка ----------
+def _forecast_kb():
+    """Под «Полным прогнозом» и «Погодой на неделю» — синяя «Настроить день» (как под сводкой), ниже «Назад | Главная»."""
+    return InlineKeyboardMarkup([[InlineKeyboardButton("🎚️ Настроить день", callback_data="set_myday")],
+                                 nav_row("m_myday")])
+
+
 async def send_weather(bot, cid, mode="full", status=None, reply_markup=None):
     """«Полный прогноз» (full) и «Погода на неделю» (week)."""
     s = store.get_settings(cid)
@@ -639,7 +645,7 @@ async def send_weather(bot, cid, mode="full", status=None, reply_markup=None):
         _log.warning("send_weather: forecast unavailable mode=%s cid=%s: %r", mode, cid, error, exc_info=True)
         msg = weather_ui.forecast_unavailable()
         await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities,
-                               reply_markup=InlineKeyboardMarkup([nav_row("m_myday")]))
+                               reply_markup=_forecast_kb())
         return
     d = data["daily"]
     now = datetime.now(TZ)
@@ -685,7 +691,7 @@ async def send_weather(bot, cid, mode="full", status=None, reply_markup=None):
         if feels:
             sunrise_line = f"{feels} · {sunrise_line[:1].lower()}{sunrise_line[1:]}" if sunrise_line else feels
         advice = _qualitative_outlook([day_conditions(data, 1)], "Завтра")
-        kb = InlineKeyboardMarkup([nav_row("m_myday")])  # «Погода на неделю» — под «Полным прогнозом» в «Моём дне»
+        kb = _forecast_kb()  # «Погода на неделю» — под «Полным прогнозом» в «Моём дне»
         msg = weather_ui.full_forecast(
             header, None, periods, sunrise_line, advice,
         )
@@ -730,7 +736,7 @@ async def send_weather(bot, cid, mode="full", status=None, reply_markup=None):
     for day in day_data:
         day["note"] = _day_note(day)
 
-    kb = InlineKeyboardMarkup([nav_row("m_myday")])  # «Назад» — в «Мой день»
+    kb = _forecast_kb()  # «Назад» — в «Мой день»
     msg = weather_ui.week_forecast(
         rng, s["city"], overview, day_data, advice,
         country=s.get("country", ""), country_code=s.get("cc", ""),

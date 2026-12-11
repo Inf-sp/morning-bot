@@ -383,6 +383,9 @@ def test_forecast_shows_clear_message_when_weather_service_fails(monkeypatch):
 
     assert [m["text"].splitlines()[0] for m in sent] == ["🌦️ Прогноз сейчас недоступен — сервис погоды не ответил."] * 2
     assert "Что-то пошло не так" not in sent[0]["text"]
+    for message in sent:  # и здесь — «Настроить день» над «Назад | Главная»
+        rows = [[b.callback_data for b in row] for row in message["reply_markup"].inline_keyboard]
+        assert rows == [["set_myday"], ["m_myday", "m_menu"]]
 
 
 def test_week_day_ignores_night_rain_when_daytime_hours_are_dry():
