@@ -384,7 +384,7 @@ def test_my_day_on_trip_has_no_premiere(monkeypatch):
     monkeypatch.setattr(myday, "_daily_literary_quote", lambda _cid: {})
     import wardrobe
     text, _entities = myday._build_day_text("42")
-    assert calls == [] and "Новый альбом" not in text
+    assert calls == [] and "Новая музыка" not in text
 
 
 def test_trip_festivals_reach_my_day_and_eve_but_not_concerts(monkeypatch):

@@ -89,8 +89,15 @@ def test_plan_shows_bike_concert_soon_release_and_works_end():
         "works_end": [{"title": "Haarlem – Alkmaar"}]}).text
     assert "🚲 Сухо 07:00–12:00, потом дождь\n" in text and "Возьми" not in text and "Светло" not in text
     assert "🎫 Через 3 дня · Muse · Ziggo Dome, Amsterdam" in text
-    assert "🎧 Новый сингл · Muse — «Unravelling»" in text
+    assert "🎧 Новая музыка · Muse — «Unravelling» · сингл" in text
     assert "🚆 Поезда как обычно · Haarlem – Alkmaar — работы закончились" in text
+
+
+def test_plan_release_label_is_always_new_music():
+    text = myday_ui.tomorrow_plan({
+        "day": date(2026, 11, 26), "city": "Alkmaar", "weather": {"icon": "🌧️", "line": "дождь"},
+        "releases": [{"artist": "Muse", "title": "Drones", "genre_label": ""}]}).text
+    assert "🎧 Новая музыка · Muse — «Drones» · альбом" in text and "Новый" not in text
 
 
 def test_events_go_last_with_time_place_and_a_short_description():
