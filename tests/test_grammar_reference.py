@@ -56,15 +56,14 @@ def test_aan_card_matches_sample():
     assert msg.text.startswith(
         "Aan → у, на, за, к\n\n"
         "Касание края или боковой поверхности: op — сверху на столе, aan — сбоку, на стене, у воды.\n\n"
-        "Место:\n• aan zee — у моря\n• aan de muur — на стене\n• aan tafel — за столом\n\n"
-        "Пример: We wonen aan zee. → Мы живём у моря.\n\n"
-        "Время и процесс:\n")
+        "Место:\n• Aan zee — у моря\n• Aan de muur — на стене\n• Aan tafel — за столом\n\n"
+        "Время и процесс:\n")  # без «Пример:» — пункты сами примеры, с заглавной
     assert msg.text.endswith("Как проверить:\n• Касание, край, стена, вода → aan\n"
                              "• Прибор включён, вещь надета → aan\n"
                              "• denken aan, vragen aan — учить вместе с глаголом")
-    assert msg.text.count("\n\nПример: ") == 4
+    assert "Пример:" not in msg.text
     bold = [msg.text[e.offset:e.offset + e.length] for e in msg.entities if e.type == "bold"]
-    assert bold[0] == "Aan → у, на, за, к" and "Пример:" in bold and "Как проверить:" in bold
+    assert bold[0] == "Aan → у, на, за, к" and "Как проверить:" in bold
     nav = [b.callback_data for b in msg.reply_markup.inline_keyboard[-1]]
     assert nav == ["gr_c_prep", "m_menu"]
 
