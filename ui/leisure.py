@@ -803,15 +803,17 @@ def _russian_title(name) -> str:
 
 def today_week_premiere(kind, item) -> dict:
     """Пункт ленты раздела → строка «Досуга на сегодня»: фильм «**Название** (фильм · жанр · 🇺🇸 США · 25 ноября)»,
-    сериал «**Название · 2 сезон** (сериал · жанр · Netflix · 26 ноября)», альбом «**Альбом** (Исполнитель · жанр ·
-    27 ноября)»; ссылка — как в карточке раздела, описание — note, иначе обзор источника."""
+    сериал «**Название · 2 сезон** (сериал · жанр · Netflix · 26 ноября)», музыка «**VLNY — «Полночь»** (сингл ·
+    11 декабря)» — исполнитель в имени; ссылка — как в карточке раздела, описание — note, иначе обзор источника."""
     item = item or {}
     name, url, _meta, about = _week_item(item, kind)
     date_key = next((key for key in _PREMIERE_DATE_KEYS.get(kind, ("date",)) if _item_value(item, key, "")), "")
     when = _event_date_label(_item_value(item, date_key, "")) if date_key else ""
     genres = [value for value in _movie_genres_for_line(item).split(", ") if value][:2]
     if kind == "music":
-        name, meta = item.get("title"), [item.get("artist"), item.get("genre_label"), when]
+        artist, title = (" ".join(str(item.get(key) or "").split()) for key in ("artist", "title"))
+        name = f"{artist} — «{title}»" if artist and title else title or artist
+        meta = [item.get("genre_label"), when]
     elif kind == "series":
         season = int(item.get("season_number") or 0)
         name = _russian_title(name)
