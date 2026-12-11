@@ -1,5 +1,5 @@
-"""Нижняя строка Гардероба: пробел в шкафу под погоду → «Твой шкаф · N …» категории дня; давно не надетая вещь —
-на экране «Пересобрать»."""
+"""Нижняя строка Гардероба: «Надень …» по погоде, иначе «Твой шкаф · N …» категории дня; строки «нет шарфа —
+добавь» нет; давно не надетая вещь — на экране «Пересобрать»."""
 import os
 from datetime import date
 
@@ -20,11 +20,21 @@ def _w(*items):
     return {"zones": zones}
 
 
-def test_frost_gap_names_what_is_missing():
+def test_no_missing_item_hint_and_advice_goes_to_the_bottom():
     w = _w(("Верхняя одежда", "Зелёная куртка", {}), ("Аксессуары", "Чёрная шапка", {}))
     stats = wardrobe.wardrobe_counts(w, FROST)
-    assert stats["gap"] == "Для мороза нет тёплой куртки и перчаток"
-    assert wardrobe_ui.closing_line(stats) == "Для мороза нет тёплой куртки и перчаток — добавь, и образ будет теплее."
+    assert "gap" not in stats and "добавь" not in wardrobe_ui.closing_line(stats)
+    msg = wardrobe_ui.render_wardrobe_message({
+        "primary_style": "Повседневный", "stats": stats,
+        "items": [{"name": "Чёрная футболка", "zone": "Верх"}, {"name": "Чёрная ветровка", "zone": "Верхняя одежда"}],
+        "weather_reason": "Дождь с 09:00 и порывы ветра до 16 м/с. Надень непромокаемую верхнюю одежду и шарф."})
+    lines = msg.text.split("\n")
+    assert lines[2] == "Дождь с 09:00 и порывы ветра до 16 м/с."  # погода — сверху
+    assert lines[-1] == "Надень непромокаемую верхнюю одежду и шарф."  # совет — последней строкой курсивом
+    utf16 = msg.text.encode("utf-16-le")  # offsets entities — в UTF-16 (🧢 в заголовке — две единицы)
+    italic = [utf16[2 * e.offset:2 * (e.offset + e.length)].decode("utf-16-le")
+              for e in msg.entities if e.type == "italic"]
+    assert italic == [lines[-1]] and "Твой шкаф" not in msg.text and "добавь" not in msg.text
 
 
 def test_forgotten_item_moves_to_rebuild_screen():
