@@ -532,7 +532,7 @@ def test_without_film_series_is_main_and_premieres_button_is_first(monkeypatch):
     assert data["picks"][1]["meta"][:2] == ["2025", "драма"]  # сериал — год и жанр, без канала
 
     kb = leisure_ui.leisure_hub_kb()
-    assert _labels(kb)[:5] == [["🎟️ Премьеры"], ["🎬 Фильмы"], ["📺 Сериалы"], ["🎧 Музыка"], ["📰 Статьи"]]  # в один столбец
+    assert _labels(kb)[:5] == [["🎟️ Премьеры"], ["🎬 Фильмы"], ["📺 Сериалы"], ["🎫 Концерты"], ["📰 Статьи"]]  # в один столбец
     assert _callbacks(kb)[:4] == ["lz_article", "movie_reco", "tv_reco", "lz_concerts"]  # сразу подбор и концерты
     for old in ("lz_kb", "lz_kb_kino", "lz_kb_music", "lz_prem", "lz_concerts", "lz_holidays", "lz_ev_3",
                 "movie_reco", "tv_reco", "music_reco"):  # новые и старые кнопки — с обработчиком

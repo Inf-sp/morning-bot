@@ -1019,14 +1019,14 @@ def reads_card(items, index=0, done=False) -> MessageSpec:
 
 
 def leisure_hub_kb():
-    """Премьеры | Фильмы | Сериалы | Музыка | Статьи в один столбец: «Премьеры» — статья недели (Telegraph),
-    Фильмы и Сериалы — сразу подбор (movie_reco, tv_reco), Музыка — концерты, Статьи — ленту. Старые кнопки
+    """Премьеры | Фильмы | Сериалы | Концерты | Статьи в один столбец: «Премьеры» — статья недели (Telegraph),
+    Фильмы и Сериалы — сразу подбор (movie_reco, tv_reco), Концерты — концерты, Статьи — ленту. Старые кнопки
     (lz_kb*, lz_prem*, music_reco) ведут сюда же."""
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🎟️ Премьеры", callback_data="lz_article")],  # статья недели в Telegraph
         [InlineKeyboardButton("🎬 Фильмы", callback_data="movie_reco")],  # в один столбец
         [InlineKeyboardButton("📺 Сериалы", callback_data="tv_reco")],
-        [InlineKeyboardButton("🎧 Музыка", callback_data="lz_concerts")],
+        [InlineKeyboardButton("🎫 Концерты", callback_data="lz_concerts")],
         [InlineKeyboardButton("📰 Статьи", callback_data="lz_reads")],
         # Настройки всех разделов — одним экраном; в разделах «Настроить фильмотеку / мою музыку / …» остаются.
         [InlineKeyboardButton("🎚️ Настроить досуг", callback_data="lz_settings")],
