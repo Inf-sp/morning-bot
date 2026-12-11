@@ -234,6 +234,38 @@ def country_lines(facts, guide=None) -> list:
     return lines
 
 
+def _low(text) -> str:
+    """Значение памятки внутри строки — со строчной: «Тип C/F, 230 В» → «тип C/F, 230 В»."""
+    text = " ".join(str(text or "").split()).rstrip(".")
+    return text[:1].lower() + text[1:] if text[:2] != text[:2].upper() else text
+
+
+def country_summary(facts, guide=None, name="") -> list:
+    """Справка о стране для «Моего дня» — две-три строки без подписей, детали через «·»:
+    «🌍 ЮАР · столица Pretoria · ZAR (R) · время на 1 ч больше, чем в Амстердаме», «🆘 10111 · код +27 · розетки
+    тип M», «💧 Вода из-под крана питьевая · чаевые 10 %». Население, площадь и языки — в Досуге отпуска."""
+    country = facts.get("country") or {}
+    tips = (guide or {}).get("tips") or {}
+    tip = {key: _low(tips.get(key)) for key in ("emergency", "plugs", "tipping", "water")}
+    hours = _hours(facts.get("hours"))
+    currency = country.get("currency", "") + (f" ({country['symbol']})" if country.get("currency") and
+                                              country.get("symbol") else "")
+    rows = [
+        ("🌍", [name, f"столица {country['capital']}" if country.get("capital") else "", currency,
+                f"время {hours}" if hours else ""]),
+        ("🆘", [tip["emergency"], f"код {country['calling']}" if country.get("calling") else "",
+                f"розетки {tip['plugs']}" if tip["plugs"] else ""]),
+        ("💧", [tip["water"], f"чаевые {tip['tipping']}" if tip["tipping"] else ""]),
+    ]
+    lines = []
+    for emoji, parts in rows:
+        parts = [part for part in parts if part]
+        if parts and not (emoji == "🌍" and parts == [name]):
+            text = " · ".join(parts)
+            lines.append(f"{emoji} {text[:1].upper()}{text[1:]}")
+    return lines
+
+
 def _hours_phrase(diff) -> str:
     """«на 1 час больше, чем в Амстердаме» / «как в Амстердаме»; нет данных — ""."""
     if diff is None:

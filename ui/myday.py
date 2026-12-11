@@ -338,7 +338,7 @@ def day_summary(
     # Порядок: погода, что меняет планы (работы на ЖД), праздники, фраза, затем событие, кино,
     # статья, город в цифрах и последней — цитата. Цитата — только если сводка не длиннее _MAX_BLOCKS строк: в насыщенный день она лишняя.
     blocks = sum((
-        bool(rail_works), bool(weather_line), bool(air), len(holidays or []), bool(vacation.get("country_lines")),
+        bool(rail_works), bool(weather_line), bool(air), len(holidays or []), bool(vacation.get("country")),
         bool(word_line or movie_rebus),
         bool(str((vacation.get("try_dish") or {}).get("name") or "").strip()),
         bool(str(vacation.get("country_fact") or "").strip()), bool(premiere), bool(event),
@@ -370,12 +370,8 @@ def day_summary(
     for line in holidays or []:
         _holiday_block(b, line)
 
-    if vacation.get("country_lines"):
-        b.bold("🌍 Страна:")
-        b.newline()
-        for label, value in vacation["country_lines"]:  # «Языки» — списком: два и больше — пунктами
-            b.labeled_list(label, value if isinstance(value, list) else [value])
-        b.spacer()
+    for line in vacation.get("country") or []:  # «🌍 ЮАР · столица Pretoria · ZAR (R) · …» — строкой, без подписей
+        _emoji_line(b, *line.split(" ", 1))
 
     if word_line:
         term, translation = _split_word_translation(word_line)

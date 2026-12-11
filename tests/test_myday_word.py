@@ -181,7 +181,7 @@ def test_day_summary_drops_the_quote_on_a_busy_day():
         rail_works=[{"title": "Alkmaar – Uitgeest"}, {"title": "Haarlem – Alkmaar"}],  # одним блоком
         premiere={"kind": "series", "name": "Медведь", "season_number": 5},
         event={"kind": "concert", "name": "Muse", "url": "https://t", "date": "2026-11-28", "place": "Ziggo Dome"},
-        vacation={"country_lines": [("Столица", "Pretoria")]},  # статьи дня в сводке нет — блок страны вместо неё
+        vacation={"country": ["🌍 ЮАР · столица Pretoria"]},  # статьи дня в сводке нет — блок страны вместо неё
         city_fact="В Alkmaar живёт 110 000 человек", quote_text="Цитата")
     assert "Цитата" not in busy.text and busy.text.count("\n\n") == 10  # десять строк — без цитаты
     assert "Образ" not in busy.text and "🍳" not in busy.text  # образа и блюда в «Моём дне» нет
