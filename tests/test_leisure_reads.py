@@ -116,9 +116,9 @@ def test_reads_are_a_circular_feed_most_interesting_first(monkeypatch):
                         "Чёрная дыра растёт быстрее моделей.")
     assert [e.url for e in msg.entities if e.type == "text_link"][0] == "https://q.example/bh"
     rows = msg.reply_markup.inline_keyboard
-    # первой строкой — «Следующая статья»; ключ ссылки — именно эта статья, а не позиция
+    # первой строкой — «Ещё статья»; ключ ссылки — именно эта статья, а не позиция
     assert [b.callback_data for b in rows[0]] == [f"lz_rdone_0_{leisure_ui.card_ref('https://q.example/bh')}"]
-    assert rows[0][0].text == "Следующая статья" and [b.callback_data for b in rows[-1]] == ["m_leisure", "m_menu"]
+    assert rows[0][0].text == "Ещё статья" and [b.callback_data for b in rows[-1]] == ["m_leisure", "m_menu"]
     assert leisure_reads.top("42", date(2026, 10, 19)) == []
 
 
