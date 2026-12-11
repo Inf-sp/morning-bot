@@ -233,7 +233,7 @@ _PREMIERE_GENRES = 2  # жанров в строке премьеры: боль�
 
 
 _PREMIERE_LABEL = {"movie": ("🎬", "Премьера в кино"), "series": ("📺", "Премьера сериала"),
-                   "music": ("🎧", "Новый альбом")}
+                   "music": ("🎧", "Новая музыка")}
 
 
 def _premiere_line(b: MessageBuilder, item) -> None:
@@ -439,7 +439,7 @@ def day_summary(
 
 
 _TOMORROW_PREMIERE = {"movie": ("🎬", "Премьера фильма"), "series": ("📺", "Новый сериал"),
-                      "music": ("🎧", "Новый альбом")}
+                      "music": ("🎧", "Новая музыка")}
 
 
 def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
@@ -476,9 +476,9 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
         place = ", ".join(part for part in (item.get("venue"), item.get("city")) if part)
         extra.append(("🎫", f"Через {days} {'дня' if days < 5 else 'дней'}",
                       " · ".join(part for part in (item.get("artist") or item.get("title"), place) if part)))
-    for item in plan.get("releases") or []:  # «🎧 Новый альбом: Muse — «Unravelling»»
-        kind = {"сингл": "Новый сингл", "EP": "Новый EP"}.get(item.get("genre_label"), "Новый альбом")
-        extra.append(("🎧", kind, f"{item.get('artist')} — «{item.get('title')}»"))
+    for item in plan.get("releases") or []:  # «🎧 Новая музыка · Muse — «Unravelling» · сингл»: тип — в описании
+        kind = item.get("genre_label") or "альбом"
+        extra.append(("🎧", "Новая музыка", f"{item.get('artist')} — «{item.get('title')}» · {kind}"))
     for works in plan.get("works") or []:
         # «🚧 Haarlem – Alkmaar · до 30 ноября · меньше поездов» — одной строкой, как в «Моём дне»
         period = _works_period(works.get("start"), works.get("end"), plan["day"], today_word="завтра")
