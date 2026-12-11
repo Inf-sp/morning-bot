@@ -27,7 +27,6 @@ def test_full_forecast_uses_morning_periods_sun_and_practical_advice():
             {"title": "🌧️ Ночью", "lines": ["Температура до +15°C", "Дождь 60%"]},
         ],
         "Восход 06:25 → Закат 21:02",
-        "",
         "Завтра будет часто идти дождь, но возможны короткие сухие окна.",
     )
 
@@ -513,10 +512,10 @@ def test_full_forecast_is_one_line_per_part_of_day():
         "Полный прогноз · Чт, 26 ноября · Alkmaar, NL 🇳🇱", None,
         [{"icon": "❄️", "label": "Утром", "value": "-1° · ветер 5–6 м/с"},
          {"icon": "🌧️", "label": "Днём", "value": "+4° · ветер 5–6 м/с · дождь 70%"}],
-        "Восход 08:21 → закат 16:34", "", "Золотой час будет с 15:36 по 17:00.")
+        "Восход 08:21 → закат 16:34", "Завтра будет прохладно.")
     assert msg.text == ("Полный прогноз · Чт, 26 ноября · Alkmaar, NL 🇳🇱\n\nВосход 08:21 → закат 16:34\n\n"
                         "❄️ Утром -1° · ветер 5–6 м/с\n🌧️ Днём +4° · ветер 5–6 м/с · дождь 70%\n\n"
-                        "Золотой час будет с 15:36 по 17:00.")
+                        "Завтра будет прохладно.")
     assert weather.degrees(-0.3) == "0°" and weather.degrees(1.6) == "+2°"
 
 
@@ -558,14 +557,14 @@ def test_week_is_a_short_story_with_trend_notes_best_day_and_weekend():
     assert weather_weekly.week_story(mixed)[0] == "Погода от +3° до +9°. Без дождя всю неделю."  # не «Ровно:»
 
 
-def test_full_forecast_golden_hour_is_its_own_line_and_advice_is_italic_last():
+def test_full_forecast_has_no_golden_hour_and_advice_is_italic_last():
     from ui import weather as weather_ui
     msg = weather_ui.full_forecast(
         "Полный прогноз · Пт, 27 ноября · Alkmaar, NL 🇳🇱", None,
         [{"icon": "❄️", "label": "Вечером", "value": "-1° · ветер 3 м/с"}],
-        "Восход 08:23 → закат 16:33", "Золотой час будет с 15:35 по 16:59.",
+        "Восход 08:23 → закат 16:33",
         "Без дождя. Завтра будет прохладно, тёплый слой пригодится.")
-    assert msg.text.endswith("❄️ Вечером -1° · ветер 3 м/с\n\nЗолотой час будет с 15:35 по 16:59.\n\n"
+    assert msg.text.endswith("❄️ Вечером -1° · ветер 3 м/с\n\n"
                              "Без дождя. Завтра будет прохладно, тёплый слой пригодится.")
     raw = msg.text.encode("utf-16-le")
     italic = [raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le") for e in msg.entities
@@ -679,12 +678,11 @@ def test_full_forecast_header_one_line_and_emoji_led_lines():
         "Полный прогноз · Сб, 5 декабря · Alkmaar, NL 🇳🇱", None,
         [{"icon": "☁️", "label": "Вечером", "value": "+6° · ветер 1 м/с"},
          {"icon": "☁️", "label": "Ночью", "value": "+5° · ветер 0–1 м/с"}],
-        weather._daylight_line("08:34", "16:28"), "Золотой час завтра с 15:25 по 16:53",
+        weather._daylight_line("08:34", "16:28"),
         "Завтра будет прохладно, тёплый слой пригодится.",
     )
     assert msg.text == ("Полный прогноз · Сб, 5 декабря · Alkmaar, NL 🇳🇱\n\n"
                         "Восход 08:34 · закат 16:28 · светло 7 ч 54 мин\n\n"
                         "☁️ Вечером +6° · ветер 1 м/с\n☁️ Ночью +5° · ветер 0–1 м/с\n\n"
-                        "Золотой час завтра с 15:25 по 16:53\n\n"
                         "Завтра будет прохладно, тёплый слой пригодится.")
     assert weather._daylight_line("08:34", "") == "Восход 08:34" and weather._daylight_line("", "") == ""
