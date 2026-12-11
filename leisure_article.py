@@ -14,6 +14,7 @@ import config
 import leisure_hub
 import store
 import telegraph
+import tmdb
 import tracking
 import util
 from ui import leisure as leisure_ui
@@ -51,13 +52,44 @@ def _save(cid, page):
     store.mutate_kv(config.TELEGRAPH_KEY, change)
 
 
-def _fresh(cid, sections):
-    """Сохранённая страница этой недели с тем же содержимым или None; плюс заголовок, ноды и hash."""
+_TMDB_KIND = {"movie": "movie", "series": "tv"}
+
+
+def _poster_key(kind, item) -> str:
+    return f"{_TMDB_KIND[kind]}:{item['id']}" if kind in _TMDB_KIND and item.get("id") else ""
+
+
+def _english_posters(sections, known) -> dict:
+    """{«movie:123»: url} — англоязычный вертикальный постер TMDb каждого фильма и сериала статьи (сеть — только
+    для тех, кого нет в known); нет английского — пустая строка, в статье останется постер из ленты."""
+    posters = {}
+    for kind, items in sections:
+        for item in items:
+            key = _poster_key(kind, item)
+            if key:
+                posters[key] = known[key] if key in known else str(
+                    tmdb.english_poster(item["id"], _TMDB_KIND[kind]) or "")
+    return posters
+
+
+def _with_posters(sections, posters):
+    """Пункты с английским постером в poster_vertical — его и берёт статья."""
+    return [(kind, [{**item, "poster_vertical": posters[_poster_key(kind, item)]}
+                    if posters.get(_poster_key(kind, item)) else item for item in items])
+            for kind, items in sections]
+
+
+def _fresh(cid, sections, posters=None):
+    """Сохранённая страница этой недели с тем же содержимым или None; плюс заголовок, ноды и hash. Постеры —
+    сохранённые со страницей (без сети)."""
     title = leisure_ui.premiere_article_title(_week(cid))
-    nodes = leisure_ui.premiere_article_nodes(sections)
-    digest = _hash(title, nodes)
     saved = _saved(cid)
-    ready = saved if saved.get("week") == _week(cid).isoformat() and saved.get("hash") == digest else None
+    posters = (saved.get("posters") or {}) if posters is None else posters
+    nodes = leisure_ui.premiere_article_nodes(_with_posters(sections, posters))
+    digest = _hash(title, nodes)
+    # Страница без английских постеров ("posters" нет — собрана до них) пересобирается.
+    ready = (saved if saved.get("week") == _week(cid).isoformat() and saved.get("hash") == digest
+             and "posters" in saved else None)
     return ready, title, nodes, digest
 
 
@@ -67,14 +99,16 @@ def ensure_article(cid, sections=None):
     sections = article_sections(cid) if sections is None else sections
     if not any(items for _kind, items in sections):
         return None
-    ready, title, nodes, digest = _fresh(cid, sections)
+    posters = _english_posters(sections, _saved(cid).get("posters") or {})
+    ready, title, nodes, digest = _fresh(cid, sections, posters)
     if ready is None:
         saved = _saved(cid)
         same_week = saved.get("week") == _week(cid).isoformat() and saved.get("path")
         page = telegraph.edit_page(saved["path"], title, nodes) if same_week else telegraph.create_page(title, nodes)
         if not page:
             return None
-        ready = {"week": _week(cid).isoformat(), "hash": digest, "path": page["path"], "url": page["url"]}
+        ready = {"week": _week(cid).isoformat(), "hash": digest, "path": page["path"], "url": page["url"],
+                 "posters": posters}
         _save(cid, ready)
     return {"url": ready["url"], "title": title, "sections": sections}
 

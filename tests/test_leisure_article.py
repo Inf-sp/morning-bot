@@ -66,6 +66,7 @@ def _setup(monkeypatch, feed, ok=True, today=date(2026, 12, 10)):
     api = _Api(monkeypatch, ok)
     monkeypatch.setattr(leisure_hub, "premieres_feed", lambda _cid: list(feed))
     monkeypatch.setattr(leisure_hub, "_today_and_cc", lambda _cid: (today, "NL"))
+    monkeypatch.setattr(leisure_article.tmdb, "english_poster", lambda *_a, **_k: None)  # без сети
     leisure_article._RUNNING.clear()
     return api
 
@@ -188,3 +189,22 @@ def test_premiere_items_keep_the_vertical_tmdb_poster():
                             rating=7, popularity=1, vote_count=10, original_language="en")
     item = movie_discovery._movie_premiere_item(movie, date(2026, 12, 10))
     assert item and item["poster_vertical"] == "https://image.tmdb.org/t/p/w500/p.jpg"
+
+
+def test_article_takes_english_tmdb_posters_and_remembers_them(monkeypatch):
+    api = _setup(monkeypatch, _feed())
+    calls = []
+
+    def english(tmdb_id, kind="movie", season_number=None):
+        calls.append((tmdb_id, kind))
+        return f"https://image.tmdb.org/t/p/w500/en-{kind}-{tmdb_id}.jpg" if tmdb_id != 1 else None
+
+    monkeypatch.setattr(leisure_article.tmdb, "english_poster", english)
+    page = leisure_article.ensure_article("42")
+    assert page and api.methods() == ["createAccount", "createPage"]
+    text = json.dumps(api.calls[-1][1], ensure_ascii=False)
+    assert "en-movie-2.jpg" in text and "en-tv-7.jpg" in text
+    assert "https://image.tmdb.org/p/1.jpg" in text  # английского нет — постер из ленты
+    first = len(calls)
+    asyncio.run(leisure_article.send_article(RecordingBot(), "42"))  # кнопка: постеры — сохранённые, без сети
+    assert len(calls) == first and api.methods() == ["createAccount", "createPage"]
