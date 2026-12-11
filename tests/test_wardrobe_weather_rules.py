@@ -75,8 +75,9 @@ def test_plus_18_rain_and_wind_never_gives_shorts():
     reason = rules.weather_reason(ctx, outfits[0])
     assert reason == "Дождь с 13:00 и порывы ветра до 12 м/с. Надень непромокаемую куртку и закрытую обувь."
     # Образ дня — первым предложением «как ощущается», как в «Полном прогнозе».
-    assert rules.weather_reason(ctx, outfits[0], feel=True).endswith(". " + reason)
-    assert rules.weather_reason(ctx, outfits[0], feel=True).startswith("🙂 На улице комфортно. ")
+    # Образ дня — одной фразой на день, без цифр: они в прогнозе.
+    assert rules.weather_reason(ctx, outfits[0], feel=True) == (
+        "🙂 На улице комфортно, днём дождь, сильный ветер. Надень непромокаемую куртку и закрытую обувь.")
 
 
 def test_plus_28_dry_allows_shorts():
@@ -248,7 +249,7 @@ def test_send_looks_without_ai_uses_window_weather(monkeypatch):
 
     assert set(saved["ids"]) == {"tee", "jeans", "sneakers", "rain"}
     assert "На улице" in saved["look"]["weather_reason"]
-    assert ". Дождь и порывы ветра до 12 м/с. Надень" in saved["look"]["weather_reason"]
+    assert "комфортно, днём дождь, сильный ветер. Надень" in saved["look"]["weather_reason"]  # без цифр
     assert "sock_recommendation" not in saved["look"] and "main_accent" not in saved["look"]
 
 
