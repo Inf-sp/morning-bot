@@ -79,22 +79,31 @@ def render_wardrobe_message(look_data):
     # Старые сохранённые образы хранят строку со значком погоды.
     for icon in ("☂️", "💨", "🌡️", "☀️"):
         weather_reason = weather_reason.removeprefix(icon).strip()
-    if weather_reason:  # почему такие вещи — обычным текстом, над списком
+    # Погода — сверху обычным текстом; совет «Надень …» — нижней строкой курсивом.
+    weather, advice = split_weather_advice(weather_reason)
+    if weather:
         b.spacer()
-        b.line(weather_reason)
+        b.line(weather)
 
     if items:  # вещи группами: «**Одежда:**», «**Обувь и верхняя одежда:**», «**Аксессуары:**» — ниже пункты «•»
         _look_groups(b, look_data.get("items") or [])
 
-    # Нижняя строка курсивом: чего нет в шкафу под погоду → давно не надетая вещь → «Твой шкаф · 36 вещей».
-    stats = look_data.get("stats") or {}
-    closing = closing_line(stats)
+    # Нижняя строка курсивом: «Надень …» по погоде, иначе «Твой шкаф · 12 рубашек и футболок».
+    closing = advice or closing_line(look_data.get("stats") or {})
     if closing:
         b.spacer()
         b.italic(closing)
         b.newline()
 
     return b.build_stripped()
+
+
+def split_weather_advice(reason) -> tuple[str, str]:
+    """«Дождь с 09:00 и порывы ветра до 16 м/с. Надень непромокаемую верхнюю одежду…» → (погода, «Надень …»);
+    без совета — (погода, "")."""
+    reason = _clean_text(reason)
+    weather, sep, advice = reason.partition(" Надень ")
+    return (weather, f"Надень {advice}") if sep else (reason, "")
 
 
 def _look_groups(b: MessageBuilder, items) -> None:
@@ -218,12 +227,8 @@ def zone_stats_line(zone, count) -> str:
 
 
 def closing_line(stats) -> str:
-    """«Для мороза нет шапки и перчаток — добавь, и образ будет теплее.» / «Твой шкаф · 12 рубашек и футболок»
-    (каждый день другая категория) / «Твой шкаф · 36 вещей»; пустой шкаф — "". Давно не надетая вещь — не здесь,
-    а на экране «Пересобрать»."""
-    if stats.get("gap"):
-        warm = not stats["gap"].startswith("Для солнца")
-        return f"{stats['gap']} — добавь, и образ будет {'теплее' if warm else 'полнее'}."
+    """«Твой шкаф · 12 рубашек и футболок» (каждый день другая категория) / «Твой шкаф · 36 вещей»; пустой шкаф — "".
+    Строки «Для холода нет шарфа — добавь…» нет; давно не надетая вещь — на экране «Пересобрать»."""
     zone = stats.get("day_zone")
     if zone and (stats.get("zones") or {}).get(zone):
         return zone_stats_line(zone, stats["zones"][zone])

@@ -151,25 +151,7 @@ def weather_signature(weather_ctx, flags):
     }
 
 
-_GENITIVE = {"шапку": "шапки", "перчатки": "перчаток", "шарф": "шарфа", "солнечные очки": "солнечных очков"}
 FORGOTTEN_DAYS = 21  # вещь не была в образах три недели — напомнить
-
-
-def wardrobe_gap(w, weather_ctx) -> str:
-    """Чего нет в шкафу под сегодняшнюю погоду: «Для мороза нет шапки и перчаток»; всё есть — ""."""
-    flat = list(_flat_wardrobe_items(w))
-    accessories = [{**item, "zone": zone} for zone, _sub, item in flat if zone == "Аксессуары"]
-    missing = wardrobe_rules.accessory_advice(weather_ctx, accessories)
-    low = wardrobe_rules.feels_low(weather_ctx)
-    frost = low is not None and low <= wardrobe_rules.FROST_FEELS
-    warm_outer = any(zone == "Верхняя одежда" and item.get("warmth") == "тёплые" for zone, _sub, item in flat)
-    if frost and not warm_outer:
-        missing = ["тёплую куртку", *missing]
-    if not missing:
-        return ""
-    names = [_GENITIVE.get(kind, "тёплой куртки" if kind == "тёплую куртку" else kind) for kind in missing]
-    why = ("Для мороза" if frost else "Для солнца" if missing == ["солнечные очки"] else "Для холода")
-    return f"{why} нет {' и '.join(names) if len(names) <= 2 else ', '.join(names[:-1]) + ' и ' + names[-1]}"
 
 
 def forgotten_item(w, weather_ctx, today=None) -> dict:
@@ -191,15 +173,14 @@ def forgotten_item(w, weather_ctx, today=None) -> dict:
 
 
 def wardrobe_counts(w, weather_ctx=None, today=None) -> dict:
-    """Низ карточки образа: пробел в шкафу под погоду, иначе «Твой шкаф · 12 рубашек и футболок» — каждый день
-    другая непустая категория (day_zone). forgotten — давно не надетая вещь для экрана «Пересобрать»."""
+    """Низ карточки образа без совета по погоде: «Твой шкаф · 12 рубашек и футболок» — каждый день другая непустая
+    категория (day_zone). forgotten — давно не надетая вещь для экрана «Пересобрать»."""
     total, counts = wardrobe_stats(w)
     zones = {zone: counts.get(zone, 0) for zone in CLOTHING_ZONES if counts.get(zone)}
     today = today or datetime.now(config.TZ).date()
     stats = {"items": total, "zones": zones,
              "day_zone": list(zones)[today.toordinal() % len(zones)] if zones else ""}
     if weather_ctx:
-        stats["gap"] = wardrobe_gap(w, weather_ctx)
         stats["forgotten"] = forgotten_item(w, weather_ctx, today)
     return stats
 
@@ -540,7 +521,7 @@ def _look_data(cid, w, best_sorted, weather_ctx, flags, selected_styles, previou
     groups = _settings.style_groups_of(selected_styles)
     look_data["style_group"] = (_settings.style_group_labels(groups)[0] if len(groups) == 1
                                 else wardrobe_ui.outfit_group(look_data))
-    look_data["stats"] = wardrobe_counts(w, weather_ctx)  # низ: чего нет под погоду / давно не надевал / «Твой шкаф · 36 вещей»
+    look_data["stats"] = wardrobe_counts(w, weather_ctx)  # низ: «Твой шкаф · …»; давно не надевал — для «Пересобрать»
     return _with_trip_flag(cid, look_data)
 
 
@@ -766,7 +747,7 @@ async def send_looks(bot, cid, status=None, kb=None, previous_item_ids=None,
         if "zones" not in (look_data.get("stats") or {}):  # образ, сохранённый до строки «категория дня»
             old = look_data.get("stats") or {}
             look_data = {**look_data, "stats": {**wardrobe_counts(store.load_wardrobe(cid)),
-                                                **{key: old[key] for key in ("gap", "forgotten") if key in old}}}
+                                                **{key: old[key] for key in ("forgotten",) if key in old}}}
         if not look_data.get("weather_reason") and weather_now[1] is not None:
             # Образ собран раньше, чем строка о погоде стала обязательной: дописываем её сверху.
             reason = wardrobe_rules.weather_reason(weather_now[0].get("real") or weather_now[0],
