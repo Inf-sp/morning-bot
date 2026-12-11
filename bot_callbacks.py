@@ -89,7 +89,7 @@ def _status_stages(data):
     if data in ("lz_reads", "lz_read_next"):
         return progress("📰 Листаю журналы...", "🔭 Ищу интересное о науке...", "🎨 Смотрю дизайн и фото...",
                         "📝 Пишу анонсы...")
-    if data.startswith(("lz_reads_", "lz_rdone_")):  # «Следующая статья»
+    if data.startswith(("lz_reads_", "lz_rdone_")):  # «Ещё статья»
         return progress("📰 Загружаю статью...", "🖼️ Загружаю обложку...", "📝 Готовлю анонс...", "✨ Почти готово...")
     if data == "lz_concerts" or data.startswith(("a_concerts", "concerts_")):
         return progress("🎫 Проверяю афиши...", "🎸 Ищу твоих артистов...", "🏟️ Смотрю площадки рядом...",
@@ -705,7 +705,7 @@ ROUTES = (
     R("lz_reads_*", lambda c: leisure_hub.send_reads(c.bot, c.cid, c.data.removeprefix("lz_reads_"), q=c.q)),
     R("lz_rskip_*", lambda c: leisure_hub.send_reads(c.bot, c.cid, c.data.removeprefix("lz_rskip_"), q=c.q)),  # старая «Отметить»
     R("lz_cskip_*", _swap_kb(lambda c: leisure_ui.concert_skip_kb(c.data.removeprefix("lz_cskip_")))),
-    R("lz_rdone_*", lambda c: leisure_hub.read_done(c.bot, c.cid, c.data.removeprefix("lz_rdone_"), q=c.q)),  # «Следующая статья»
+    R("lz_rdone_*", lambda c: leisure_hub.read_done(c.bot, c.cid, c.data.removeprefix("lz_rdone_"), q=c.q)),  # «Ещё статья»
     R("lz_read_next", lambda c: leisure_hub.send_reads(c.bot, c.cid, q=c.q)),  # старая «Другая статья»
     R("lz_concerts", lambda c: leisure_hub.send_concerts(c.bot, c.cid, q=c.q)),
     R("lz_conc_*", lambda c: leisure_hub.send_concerts(c.bot, c.cid, c.data.removeprefix("lz_conc_"), q=c.q)),

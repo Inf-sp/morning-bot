@@ -552,7 +552,7 @@ def top(cid, today=None, limit=_TOP) -> list:
 
 
 def mark_read(cid, link) -> None:
-    """«Следующая статья»: прочитанная уходит из ленты дня и не вернётся (она уже в «показанных» на 30 дней)."""
+    """«Ещё статья»: прочитанная уходит из ленты дня и не вернётся (она уже в «показанных» на 30 дней)."""
     def mutate(profile):
         entry = dict(profile.get(PROFILE_KEY) or {})
         entry["read"] = [*(entry.get("read") or []), link][-50:]

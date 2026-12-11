@@ -971,7 +971,7 @@ def trip_country_wait() -> MessageSpec:
 
 def card_ref(value) -> str:
     """Короткий ключ карточки ленты в callback («r1a2b3c4d»): позиция в ленте меняется, ключ — нет. Кнопка
-    «Следующая статья / Не рекомендовать» со старой карточки не действует на соседнюю."""
+    «Ещё статья / Не рекомендовать» со старой карточки не действует на соседнюю."""
     import zlib
     return f"r{zlib.crc32(str(value or '').encode()):08x}"
 
@@ -987,7 +987,7 @@ def split_ref(tail) -> tuple:
 def reads_card(items, index=0, done=False) -> MessageSpec:
     """«📰 Статьи» лентой, как «Премьеры»: «📰 **Заголовок**» ссылкой на статью, «Quanta · 21 ноября · EN · 8 мин»
     (дата публикации, год — если не текущий), краткое содержание по-русски;
-    «Следующая статья» (lz_rdone_<n>_<ключ>) — текущая прочитана, на её месте следующая; всё прочитано (done) — так и пишем; «Назад» — в хаб. Картинку-превью прикладывает обработчик."""
+    «Ещё статья» (lz_rdone_<n>_<ключ>) — текущая прочитана, на её месте следующая; всё прочитано (done) — так и пишем; «Назад» — в хаб. Картинку-превью прикладывает обработчик."""
     b = MessageBuilder()
     items = [item for item in items or () if str(item.get("title") or "").strip()
              and str(item.get("link") or "").startswith("http")]
@@ -1011,7 +1011,7 @@ def reads_card(items, index=0, done=False) -> MessageSpec:
         b.spacer()
         b.line(_finish_sentence(about))
     rows = []
-    rows.append([InlineKeyboardButton("Следующая статья",  # текущая — прочитана; ключ — именно эта статья
+    rows.append([InlineKeyboardButton("Ещё статья",  # текущая — прочитана; ключ — именно эта статья
                                       callback_data=f"lz_rdone_{index}_{card_ref(item['link'])}")])
     rows.append([InlineKeyboardButton("🎚️ Настроить досуг", callback_data="lz_rt")])  # темы статей
     rows.append(nav_row("m_leisure"))
