@@ -835,7 +835,8 @@ def test_vacation_screen_has_suitcase_and_trip_start_and_morning_offer_once(monk
     assert "Режим отпуска:" in msg.text
     assert [[b.callback_data for b in row] for row in kb.inline_keyboard] == [
         ["w_pack"], ["set_vac_trip"], ["set_vac_city"], ["set_home", "m_menu"]]
-    assert kb.inline_keyboard[1][0].text == "✈️ Начать отпуск · Кейптаун · 20–27 октября"
+    assert kb.inline_keyboard[1][0].text == "✈️ Режим отпуска · Кейптаун · 20–27 октября"
+    assert not any("Начать отпуск" in b.text for row in kb.inline_keyboard for b in row)  # уже нажата в Настройках
     tz = vac.config.TZ
     assert vac.offer_due("42", dt(2026, 10, 20, 7, 50, tzinfo=tz)) == {}  # до 08:00
     assert vac.offer_due("42", dt(2026, 10, 19, 9, tzinfo=tz)) == {}  # не день поездки

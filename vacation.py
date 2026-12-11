@@ -452,7 +452,8 @@ def _trip_line(trip) -> str:
 
 
 async def send_screen(bot, cid, q=None):
-    """«✈️ Отпуск» в Настройках: чемодан (собрать / мой) и режим отпуска — с поездкой чемодана или другим городом."""
+    """«✈️ Отпуск» в Настройках (открыт кнопкой «Начать отпуск» — второй такой кнопки тут нет): сначала чемодан
+    (собрать / мой), под ним режим отпуска — с поездкой чемодана или другим городом."""
     import rich_delivery
     import wardrobe_suitcase
     from ui.navigation import nav_row
@@ -461,10 +462,10 @@ async def send_screen(bot, cid, q=None):
     packed = bool(wardrobe_suitcase.saved_suitcase(cid))
     rows = [[InlineKeyboardButton("🧳 Мой чемодан" if packed else "🧳 Собрать чемодан", callback_data="w_pack")]]
     if trip:
-        rows += [[InlineKeyboardButton(f"✈️ Начать отпуск · {_trip_line(trip)}", callback_data="set_vac_trip")],
-                 [InlineKeyboardButton("✈️ Отпуск в другом городе", callback_data="set_vac_city")]]
+        rows += [[InlineKeyboardButton(f"✈️ Режим отпуска · {_trip_line(trip)}", callback_data="set_vac_trip")],
+                 [InlineKeyboardButton("✈️ Режим отпуска в другом городе", callback_data="set_vac_city")]]
     else:
-        rows.append([InlineKeyboardButton("✈️ Начать отпуск", callback_data="set_vac_city")])
+        rows.append([InlineKeyboardButton("✈️ Включить режим отпуска", callback_data="set_vac_city")])
     rows.append(nav_row("set_home"))
     await rich_delivery.show(bot, cid, vacation_ui.vacation_screen(_trip_line(trip), packed),
                              reply_markup=InlineKeyboardMarkup(rows), query=q)
