@@ -197,9 +197,9 @@ def test_country_block_and_summary_lines():
         "Время": "на 1 ч больше, чем в Амстердаме", "Телефонный код": "+27",
     }
     text = myday_ui.day_summary("Пн, 12 окт", "Кейптаун", word_line="Dankie → Спасибо", vacation={
-        "country_lines": [("Столица", "Pretoria")]}).text
+        "country": ["🌍 ЮАР · столица Pretoria"]}).text
     assert "В отпуске" not in text and "дома" not in text  # строку «✈️ В отпуске … · дома …» не пишем
-    assert "🌍 Страна:\nСтолица: Pretoria" in text and "🧠 Dankie → Спасибо" in text  # в отпуске — фраза страны
+    assert "🌍 ЮАР · столица Pretoria\n\n" in text and "🧠 Dankie → Спасибо" in text  # в отпуске — фраза страны
     assert "Разговорник" not in text
 
 
@@ -870,3 +870,38 @@ def test_evening_before_return_asks_once_and_extend_moves_the_date(monkeypatch):
             self.sent.append(kw)
     asyncio.run(vac.extend(Bot(), "42", "3"))
     assert saved["until"] == "2026-10-30" and Bot.sent[-1]["text"].startswith("✈️ Отпуск продлён · до 30 октября")
+
+
+def test_country_in_my_day_is_three_lines_without_labels():
+    facts = {"country": {"capital": "Pretoria", "area": 1221037, "languages": ["Afrikaans"], "currency": "ZAR",
+                         "symbol": "R", "calling": "+27"}, "population": {"value": 64747319}, "hours": 1}
+    guide = {"tips": {"emergency": "10111", "plugs": "Тип M, 230 В", "tipping": "10 % в ресторанах",
+                      "water": "Питьевая вода из крана безопасна"}}
+
+    lines = vacation_ui.country_summary(facts, guide, "ЮАР")
+    assert lines == ["🌍 ЮАР · столица Pretoria · ZAR (R) · время на 1 ч больше, чем в Амстердаме",
+                     "🆘 10111 · код +27 · розетки тип M, 230 В",
+                     "💧 Питьевая вода из крана безопасна · чаевые 10 % в ресторанах"]
+    text = myday_ui.day_summary("Пт, 11 декабря", "Кейптаун", vacation={"country": lines}).text
+    assert ":" not in text.split("\n", 1)[1] and "Площадь" not in text and "Языки" not in text
+    assert vacation_ui.country_summary({}, {}, "ЮАР") == []  # без фактов — ни строки
+
+
+def test_no_country_block_on_a_trip_inside_the_home_country(monkeypatch):
+    import countries
+    import myday
+    monkeypatch.setattr(countries, "name_ru", lambda cc: {"NL": "Нидерланды"}.get(cc, ""))
+    monkeypatch.setattr(vacation, "active", lambda _cid: True)
+    monkeypatch.setattr(vacation, "guide", lambda _cid: {})
+    monkeypatch.setattr(vacation, "country_facts", lambda _cid: {"country": {"capital": "Amsterdam"}})
+    monkeypatch.setattr(vacation, "country_card_first_time", lambda _cid: True)
+    monkeypatch.setattr(vacation, "phrase_today", lambda _cid: "")
+    monkeypatch.setattr(vacation, "trip_start", lambda _cid: None)
+    monkeypatch.setattr(vacation, "fact_of_day", lambda *_a: "")
+    monkeypatch.setattr(day_menu, "trip_dish_today", lambda _cid: {})
+    monkeypatch.setattr(store, "get_settings", lambda _cid: {"cc": "NL", "city": "Maastricht"})
+    monkeypatch.setattr(vacation, "state", lambda _cid: {"home": {"cc": "NL", "city": "Alkmaar"}})
+    assert myday._vacation_blocks("42")["country"] == []
+
+    monkeypatch.setattr(vacation, "state", lambda _cid: {"home": {"cc": "RU", "city": "Moscow"}})
+    assert myday._vacation_blocks("42")["country"] == ["🌍 Нидерланды · столица Amsterdam"]

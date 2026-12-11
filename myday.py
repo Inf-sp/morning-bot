@@ -617,10 +617,14 @@ def _vacation_blocks(cid) -> dict:
     import settings as user_settings
     guide = vacation.guide(cid)
     import day_menu
+    import countries
+    trip_cc = str(store.get_settings(cid).get("cc") or "").upper()
+    home_cc = str(((vacation.state(cid) or {}).get("home") or {}).get("cc") or "").upper()
     return {
-        # Справка о стране — только при первом показе после включения отпуска; дальше — в Досуге.
-        "country_lines": (vacation_ui.country_lines(vacation.country_facts(cid), guide)
-                          if vacation.country_card_first_time(cid) else []),
+        # Справка о стране — две-три строки при первом показе после включения отпуска (дальше — в Досуге); в своей
+        # стране её нет: столица, валюта и код и так знакомы.
+        "country": (vacation_ui.country_summary(vacation.country_facts(cid), guide, countries.name_ru(trip_cc))
+                    if trip_cc and trip_cc != home_cc and vacation.country_card_first_time(cid) else []),
         "word": vacation.phrase_today(cid) if vacation.replaces_learning(cid) else "",
         # Что попробовать сегодня — из меню Кухни, без AI.
         "try_dish": day_menu.trip_dish_today(cid) if user_settings.myday_block_on(cid, "dish") else {},
