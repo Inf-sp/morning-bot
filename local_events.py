@@ -60,7 +60,7 @@ _CITY_WORDS = "festivals local events pride parade city celebration"
 # Отдельный запрос о праздниках самого города (Alkmaars Ontzet, Leidens Ontzet, день города): общий запрос о
 # фестивалях их часто не находит.
 _HOLIDAY_WORDS = "city holiday traditional annual celebration day"
-_EVENTS_VERSION = 4  # 4 — Google Events, ярмарки до 2 месяцев, месяцы DE/FR; 3 — место с адресом, время и описание одним предложением; 2 — с запросом о праздниках города
+_EVENTS_VERSION = 5  # 5 — место без индекса, время интервалом; 4 — 4 — Google Events, ярмарки до 2 месяцев, месяцы DE/FR; 3 — место с адресом, время и описание одним предложением; 2 — с запросом о праздниках города
 _CITY_KINDS = ("Pride, городские фестивали, ярмарки, городские и местные праздники, карнавалы. Концерты отдельных "
                "артистов, спорт и выставки не нужны.")
 # Афиша поездки: что можно посмотреть в городе за время отпуска — шире, чем городские праздники «Моего дня».
@@ -124,14 +124,28 @@ def _focus(text, pattern, snippets=_SNIPPETS_MAX, chars=None) -> str:
 _EVENTS_SCHEMA = ai.schema_list("events", {key: "string" for key in ("name", "about", "start", "end", "url", "evidence",
                                                                       "place", "time")}, ("name", "start"))
 _PLACE_RULE = ("place — площадка и адрес оригинально, как в тексте (Grote Kerk, Kerkplein 1), только если они "
-               "написаны рядом с этим событием, иначе пусто; time — время начала HH:MM, только если оно прямо "
-               "написано в тексте рядом с этим событием, иначе пусто")
+               "написаны рядом с этим событием, иначе пусто; time — время начала HH:MM или часы работы "
+               "HH:MM–HH:MM, только если они прямо написаны в тексте рядом с этим событием, иначе пусто")
 _PLACE_MAX = 60
+
+
+_POSTCODE_RE = re.compile(r"\b(?:\d{4}\s?[A-Z]{2}|\d{5})\b")
+
+
+def _short_place(text) -> str:
+    """«Rund um den Aachener Dom und das Rathaus, Katschhof, 52062 Aachen» → «…, Katschhof»: без индекса и того,
+    что после него; длинное — по последней запятой в пределах _PLACE_MAX, а не посреди слова."""
+    place = " ".join(str(text or "").split())
+    place = _POSTCODE_RE.split(place, 1)[0].strip(" ,")
+    if len(place) > _PLACE_MAX:
+        cut = place[:_PLACE_MAX]
+        place = cut.rsplit(",", 1)[0] if "," in cut else cut.rsplit(" ", 1)[0]
+    return place.strip(" ,")
 
 
 def _page_place(value, text) -> str:
     """Место события — только если его название (до запятой) есть в тексте страницы; иначе "" (без выдумок)."""
-    place = " ".join(str(value or "").split())[:_PLACE_MAX].strip(" ,")
+    place = _short_place(value)
     head = _norm(place.split(",")[0])
     return place if head and head in _norm(text) else ""
 
@@ -313,7 +327,7 @@ def trip_afisha(cid, fetch=True, home=False) -> list:
 # события, концерты и культура. Каждое событие — с разделом, отметкой «бесплатно» и статусом: заявка на разрешение
 # и «ждёт подтверждения» не показываются как подтверждённые.
 _AGENDA_TTL = 3 * 86400
-_AGENDA_VERSION = 5  # 5 — события до 2 месяцев, месяцы DE/FR; 4 — место с адресом и время из JSON-LD страницы события; 3 3 — время начала (time), если оно написано на странице; 2 — вид события (фестиваль, выставка…) и картинка страницы для «Событий»
+_AGENDA_VERSION = 6  # 6 — место без индекса, время интервалом; 5 — 5 — события до 2 месяцев, месяцы DE/FR; 4 — место с адресом и время из JSON-LD страницы события; 3 3 — время начала (time), если оно написано на странице; 2 — вид события (фестиваль, выставка…) и картинка страницы для «Событий»
 _AGENDA_MAX = 20
 _AGENDA_SECTIONS = ("season", "culture", "other")
 _AGENDA_SEARCHES = (
@@ -328,14 +342,18 @@ _AGENDA_SCHEMA = ai.schema_list(
 
 
 def _page_time(value, text) -> str:
-    """«19:00» — только время HH:MM, которое есть в тексте страницы (19:00 или 19.00); иначе ""."""
-    match = re.fullmatch(r"(\d{1,2})[:.](\d{2})", str(value or "").strip())
-    if not match or int(match[1]) > 23 or int(match[2]) > 59:
-        return ""
-    hour, minute = match[1], match[2]
-    if not re.search(rf"(?<!\d)0?{int(hour)}[:.]{minute}(?!\d)", str(text or "")):
-        return ""
-    return f"{int(hour):02d}:{minute}"
+    """«19:00» или часы работы «11:00–21:00» — только время, которое есть в тексте страницы (19:00 или 19.00);
+    иначе ""."""
+    times = []
+    for part in re.split(r"\s*[-–—]\s*", str(value or "").strip(), maxsplit=1):
+        match = re.fullmatch(r"(\d{1,2})[:.](\d{2})", part)
+        if not match or int(match[1]) > 23 or int(match[2]) > 59:
+            return ""
+        hour, minute = match[1], match[2]
+        if not re.search(rf"(?<!\d)0?{int(hour)}[:.]{minute}(?!\d)", str(text or "")):
+            return ""
+        times.append(f"{int(hour):02d}:{minute}")
+    return "–".join(times)
 
 
 def _agenda_extract(city, rows, today, end) -> list:
@@ -434,9 +452,12 @@ def _page_event(page) -> dict:
             address = location.get("address")
             street = address.get("streetAddress") if isinstance(address, dict) else address
             parts = [" ".join(str(value or "").split()) for value in (location.get("name"), street)]
-            place = ", ".join(dict.fromkeys(part for part in parts if part))[:_PLACE_MAX]
+            place = _short_place(", ".join(dict.fromkeys(part for part in parts if part)))
             hour = re.search(r"T(\d{2}):(\d{2})", str(event.get("startDate") or ""))
             clock = f"{hour[1]}:{hour[2]}" if hour and f"{hour[1]}:{hour[2]}" != "00:00" else ""
+            close = re.search(r"T(\d{2}):(\d{2})", str(event.get("endDate") or ""))
+            if clock and close and f"{close[1]}:{close[2]}" not in ("00:00", "23:59", clock):
+                clock = f"{clock}–{close[1]}:{close[2]}"  # часы работы: «11:00–21:00»
             if place or clock:
                 return {"place": place, "time": clock}
     return {"place": "", "time": ""}
@@ -495,54 +516,72 @@ def agenda(cid, start, end, fetch=True) -> list:
                   key=lambda event: (event["start"], event["name"]))
 
 
-def _label(event):
-    return f"{event['name']} — {event['about']}" if event.get("about") else event["name"]
-
-
 # Из афиши поездки в «Мой день» и рассылку накануне — только праздники и фестивали (Johannesburg Pride, карнавал,
 # ярмарка), не концерты и шоу: их много, и они — в Досуге.
 _FESTIVE_RE = re.compile(r"\b(?:pride|festival|fest|carnival|parade|fair|feast|day|holiday|week|celebration|"
                          r"фестивал\w*|праздник\w*|карнавал\w*|ярмарк\w*|парад\w*|день)\b", re.IGNORECASE)
 
 
+# Рождественский рынок на разных языках — одно событие: «Aachener Weihnachtsmarkt» и «Aachen Christmas Market».
+_SYNONYMS_RE = re.compile(r"weihnachtsmarkt\w*|christkindl\w*markt\w*|kerstmarkt\w*|march[ée]s? de no[eë]l",
+                          re.IGNORECASE)
+
+
 def _stems(name, city="") -> set:
     """Основы слов названия: без чисел, коротких слов и слов города; по 4 буквы («Magical» и «Magisch» — «magi»)."""
     skip = {word[:4] for word in re.findall(r"\w+", str(city or "").casefold()) if len(word) >= 4}
-    return {word[:4] for word in re.findall(r"\w+", str(name or "").casefold())
+    name = _SYNONYMS_RE.sub(" christmas market ", str(name or ""))
+    return {word[:4] for word in re.findall(r"\w+", name.casefold())
             if len(word) >= 4 and not word.isdigit()} - skip
 
 
 def same_event(a, b, city="") -> bool:
     """Одно событие под разными названиями: «Magical Maastricht 2026 – Vrijthof Christmas Market» и «Magisch
-    Maastricht Vrijthof» — общих основ (кроме города) ≥ 2 и ≥ 60 % меньшего названия."""
+    Maastricht Vrijthof» — общих основ (кроме города) ≥ 2 и ≥ 60 % меньшего названия; одинаковые основы — тоже
+    («Aachener Weihnachtsmarkt» дважды, «Aachen Christmas Market»)."""
     first, second = _stems(a, city), _stems(b, city)
+    if first and first == second:
+        return True
     common = len(first & second)
     return common >= 2 and common >= 0.6 * min(len(first), len(second))
 
 
+def _merge(kept, other) -> dict:
+    """Дубль дополняет событие: пустые ссылка, время, место и описание — из него; из двух описаний — конкретное
+    (с цифрой: «Более 120 торговцев…»), а не общее."""
+    merged = {**kept, **{key: other[key] for key in ("url", "time", "place", "about")
+                         if other.get(key) and not kept.get(key)}}
+    if (other.get("about") and kept.get("about") and re.search(r"\d", other["about"])
+            and not re.search(r"\d", kept["about"])):
+        merged["about"] = other["about"]
+    return merged
+
+
 def _occasions(cid, fetch) -> list:
     """События города (Pride, фестивали, праздники) и праздничные события афиши поездки, без повторов — и под
-    другим названием (`same_event`): остаётся первое."""
+    другим названием (`same_event`): остаётся первое, дубль дополняет его деталями (`_merge`)."""
     found = []
     city = _place(cid)[0]
     afisha = [event for event in trip_afisha(cid, fetch) if _FESTIVE_RE.search(str(event.get("name") or ""))]
     for event in [*events(cid, fetch), *afisha]:
         name = str(event.get("name") or "")
-        if name and not any(name.casefold() == str(seen["name"]).casefold() or same_event(name, seen["name"], city)
-                            for seen in found):
+        if not name:
+            continue
+        index = next((i for i, seen in enumerate(found) if name.casefold() == str(seen["name"]).casefold()
+                      or same_event(name, seen["name"], city)), None)
+        if index is None:
             found.append(event)
+        else:
+            found[index] = _merge(found[index], event)
     return found
 
 
-def today_lines(cid, day) -> list:
-    """«Сегодня: Amsterdam Pride · 12:00 · Prinsengracht — прайд-фестиваль на каналах» — события, идущие в этот день,
-    с временем и местом, если они есть; без сети."""
+def today_events(cid, day) -> list:
+    """События города, идущие в этот день, — одно на событие, без сети: [{name, url, start, end, time, place,
+    about}]; место — без индекса (`_short_place`, и для старого кэша)."""
     iso = day.isoformat()
-    lines = []
-    for event in _occasions(cid, False):
-        if event["start"] <= iso <= event["end"]:
-            head = " · ".join(part for part in (event["name"], event.get("time"), event.get("place")) if part)
-            lines.append(f"Сегодня: {head}" + (f" — {event['about']}" if event.get("about") else ""))
-    return lines
+    return [{key: event.get(key) or "" for key in ("name", "url", "start", "end", "time", "about")}
+            | {"place": _short_place(event.get("place"))}
+            for event in _occasions(cid, False) if event["start"] <= iso <= event["end"]]
 
 

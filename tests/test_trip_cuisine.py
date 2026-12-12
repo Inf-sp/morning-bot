@@ -394,7 +394,9 @@ def test_trip_festivals_reach_my_day_and_eve_but_not_concerts(monkeypatch):
     monkeypatch.setattr(local_events, "trip_afisha", lambda _cid, fetch=True: [
         {"name": "Johannesburg Pride 2026", "about": "прайд-парад", "start": "2026-10-31", "end": "2026-10-31"},
         {"name": "Tyla Live", "about": "концерт", "start": "2026-10-31", "end": "2026-10-31"}])
-    assert local_events.today_lines("42", date(2026, 10, 31)) == ["Сегодня: Johannesburg Pride 2026 — прайд-парад"]
+    monkeypatch.setattr(local_events, "_place", lambda _cid: ("Johannesburg", "ZA", "johannesburg|ZA"))
+    found = local_events.today_events("42", date(2026, 10, 31))
+    assert [(e["name"], e["about"]) for e in found] == [("Johannesburg Pride 2026", "прайд-парад")]
 
 
 def test_trip_leisure_has_about_country_button_and_screen(monkeypatch):
