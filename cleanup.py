@@ -376,7 +376,7 @@ async def send_cleanup(bot, cid, ctx, page=0, q=None):
         )])
     if len(chunk) >= 2:
         page_ids = {i for i, _ in chunk}
-        page_label = "✅ Снять выбор на странице" if page_ids <= sel else "Выбрать все на странице"
+        page_label = ("✅ " if page_ids <= sel else "□ ") + "Выбрать все на странице"  # переключатель: ✅ X / □ X
         rows.append([InlineKeyboardButton(page_label, callback_data=f"cla_{ctx}_{page}")])
     rows.append(nav_row(back))
     kb = InlineKeyboardMarkup(rows)
@@ -642,7 +642,7 @@ async def _render_view(bot, cid, view_id, q=None):
                                               callback_data=f"clact:{view_id}:{action['id']}")])
     if view.get("editing") and len(chunk) >= 2:
         page_ids = {i for i, _ in chunk}
-        page_label = "✅ Снять выбор на странице" if page_ids <= sel else "Выбрать все на странице"
+        page_label = ("✅ " if page_ids <= sel else "□ ") + "Выбрать все на странице"  # переключатель: ✅ X / □ X
         rows.append([InlineKeyboardButton(page_label, callback_data=f"cla:{view_id}:{page}")])
     if add_button and add_button_at_bottom:
         label, callback_data = add_button

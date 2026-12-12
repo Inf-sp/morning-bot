@@ -481,7 +481,7 @@ def test_favorite_movie_delete_removes_only_selected_record(monkeypatch):
 
 
 def test_personal_lists_are_available_from_their_category_preferences():
-    assert _labels(leisure_music._music_preferences_kb("42"))[0] == ["⬜ Инди"]
+    assert _labels(leisure_music._music_preferences_kb("42"))[0] == ["□ Инди"]
 
 
 def test_music_styles_are_stored(monkeypatch):

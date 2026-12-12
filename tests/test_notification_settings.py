@@ -67,7 +67,7 @@ def test_notification_screen_toggles_and_picks_time(monkeypatch):
     text, labels, callbacks = shown[-1]
     assert text.startswith("🔔 План на завтра · 18:00")
     # «План на завтра» — только вечер: строки частей дня нет, сразу часы по 3 в ряд.
-    assert labels[:3] == [["✅ Включено"], ["□ 17:00", "✅ 18:00", "□ 19:00"], ["□ 20:00", "□ 21:00", "□ 22:00"]]
+    assert labels[:3] == [["✅ Присылать"], ["□ 17:00", "✅ 18:00", "□ 19:00"], ["□ 20:00", "□ 21:00", "□ 22:00"]]
     assert callbacks[-1] == ["set_notif", "m_menu"]
 
 

@@ -824,13 +824,13 @@ async def send_notif(bot, cid, q=None):
                            reply_markup=kb, transient=True)
 
 async def send_notif_kind(bot, cid, kind, q=None, part=None):
-    """Экран одной рассылки: «✅ Включено» (зелёная) / «□ Включить», часть дня (Утром / Днём / Вечером) и её часы.
+    """Экран одной рассылки: «✅ Присылать» (зелёная) / «□ Присылать», часть дня (Утром / Днём / Вечером) и её часы.
     part — показанная часть дня; по умолчанию — та, где стоит выбранное время."""
     if kind not in dict(NOTIF_TYPES):
         await send_notif(bot, cid, q)
         return
     on = notif_on(cid, kind)
-    rows = [[InlineKeyboardButton("✅ Включено" if on else "□ Включить", callback_data=f"set_notiftgl_{kind}")]]
+    rows = [[InlineKeyboardButton(("✅ " if on else "□ ") + "Присылать", callback_data=f"set_notiftgl_{kind}")]]
     current = notif_time(cid, kind)
     slots = NOTIF_TIMES.get(kind, ("", ()))[1]
     parts = NOTIF_PARTS.get(kind, ())

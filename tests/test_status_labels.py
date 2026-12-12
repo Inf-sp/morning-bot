@@ -135,7 +135,7 @@ def test_inline_status_starts_with_action_specific_text():
         "a_recipe_lunch": "📖 Открываю книгу рецептов...",
         "food_mine": "🥕 Перебираю твои продукты...",
         "m_myday": "☀️ Смотрю на погоду...",
-        "set_preferences": "⚙️ Открываю настройки...",
+        "set_preferences": "🎚️ Открываю настройки...",
     }
 
     for data, expected in cases.items():
@@ -331,3 +331,22 @@ def test_replacing_card_deletes_old_only_after_new_card_arrived(monkeypatch):
     for handler in (edits_in_place, fails):
         asyncio.run(bot_callbacks._replaced(handler)(ctx))
     assert deleted == [5]  # правка на месте или ошибка — прежняя остаётся
+
+
+def test_waiting_phrases_name_what_is_happening_not_the_screen():
+    import bot_callbacks
+    for data in ("set_preferences", "as_export", "w_closet_x", "food_x_unknown", "zzz"):
+        texts = [text for _delay, text in bot_callbacks._status_stages(data)] if isinstance(
+            bot_callbacks._status_stages(data), (list, tuple)) else []
+        assert not any("экран" in text for text in texts), data  # «Собираю экран» — жаргон, не для пользователя
+    import util
+    assert all(phrase.endswith("...") for phrase in util.LOADING_PHRASES)  # многоточие — как у всех плашек
+
+
+def test_toggles_are_check_and_square_with_the_same_label():
+    import inspect
+    import cleanup
+    import leisure_music
+    import settings
+    source = inspect.getsource(cleanup) + inspect.getsource(leisure_music) + inspect.getsource(settings)
+    assert "⬜" not in source and "Снять выбор" not in source and "□ Включить" not in source

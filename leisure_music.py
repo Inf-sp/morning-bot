@@ -244,7 +244,7 @@ def _music_styles(cid):
 def _music_preferences_kb(cid):
     selected = set(_music_styles(cid))
     buttons = [
-        InlineKeyboardButton(("✅ " if key in selected else "⬜ ") + label,
+        InlineKeyboardButton(("✅ " if key in selected else "□ ") + label,
                              callback_data=f"music_style_{key}")
         for key, label, _prompt_name in _MUSIC_GENRES
     ]
