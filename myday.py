@@ -513,6 +513,29 @@ def _bike_today(data, now) -> str:
         return ""
 
 
+def _sky_tonight(cid, settings_data, data) -> list:
+    """Небо этой ночью для съёмки (`sky.tonight`): сияние, пик метеоров, полнолуние — [(значок, текст)]; Kp — из
+    кэша (сеть — в прогреве), облачность — из прогноза строки погоды; в отпуске — время и небо места поездки."""
+    import sky
+    import vacation
+    try:
+        local = vacation.local_tz(cid)
+        return sky.tonight(settings_data.get("lat"), datetime.now(local).date(), local,
+                           (data or {}).get("hourly"), sky.fetch_kp(network=False))
+    except Exception:
+        _log.warning("myday: sky unavailable", exc_info=True)
+        return []
+
+
+async def _warm_sky():
+    """Прогноз Kp для «Неба для фото» — в кэш, сводка сеть не ждёт."""
+    import sky
+    try:
+        await asyncio.wait_for(asyncio.to_thread(sky.fetch_kp), _SOURCE_WAIT)
+    except Exception:
+        _log.warning("myday warm: kp failed", exc_info=True)
+
+
 def _air_values(settings_data, day):
     """Воздух и пыльца на день из кэша (прогрев тянет данные заранее); нет — None."""
     import air_quality
@@ -747,8 +770,9 @@ def _build_day_text(cid):
         local = vacation.local_tz(cid)  # в отпуске — часовой пояс места поездки, не Амстердама
         golden = (sun.evening_golden_range(s.get("lat"), s.get("lon"), datetime.now(local).date(), local)
                   if on("golden") else "")
-        if golden:
-            weather_line += f" · золотой час {golden}"
+        if golden:  # «· золотой час с 15:50 по 16:40, синий до 17:05»
+            blue = sun.evening_blue_end(s.get("lat"), s.get("lon"), datetime.now(local).date(), local)
+            weather_line += f" · золотой час {golden}" + (f", синий до {blue}" if blue else "")
     else:
         rain = 0
         rain_mm = None
@@ -783,6 +807,7 @@ def _build_day_text(cid):
     event = _event_of_day(cid, now.date(), holidays) if on("leisure") else None
     city_fact = _city_fact(s, now.date()) if on("city") and not trip else ""
     bike = _bike_today(data, now) if on("bike") and not trip else ""
+    sky_lines = _sky_tonight(cid, s, data) if on("sky") else []
     air = _air_line(s, now.date()) if on("air") else None
     msg = myday_ui.day_summary(
         header,
@@ -809,6 +834,7 @@ def _build_day_text(cid):
         event=event,
         city_fact=city_fact,
         bike=bike,
+        sky=sky_lines,
     )
     text = msg.text
     # weather-грейдер: предупреждение в логи, если в сводке упомянут зонт без дождя
@@ -902,6 +928,7 @@ async def refresh_day_cache(cid, now=None):
     if cached is not None and _time.time() - float(cached.get("ts") or 0) < _REFRESH_AGE:
         return False
     started = _time.monotonic()
+    await _warm_sky()  # кэш Kp на 12 ч: сеть — только когда он истёк (вечером сияние важнее всего)
     try:
         await _rebuild_day_cache(cid, today)
     except Exception:
@@ -947,6 +974,7 @@ async def warm_day_cache(cid, bot=None, force=False):
                                                      place.get("lat"), place.get("lon"), True, force), _SOURCE_WAIT)
     except Exception:
         _log.warning("myday warm: city stats failed cid=%s", cid, exc_info=True)
+    await _warm_sky()
     cached = _load_day_cache(cid, today)
     if cached is not None and not force:
         return True
