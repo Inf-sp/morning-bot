@@ -37,3 +37,15 @@ def test_city_found_by_openweather_does_not_ask_ai(monkeypatch):
 
     monkeypatch.setattr(weather_location.ai, "allm", official)  # прозвище: не нашлось — официальное имя у AI
     assert asyncio.run(weather_location.geocode_options("Алк"))[0]["name"] == "Alkmaar"
+
+
+def test_day_outlook_says_sky_and_rain_for_the_rest_of_the_day():
+    morning = {"label": "Утром", "icon": "☁️", "rain": 10, "rain_mm": 0, "tmax": 5}
+    noon = {"label": "Днём", "icon": "🌤️", "rain": 0, "rain_mm": 0, "tmax": 5}
+    evening = {"label": "Вечером", "icon": "☁️", "rain": 5, "rain_mm": 0, "tmax": 4}
+    night = {"label": "Ночью", "icon": "🌧️", "rain": 100, "rain_mm": 3, "tmax": 5}
+    assert weather.day_outlook([morning, noon, evening, night]) == "днём солнечно, без дождя до ночи"
+    assert weather.day_outlook([morning, evening]) == "весь день пасмурно, без дождя"
+    wet_morning = {**morning, "icon": "🌧️", "rain": 80, "rain_mm": 2}
+    assert weather.day_outlook([wet_morning, noon, evening]) == "утром дождь, днём солнечно"
+    assert weather.day_outlook([night]) == ""
