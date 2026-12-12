@@ -265,3 +265,45 @@ def test_city_card_of_the_same_event_is_not_shown_twice(monkeypatch):
     monkeypatch.setattr(leisure_events, "feed", lambda *_a, **_k: [
         {"kind": "city", "name": "Aachener Weihnachtsmarkt", "date": "2026-11-20", "end": "2026-12-23"}])
     assert myday._event_of_day("42", date(2026, 12, 12), [AACHEN]) is None
+
+
+_MARKET_ABOUT = ("Рождественский рынок Мастрихта, Magisch Maastricht Vrijthof, привносит в главную площадь каток, "
+                 "кёрлинг, 45-метровую карусель и шатры с угощениями и подарками для всей семьи на всё время праздников")
+_MARKET = {"name": "Maastricht Christmas Market", "about": _MARKET_ABOUT, "start": "2026-11-27",
+           "end": "2026-12-27", "place": "Vrijthof, Maastricht"}
+_MAGISCH = {"name": "Magisch Maastricht", "start": "2026-11-27", "end": "2026-12-27", "place": "Vrijthof, Maastricht",
+            "about": "Событие остается открытым до полуночи в воскресенье и четверг, а также до 1 утра в пятницу"}
+
+
+def test_same_market_under_english_and_own_name_is_one_line_with_own_name(monkeypatch):
+    monkeypatch.setattr(local_events, "_place", lambda _cid: ("Maastricht", "NL", "maastricht|NL"))
+    monkeypatch.setattr(local_events, "events", lambda _cid, _fetch=False: [_MARKET, _MAGISCH])
+    monkeypatch.setattr(local_events, "trip_afisha", lambda _cid, _fetch=False: [])
+    found = local_events.today_events("42", date(2026, 12, 12))
+    assert len(found) == 1 and found[0]["name"] == "Magisch Maastricht"  # собственное имя из описания
+    assert "45-метровую карусель" in found[0]["about"] and found[0]["about"].endswith("и подарками")
+    assert len(found[0]["about"]) <= 160
+
+
+def test_same_dates_but_other_place_and_name_are_two_events():
+    light = {"name": "Amsterdam Light Festival", "start": "2026-11-27", "end": "2026-12-27", "place": "Amstel"}
+    ade = {"name": "Royal Winter Fair", "start": "2026-11-27", "end": "2026-12-27", "place": "Museumplein"}
+    assert not local_events.same_occasion(light, ade, "Amsterdam")
+    assert local_events.same_occasion(_MARKET, {**_MAGISCH, "place": "", "about": ""}, "Maastricht")  # имя в описании
+
+
+def test_about_is_cut_at_a_phrase_not_mid_word():
+    clipped = local_events._clip_about(_MARKET_ABOUT)
+    assert len(_MARKET_ABOUT) > 160 and len(clipped) <= 160
+    assert clipped.endswith("шатры с угощениями и подарками")  # по слову, без висящего «для»
+    assert local_events._clip_about("коротко") == "коротко"
+
+
+def test_city_card_with_other_name_same_dates_and_place_is_not_shown_again(monkeypatch):
+    import leisure_events
+    import myday
+    monkeypatch.setattr(myday.store, "get_settings", lambda _cid: {"city": "Maastricht"})
+    monkeypatch.setattr(leisure_events, "feed", lambda *_a, **_k: [
+        {"kind": "city", "name": "Magisch Maastricht", "date": "2026-11-27", "end": "2026-12-27",
+         "place": "Vrijthof"}])
+    assert myday._event_of_day("42", date(2026, 12, 12), [_MARKET]) is None

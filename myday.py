@@ -495,10 +495,17 @@ def _event_of_day(cid, day=None, shown=()):
     city = str(store.get_settings(cid).get("city") or "")
     names = [line.get("name") if isinstance(line, dict)
              else str(line).partition(": ")[2].split(" — ")[0].split(" · ")[0] or str(line) for line in shown]
+    events = [line for line in shown if isinstance(line, dict)]  # события города сводки: даты и место
+
+    def seen(card):
+        if any(local_events.same_event(card.get("name"), name, city) for name in names):
+            return True
+        event = {"name": card.get("name"), "start": card.get("date"), "end": card.get("end"),
+                 "place": card.get("place"), "about": card.get("about")}
+        return any(local_events.same_occasion(event, other, city) for other in events)
     today = [card for card in cards if card["kind"] not in ("premiere", "read", "holiday")
              and (card["kind"] != "concert" or card.get("mine"))
-             and card["date"] <= iso <= card["end"]
-             and not any(local_events.same_event(card.get("name"), name, city) for name in names)]
+             and card["date"] <= iso <= card["end"] and not seen(card)]
     return next((card for card in today if card["kind"] == "concert"), None) or next(iter(today), None)
 
 
