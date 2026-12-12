@@ -45,7 +45,7 @@ def test_menu_command_sends_transient_main_menu():
 
     assert len(sent) == 1
     assert sent[0]["transient"] is True
-    assert sent[0]["text"].startswith("👋🏻 Привет! Я DM")
+    assert sent[0]["text"].startswith("👋🏻") and "Привет! Я DM" in sent[0]["text"]
     assert _labels(sent[0]["reply_markup"])[0] == ["☀️ Мой день"]
 
 
@@ -75,7 +75,7 @@ def test_start_welcome_is_transient(monkeypatch):
 
     assert len(sent) == 1
     assert sent[0]["transient"] is True
-    assert sent[0]["text"].startswith("👋🏻 Привет! Я DM")
+    assert sent[0]["text"].startswith("👋🏻") and "Привет! Я DM" in sent[0]["text"]
 
 
 def test_onboarding_finish_sends_transient_menu(monkeypatch):
@@ -230,3 +230,16 @@ def _patch_mutate_kv(monkeypatch, store):
         return result
 
     monkeypatch.setattr(store, "mutate_kv", mutate)
+
+
+def test_welcome_names_the_city_country_and_flag(monkeypatch):
+    import countries
+    import menu
+    monkeypatch.setattr(menu.store, "get_profile", lambda _cid: {"name": "Дмитрий"})
+    monkeypatch.setattr(menu.store, "get_settings", lambda _cid: {"city": "Alkmaar", "cc": "NL"})
+    monkeypatch.setattr(countries, "name_ru", lambda cc: {"NL": "Нидерланды"}.get(cc, ""))
+    text = menu.welcome_for("42").text
+    assert text.startswith("👋🏻🇳🇱 Привет, Дмитрий! Я DM — твой помощник на каждый день в Alkmaar, Нидерланды.\n\n")
+    assert text.rstrip().endswith("Выбери раздел в меню или просто напиши мне 💬")
+    monkeypatch.setattr(menu.store, "get_settings", lambda _cid: {})
+    assert menu.welcome_for("42").text.startswith("👋🏻 Привет, Дмитрий! Я DM — твой помощник на каждый день.\n")

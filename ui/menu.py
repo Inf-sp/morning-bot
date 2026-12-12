@@ -26,16 +26,20 @@ def main_menu_kb():
     return ikb(main_menu_rows())
 
 
-def welcome(name: str = ""):
-    name = str(name or "").strip()
-    greeting = f"👋🏻 Привет, {name}! Я DM — твой помощник на каждый день." if name else "👋🏻 Привет! Я DM — твой помощник на каждый день."
+def welcome(name: str = "", city: str = "", country: str = "", flag: str = ""):
+    """«👋🏻🇳🇱 Привет, Дмитрий! Я DM — твой помощник на каждый день в Alkmaar, Нидерланды.» (в отпуске — город
+    поездки); без имени, города или флага — без этих частей."""
+    name, city, country = (str(value or "").strip() for value in (name, city, country))
+    place = ", ".join(part for part in (city, country) if part)
+    hello = f"Привет, {name}!" if name else "Привет!"
     b = MessageBuilder()
-    b.bold(greeting)
+    b.bold(f"👋🏻{str(flag or '').strip()} {hello} Я DM — твой помощник на каждый день" + (f" в {place}." if city else "."))
     b.newline()
     b.spacer()
-    b.line("Подберу образ по погоде, найду рецепт из продуктов дома, помогу с языком или подскажу, что посмотреть.")
+    b.line("Подберу образ по погоде, найду рецепт из того, что есть дома, помогу с языком и подскажу, что посмотреть "
+           "вечером.")
     b.spacer()
-    b.line("Выбирай раздел в меню или просто пиши мне здесь 💬")
+    b.line("Выбери раздел в меню или просто напиши мне 💬")
     return b.build()
 
 

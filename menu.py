@@ -11,9 +11,15 @@ REPLY_KB_REMOVED_FLAG = "reply_kb_removed_v7"  # разово снимаем н�
 
 
 def welcome_for(cid):
-    """Приветствие с именем пользователя из профиля, если оно уже собрано онбордингом."""
-    name = store.get_profile(cid).get("name", "") if cid is not None else ""
-    return menu_ui.welcome(name)
+    """Приветствие с именем из профиля и городом из Настроек (в отпуске — город поездки), если они уже есть."""
+    if cid is None:
+        return menu_ui.welcome()
+    import countries
+    import util
+    place = store.get_settings(cid) or {}
+    cc = str(place.get("cc") or "").upper()
+    return menu_ui.welcome(store.get_profile(cid).get("name", ""), place.get("city", ""),
+                           countries.name_ru(cc) or place.get("country", ""), util.flag_from_cc(cc))
 
 
 def main_menu_kb():
