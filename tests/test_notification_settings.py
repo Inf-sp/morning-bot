@@ -293,7 +293,7 @@ def test_myday_settings_has_location_and_preferences_inside(monkeypatch):
     assert sent[-1]["text"] == (
         "☀️ Настроить день\n\nЛокация: Amsterdam, NL 🇳🇱 — по ней погода, поезда, праздники и события дня\n\n"
         "План на завтра: приходит сам в 20:00 — погода и всё, что ждёт завтра\n\n"
-        "Предпочтения: что показывать в сводке (сейчас 11 из 12 блоков) и аллергия на пыльцу")
+        "Предпочтения: что показывать в сводке (сейчас 12 из 13 блоков) и аллергия на пыльцу")
     asyncio.run(settings.handle_callback(RecordingBot(sent), "42", "set_mydayprefs"))
     callbacks = [b.callback_data for row in sent[-1]["reply_markup"].inline_keyboard for b in row]
     assert "set_mydaytgl_weather" in callbacks and "set_pollen" in callbacks and "set_myday" in callbacks
