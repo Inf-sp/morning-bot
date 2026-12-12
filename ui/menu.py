@@ -248,10 +248,10 @@ def learning_menu(home: dict):
         b.newline()
 
     # Кнопки «Пропустить» нет; старая a_learn_skip из истории чата по-прежнему отмечает тему изученной.
+    # Тренировка — в «Грамматике» над темами; у английского справочника нет — она остаётся здесь.
     return b.build_stripped(reply_markup=ikb([
-        [("🎯 Запустить тренировку", f"a_train_{code}")],
+        *(_grammar_row(code) or [[("🎯 Запустить тренировку", f"a_train_{code}")]]),
         [(ui_label("game", "Угадай слово"), "a_game")],
-        *_grammar_row(code),
         [("🎚️ Настроить словарь", f"a_dictlang_{code}_from_menu"), ("#️⃣ Главная", "m_menu")],
     ]))
 

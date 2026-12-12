@@ -72,6 +72,7 @@ def test_navigation_and_unknown_ids_fall_back():
     home = grammar_reference.screen("gr_home")
     assert home.text.startswith("📚 Грамматика · Нидерландский\n\n")
     assert [b.callback_data for b in home.reply_markup.inline_keyboard[-1]] == ["m_learn", "m_menu"]
+    assert [b.callback_data for b in home.reply_markup.inline_keyboard[0]] == ["a_train_nl"]  # тренировка — над темами
     prep = grammar_reference.screen("gr_c_prep")
     assert prep.text.startswith("Предлоги · 19\n\n")
     rows = prep.reply_markup.inline_keyboard
@@ -106,7 +107,8 @@ def test_grammar_button_only_for_dutch():
     rows = _learning("nl").reply_markup.inline_keyboard
     labels = [[b.text for b in row] for row in rows]
     game = next(i for i, row in enumerate(rows) if row[0].callback_data == "a_game")
-    assert labels.index(["📚 Грамматика"]) == game + 1  # под «Угадай слово»
+    assert labels.index(["📚 Грамматика"]) == game - 1 == 0  # первой, над «Угадай слово»
+    assert "a_train_nl" not in [b.callback_data for row in rows for b in row]  # тренировка — внутри «Грамматики»
 
 
 def test_every_grammar_callback_is_routed():
