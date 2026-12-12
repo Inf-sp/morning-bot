@@ -502,6 +502,17 @@ def _event_of_day(cid, day=None, shown=()):
     return next((card for card in today if card["kind"] == "concert"), None) or next(iter(today), None)
 
 
+def _bike_today(data, now) -> str:
+    """«сухо 08:00–13:00, потом дождь» — велоокно в оставшиеся часы сегодня (`plan.bike_window`, тот же прогноз, что
+    у строки погоды, без сети); весь день хорошо или плохо, нет прогноза — ""."""
+    import plan
+    try:
+        return plan.bike_window((data or {}).get("hourly"), now.date(), now.hour)
+    except Exception:
+        _log.warning("myday: bike window failed", exc_info=True)
+        return ""
+
+
 def _air_values(settings_data, day):
     """Воздух и пыльца на день из кэша (прогрев тянет данные заранее); нет — None."""
     import air_quality
@@ -771,6 +782,7 @@ def _build_day_text(cid):
     holidays = _holidays(s, cid) if on("holidays") else []
     event = _event_of_day(cid, now.date(), holidays) if on("leisure") else None
     city_fact = _city_fact(s, now.date()) if on("city") and not trip else ""
+    bike = _bike_today(data, now) if on("bike") and not trip else ""
     air = _air_line(s, now.date()) if on("air") else None
     msg = myday_ui.day_summary(
         header,
@@ -796,6 +808,7 @@ def _build_day_text(cid):
         premiere=premiere,
         event=event,
         city_fact=city_fact,
+        bike=bike,
     )
     text = msg.text
     # weather-грейдер: предупреждение в логи, если в сводке упомянут зонт без дождя

@@ -337,6 +337,7 @@ def day_summary(
     premiere=None,
     event=None,
     city_fact="",
+    bike="",
 ):
     """Сводка дня: заголовок, затем по одной строке на блок с пустой строкой между ними."""
     b = MessageBuilder()
@@ -359,7 +360,7 @@ def day_summary(
         bool(word_line or movie_rebus),
         bool(str((vacation.get("try_dish") or {}).get("name") or "").strip()),
         bool(str(vacation.get("country_fact") or "").strip()), bool(premiere), bool(event),
-        bool(city_fact),
+        bool(city_fact), bool(bike),
     ))
 
     if weather_line:  # «☁️ Облачно, до +6° · ветер до 1 м/с» — значок вместо подписи «Погода»
@@ -381,6 +382,9 @@ def day_summary(
     elif works_list:
         _works_group(b, works_list)
         b.spacer()
+
+    if str(bike or "").strip():  # «🚲 Сухо 08:00–13:00, потом дождь» — оставшиеся часы сегодня, только дома
+        _emoji_line(b, "🚲", cap_sentence(str(bike).strip()))
 
 
     # Праздники страны и события города — в день праздника и накануне.
