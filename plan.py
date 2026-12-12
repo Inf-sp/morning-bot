@@ -54,9 +54,9 @@ BIKE_WIND_MAX = 8  # м/с: от него — «сильный ветер», к�
 BIKE_WINDOW_MIN = 2  # часов: короче — не окно
 
 
-def bike_window(hourly, day) -> str:
-    """Самое длинное сухое и не ветреное окно завтра: «сухо 08:00–13:00, потом дождь». Весь день хорошо или весь
-    день плохо — "" (это и так видно по строке погоды)."""
+def bike_window(hourly, day, from_hour=None) -> str:
+    """Самое длинное сухое и не ветреное окно дня: «сухо 08:00–13:00, потом дождь»; from_hour — сегодня, только
+    оставшиеся часы («Мой день»). Весь день хорошо или весь день плохо — "" (это и так видно по строке погоды)."""
     times = list((hourly or {}).get("time") or [])
     if not times:
         return ""
@@ -67,11 +67,13 @@ def bike_window(hourly, day) -> str:
 
     hours = []
     for index, stamp in enumerate(times):
-        if not str(stamp).startswith(day.isoformat()) or not BIKE_HOURS[0] <= int(str(stamp)[11:13]) < BIKE_HOURS[1]:
+        hour = int(str(stamp)[11:13])
+        if (not str(stamp).startswith(day.isoformat()) or not BIKE_HOURS[0] <= hour < BIKE_HOURS[1]
+                or (from_hour is not None and hour < from_hour)):
             continue
         wet = value("precipitation_probability", index) > BIKE_RAIN_MAX or value("precipitation", index) > BIKE_RAIN_MM
         windy = value("windspeed_10m", index) >= BIKE_WIND_MAX
-        hours.append((int(str(stamp)[11:13]), "rain" if wet else "wind" if windy else ""))
+        hours.append((hour, "rain" if wet else "wind" if windy else ""))
     if not hours or all(bad for _hour, bad in hours) or not any(bad for _hour, bad in hours):
         return ""
     best, run = [], []
