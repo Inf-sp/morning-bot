@@ -310,10 +310,13 @@ async def _open_collection_route(c):
 
 
 async def _close(c):
+    """«Назад» под ответом в чате: ответ остаётся в истории без кнопок, ниже — главное меню (раньше ответ
+    затирался словом «Готово.»)."""
     try:
-        await c.q.message.edit_text("Готово.", reply_markup=menu.main_menu_kb())
+        await c.q.message.edit_reply_markup(reply_markup=None)
     except Exception:
         _log.debug("_close: ignored error", exc_info=True)
+    await _main_menu(c)
 
 
 async def _main_menu(c):
@@ -554,7 +557,7 @@ class _InPlaceBot:
 # Разделы главного меню: нажаты в самом главном меню — приходят новым сообщением.
 _SECTION_ENTRIES = frozenset({"m_myday", "m_wardrobe", "m_food", "m_learn", "m_leisure", "m_settings"})
 # Остаются в истории рядом с прежним экраном: рецепты, «Главная», уведомления, ответы ассистента, экспорт.
-_KEEP = ("a_recipe_*", "food_go_*", "food_mine_*", "as_recipe*", "as_food", "as_fridge_cook", "m_menu", "weather_myday", "notify_*",
+_KEEP = ("m_close", "a_recipe_*", "food_go_*", "food_mine_*", "as_recipe*", "as_food", "as_fridge_cook", "m_menu", "weather_myday", "notify_*",
          "set_myday_new", "chat_retry", "ans_*", "as_export", "noop",
          "a_train_nl", "a_train_en",  # тренировка — новым сообщением, экран Обучения остаётся
          "a_cards_nl", "a_cards_en",  # старая «Карточки» — тоже тренировка новым сообщением

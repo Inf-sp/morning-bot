@@ -203,6 +203,38 @@ def detect_wardrobe_add(text: str):
     return None
 
 
+_CITY_CHANGE_RE = re.compile(
+    r"^\s*(?:пожалуйста\s+)?(?:смени|сменить|поменяй|поменять|измени|изменить|переключи|переключить|поставь|"
+    r"установи)\s+(?:мне\s+)?(?:мой\s+)?(?:город|локацию|местоположение)\s*(?:на\s+)?[:\-—]?\s*(.*?)\s*[.!]?\s*$"
+    r"|^\s*(?:мой\s+)?город\s*[:\-—]\s*(.+?)\s*[.!]?\s*$", re.I | re.S)
+
+
+def detect_city_change(text: str):
+    """«Смени город на Alkmaar», «Город: Alkmaar» → «Alkmaar»; команда без города → ""; не команда → None.
+    Без этого ответ давал ИИ — «Готово, город переключён», хотя город не менялся."""
+    matched = _CITY_CHANGE_RE.search(str(text or ""))
+    if not matched:
+        return None
+    return re.sub(r"\s+", " ", matched.group(1) or matched.group(2) or "").strip(" \t\n\r:;,.-–—«»\"")
+
+
+async def try_change_city_from_chat(bot, cid, text) -> bool:
+    """Город из чата — как «Сменить локацию» в Настройках: сохраняет (или кнопки на выбор), отпуск заканчивается;
+    без города — «📍 Напиши город — переключу.»."""
+    city = detect_city_change(text)
+    if city is None:
+        return False
+    import settings
+    if not city:
+        await settings.send_city_input(bot, cid)
+        return True
+    import vacation
+    import weather
+    vacation.forget(cid)  # обычная смена города заканчивает отпуск: новый город — дом
+    await weather.set_city_text(bot, cid, city, confirm=True)
+    return True
+
+
 async def try_add_wardrobe_from_chat(bot, cid, text) -> bool:
     """Вещь из чата — в шкаф (тот же разбор, что у «Добавить вещь»); без вещи — вопрос, что добавить."""
     payload = detect_wardrobe_add(text)

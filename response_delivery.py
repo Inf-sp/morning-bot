@@ -30,7 +30,7 @@ def answer_keyboard(cont_label="Подробнее", cont_callback="chat_retry",
 
 
 async def send_response(bot, cid, text, kb=None, surface="card"):
-    text = (text or "").strip() or "Пусто, попробуй ещё раз."
+    text = (text or "").strip() or "Не получилось подготовить ответ. Попробуй ещё раз."
     text, warnings = verify.grade_text(text, surface)
     for warning in warnings:
         print(f"[verify] {surface}: {warning}")
