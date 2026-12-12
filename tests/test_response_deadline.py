@@ -178,8 +178,9 @@ def test_free_chat_has_a_small_response_and_time_budget():
 def test_gemini_error_url_is_not_reported_as_overload():
     url_error = "gemini:500 Server Error for url: https://x/models/gemini-2.5-flash:generateContent"
 
-    assert "перегружен" not in ai._friendly([url_error, "groq:timeout"])
-    assert "перегружен" in ai._friendly(["groq:429 Too Many Requests"])
+    assert "много запросов" not in ai._friendly([url_error, "groq:timeout"])
+    assert "много запросов" in ai._friendly(["groq:429 Too Many Requests"])
+    assert "ИИ" not in ai._friendly(["groq:500"])  # сервисы и ИИ не называем
 
 
 def test_free_chat_route_log_identifies_deployment_and_serving_provider(monkeypatch):

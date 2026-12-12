@@ -586,7 +586,7 @@ async def handle_dict_search(bot, cid, lang, query):
     if not match:
         await bot.send_message(
             chat_id=cid,
-            text="Не нашла в словаре. Попробуй другое слово или посмотри весь список.",
+            text="Не нашёл в словаре. Попробуй другое слово или посмотри весь список.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("📋 Мои слова", callback_data=f"a_dictedit_{lang}")],
                 nav_row(f"a_dictlang_{lang}"),

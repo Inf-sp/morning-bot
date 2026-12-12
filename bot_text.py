@@ -28,7 +28,7 @@ async def handle(update, context, remove_reply_keyboard):
     bot = context.bot
 
     if not access.is_allowed(cid):
-        await bot.send_message(chat_id=cid, text="❌ Бот приватный. Попроси владельца прислать инвайт.")
+        await bot.send_message(chat_id=cid, text="🔒 Бот приватный. Попроси владельца прислать инвайт.")
         return
     tracking.touch(cid)
     import ack
@@ -135,7 +135,7 @@ async def handle(update, context, remove_reply_keyboard):
             custom = text.strip()
             if custom:
                 settings.set_(cid, "wardrobe_style_custom", custom[:200])
-            await bot.send_message(chat_id=cid, text="Стиль сохранён.")
+            await bot.send_message(chat_id=cid, text="✅ Стиль сохранён")
             await settings.send_wardrobe_style(bot, cid); return
         if kind and kind.startswith("fridge_add"):
             try:

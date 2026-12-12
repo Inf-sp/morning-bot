@@ -130,7 +130,7 @@ def _finish_sentence(text):
 
 
 def city_not_found(raw):
-    return MessageSpec(text=f"Не нашёл город: {raw}.\n\nПроверь написание и пришли название ещё раз.")
+    return MessageSpec(text=f"Не нашёл город «{raw}». Проверь написание и напиши название ещё раз.")
 
 
 def _country_suffix(country="", country_code=""):
@@ -158,11 +158,8 @@ def city_choice(options):
 
 
 def city_changed(city, country="", country_code=""):
-    return MessageSpec(text=f"✅ Готово. Город переключён на {city}{_country_suffix(country, country_code)}.")
-
-
-def location_changed(city, country="", country_code=""):
-    return MessageSpec(text=f"Готово. Ты находишься в городе {city}{_country_suffix(country, country_code)}.")
+    """«✅ Город изменён на Alkmaar, NL 🇳🇱» — и после ввода города, и после геолокации."""
+    return MessageSpec(text=f"✅ Город изменён на {city}{_country_suffix(country, country_code)}")
 
 
 _MONTHS_RU = ("январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь",

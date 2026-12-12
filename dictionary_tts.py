@@ -98,7 +98,7 @@ def _safe_log(error: Exception, word_id: str) -> None:
 async def _send_error(bot, cid) -> None:
     await bot.send_message(
         chat_id=cid,
-        text="Не удалось загрузить произношение. Попробуй ещё раз.",
+        text="Не получилось загрузить произношение. Попробуй ещё раз.",
         reply_markup=back_menu_keyboard("m_learn"),
         preserve_previous_inline=True,
     )

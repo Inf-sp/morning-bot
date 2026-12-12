@@ -141,5 +141,5 @@ def test_free_tts_error_keeps_card_and_sends_short_message(monkeypatch):
     asyncio.run(dictionary_tts.send_pronunciation(bot, "42", "word-id"))
 
     assert bot.voices == []
-    assert bot.messages == ["Не удалось загрузить произношение. Попробуй ещё раз."]
+    assert bot.messages == ["Не получилось загрузить произношение. Попробуй ещё раз."]
     assert bot.message_calls[0]["preserve_previous_inline"] is True

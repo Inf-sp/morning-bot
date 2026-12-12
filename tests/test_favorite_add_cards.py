@@ -85,7 +85,7 @@ def test_movie_recommendation_add_does_not_fail_when_markup_is_unchanged(monkeyp
 
     assert added == [(config.FAVORITE_MOVIES_KEY, "42", "Патерсон (фильм, 2016)")]
     assert advanced and advanced[0][1] == "42"
-    assert Bot.notes == ["«Патерсон (фильм, 2016)» — в фильмотеке."]  # короткое подтверждение (эфемерно на нажатие)
+    assert Bot.notes == ["✅ «Патерсон (фильм, 2016)» — в фильмотеке"]  # короткое подтверждение (эфемерно на нажатие)
 
 
 def test_artist_add_prompt_names_its_collection():

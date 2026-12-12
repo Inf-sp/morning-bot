@@ -252,7 +252,7 @@ async def location_handler(update, context):
         myday.reset_day_cache(cid)
     except Exception:
         _log.debug("location_handler: ignored error", exc_info=True)
-    msg = weather_ui.location_changed(city, country, country_code)
+    msg = weather_ui.city_changed(city, country, country_code)
     await update.message.reply_text(msg.text)
     try:  # как после ввода города: сразу «Мой день» нового места
         await myday.send_plany(context.bot, cid)

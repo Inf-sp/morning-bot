@@ -121,11 +121,11 @@ async def start(update, context):
             tracking.touch(cid)
             await onboard.start(context.bot, cid)
             return
-        await update.message.reply_text("❌ Инвайт-код недействителен или устарел.")
+        await update.message.reply_text("🔒 Инвайт не подходит или устарел. Попроси у владельца новый.")
         return
 
     if not access.is_allowed(cid):
-        await update.message.reply_text("❌ Бот приватный. Попроси владельца прислать инвайт.")
+        await update.message.reply_text("🔒 Бот приватный. Попроси владельца прислать инвайт.")
         return
 
     msg = menu.welcome_for(cid)
