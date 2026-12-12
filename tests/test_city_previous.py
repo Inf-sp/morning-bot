@@ -74,7 +74,7 @@ def test_city_change_lands_in_place_of_the_prompt_with_buttons(monkeypatch):
     monkeypatch.setattr(weather_location, "_city_prompt", {})
     monkeypatch.setattr(myday, "reset_day_cache", lambda _cid: None)
     built, sent, edited = [], [], []
-    monkeypatch.setattr(weather_location, "_build_day_later", built.append)
+    monkeypatch.setattr(weather_location, "_build_day_later", lambda *args: built.append(args[1:]))
 
     async def no_brief(*_a, **_k):
         raise AssertionError("«Мой день» не присылается сам — собирается фоном")
@@ -99,8 +99,9 @@ def test_city_change_lands_in_place_of_the_prompt_with_buttons(monkeypatch):
     assert len(sent) == 1 and edited[0]["message_id"] == 77
     assert edited[0]["text"] == "✅ Город изменён на Alkmaar, Netherlands 🇳🇱"
     rows = [[b.callback_data for b in row] for row in edited[0]["reply_markup"].inline_keyboard]
-    assert rows == [["m_myday"], ["set_myday", "m_menu"]]
-    assert built == ["42"]
+    assert rows == [["noop"], ["set_myday", "m_menu"]]  # пока собирается «Мой день» — плашка
+    assert edited[0]["reply_markup"].inline_keyboard[0][0].text == "🌦️ Смотрю погоду в Alkmaar..."
+    assert built == [("42", 77, "set_myday", "Alkmaar")]
 
 
 def test_city_change_without_prompt_is_a_new_message_with_buttons(monkeypatch):
@@ -118,4 +119,46 @@ def test_city_change_without_prompt_is_a_new_message_with_buttons(monkeypatch):
     asyncio.run(weather_location._save_city(Bot(), "42", city))
     assert sent[0]["text"] == "✅ Город изменён на Alkmaar, NL 🇳🇱"
     assert [[b.callback_data for b in row] for row in sent[0]["reply_markup"].inline_keyboard] == [
-        ["m_myday"], ["m_settings", "m_menu"]]
+        ["noop"], ["m_settings", "m_menu"]]
+
+
+def _day_bot(markups, sent):
+    class Bot:
+        async def edit_message_reply_markup(self, **kwargs):
+            markups.append([[b.callback_data for b in row] for row in kwargs["reply_markup"].inline_keyboard])
+    return Bot()
+
+
+def test_after_city_change_waiting_phrases_then_my_day_arrives(monkeypatch):
+    import myday
+    markups, plany = [], []
+    monkeypatch.setattr(weather_location, "_STAGE_SECONDS", 0.01)
+
+    async def warm(_cid):
+        await asyncio.sleep(0.05)
+        return True
+
+    async def send_plany(_bot, cid):
+        plany.append(cid)
+    monkeypatch.setattr(myday, "warm_day_cache", warm)
+    monkeypatch.setattr(myday, "send_plany", send_plany)
+    asyncio.run(weather_location._day_after_city(_day_bot(markups, []), "42", 77, "set_myday", "Maastricht"))
+    assert ["noop"] in markups[0]  # фразы меняются, пока сборка идёт
+    assert markups[-1] == [["set_myday", "m_menu"]] and plany == ["42"]  # готово — сводка приходит ниже
+
+
+def test_slow_build_leaves_my_day_button(monkeypatch):
+    import myday
+    markups, plany = [], []
+    monkeypatch.setattr(weather_location, "_STAGE_SECONDS", 0.01)
+    monkeypatch.setattr(weather_location, "_DAY_BUILD_LIMIT", 0.03)
+
+    async def warm(_cid):
+        await asyncio.sleep(1)
+
+    async def send_plany(_bot, cid):
+        plany.append(cid)
+    monkeypatch.setattr(myday, "warm_day_cache", warm)
+    monkeypatch.setattr(myday, "send_plany", send_plany)
+    asyncio.run(weather_location._day_after_city(_day_bot(markups, []), "42", 77, "m_settings", "Maastricht"))
+    assert markups[-1] == [["m_myday"], ["m_settings", "m_menu"]] and plany == []
