@@ -238,7 +238,7 @@ def test_cancel_button_is_red():
 
 def test_main_section_actions_have_standard_color():
     labels = ("✨ Новый образ", "✨ Новый рецепт", "✨ Другое меню на сегодня", "✨ Другой рецепт", "✨ Другой фильм",
-              "✨ Другая книга", "✨ Другой артист", "✨ Другой сериал", "🎯 Запустить тренировку", "✨ Новая тема",
+              "✨ Другая книга", "✨ Другой артист", "✨ Другой сериал", "✨ Новая тема",
               "🕵️ Угадай слово", "🎬 Фильмы и сериалы", "📚 Книги", "🎧 Музыка",
               "🔄 Запустить сборку")
     markup = InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=f"x{i}")]
@@ -325,3 +325,13 @@ def test_choose_genre_is_standard_color():
                                    [InlineKeyboardButton("⬅️ Назад", callback_data="m_leisure")]])
     rows = telegram_runtime._enhance_markup(markup)["inline_keyboard"]
     assert (rows[0][0]["text"], rows[0][0].get("style")) == ("Выбрать жанр", None)
+
+
+def test_start_training_is_green_and_on_top():
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton("Глаголы", callback_data="gr_c_verbs")],
+        [InlineKeyboardButton("🎯 Запустить тренировку", callback_data="a_train_nl")],
+        [InlineKeyboardButton("⬅️ Назад", callback_data="m_learn"), InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
+    ])
+    rows = telegram_runtime._enhance_markup(markup)["inline_keyboard"]
+    assert rows[0][0] == {"text": "Запустить тренировку", "callback_data": "a_train_nl", "style": "success"}
