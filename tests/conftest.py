@@ -165,3 +165,12 @@ def _no_energy_network(monkeypatch):
     monkeypatch.setattr(energy_prices, "_download",
                         lambda _day: (_ for _ in ()).throw(ConnectionError("no network in tests")))
     yield
+
+
+@pytest.fixture(autouse=True)
+def _no_day_build_after_city(monkeypatch):
+    """«Мой день» после смены города в тестах фоном не собирается (сеть, кэши); свой тест подставит запись."""
+    import weather_location
+
+    monkeypatch.setattr(weather_location, "_build_day_later", lambda _cid: None)
+    yield

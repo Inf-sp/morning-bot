@@ -62,4 +62,60 @@ def test_no_previous_city_no_button(monkeypatch):
         async def send_message(self, **kwargs):
             sent.append(kwargs)
     asyncio.run(settings.send_city_input(Bot(), "42"))
-    assert sent[0]["reply_markup"] is None
+    rows = sent[0]["reply_markup"].inline_keyboard
+    assert [[b.callback_data for b in row] for row in rows] == [["m_settings", "m_menu"]]  # только «Назад | Главная»
+
+
+def test_city_change_lands_in_place_of_the_prompt_with_buttons(monkeypatch):
+    from types import SimpleNamespace
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    import myday
+    _settings_store(monkeypatch)
+    monkeypatch.setattr(weather_location, "_city_prompt", {})
+    monkeypatch.setattr(myday, "reset_day_cache", lambda _cid: None)
+    built, sent, edited = [], [], []
+    monkeypatch.setattr(weather_location, "_build_day_later", built.append)
+
+    async def no_brief(*_a, **_k):
+        raise AssertionError("«Мой день» не присылается сам — собирается фоном")
+    monkeypatch.setattr(myday, "send_plany", no_brief)
+
+    class Bot:
+        async def send_message(self, **kwargs):
+            sent.append(kwargs)
+            return SimpleNamespace(message_id=77)
+
+        async def edit_message_text(self, **kwargs):
+            edited.append(kwargs)
+
+    screen = SimpleNamespace(message=SimpleNamespace(reply_markup=InlineKeyboardMarkup([
+        [InlineKeyboardButton("📍 Сменить локацию", callback_data="set_city")],
+        [InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="set_mydayprefs")]])))
+    asyncio.run(settings.handle_callback(Bot(), "42", "set_city", screen))
+    assert [b.callback_data for b in sent[0]["reply_markup"].inline_keyboard[-1]] == ["set_myday", "m_menu"]
+
+    city = {"name": "Alkmaar", "latitude": 52.6, "longitude": 4.7, "country": "Netherlands", "country_code": "NL"}
+    assert asyncio.run(weather_location._save_city(Bot(), "42", city))
+    assert len(sent) == 1 and edited[0]["message_id"] == 77
+    assert edited[0]["text"] == "✅ Город изменён на Alkmaar, Netherlands 🇳🇱"
+    rows = [[b.callback_data for b in row] for row in edited[0]["reply_markup"].inline_keyboard]
+    assert rows == [["m_myday"], ["set_myday", "m_menu"]]
+    assert built == ["42"]
+
+
+def test_city_change_without_prompt_is_a_new_message_with_buttons(monkeypatch):
+    import myday
+    _settings_store(monkeypatch)
+    monkeypatch.setattr(weather_location, "_city_prompt", {})
+    monkeypatch.setattr(myday, "reset_day_cache", lambda _cid: None)
+    sent = []
+
+    class Bot:
+        async def send_message(self, **kwargs):
+            sent.append(kwargs)
+
+    city = {"name": "Alkmaar", "latitude": 52.6, "longitude": 4.7, "country": "NL", "country_code": "NL"}
+    asyncio.run(weather_location._save_city(Bot(), "42", city))
+    assert sent[0]["text"] == "✅ Город изменён на Alkmaar, NL 🇳🇱"
+    assert [[b.callback_data for b in row] for row in sent[0]["reply_markup"].inline_keyboard] == [
+        ["m_myday"], ["m_settings", "m_menu"]]

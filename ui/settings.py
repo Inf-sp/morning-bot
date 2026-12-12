@@ -88,12 +88,13 @@ def cuisines():
     return b.build_stripped()
 
 
-def city_input(previous: str = ""):
-    """«📍 Напиши город — переключу.»; был другой город — кнопка «Вернуть Alkmaar 🇳🇱» (set_city_prev)."""
+def city_input(previous: str = "", back: str = "m_settings"):
+    """«📍 Напиши город — переключу.»; был другой город — кнопка «Вернуть Alkmaar 🇳🇱» (set_city_prev); ниже
+    «Назад | Главная» — назад к экрану, откуда пришёл («Настроить день» или «Настройки»)."""
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-    markup = (InlineKeyboardMarkup([[InlineKeyboardButton(f"Вернуть {previous}", callback_data="set_city_prev")]])
-              if previous else None)
-    return MessageSpec(text="📍 Напиши город — переключу.", reply_markup=markup)
+    from .navigation import nav_row
+    rows = [[InlineKeyboardButton(f"Вернуть {previous}", callback_data="set_city_prev")]] if previous else []
+    return MessageSpec(text="📍 Напиши город — переключу.", reply_markup=InlineKeyboardMarkup([*rows, nav_row(back)]))
 
 
 def wardrobe_item_input():

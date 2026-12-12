@@ -121,6 +121,40 @@ async def _lookup(variants) -> list:
 
 
 _city_choices = {}  # cid -> [город] — варианты под кнопками «Alkmaar, NL 🇳🇱» (callback city_pick_<n>)
+_city_prompt = {}  # cid -> (message_id, back) — «📍 Напиши город», в которое встаёт «✅ Город изменён…»
+
+
+def remember_prompt(cid, message, back="m_settings"):
+    """Запомнить сообщение «📍 Напиши город — переключу.»: подтверждение смены встанет на его место."""
+    message_id = getattr(message, "message_id", None)
+    if message_id is not None:
+        _city_prompt[str(cid)] = (message_id, back)
+
+
+async def _announce(bot, cid, city_name, country, country_code):
+    """«✅ Город изменён на Alkmaar, NL 🇳🇱» с кнопками «Мой день» и «Назад | Главная» — на месте «📍 Напиши город»;
+    его нет (геолокация, старая кнопка, рестарт) или правка не удалась — новым сообщением."""
+    message_id, back = _city_prompt.pop(str(cid), (None, "m_settings"))
+    msg = weather_ui.city_changed(city_name, country, country_code, back=back)
+    if message_id is not None:
+        try:
+            await bot.edit_message_text(chat_id=cid, message_id=message_id, text=msg.text,
+                                        reply_markup=msg.reply_markup)
+            return
+        except Exception:
+            _log.debug("city prompt edit failed", exc_info=True)
+    await getattr(bot, "raw_bot", bot).send_message(chat_id=cid, text=msg.text, reply_markup=msg.reply_markup)
+
+
+def _build_day_later(cid):
+    """«Мой день» нового города — фоном (погода, события, воздух): по кнопке «Мой день» он уже готов, а не
+    10–30 с сборки сразу после смены."""
+    import myday
+    import util
+    try:
+        util.background(myday.warm_day_cache(cid), name="myday-after-city")
+    except Exception:
+        _log.debug("myday background build failed to start", exc_info=True)
 
 
 async def set_city_text(bot, cid, name, show_brief=True, announce=True, retry_kind="setcity", confirm=False):
@@ -202,15 +236,12 @@ async def _save_city(bot, cid, city, show_brief=True, announce=True):
             myday.reset_day_cache(cid)
         except Exception:
             _log.debug("set_city_text: ignored error", exc_info=True)
-        if announce:
+        if announce and show_brief:  # смена из Настроек: подтверждение с кнопками, «Мой день» — фоном
+            await _announce(bot, cid, city_name, country, country_code)
+            _build_day_later(cid)
+        elif announce:  # знакомство: дальше вопрос о языке — без кнопок
             msg = weather_ui.city_changed(city_name, country, country_code)
             await bot.send_message(chat_id=cid, text=msg.text)
-        if show_brief:
-            try:
-                import myday
-                await myday.send_plany(bot, cid)
-            except Exception:
-                _log.debug("set_city_text: ignored error", exc_info=True)
         if announce:  # новый дом: «🆕 Новое в городе» — отдельным сообщением, когда готово (отпуск — в vacation._start)
             import city_news
             city_news.kick_off(bot, cid)
@@ -252,11 +283,7 @@ async def location_handler(update, context):
         myday.reset_day_cache(cid)
     except Exception:
         _log.debug("location_handler: ignored error", exc_info=True)
-    msg = weather_ui.city_changed(city, country, country_code)
-    await update.message.reply_text(msg.text)
-    try:  # как после ввода города: сразу «Мой день» нового места
-        await myday.send_plany(context.bot, cid)
-    except Exception:
-        _log.debug("location_handler: ignored error", exc_info=True)
+    await _announce(context.bot, cid, city, country, country_code)  # как после ввода города
+    _build_day_later(cid)
     import city_news
     city_news.kick_off(context.bot, cid)
