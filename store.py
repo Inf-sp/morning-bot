@@ -21,18 +21,31 @@ _profile_lock = threading.Lock()
 def get_settings(chat_id):
     return _load(config.SETTINGS_FILE).get(str(chat_id)) or dict(config.DEFAULT_CITY)
 
+RECENT_CITIES = 3  # последние города — кнопками на экране «📍 Напиши город»
+
+
 def set_settings(chat_id, lat, lon, city, country="", cc="", *, remember_previous=False):
     """Город пользователя. remember_previous — смена города самим человеком (Настройки, геопозиция): прежний город
-    сохраняется в «prev» для кнопки «Вернуть …»; переезды отпуска его не трогают."""
+    встаёт первым в «recent» (последние RECENT_CITIES города, без текущего) и в «prev» (старые записи); переезды
+    отпуска их не трогают."""
+    def same(place, name):
+        return str((place or {}).get("city") or "").casefold() == str(name or "").casefold()
+
     def change(data):
         data = data if isinstance(data, dict) else {}
         old = data.get(str(chat_id)) if isinstance(data.get(str(chat_id)), dict) else {}
-        prev = old.get("prev")
-        if remember_previous and old.get("city") and str(old.get("city")).casefold() != str(city or "").casefold():
-            prev = {key: old.get(key) for key in ("lat", "lon", "city", "country", "cc")}
+        recent = [place for place in (old.get("recent") or ([old["prev"]] if old.get("prev") else []))
+                  if isinstance(place, dict) and place.get("city")]
+        if remember_previous and old.get("city") and not same(old, city):
+            recent = [{key: old.get(key) for key in ("lat", "lon", "city", "country", "cc")}, *recent]
+        unique = []
+        for place in recent:
+            if not same(place, city) and not any(same(place, seen["city"]) for seen in unique):
+                unique.append(place)
+        recent = unique[:RECENT_CITIES]
         data[str(chat_id)] = {
             "lat": lat, "lon": lon, "city": city, "country": country, "cc": cc,
-            **({"prev": prev} if prev else {}),
+            **({"prev": recent[0], "recent": recent} if recent else {}),
         }
         return data, None
 

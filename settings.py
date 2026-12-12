@@ -1267,14 +1267,12 @@ async def set_colors_avoid_toggle(bot, cid, i, q=None):
 
 
 async def send_city_input(bot, cid, back="m_settings"):
-    """«📍 Напиши город — переключу.» на месте экрана, откуда пришёл, и, если город уже менялся, кнопка «Вернуть
-    Alkmaar 🇳🇱»; сообщение запоминается — в него встанет «✅ Город изменён…» (`weather_location.remember_prompt`)."""
-    import util
+    """«📍 Напиши город — переключу.» на месте экрана, откуда пришёл, и последние 3 города кнопками «Alkmaar, NL 🇳🇱»;
+    сообщение запоминается — в него встанет «✅ Город изменён…» (`weather_location.remember_prompt`)."""
     import weather_location
     store.pending_input[str(cid)] = "setcity"
-    prev = weather_location.previous_city(cid)
-    label = f"{prev['city']} {util.flag_from_cc(prev.get('cc') or '')}".strip() if prev else ""
-    msg = settings_ui.city_input(label, back)
+    labels = [location_text(place) for place in weather_location.recent_cities(cid)]
+    msg = settings_ui.city_input(labels, back)
     sent = await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
     weather_location.remember_prompt(cid, sent, back)
 
@@ -1571,9 +1569,13 @@ async def handle_callback(bot, cid, data, q=None):
             await vacation.notice_over(bot, cid)
     elif data == "set_city":
         await send_city_input(bot, cid, _city_back(q))
-    elif data == "set_city_prev":
+    elif data == "set_city_prev":  # старая кнопка «Вернуть Alkmaar» — последний город
         import weather_location
         await weather_location.return_previous(bot, cid)
+    elif data.startswith("set_city_r_"):  # недавний город «Alkmaar, NL 🇳🇱»
+        import weather_location
+        index = data[len("set_city_r_"):]
+        await weather_location.return_previous(bot, cid, int(index) if index.isdigit() else -1)
     elif data == "set_body":
         # Compat-редирект для старых сообщений: поле переехало в "Ограничения".
         await send_constraints(bot, cid)
