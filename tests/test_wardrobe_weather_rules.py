@@ -249,7 +249,7 @@ def test_send_looks_without_ai_uses_window_weather(monkeypatch):
 
     assert set(saved["ids"]) == {"tee", "jeans", "sneakers", "rain"}
     assert "На улице" in saved["look"]["weather_reason"]
-    assert "комфортно, днём дождь, сильный ветер. Надень" in saved["look"]["weather_reason"]  # без цифр
+    assert "комфортно, весь день дождь, сильный ветер. Надень" in saved["look"]["weather_reason"]  # без цифр
     assert "sock_recommendation" not in saved["look"] and "main_accent" not in saved["look"]
 
 

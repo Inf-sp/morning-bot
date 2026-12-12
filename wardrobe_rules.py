@@ -384,39 +384,57 @@ def feel_line(ctx) -> str:
 _COLD_WORDS = ("мороз", "холодно", "прохладно")
 
 
+def rain_when(ctx) -> str:
+    """Когда дождь в часы носки: «утром» (кончится до 12), «вечером» (с 17), «весь день» (с начала до конца окна),
+    иначе «днём»; часа нет — ""."""
+    start, end = ctx.get("rain_from"), ctx.get("rain_to")
+    if not isinstance(start, int):
+        return ""
+    window = ctx.get("window") or ()
+    if isinstance(end, int) and len(window) == 2 and start <= window[0] and end >= window[1] - 2:
+        return "весь день"
+    if isinstance(end, int) and end < 12:
+        return "утром"
+    return "вечером" if start >= 17 else "днём"
+
+
 def day_opening(ctx) -> str:
     """Погода на весь день одной фразой, без цифр (цифры — в прогнозе) и без эмодзи (значок — только в «Полном
-    прогнозе»): «На улице холодно из-за ветра и дождя днём», «На улице комфортно, вечером дождь»; без «ощущается» — ""."""
+    прогнозе»): «На улице холодно, утром дождь», «На улице прохладно и ветрено, весь день дождь», «На улице
+    комфортно, вечером дождь»; без «ощущается» — "". Дождь — отдельной частью, не причиной холода."""
     feel = feel_line(ctx)
     if not feel:
         return ""
     feel = feel[feel.index("На улице"):] if "На улице" in feel else feel
     cold = any(feel.endswith(word) or f" {word} " in feel for word in _COLD_WORDS)
-    hour = ctx.get("rain_from")
-    when = ("вечером" if hour >= 17 else "днём") if isinstance(hour, int) else ""
-    rain = ctx.get("has_rain")
-    if cold:
-        causes = [] if "из-за ветра" in feel else ["ветра"] if ctx.get("strong_wind") else []
-        causes += [" ".join(part for part in ("дождя", when) if part)] if rain else []
-        if causes:
-            feel += (" и " if "из-за ветра" in feel else " из-за ") + " и ".join(causes)
-        return feel
-    extra = [" ".join(part for part in (when, "дождь") if part)] if rain else []
-    extra += ["сильный ветер"] if ctx.get("strong_wind") else []
-    return ", ".join([feel, *extra])
+    wind = ctx.get("strong_wind") and "из-за ветра" not in feel
+    if wind and cold:
+        feel += " и ветрено"
+    if ctx.get("has_rain"):
+        when = rain_when(ctx)
+        feel += f", {when} дождь" if when else ", дождь"
+    if wind and not cold:
+        feel += ", сильный ветер"
+    return feel
 
 
 _SHORTER = (("непромокаемую верхнюю одежду", "непромокаемую куртку"), ("брюки от дождя поверх обычных", "дождевые брюки"))
+SANDAL_FEELS = 15  # °C: теплее бывает открытая обувь — в дождь советуем закрытую; холоднее она и так закрытая
 
 
 def with_day_opening(reason, ctx) -> str:
-    """Образ, собранный раньше: погода — заново фразой дня (без цифр), совет «Надень …» — прежний, короче."""
+    """Образ, собранный раньше: погода — заново фразой дня (без цифр), совет «Надень …» — прежний, короче, без
+    очевидного (закрытая обувь в холод)."""
     opening = day_opening(ctx)
     if not opening:
         return reason
     _weather, sep, advice = f" {reason or ''}".partition(" Надень ")
     for old, new in _SHORTER:
         advice = advice.replace(old, new)
+    high = feels_high(ctx)
+    if high is not None and high < SANDAL_FEELS:
+        kept = [part for part in re.split(r",? и |, ", advice.strip().rstrip(".")) if part and part != "закрытую обувь"]
+        advice = f"{_and_list(kept)}." if kept else ""
     return f"{opening}." + (f" Надень {advice.strip()}" if sep and advice.strip() else "")
 
 
@@ -425,8 +443,8 @@ def weather_reason(ctx, items, feel=False):
 
     Погода, затем что надеть — отдельным предложением, без тире. В спокойную погоду — сводка «Сухо, до +14°,
     ветер до 5 м/с.»; без прогноза — "". Аксессуар, который уже в образе (items), не советуется.
-    feel (образ дня) — вместо погоды с цифрами одна фраза на весь день: «🥶 На улице холодно из-за ветра и дождя
-    днём. Надень …» (`day_opening`); без «ощущается» — как обычно.
+    feel (образ дня) — вместо погоды с цифрами одна фраза на весь день: «На улице холодно, утром дождь. Надень …»
+    (`day_opening`); без «ощущается» — как обычно.
     """
     opening = day_opening(ctx) if feel else ""
     weather, consequences = [], []
@@ -437,8 +455,9 @@ def weather_reason(ctx, items, feel=False):
         outer = next((item for item in items if item.get("zone") == "Верхняя одежда"), None)
         if outer and outer.get("rain_ok"):
             consequences.append("непромокаемую куртку")
-        if any(item.get("zone") == "Обувь" for item in items):
-            consequences.append("закрытую обувь")
+        high = feels_high(ctx)
+        if any(item.get("zone") == "Обувь" for item in items) and (high is None or high >= SANDAL_FEELS):
+            consequences.append("закрытую обувь")  # в холод обувь и так закрытая — совет не повторяется каждый день
         if any(item.get("over") for item in items):
             consequences.append("дождевые брюки")
     gust = ctx.get("gust_max")
