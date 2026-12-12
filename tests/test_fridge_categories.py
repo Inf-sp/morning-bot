@@ -150,7 +150,7 @@ def test_chat_add_marks_groups_and_rejects_others(monkeypatch):
     assert fridge._fridge_available(state) == [
         "Курица", "Фарш и субпродукты (печень, сердечки, желудки)", "Зелень и салатные листья",
         "Сыр (твёрдый, моцарелла, фета)"]
-    text = next(m["text"] for m in bot.messages if m["text"].startswith("Мои продукты обновлены"))
+    text = next(m["text"] for m in bot.messages if m["text"].startswith("✅ «Мои продукты» обновлены"))
     assert "Отметил любимыми." in text and "Уже любимые: Курица" in text  # один продукт — в строку
     assert "• дуриан — нет в списке продуктов" in text and "• чипсы — нет в списке продуктов" in text
 

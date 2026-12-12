@@ -255,7 +255,7 @@ def fridge_category(label, total, favorites):
 
 def fridge_updated(added_by_cat, added, duplicates, rejected, cat_order, cat_emoji, cat_labels):
     b = MessageBuilder()
-    b.section("Мои продукты обновлены")
+    b.section("✅ «Мои продукты» обновлены")
     if added:
         b.spacer()
         b.line("Отметил любимыми.")

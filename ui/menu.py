@@ -45,11 +45,10 @@ def welcome(name: str = "", city: str = "", country: str = "", flag: str = ""):
 
 def inactivity_reminder():
     b = MessageBuilder()
-    b.section("🫪 Давно не виделись")
+    b.title("👋🏻 Давно не виделись")
+    b.line("Загляни — подберу образ на сегодня, найду рецепт или подскажу, что посмотреть.")
     b.spacer()
-    b.line("Загляни - подберу образ на сегодня, помогу с планами или предложу что-то полезное.")
-    b.spacer()
-    b.line("Выбери раздел или просто напиши, что нужно.")
+    b.line("Выбери раздел в меню или просто напиши мне 💬")
     return b.build_stripped(reply_markup=main_menu_kb())
 
 

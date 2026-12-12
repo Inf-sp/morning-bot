@@ -20,9 +20,9 @@ def test_inactivity_reminder_has_exact_copy_and_main_menu():
     message = menu_ui.inactivity_reminder()
 
     assert message.text == (
-        "🫪 Давно не виделись\n\n"
-        "Загляни - подберу образ на сегодня, помогу с планами или предложу что-то полезное.\n\n"
-        "Выбери раздел или просто напиши, что нужно."
+        "👋🏻 Давно не виделись\n\n"
+        "Загляни — подберу образ на сегодня, найду рецепт или подскажу, что посмотреть.\n\n"
+        "Выбери раздел в меню или просто напиши мне 💬"
     )
     assert _labels(message.reply_markup) == [
         ["☀️ Мой день"],
@@ -218,7 +218,7 @@ def test_job_sends_reminder_and_marks_cycle(monkeypatch):
     assert len(sent) == 1
     assert sent[0]["chat_id"] == "user-1"
     assert sent[0]["transient"] is True
-    assert sent[0]["text"].startswith("🫪 Давно не виделись")
+    assert sent[0]["text"].startswith("👋🏻 Давно не виделись")
     assert marked == [("user-1", 123)]
 
 
