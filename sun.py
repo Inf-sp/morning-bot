@@ -59,3 +59,11 @@ def evening_golden_range(lat, lon, day: date, tz) -> str:
         return ""
     window = light_windows(float(lat), float(lon), day, tz)["evening_golden"]
     return f"с {window[0]:%H:%M} по {window[1]:%H:%M}" if window else ""
+
+
+def evening_blue_end(lat, lon, day: date, tz) -> str:
+    """Конец вечернего синего часа «17:05» — после золотого часа в строке погоды; нет — ""."""
+    if lat is None or lon is None:
+        return ""
+    window = light_windows(float(lat), float(lon), day, tz)["evening_blue"]
+    return f"{window[1]:%H:%M}" if window else ""

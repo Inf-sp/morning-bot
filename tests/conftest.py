@@ -146,3 +146,12 @@ def _no_city_news(monkeypatch):
 
     monkeypatch.setattr(city_news, "kick_off", lambda _bot, _cid: None)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _no_sky_network(monkeypatch):
+    """Прогноз Kp NOAA в тестах не запрашивается; свой тест подставит ответ."""
+    import sky
+
+    monkeypatch.setattr(sky, "_download", lambda: (_ for _ in ()).throw(ConnectionError("no network in tests")))
+    yield
