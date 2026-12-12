@@ -527,13 +527,32 @@ def _sky_tonight(cid, settings_data, data) -> list:
         return []
 
 
-async def _warm_sky():
-    """Прогноз Kp для «Неба для фото» — в кэш, сводка сеть не ждёт."""
+async def _warm_extras(cid):
+    """Прогноз Kp для «Неба для фото» и биржевые цены электричества (Нидерланды) — в кэш, сводка сеть не ждёт."""
     import sky
     try:
         await asyncio.wait_for(asyncio.to_thread(sky.fetch_kp), _SOURCE_WAIT)
     except Exception:
         _log.warning("myday warm: kp failed", exc_info=True)
+    if str((store.get_settings(cid) or {}).get("cc") or "").upper() == "NL":
+        import energy_prices
+        try:
+            await asyncio.wait_for(asyncio.to_thread(energy_prices.fetch, datetime.now(TZ).date()), _SOURCE_WAIT)
+        except Exception:
+            _log.warning("myday warm: energy prices failed", exc_info=True)
+
+
+def _power_today(settings_data, now):
+    """Самые дешёвые два часа электричества в оставшиеся часы сегодня (`energy_prices`, кэш, без сети) — только
+    Нидерланды; нет цен или день кончается — None."""
+    if str(settings_data.get("cc") or "").upper() != "NL":
+        return None
+    import energy_prices
+    try:
+        return energy_prices.cheapest_window(energy_prices.fetch(now.date(), network=False), now.hour)
+    except Exception:
+        _log.warning("myday: energy prices unavailable", exc_info=True)
+        return None
 
 
 def _air_values(settings_data, day):
@@ -808,6 +827,7 @@ def _build_day_text(cid):
     city_fact = _city_fact(s, now.date()) if on("city") and not trip else ""
     bike = _bike_today(data, now) if on("bike") and not trip else ""
     sky_lines = _sky_tonight(cid, s, data) if on("sky") else []
+    power = _power_today(s, now) if on("power") and not trip else None
     air = _air_line(s, now.date()) if on("air") else None
     msg = myday_ui.day_summary(
         header,
@@ -835,6 +855,7 @@ def _build_day_text(cid):
         city_fact=city_fact,
         bike=bike,
         sky=sky_lines,
+        power=power,
     )
     text = msg.text
     # weather-грейдер: предупреждение в логи, если в сводке упомянут зонт без дождя
@@ -928,7 +949,7 @@ async def refresh_day_cache(cid, now=None):
     if cached is not None and _time.time() - float(cached.get("ts") or 0) < _REFRESH_AGE:
         return False
     started = _time.monotonic()
-    await _warm_sky()  # кэш Kp на 12 ч: сеть — только когда он истёк (вечером сияние важнее всего)
+    await _warm_extras(cid)  # кэши Kp и цен на 12 ч: сеть — только когда они истекли
     try:
         await _rebuild_day_cache(cid, today)
     except Exception:
@@ -974,7 +995,7 @@ async def warm_day_cache(cid, bot=None, force=False):
                                                      place.get("lat"), place.get("lon"), True, force), _SOURCE_WAIT)
     except Exception:
         _log.warning("myday warm: city stats failed cid=%s", cid, exc_info=True)
-    await _warm_sky()
+    await _warm_extras(cid)
     cached = _load_day_cache(cid, today)
     if cached is not None and not force:
         return True

@@ -155,3 +155,13 @@ def _no_sky_network(monkeypatch):
 
     monkeypatch.setattr(sky, "_download", lambda: (_ for _ in ()).throw(ConnectionError("no network in tests")))
     yield
+
+
+@pytest.fixture(autouse=True)
+def _no_energy_network(monkeypatch):
+    """Цены EnergyZero в тестах не запрашиваются; свой тест подставит ответ."""
+    import energy_prices
+
+    monkeypatch.setattr(energy_prices, "_download",
+                        lambda _day: (_ for _ in ()).throw(ConnectionError("no network in tests")))
+    yield

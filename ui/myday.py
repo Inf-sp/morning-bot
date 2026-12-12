@@ -339,6 +339,7 @@ def day_summary(
     city_fact="",
     bike="",
     sky=None,
+    power=None,
 ):
     """Сводка дня: заголовок, затем по одной строке на блок с пустой строкой между ними."""
     b = MessageBuilder()
@@ -361,7 +362,7 @@ def day_summary(
         bool(word_line or movie_rebus),
         bool(str((vacation.get("try_dish") or {}).get("name") or "").strip()),
         bool(str(vacation.get("country_fact") or "").strip()), bool(premiere), bool(event),
-        bool(city_fact), bool(bike), len(sky or []),
+        bool(city_fact), bool(bike), len(sky or []), bool(power),
     ))
 
     if weather_line:  # «☁️ Облачно, до +6° · ветер до 1 м/с» — значок вместо подписи «Погода»
@@ -386,6 +387,9 @@ def day_summary(
 
     if str(bike or "").strip():  # «🚲 Сухо 08:00–13:00, потом дождь» — оставшиеся часы сегодня, только дома
         _emoji_line(b, "🚲", cap_sentence(str(bike).strip()))
+    if power:  # «🔌 Дешевле всего 13:00–15:00 · 0,08 €/кВт·ч на бирже» — стирка и сушка, только Нидерланды
+        price = f"{float(power['price']):.2f}".replace(".", ",").replace("-", "−")
+        _emoji_line(b, "🔌", f"Дешевле всего {power['from']}–{power['to']} · {price} €/кВт·ч на бирже")
 
 
     # Праздники страны и события города — в день праздника и накануне.
