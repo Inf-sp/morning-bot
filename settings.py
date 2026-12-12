@@ -1274,7 +1274,7 @@ async def send_city_input(bot, cid, back="m_settings"):
     labels = [location_text(place) for place in weather_location.recent_cities(cid)]
     msg = settings_ui.city_input(labels, back)
     sent = await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
-    weather_location.remember_prompt(cid, sent, back)
+    weather_location.remember_prompt(cid, sent)
 
 
 def _city_back(q) -> str:

@@ -99,9 +99,9 @@ def test_city_change_lands_in_place_of_the_prompt_with_buttons(monkeypatch):
     assert len(sent) == 1 and edited[0]["message_id"] == 77
     assert edited[0]["text"] == "✅ Город изменён на Alkmaar, Netherlands 🇳🇱"
     rows = [[b.callback_data for b in row] for row in edited[0]["reply_markup"].inline_keyboard]
-    assert rows == [["noop"], ["set_myday", "m_menu"]]  # пока собирается «Мой день» — плашка
+    assert rows == [["noop"]]  # пока собирается «Мой день» — только плашка, без «Назад | Главная»
     assert edited[0]["reply_markup"].inline_keyboard[0][0].text == "🌦️ Смотрю погоду в Alkmaar..."
-    assert built == [("42", 77, "set_myday", "Alkmaar")]
+    assert built == [("42", 77, "Alkmaar")]
 
 
 def test_city_change_without_prompt_is_a_new_message_with_buttons(monkeypatch):
@@ -118,8 +118,7 @@ def test_city_change_without_prompt_is_a_new_message_with_buttons(monkeypatch):
     city = {"name": "Alkmaar", "latitude": 52.6, "longitude": 4.7, "country": "NL", "country_code": "NL"}
     asyncio.run(weather_location._save_city(Bot(), "42", city))
     assert sent[0]["text"] == "✅ Город изменён на Alkmaar, NL 🇳🇱"
-    assert [[b.callback_data for b in row] for row in sent[0]["reply_markup"].inline_keyboard] == [
-        ["noop"], ["m_settings", "m_menu"]]
+    assert [[b.callback_data for b in row] for row in sent[0]["reply_markup"].inline_keyboard] == [["noop"]]
 
 
 def _day_bot(markups, sent):
@@ -142,9 +141,9 @@ def test_after_city_change_waiting_phrases_then_my_day_arrives(monkeypatch):
         plany.append(cid)
     monkeypatch.setattr(myday, "warm_day_cache", warm)
     monkeypatch.setattr(myday, "send_plany", send_plany)
-    asyncio.run(weather_location._day_after_city(_day_bot(markups, []), "42", 77, "set_myday", "Maastricht"))
+    asyncio.run(weather_location._day_after_city(_day_bot(markups, []), "42", 77, "Maastricht"))
     assert ["noop"] in markups[0]  # фразы меняются, пока сборка идёт
-    assert markups[-1] == [["set_myday", "m_menu"]] and plany == ["42"]  # готово — сводка приходит ниже
+    assert markups[-1] == [] and plany == ["42"]  # готово — сводка приходит ниже, кнопок под подтверждением нет
 
 
 def test_slow_build_leaves_my_day_button(monkeypatch):
@@ -160,8 +159,8 @@ def test_slow_build_leaves_my_day_button(monkeypatch):
         plany.append(cid)
     monkeypatch.setattr(myday, "warm_day_cache", warm)
     monkeypatch.setattr(myday, "send_plany", send_plany)
-    asyncio.run(weather_location._day_after_city(_day_bot(markups, []), "42", 77, "m_settings", "Maastricht"))
-    assert markups[-1] == [["m_myday"], ["m_settings", "m_menu"]] and plany == []
+    asyncio.run(weather_location._day_after_city(_day_bot(markups, []), "42", 77, "Maastricht"))
+    assert markups[-1] == [["m_myday"]] and plany == []
 
 
 def test_last_three_cities_are_buttons_newest_first(monkeypatch):
