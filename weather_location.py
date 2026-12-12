@@ -163,11 +163,37 @@ def _build_day_later(bot, cid, message_id, back, city_name):
                     name="myday-after-city")
 
 
+def _city_intro(cid):
+    """Сводка о городе из Настроек для карточки (city_intro, кэш 90 дней); сбой — {}."""
+    import city_intro
+    import countries
+    data = store.get_settings(cid)
+    cc = str(data.get("cc") or "").upper()
+    return city_intro.intro(data.get("city") or "", cc, countries.name_en(cc, data.get("country") or ""))
+
+
+async def _send_city_card(bot, cid, intro):
+    """Карточка нового города: фото с подписью; нет фото или Telegram его не взял — текстом; нет сводки — ничего."""
+    if not intro.get("about"):
+        return
+    data = store.get_settings(cid)
+    msg = weather_ui.city_card(data.get("city") or "", data.get("cc") or "", intro)
+    if intro.get("photo"):
+        try:
+            await bot.send_photo(chat_id=cid, photo=intro["photo"], caption=msg.text, caption_entities=msg.entities)
+            return
+        except Exception:
+            _log.debug("city card photo failed", exc_info=True)
+    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities)
+
+
 async def _day_after_city(bot, cid, message_id, back, city_name):
+    """Сборка «Моего дня» и сводки о городе параллельно; готово — карточка города (фото и сводка), затем «Мой день»."""
     import myday
     from telegram import InlineKeyboardMarkup
     from ui.navigation import nav_row
     build = asyncio.ensure_future(myday.warm_day_cache(cid))
+    intro = asyncio.ensure_future(asyncio.to_thread(_city_intro, cid))
 
     async def markup(rows):
         if message_id is None:
@@ -185,6 +211,12 @@ async def _day_after_city(bot, cid, message_id, back, city_name):
         if not build.done() and stage + 1 < len(_DAY_STAGES):
             stage += 1
             await markup(weather_ui.city_changed_rows(back, _DAY_STAGES[stage].format(city=city_name)))
+    left = max(1.0, _DAY_BUILD_LIMIT - (loop.time() - started))
+    await asyncio.wait({intro}, timeout=left)
+    try:
+        await _send_city_card(bot, cid, intro.result() if intro.done() and intro.exception() is None else {})
+    except Exception:
+        _log.debug("city card skipped", exc_info=True)
     if not build.done() or build.exception() is not None:
         if build.done():
             _log.warning("myday after city change failed cid=%s", cid, exc_info=build.exception())
