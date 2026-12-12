@@ -51,6 +51,12 @@ async def handle(update, context, remove_reply_keyboard):
         await assistant.try_add_love_from_chat(bot, cid, text)
         return
 
+    # «Смени город на Alkmaar» — смена города, как в Настройках; ИИ не меняет настройки и не должен отвечать «Готово».
+    if assistant.detect_city_change(text) is not None:
+        store.pending_input.pop(cid, None)
+        await assistant.try_change_city_from_chat(bot, cid, text)
+        return
+
     # «Добавь в шкаф …» и «добавь … в холодильник» — тоже раньше словаря: иначе он принял бы их за новые слова.
     if assistant.detect_wardrobe_add(text) is not None:
         store.pending_input.pop(cid, None)
