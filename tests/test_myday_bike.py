@@ -26,7 +26,7 @@ def test_bike_window_today_counts_only_remaining_hours():
 def test_my_day_shows_bike_window_under_weather():
     text = myday_ui.day_summary("Сб, 12 декабря", "Alkmaar", weather_icon="☁️", weather_line="облачно, до +4°",
                                 bike="сухо 10:00–13:00, потом дождь").text
-    assert "🚲 Сухо 10:00–13:00, потом дождь" in text
+    assert text.endswith("🚲 Сухо 10:00–13:00, потом дождь.")
     assert text.index("до +4°") < text.index("🚲")
 
 

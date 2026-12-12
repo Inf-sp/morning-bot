@@ -385,8 +385,8 @@ def day_summary(
         _works_group(b, works_list)
         b.spacer()
 
-    if str(bike or "").strip():  # «🚲 Сухо 08:00–13:00, потом дождь» — оставшиеся часы сегодня, только дома
-        _emoji_line(b, "🚲", cap_sentence(str(bike).strip()))
+    if str(bike or "").strip():  # «🚲 Сухо 08:00–13:00, потом дождь.» — оставшиеся часы сегодня, только дома; фраза — с точкой
+        _emoji_line(b, "🚲", finish_dot(cap_sentence(str(bike).strip())))
     if power:  # «🔌 Дешевле всего 13:00–15:00 · 0,08 €/кВт·ч на бирже» — стирка и сушка, только Нидерланды
         price = f"{float(power['price']):.2f}".replace(".", ",").replace("-", "−")
         _emoji_line(b, "🔌", f"Дешевле всего {power['from']}–{power['to']} · {price} €/кВт·ч на бирже")
