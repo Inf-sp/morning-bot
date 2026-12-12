@@ -614,7 +614,9 @@ def test_learning_home_keeps_trainer_and_detective_as_wide_actions():
             "more": "Ik bel je terug zodra ik klaar ben.", "more_translation": "Я перезвоню тебе, как только закончу"},
         "stats": {"words": 120, "topics": 14}})
     assert _labels(message.reply_markup) == [
-        ["🎯 Запустить тренировку"], ["🕵️ Угадай слово"], ["📚 Грамматика"], ["🎚️ Настроить словарь", "#️⃣ Главная"]]
+        ["📚 Грамматика"], ["🕵️ Угадай слово"], ["🎚️ Настроить словарь", "#️⃣ Главная"]]
+    english = menu_ui.learning_menu({"has_material": True, "lang_code": "en", "live_language": {}})
+    assert _labels(english.reply_markup)[0] == ["🎯 Запустить тренировку"]  # справочника нет — тренировка здесь
     assert message.text.split("\n\n")[1:] == [
         "Zodra → Как только",
         "В придаточном предложении глагол стоит в конце: zodra ik thuis ben.",

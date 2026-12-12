@@ -29,7 +29,8 @@ def _per_row(labels):
 
 
 def home(chapters):
-    """«📚 Грамматика · Нидерландский»: главы кнопками по две в ряд; внизу курсивом — сколько глав и карточек."""
+    """«📚 Грамматика · Нидерландский»: сверху «Запустить тренировку» (тренировка новым сообщением, справочник
+    остаётся), ниже главы кнопками по две в ряд; внизу курсивом — сколько глав и карточек."""
     cards = sum(len(ch["items"]) for ch in chapters)
     b = MessageBuilder()
     b.title("📚 Грамматика · Нидерландский")
@@ -38,7 +39,8 @@ def home(chapters):
     b.italic(f"{len(chapters)} {ru_plural(len(chapters), 'глава', 'главы', 'глав')} · "
              f"{cards} {ru_plural(cards, 'карточка', 'карточки', 'карточек')}")
     buttons = [InlineKeyboardButton(ch["title"], callback_data=chapter_cb(ch["id"])) for ch in chapters]
-    return b.build_stripped(reply_markup=InlineKeyboardMarkup(_rows(buttons, 2) + [nav_row("m_learn")]))
+    train = [InlineKeyboardButton("🎯 Запустить тренировку", callback_data="a_train_nl")]
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup([train] + _rows(buttons, 2) + [nav_row("m_learn")]))
 
 
 def chapter(ch):
