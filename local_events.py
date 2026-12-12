@@ -143,6 +143,26 @@ def _short_place(text) -> str:
     return place.strip(" ,")
 
 
+_ABOUT_MAX = 160
+# Висящий хвост после обрезки: «… шатры с», «… и», «… для».
+_DANGLING_RE = re.compile(r"(?:[,;:]|\s+(?:\w{1,2}|для|без|под|над|при|про|или|что|как|from|with|and|the))$",
+                          re.IGNORECASE)
+
+
+def _clip_about(text, limit=_ABOUT_MAX) -> str:
+    """Описание не длиннее limit: по «, » или «; » в последних 40 знаках, иначе по пробелу; без висящего предлога
+    или союза в конце («… и шатры с» → «… и шатры»)."""
+    text = " ".join(str(text or "").split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    comma = max(cut.rfind(", "), cut.rfind("; "))
+    cut = cut[:comma] if comma >= limit - 40 else cut.rsplit(" ", 1)[0]
+    while _DANGLING_RE.search(cut):
+        cut = _DANGLING_RE.sub("", cut)
+    return cut.strip(" ,;:")
+
+
 def _page_place(value, text) -> str:
     """Место события — только если его название (до запятой) есть в тексте страницы; иначе "" (без выдумок)."""
     place = _short_place(value)
@@ -164,7 +184,7 @@ def _extract(city, rows, today, horizon=_HORIZON_DAYS, kinds=_CITY_KINDS):
         f"Найди в текстах ниже местные события в городе {city} между {today.isoformat()} и {end.isoformat()}: "
         f"{kinds} Бери ТОЛЬКО события, дата которых прямо написана в тексте; "
         "ничего не додумывай, без даты — не включай.\n"
-        "name — оригинальное название события; about — что это и чем интересно, по-русски, одно предложение до "
+        "name — оригинальное название события; about — что это за событие и чем интересно (не часы работы и не время открытия), по-русски, одно предложение до "
         "120 символов (только по тексту страницы, без выдуманных цен и времени); start и end — "
         "YYYY-MM-DD (однодневное — end = start); url — адрес страницы, где это написано; evidence — точная "
         f"цитата из текста этой страницы с датой (до 80 символов); {_PLACE_RULE}.\n"
@@ -190,7 +210,7 @@ def _extract(city, rows, today, horizon=_HORIZON_DAYS, kinds=_CITY_KINDS):
                 or finish < today or start > end or (finish - start).days > _MAX_SPAN_DAYS or name.casefold() in seen):
             continue
         seen.add(name.casefold())
-        about = " ".join(str(item.get("about") or "").split())[:160]
+        about = _clip_about(item.get("about"))
         event = {"name": name, "about": about if re.search(r"[а-яё]", about, re.I) else "",
                  "start": start.isoformat(), "end": finish.isoformat(), "url": url}
         place, hour = _page_place(item.get("place"), texts[url]), _page_time(item.get("time"), texts[url])
@@ -370,7 +390,7 @@ def _agenda_extract(city, rows, today, end) -> list:
         "праздники, ярмарки и маркеты, рождественские и зимние события (каток, ёлка, рождественский маркет), "
         "концерты, спектакли, выставки, фестивали, городские программы. Спорт не нужен. Бери ТОЛЬКО события, "
         "дата которых прямо написана в тексте; ничего не додумывай, без даты — не включай.\n"
-        "name — оригинальное название события; about — что это и чем интересно, по-русски, одно предложение до "
+        "name — оригинальное название события; about — что это за событие и чем интересно (не часы работы и не время открытия), по-русски, одно предложение до "
         "120 символов (обязательно; только по тексту страницы, без выдуманных цен и времени); start и end — YYYY-MM-DD "
         "(однодневное — end = start); url — адрес страницы, где это написано; evidence — точная цитата из текста "
         "этой страницы с датой (до 80 символов); " + _PLACE_RULE + "; section — season (Рождество, зима, Синтерклас, ярмарки сезона, каток), culture "
@@ -401,7 +421,7 @@ def _agenda_extract(city, rows, today, end) -> list:
                 or str(item.get("status") or "").strip().casefold() == "pending"):
             continue
         seen.add(name.casefold())
-        about = " ".join(str(item.get("about") or "").split())[:160]
+        about = _clip_about(item.get("about"))
         section = str(item.get("section") or "").strip().casefold()
         kind = str(item.get("kind") or "").strip().casefold()
         found.append({"name": name, "about": about if re.search(r"[а-яё]", about, re.I) else "",
@@ -546,11 +566,31 @@ def same_event(a, b, city="") -> bool:
     return common >= 2 and common >= 0.6 * min(len(first), len(second))
 
 
+def _named_in(event, other) -> bool:
+    """Название other встречается в описании event: «…Magisch Maastricht Vrijthof…» — это и есть «Magisch Maastricht»."""
+    name = _norm(other.get("name"))
+    return len(name) >= 4 and name in _norm(event.get("about"))
+
+
+def same_occasion(a, b, city="") -> bool:
+    """Одно событие из двух записей: похожие названия (`same_event`), или те же даты и то же место («Vrijthof»), или
+    те же даты и название одного — в описании другого («Maastricht Christmas Market» и «Magisch Maastricht»)."""
+    if same_event(a.get("name"), b.get("name"), city):
+        return True
+    if not a.get("start") or (a.get("start"), a.get("end")) != (b.get("start"), b.get("end")):
+        return False
+    place_a, place_b = (_norm(str(event.get("place") or "").split(",")[0]) for event in (a, b))
+    return bool(place_a and place_a == place_b) or _named_in(a, b) or _named_in(b, a)
+
+
 def _merge(kept, other) -> dict:
     """Дубль дополняет событие: пустые ссылка, время, место и описание — из него; из двух описаний — конкретное
-    (с цифрой: «Более 120 торговцев…»), а не общее."""
+    (с цифрой: «Более 120 торговцев…»), а не общее. Название — собственное: если имя дубля стоит в описании
+    оставшегося («…Magisch Maastricht Vrijthof…»), остаётся имя дубля, а не «Maastricht Christmas Market»."""
     merged = {**kept, **{key: other[key] for key in ("url", "time", "place", "about")
                          if other.get(key) and not kept.get(key)}}
+    if _named_in(kept, other):
+        merged["name"] = other["name"]
     if (other.get("about") and kept.get("about") and re.search(r"\d", other["about"])
             and not re.search(r"\d", kept["about"])):
         merged["about"] = other["about"]
@@ -559,7 +599,7 @@ def _merge(kept, other) -> dict:
 
 def _occasions(cid, fetch) -> list:
     """События города (Pride, фестивали, праздники) и праздничные события афиши поездки, без повторов — и под
-    другим названием (`same_event`): остаётся первое, дубль дополняет его деталями (`_merge`)."""
+    другим названием (`same_occasion`): остаётся первое, дубль дополняет его деталями (`_merge`)."""
     found = []
     city = _place(cid)[0]
     afisha = [event for event in trip_afisha(cid, fetch) if _FESTIVE_RE.search(str(event.get("name") or ""))]
@@ -568,7 +608,7 @@ def _occasions(cid, fetch) -> list:
         if not name:
             continue
         index = next((i for i, seen in enumerate(found) if name.casefold() == str(seen["name"]).casefold()
-                      or same_event(name, seen["name"], city)), None)
+                      or same_occasion(event, seen, city)), None)
         if index is None:
             found.append(event)
         else:
@@ -580,8 +620,8 @@ def today_events(cid, day) -> list:
     """События города, идущие в этот день, — одно на событие, без сети: [{name, url, start, end, time, place,
     about}]; место — без индекса (`_short_place`, и для старого кэша)."""
     iso = day.isoformat()
-    return [{key: event.get(key) or "" for key in ("name", "url", "start", "end", "time", "about")}
-            | {"place": _short_place(event.get("place"))}
+    return [{key: event.get(key) or "" for key in ("name", "url", "start", "end", "time")}
+            | {"place": _short_place(event.get("place")), "about": _clip_about(event.get("about"))}
             for event in _occasions(cid, False) if event["start"] <= iso <= event["end"]]
 
 
