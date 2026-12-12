@@ -95,7 +95,8 @@ def wear_window(wdata, now, *, sunny=False):
         "tags": tags,
         # Точные поля окна для правил и строки-причины.
         "window": (start.hour, end.hour), "feels_min": round(feels_min), "feels_max": round(feels_max),
-        "rain_from": rain_hours[0] if rain_hours else None, "gust_max": round(gust_max),
+        "rain_from": rain_hours[0] if rain_hours else None, "rain_to": rain_hours[-1] if rain_hours else None,
+        "gust_max": round(gust_max),
         "comfort": comfort,
         "layering": feels_max - feels_min >= LAYERING_SPREAD and feels_min < LAYERING_COLD_BELOW,
     }
