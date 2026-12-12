@@ -21,6 +21,7 @@ _log = logging.getLogger(__name__)
 
 _TTL = 7 * 86400
 _HORIZON_DAYS = 14
+_MAX_SPAN_DAYS = 62  # рождественская ярмарка и каток идут 4–6 недель; дольше — «весь сезон», не событие
 _TRIP_HORIZON_DAYS = 30  # в отпуске — на время поездки, но не дальше месяца
 _MAX_EVENTS = 8
 _PAGE_CHARS = 1500
@@ -59,7 +60,7 @@ _CITY_WORDS = "festivals local events pride parade city celebration"
 # Отдельный запрос о праздниках самого города (Alkmaars Ontzet, Leidens Ontzet, день города): общий запрос о
 # фестивалях их часто не находит.
 _HOLIDAY_WORDS = "city holiday traditional annual celebration day"
-_EVENTS_VERSION = 3  # 3 — место с адресом, время и описание одним предложением; 2 — с запросом о праздниках города
+_EVENTS_VERSION = 4  # 4 — Google Events, ярмарки до 2 месяцев, месяцы DE/FR; 3 — место с адресом, время и описание одним предложением; 2 — с запросом о праздниках города
 _CITY_KINDS = ("Pride, городские фестивали, ярмарки, городские и местные праздники, карнавалы. Концерты отдельных "
                "артистов, спорт и выставки не нужны.")
 # Афиша поездки: что можно посмотреть в городе за время отпуска — шире, чем городские праздники «Моего дня».
@@ -67,17 +68,28 @@ _AFISHA_WORDS = "what's on events concerts festivals exhibitions shows"
 _AFISHA_KINDS = "концерты, фестивали, выставки, спектакли и шоу, ярмарки и маркеты, городские праздники. Спорт не нужен."
 
 
+def _season_words(today) -> str:
+    """С 15 ноября по 6 января главное в городе — рождественская ярмарка: она — в запросе о событиях."""
+    return "Christmas market" if (today.month, today.day) >= (11, 15) or (today.month, today.day) <= (1, 6) else ""
+
+
 def _search(city, country, today, horizon=_HORIZON_DAYS, words=_CITY_WORDS):
     months = sorted({today.strftime("%B %Y"), (today + timedelta(days=horizon)).strftime("%B %Y")})
+    if words == _CITY_WORDS and _season_words(today):
+        words = f"{words} {_season_words(today)}"
     query = f"{city} {country} {words} {' '.join(months)}"
     return research.web_search(query, max_results=6, scenario="local_events", allow_tavily=True,
                                search_priority="tavily")
 
 
-_MONTHS = (("january", "jan", "januari"), ("february", "feb", "februari"), ("march", "mar", "maart", "mrt"),
-           ("april", "apr"), ("may", "mei"), ("june", "jun", "juni"), ("july", "jul", "juli"),
-           ("august", "aug", "augustus"), ("september", "sep", "sept"), ("october", "oct", "oktober", "okt"),
-           ("november", "nov"), ("december", "dec"))
+# Месяцы на английском, нидерландском, немецком и французском: афиши городов поездки пишут на своём языке.
+_MONTHS = (("january", "jan", "januari", "januar", "janvier"), ("february", "feb", "februari", "februar", "février",
+                                                                 "fevrier"),
+           ("march", "mar", "maart", "mrt", "märz", "maerz", "mär", "mars"), ("april", "apr", "avril"),
+           ("may", "mei", "mai"), ("june", "jun", "juni", "juin"), ("july", "jul", "juli", "juillet"),
+           ("august", "aug", "augustus", "août", "aout"), ("september", "sep", "sept", "septembre"),
+           ("october", "oct", "oktober", "okt", "octobre"), ("november", "nov", "novembre"),
+           ("december", "dec", "dezember", "dez", "décembre", "decembre"))
 _SNIPPET_BEFORE, _SNIPPET_AFTER, _SNIPPETS_MAX = 150, 350, 4
 
 
@@ -161,7 +173,7 @@ def _extract(city, rows, today, horizon=_HORIZON_DAYS, kinds=_CITY_KINDS):
         # Дата подтверждена, только если цитата с ней действительно есть на указанной странице.
         if (not name or not start or not finish or finish < start or url not in texts
                 or not evidence or evidence not in texts[url] or not re.search(r"\d", evidence)
-                or finish < today or start > end or (finish - start).days > 31 or name.casefold() in seen):
+                or finish < today or start > end or (finish - start).days > _MAX_SPAN_DAYS or name.casefold() in seen):
             continue
         seen.add(name.casefold())
         about = " ".join(str(item.get("about") or "").split())[:160]
@@ -212,7 +224,8 @@ def events(cid, fetch=True, force=False) -> list:
     try:
         horizon = _horizon(cid)
         rows = [*(_search(city, country, today, horizon) or []),
-                *(_search(city, country, today, horizon, words=_HOLIDAY_WORDS) or [])]
+                *(_search(city, country, today, horizon, words=_HOLIDAY_WORDS) or []),
+                *(research.serpapi_events(f"events in {city} {country}") or [])]  # афиша Google: ярмарки, рынки
         found = _with_details(_extract(city, rows, today, horizon))
     except Exception:
         _log.warning("local events: search failed city=%s", city, exc_info=True)
@@ -300,7 +313,7 @@ def trip_afisha(cid, fetch=True, home=False) -> list:
 # события, концерты и культура. Каждое событие — с разделом, отметкой «бесплатно» и статусом: заявка на разрешение
 # и «ждёт подтверждения» не показываются как подтверждённые.
 _AGENDA_TTL = 3 * 86400
-_AGENDA_VERSION = 4  # 4 — место с адресом и время из JSON-LD страницы события; 3 3 — время начала (time), если оно написано на странице; 2 — вид события (фестиваль, выставка…) и картинка страницы для «Событий»
+_AGENDA_VERSION = 5  # 5 — события до 2 месяцев, месяцы DE/FR; 4 — место с адресом и время из JSON-LD страницы события; 3 3 — время начала (time), если оно написано на странице; 2 — вид события (фестиваль, выставка…) и картинка страницы для «Событий»
 _AGENDA_MAX = 20
 _AGENDA_SECTIONS = ("season", "culture", "other")
 _AGENDA_SEARCHES = (
@@ -366,7 +379,7 @@ def _agenda_extract(city, rows, today, end) -> list:
         url, evidence = str(item.get("url") or ""), _norm(item.get("evidence"))
         if (not name or not start or not finish or finish < start or url not in texts
                 or not evidence or evidence not in texts[url] or not re.search(r"\d", evidence)
-                or finish < today or start > end or (finish - start).days > 45 or name.casefold() in seen
+                or finish < today or start > end or (finish - start).days > _MAX_SPAN_DAYS or name.casefold() in seen
                 or str(item.get("status") or "").strip().casefold() == "pending"):
             continue
         seen.add(name.casefold())
@@ -522,9 +535,14 @@ def _occasions(cid, fetch) -> list:
 
 
 def today_lines(cid, day) -> list:
-    """«Сегодня: Amsterdam Pride — прайд-фестиваль на каналах» — события, идущие в этот день; без сети."""
+    """«Сегодня: Amsterdam Pride · 12:00 · Prinsengracht — прайд-фестиваль на каналах» — события, идущие в этот день,
+    с временем и местом, если они есть; без сети."""
     iso = day.isoformat()
-    return [f"Сегодня: {_label(event)}" for event in _occasions(cid, False)
-            if event["start"] <= iso <= event["end"]]
+    lines = []
+    for event in _occasions(cid, False):
+        if event["start"] <= iso <= event["end"]:
+            head = " · ".join(part for part in (event["name"], event.get("time"), event.get("place")) if part)
+            lines.append(f"Сегодня: {head}" + (f" — {event['about']}" if event.get("about") else ""))
+    return lines
 
 

@@ -130,3 +130,79 @@ def test_same_event_under_two_names_is_one_occasion(monkeypatch):
         {"name": dutch + " fair", "about": "зимняя ярмарка", "start": "2026-11-27", "end": "2026-12-27"}])
     from datetime import date
     assert local_events.today_lines("42", date(2026, 12, 11)) == [f"Сегодня: {english} — рождественский рынок"]
+
+
+def test_christmas_market_lasting_five_weeks_is_kept_and_german_dates_are_read(monkeypatch):
+    today = date(2026, 12, 12)
+    page = {"url": "https://aachen.example/weihnachtsmarkt", "title": "Aachener Weihnachtsmarkt",
+            "content": "Der Aachener Weihnachtsmarkt findet vom 20. November bis 23. Dezember 2026 rund um den Dom statt."}
+    pattern = local_events._date_pattern(today, date(2026, 12, 26))
+    assert local_events._focus(page["content"], pattern)  # «Dezember» — немецкая страница доходит до AI
+    _ai(monkeypatch, [
+        {"name": "Aachener Weihnachtsmarkt", "about": "рождественская ярмарка у собора", "start": "2026-11-20",
+         "end": "2026-12-23", "url": page["url"], "evidence": "vom 20. November bis 23. Dezember 2026"},
+        {"name": "Winterzeit", "start": "2026-10-01", "end": "2026-12-31", "url": page["url"],
+         "evidence": "vom 20. November bis 23. Dezember 2026"},  # три месяца — сезон, не событие
+    ])
+    found = local_events._extract("Aachen", [page], today)
+    assert [event["name"] for event in found] == ["Aachener Weihnachtsmarkt"]  # 33 дня — не отбрасывается
+
+
+def test_december_search_asks_for_christmas_market():
+    assert local_events._season_words(date(2026, 12, 12)) == "Christmas market"
+    assert local_events._season_words(date(2027, 1, 5)) == "Christmas market"
+    assert local_events._season_words(date(2026, 6, 12)) == ""
+
+
+def test_google_events_rows_join_the_weekly_search(monkeypatch):
+    import research
+
+    class Response:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return {"events_results": [{
+                "title": "Aachener Weihnachtsmarkt", "link": "https://g.example/market",
+                "date": {"when": "Fri, Nov 20 – Wed, Dec 23"}, "address": ["Katschhof", "Aachen, Germany"],
+                "venue": {"name": "Katschhof"}, "description": "Christmas market around the cathedral"}]}
+
+    monkeypatch.setattr(research.config, "SERP_API_KEY", "key")
+    monkeypatch.setattr(research.api_usage, "has_budget", lambda _name: True)
+    monkeypatch.setattr(research.api_usage, "record_request", lambda *_a, **_k: None)
+    monkeypatch.setattr(research.requests, "get", lambda *_a, **_k: Response())
+    rows = research.serpapi_events("events in Aachen Germany")
+    assert rows == [{"title": "Aachener Weihnachtsmarkt", "url": "https://g.example/market",
+                     "content": "Fri, Nov 20 – Wed, Dec 23 · Katschhof, Aachen, Germany · "
+                                "Christmas market around the cathedral"}]
+    monkeypatch.setattr(research.config, "SERP_API_KEY", "")
+    assert research.serpapi_events("events in Aachen Germany") == []
+
+    seen, saved = [], {}
+    monkeypatch.setattr(local_events, "_place", lambda _cid: ("Aachen", "DE", "aachen|DE"))
+    monkeypatch.setattr(local_events.store, "_load", lambda _key: saved)
+    monkeypatch.setattr(local_events.store, "get_settings", lambda _cid: {"country": "Germany"})
+    monkeypatch.setattr(local_events.store, "mutate_kv", lambda _key, fn: saved.update(fn(saved)[0]))
+    monkeypatch.setattr(local_events, "_horizon", lambda _cid: 14)
+    monkeypatch.setattr(local_events, "_search", lambda *_a, **_k: [PAGE])
+    monkeypatch.setattr(local_events.research, "serpapi_events", lambda _query: rows)
+    monkeypatch.setattr(local_events, "_extract", lambda _city, found_rows, *_a: seen.extend(found_rows) or [])
+    local_events.events("42")
+    assert rows[0] in seen and PAGE in seen  # AI получает и веб-поиск, и афишу Google
+
+
+def test_my_day_city_event_has_time_and_place(monkeypatch):
+    from ui import myday as myday_ui
+    from ui import leisure as leisure_ui
+    event = {"name": "Magical Maastricht", "about": "рождественский рынок", "start": "2026-11-27",
+             "end": "2026-12-27", "url": PAGE["url"], "time": "11:00", "place": "Vrijthof, Vrijthof 1"}
+    monkeypatch.setattr(local_events, "events", lambda _cid, fetch=True: [event])
+    monkeypatch.setattr(local_events, "trip_afisha", lambda _cid, fetch=True: [])
+    monkeypatch.setattr(local_events, "_place", lambda _cid: ("Maastricht", "NL", "maastricht|NL"))
+    lines = local_events.today_lines("42", date(2026, 12, 12))
+    assert lines == ["Сегодня: Magical Maastricht · 11:00 · Vrijthof, Vrijthof 1 — рождественский рынок"]
+    text = myday_ui.day_summary("Сб, 12 декабря", "Maastricht", holidays=lines).text
+    assert "🎉 Magical Maastricht · 11:00 · Vrijthof, Vrijthof 1 — рождественский рынок" in text
+    card = {"kind": "city", "name": "SideQuest", "date": "2026-12-12", "end": "2026-12-12", "time": "19:00",
+            "place": "Grote Kerk"}
+    assert leisure_ui._event_meta(card)[2][:3] == ["12 декабря", "19:00", "Grote Kerk"]

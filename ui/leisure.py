@@ -1065,7 +1065,8 @@ def _event_meta(card) -> tuple:
         return emoji, label, [_event_date_label(card.get("date")), *card.get("meta", ())]
     date = (_concert_date_label(card.get("date")) if card["kind"] == "concert"
             else _event_span(card.get("date"), card.get("end")))
-    return emoji, label, [date, card.get("place") or "", "бесплатно" if card.get("free") else "",
+    hour = card.get("time") or "" if card["kind"] != "concert" else ""  # «19:00» — у события города
+    return emoji, label, [date, hour, card.get("place") or "", "бесплатно" if card.get("free") else "",
                           "твой артист" if card.get("mine") else ""]
 
 
