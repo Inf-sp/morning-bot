@@ -22,7 +22,7 @@ def dict_overview(nl_total, en_total):
 def dict_deleted(removed=None):
     """Короткий результат удаления именно из словаря."""
     b = MessageBuilder()
-    b.section("✅ Удалено")
+    b.section("✅ Удалено из словаря")
     entry = removed if isinstance(removed, dict) else {"term": str(removed or "")}
     term = display_term(entry.get("term") or "", entry.get("article") or "")
     if term:
