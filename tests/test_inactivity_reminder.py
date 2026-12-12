@@ -233,13 +233,11 @@ def _patch_mutate_kv(monkeypatch, store):
 
 
 def test_welcome_names_the_city_country_and_flag(monkeypatch):
-    import countries
     import menu
     monkeypatch.setattr(menu.store, "get_profile", lambda _cid: {"name": "Дмитрий"})
     monkeypatch.setattr(menu.store, "get_settings", lambda _cid: {"city": "Alkmaar", "cc": "NL"})
-    monkeypatch.setattr(countries, "name_ru", lambda cc: {"NL": "Нидерланды"}.get(cc, ""))
     text = menu.welcome_for("42").text
-    assert text.startswith("👋🏻🇳🇱 Привет, Дмитрий! Я DM — твой помощник на каждый день в Alkmaar, Нидерланды.\n\n")
+    assert text.startswith("👋🏻🇳🇱 Привет, Дмитрий! Я DM — твой помощник на каждый день в Alkmaar, NL.\n\n")
     assert text.rstrip().endswith("Выбери раздел в меню или просто напиши мне 💬")
     monkeypatch.setattr(menu.store, "get_settings", lambda _cid: {})
     assert menu.welcome_for("42").text.startswith("👋🏻 Привет, Дмитрий! Я DM — твой помощник на каждый день.\n")

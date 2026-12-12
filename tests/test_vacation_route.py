@@ -73,7 +73,7 @@ def test_vacation_route_starts_in_the_first_city_and_moves_on_the_moving_day(mon
     assert places["now"]["city"] == "Кейптаун" and trip["cc"] == "ZA" and trip["until"] == back.isoformat()
     assert [leg["city"] for leg in trip["legs"]] == ["Кейптаун", "Виндхук"]
     assert any("Кейптаун → Виндхук" in message["text"] for message in bot.sent)  # «✈️ Хорошего отпуска · …»
-    assert "Кейптаун → Виндхук, ЮАР и Намибия" in settings._trip_place_line("42", places["now"])
+    assert "Кейптаун → Виндхук, ZA, NA" in settings._trip_place_line("42", places["now"])  # город и страна кодом
     assert vacation.countries_label(vacation.trip_countries("42")) == "ЮАР и Намибия"
 
     assert vacation.city_until("42") == moving  # афиша Кейптауна — до переезда, а не до конца отпуска
