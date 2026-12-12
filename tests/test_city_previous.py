@@ -41,7 +41,7 @@ def test_city_input_offers_return_and_button_switches_back(monkeypatch):
             sent.append(kwargs)
     asyncio.run(settings.send_city_input(Bot(), "42"))
     button = sent[0]["reply_markup"].inline_keyboard[0][0]
-    assert (button.text, button.callback_data) == ("Вернуть Alkmaar 🇳🇱", "set_city_prev")
+    assert (button.text, button.callback_data) == ("Alkmaar, NL 🇳🇱", "set_city_r_0")
     assert store.pending_input.get("42") == "setcity"
 
     async def save(bot, cid, city, *args):
@@ -162,3 +162,37 @@ def test_slow_build_leaves_my_day_button(monkeypatch):
     monkeypatch.setattr(myday, "send_plany", send_plany)
     asyncio.run(weather_location._day_after_city(_day_bot(markups, []), "42", 77, "m_settings", "Maastricht"))
     assert markups[-1] == [["m_myday"], ["m_settings", "m_menu"]] and plany == []
+
+
+def test_last_three_cities_are_buttons_newest_first(monkeypatch):
+    data = _settings_store(monkeypatch)
+    for lat, city in enumerate(("Alkmaar", "Maastricht", "Aachen", "Utrecht", "Alkmaar", "Leiden")):
+        store.set_settings("42", lat, 4.7, city, "", "NL" if city != "Aachen" else "DE", remember_previous=True)
+    assert [place["city"] for place in data["42"]["recent"]] == ["Alkmaar", "Utrecht", "Aachen"]  # без повторов
+    assert data["42"]["prev"]["city"] == "Alkmaar"
+    store.set_settings("42", -33.9, 18.4, "Cape Town", "", "ZA")  # переезд отпуска недавние не трогает
+    assert [place["city"] for place in data["42"]["recent"]] == ["Alkmaar", "Utrecht", "Aachen"]
+    sent, saved = [], []
+
+    class Bot:
+        async def send_message(self, **kwargs):
+            sent.append(kwargs)
+    asyncio.run(settings.send_city_input(Bot(), "42"))
+    rows = [[(b.text, b.callback_data) for b in row] for row in sent[0]["reply_markup"].inline_keyboard]
+    assert rows == [[("Alkmaar, NL 🇳🇱", "set_city_r_0")], [("Utrecht, NL 🇳🇱", "set_city_r_1")],
+                    [("Aachen, DE 🇩🇪", "set_city_r_2")], [("⬅️ Назад", "m_settings"), ("#️⃣ Главная", "m_menu")]]
+
+    async def save(bot, cid, city, *args):
+        saved.append(city["name"])
+        return True
+    monkeypatch.setattr(weather_location, "_save_city", save)
+    asyncio.run(settings.handle_callback(Bot(), "42", "set_city_r_2"))
+    asyncio.run(settings.handle_callback(Bot(), "42", "set_city_prev"))  # старая кнопка — последний город
+    assert saved == ["Aachen", "Alkmaar"]
+
+
+def test_old_profile_with_prev_only_still_offers_it(monkeypatch):
+    data = _settings_store(monkeypatch)
+    data["42"] = {"city": "Leiden", "lat": 1, "lon": 2,
+                  "prev": {"city": "Alkmaar", "lat": 52.6, "lon": 4.7, "country": "", "cc": "NL"}}
+    assert [place["city"] for place in weather_location.recent_cities("42")] == ["Alkmaar"]

@@ -237,21 +237,29 @@ async def pick_city(bot, cid, index, q=None):
     await _save_city(bot, cid, options[index], True, True)
 
 
+def recent_cities(cid) -> list:
+    """Последние города до текущего (store.set_settings → «recent», у старых записей — «prev»), самый свежий
+    первым; нет — []."""
+    data = store.get_settings(cid)
+    places = data.get("recent") or ([data["prev"]] if isinstance(data.get("prev"), dict) else [])
+    return [place for place in places if isinstance(place, dict) and place.get("city") and place.get("lat") is not None]
+
+
 def previous_city(cid) -> dict:
-    """Город до последней смены (store.set_settings → «prev»); нет — {}."""
-    prev = store.get_settings(cid).get("prev")
-    return prev if isinstance(prev, dict) and prev.get("city") and prev.get("lat") is not None else {}
+    """Город до последней смены; нет — {}."""
+    return next(iter(recent_cities(cid)), {})
 
 
-async def return_previous(bot, cid):
-    """«Вернуть Alkmaar» на экране смены города: прежний город снова текущий (а текущий — прежним), как обычная смена.
-    Прежнего нет (старая кнопка) — снова просим написать город."""
+async def return_previous(bot, cid, index=0):
+    """Кнопка «Alkmaar, NL 🇳🇱» на экране смены города: этот город снова текущий (а текущий — первым в недавних), как
+    обычная смена. Города нет (старая кнопка) — снова просим написать город."""
     store.pending_input.pop(str(cid), None)
-    prev = previous_city(cid)
-    if not prev:
+    places = recent_cities(cid)
+    if not 0 <= index < len(places):
         store.pending_input[str(cid)] = "setcity"
         await bot.send_message(chat_id=cid, text="📍 Напиши название города ещё раз — переключу на него.")
         return False
+    prev = places[index]
     import vacation
     vacation.forget(cid)  # обычная смена города заканчивает отпуск
     return await _save_city(bot, cid, {

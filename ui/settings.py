@@ -88,12 +88,12 @@ def cuisines():
     return b.build_stripped()
 
 
-def city_input(previous: str = "", back: str = "m_settings"):
-    """«📍 Напиши город — переключу.»; был другой город — кнопка «Вернуть Alkmaar 🇳🇱» (set_city_prev); ниже
-    «Назад | Главная» — назад к экрану, откуда пришёл («Настроить день» или «Настройки»)."""
+def city_input(recent=(), back: str = "m_settings"):
+    """«📍 Напиши город — переключу.»; ниже — последние города кнопками «Alkmaar, NL 🇳🇱» (set_city_r_<n>, самый
+    свежий первым) и «Назад | Главная» — назад к экрану, откуда пришёл («Настроить день» или «Настройки»)."""
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
     from .navigation import nav_row
-    rows = [[InlineKeyboardButton(f"Вернуть {previous}", callback_data="set_city_prev")]] if previous else []
+    rows = [[InlineKeyboardButton(label, callback_data=f"set_city_r_{index}")] for index, label in enumerate(recent)]
     return MessageSpec(text="📍 Напиши город — переключу.", reply_markup=InlineKeyboardMarkup([*rows, nav_row(back)]))
 
 
