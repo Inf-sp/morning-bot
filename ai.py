@@ -162,7 +162,7 @@ _ROUTE_PROVIDER_BASE = {
 }
 
 # ---------- AI traffic log ----------
-LOCAL_FALLBACK_TEXT = "Сейчас не удалось подготовить ответ. Попробуй ещё раз чуть позже."
+LOCAL_FALLBACK_TEXT = "Не получилось подготовить ответ. Попробуй ещё раз через минуту."
 
 PrivacyLevel = Literal["public", "personal", "sensitive"]
 ResponseMode = Literal["plain_text", "json", "structured", "tool_call"]
@@ -1515,11 +1515,11 @@ def _friendly(errs):
     joined = "; ".join(errs)
     _log.warning("LLM chain failed: %s", secure.redact(joined))
     if "deadline" in joined.lower():
-        return "⏳ Не успел подготовить ответ вовремя. Попробуй ещё раз."
+        return "⏳ Не успел ответить вовремя. Попробуй ещё раз."
     # Только явные признаки лимита: «rate» есть и в адресе Gemini …:generateContent.
     if "429" in joined or "Too Many Requests" in joined or "rate_limit" in joined or "rate limit" in joined.lower():
-        return "⏳ ИИ временно перегружен — подожди минуту и попробуй снова."
-    return "⚠️ ИИ временно недоступен — попробуй снова через пару минут."
+        return "⏳ Сейчас много запросов. Попробуй ещё раз через минуту."
+    return "⏳ Сейчас не могу ответить. Попробуй ещё раз через пару минут."
 
 
 def _reserve_gemini_for_action() -> bool:

@@ -68,7 +68,7 @@ def test_trainer_buttons_of_another_task_say_it_is_stale(monkeypatch, notices):
                  trainer.reset_tokens(None, "53", task_id="old"),
                  trainer.next_exercise(None, "53", task_id="old")):
         asyncio.run(call)
-    assert notices == ["Задание устарело, подбери новое."] * 6
+    assert notices == ["Задание устарело. Подбери новое."] * 6
 
 
 def test_old_starter_word_set_does_not_change_the_new_one(monkeypatch, notices):

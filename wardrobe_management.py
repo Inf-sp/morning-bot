@@ -119,7 +119,7 @@ async def _add_item(bot, cid, text, *, return_to_home=False):
     except Exception as e:
         await verify.safe_error(bot, cid, e, back="m_wardrobe"); return
     if not items:
-        await bot.send_message(chat_id=cid, text="Не удалось распознать вещь. Опиши её одним сообщением.", reply_markup=_wardrobe._back_kb())
+        await bot.send_message(chat_id=cid, text="Не получилось распознать вещь. Опиши её одним сообщением.", reply_markup=_wardrobe._back_kb())
         return
     if not any(is_clothing(item) for item in items):
         await bot.send_message(chat_id=cid, text=_ONLY_CLOTHING, reply_markup=_wardrobe._back_kb())
@@ -167,7 +167,7 @@ JSON: {{"items":[{{"zone":"","subcategory":"","name":"","brand":"","color":"","c
         return
     if not items:
         store.pending_input[str(cid)] = "wardrobe_add"
-        await bot.send_message(chat_id=cid, text="Не удалось уверенно распознать вещь. Опиши её одним сообщением.", reply_markup=_wardrobe._back_kb())
+        await bot.send_message(chat_id=cid, text="Не получилось уверенно распознать вещь. Опиши её одним сообщением.", reply_markup=_wardrobe._back_kb())
         return
     clothes = [item for item in items if is_clothing(item)]
     if not clothes:
@@ -351,7 +351,7 @@ async def edit_item_text(bot, cid, text):
     if not parsed or not _replace_item(cid, item_id, parsed[0]):
         await bot.send_message(
             chat_id=cid,
-            text="Не удалось изменить вещь. Открой карточку и попробуй ещё раз.",
+            text="Не получилось изменить вещь. Открой карточку и попробуй ещё раз.",
             reply_markup=_wardrobe._back_kb(),
         )
         return
@@ -366,7 +366,7 @@ async def edit_add_preview(bot, cid, text):
         await verify.safe_error(bot, cid, e, back="m_wardrobe"); return
     if not parsed:
         await bot.send_message(
-            chat_id=cid, text="Не удалось распознать исправление.",
+            chat_id=cid, text="Не получилось распознать исправление.",
             reply_markup=_wardrobe._back_kb())
         return
     saved = store.add_wardrobe_items(cid, parsed)

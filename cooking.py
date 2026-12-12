@@ -229,7 +229,7 @@ async def enter_meal(bot, cid, meal, ingredients=None, status=None, cuisine=""):
             await verify.safe_error(bot, cid, e, back="m_food"); return
         if not items:
             await status.replace(
-                "Не получилось придумать рецепты, попробуй ещё раз.",
+                "Не получилось придумать рецепты. Попробуй ещё раз.",
                 reply_markup=back_menu_keyboard("m_food"))
             return
     previous = store.last_recipe.get(str(cid)) or {}
@@ -237,11 +237,11 @@ async def enter_meal(bot, cid, meal, ingredients=None, status=None, cuisine=""):
     if d is None:
         if status is not None:
             await status.replace(
-                "Не получилось придумать рецепты, попробуй ещё раз.",
+                "Не получилось придумать рецепты. Попробуй ещё раз.",
                 reply_markup=back_menu_keyboard("m_food"))
         else:
             await bot.send_message(
-                chat_id=cid, text="Не получилось придумать рецепты, попробуй ещё раз.",
+                chat_id=cid, text="Не получилось придумать рецепты. Попробуй ещё раз.",
                 reply_markup=back_menu_keyboard("m_food"))
         return
     await _send_queue_card(bot, cid, meal, d, status=status)
@@ -291,13 +291,13 @@ async def show_next_recipe(bot, cid, status=None):
             await verify.safe_error(bot, cid, e, back="m_food"); return
         if not items:
             await status.replace(
-                "Не получилось придумать рецепты, попробуй ещё раз.",
+                "Не получилось придумать рецепты. Попробуй ещё раз.",
                 reply_markup=back_menu_keyboard("m_food"))
             return
         d = _next_presentable_queue_recipe(cid, meal, avoid_names=[prev.get("name")])
         if d is None:
             await status.replace(
-                "Не получилось придумать рецепты, попробуй ещё раз.",
+                "Не получилось придумать рецепты. Попробуй ещё раз.",
                 reply_markup=back_menu_keyboard("m_food"))
             return
     await _send_queue_card(bot, cid, meal, d, status=status)

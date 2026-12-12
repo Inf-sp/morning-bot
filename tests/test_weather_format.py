@@ -188,7 +188,7 @@ def test_weather_adapter_keeps_sunset_from_current_conditions():
 def test_city_change_confirmation_includes_country_flag():
     message = weather_ui.city_changed("Лилль", "FR", "fr")
 
-    assert message.text == "✅ Готово. Город переключён на Лилль, FR 🇫🇷."
+    assert message.text == "✅ Город изменён на Лилль, FR 🇫🇷"
 
 
 def test_week_forecast_header_shows_country_and_flag():
@@ -689,3 +689,10 @@ def test_full_forecast_header_one_line_and_emoji_led_lines():
                         "☁️ Вечером +6° · ветер 1 м/с\n☁️ Ночью +5° · ветер 0–1 м/с\n\n"
                         "Завтра будет прохладно, тёплый слой пригодится.")
     assert weather._daylight_line("08:34", "") == "Восход 08:34" and weather._daylight_line("", "") == ""
+
+
+def test_city_confirmation_is_one_house_style_line():
+    from ui import weather as weather_ui
+    assert weather_ui.city_changed("Alkmaar", "NL", "nl").text == "✅ Город изменён на Alkmaar, NL 🇳🇱"
+    assert not hasattr(weather_ui, "location_changed")  # геолокация — тем же подтверждением
+    assert weather_ui.city_not_found("Alkmar").text == "Не нашёл город «Alkmar». Проверь написание и напиши название ещё раз."

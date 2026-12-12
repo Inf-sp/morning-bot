@@ -123,7 +123,7 @@ async def safe_error(bot, cid, exc, *, skill=None, back="m_menu"):
     if marks is not None:
         marks.append(type(exc).__name__)
     msg = str(exc)
-    expected_ai_outage = msg == "Сейчас не удалось подготовить ответ. Попробуй ещё раз чуть позже."
+    expected_ai_outage = msg == "Не получилось подготовить ответ. Попробуй ещё раз через минуту."  # ai.LOCAL_FALLBACK_TEXT
     if not expected_ai_outage:
         # exc_info=exc: traceback именно этой ошибки, даже вне блока except.
         _log.error("[error] %r", exc, exc_info=exc)
@@ -144,7 +144,7 @@ async def safe_error(bot, cid, exc, *, skill=None, back="m_menu"):
     elif skill is not None and getattr(skill, "fallback", ""):
         out = skill.fallback
     else:
-        out = "⚠️ Что-то пошло не так. Попробуй ещё раз через минуту."
+        out = "Не получилось. Попробуй ещё раз через минуту."
     try:
         from ui.navigation import back_menu_keyboard
         await bot.send_message(

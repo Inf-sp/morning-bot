@@ -890,7 +890,7 @@ async def handle(update, context, remove_reply_keyboard):
             _log.info("_inline_status: done data=%s cid=%s", data, cid)
 
     if not access.is_allowed(cid):
-        await bot.send_message(chat_id=cid, text="❌ Бот приватный. Попроси владельца прислать инвайт.")
+        await bot.send_message(chat_id=cid, text="🔒 Бот приватный. Попроси владельца прислать инвайт.")
         return
     if data in ("m_learn", "m_menu"):
         trainer.cancel(cid)

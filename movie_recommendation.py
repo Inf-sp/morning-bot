@@ -402,7 +402,7 @@ async def send_nothing_found(bot, cid, kind="movie"):
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("📝 Выбрать предпочтения", callback_data="movie_prefs")],
                                    nav_row("m_leisure")])
     else:
-        text, kb = "Не удалось подобрать. Попробуй ещё раз.", leisure_movies._movie_home_only_kb()
+        text, kb = "Не получилось подобрать. Попробуй ещё раз.", leisure_movies._movie_home_only_kb()
     await bot.send_message(chat_id=cid, text=text, reply_markup=kb)
 
 
@@ -489,5 +489,5 @@ async def movie_love(bot, cid, ref, q=None, kind="movie"):
     if movie_title_for_lookup(title).casefold() not in existing:
         store.add_to_list(config.FAVORITE_MOVIES_KEY, cid, title)
     import ack
-    await ack.notice(bot, cid, f"«{title}» — в фильмотеке.")  # видно только нажавшему, исчезает само
+    await ack.notice(bot, cid, f"✅ «{title}» — в фильмотеке")  # видно только нажавшему, исчезает само
     await _advance_movie(bot, cid, kind)

@@ -183,7 +183,7 @@ def test_expected_ai_outage_does_not_create_a_second_app_error(monkeypatch):
     monkeypatch.setattr(tracking, "log_error", lambda *args, **kwargs: logged.append((args, kwargs)))
 
     asyncio.run(verify.safe_error(
-        Bot(), "42", Exception("Сейчас не удалось подготовить ответ. Попробуй ещё раз чуть позже."),
+        Bot(), "42", Exception("Не получилось подготовить ответ. Попробуй ещё раз через минуту."),
     ))
 
     assert logged == []

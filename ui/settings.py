@@ -185,7 +185,7 @@ def mydata_section(title, hint=""):
 
 
 def admin_only():
-    return MessageSpec(text="❌ Только для администратора.")
+    return MessageSpec(text="🔒 Только для администратора.")
 
 
 def my_data():

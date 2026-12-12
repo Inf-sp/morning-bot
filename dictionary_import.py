@@ -1706,7 +1706,7 @@ async def retry_pending_dict_add(bot, cid):
             new_entry = await learning_data_quality.check_new_entry(new_entry)
     except Exception:
         await bot.send_message(
-            chat_id=cid, text="⚠️ Не получилось получить другой вариант. Попробуй ещё раз.",
+            chat_id=cid, text="Не получилось найти другой вариант. Попробуй ещё раз.",
             reply_markup=_dictionary_nav(cid, entry.get("lang")))
         return
     if not new_entry or new_entry["translation"] in seen:
@@ -1889,7 +1889,7 @@ async def add_words_batch(bot, cid, text, lang="nl", detailed_confirmation=False
     lines = [x for x in lines if x]
     if not lines:
         await bot.send_message(
-            chat_id=cid, text="Не удалось распознать слова. Попробуй ещё раз.",
+            chat_id=cid, text="Не получилось распознать слова. Попробуй ещё раз.",
             reply_markup=_dictionary_nav(cid, lang))
         return
     if any(not is_dictionary_word(line) for line in lines):
@@ -1929,12 +1929,12 @@ async def add_words_batch(bot, cid, text, lang="nl", detailed_confirmation=False
                 reply_markup=_dictionary_nav(cid, lang)); return
         if unrecognized_lines:
             await bot.send_message(chat_id=cid,
-                text="Не уверена в форме или переводе: " + ", ".join(unrecognized_lines[:10]) +
+                text="Не уверен в форме или переводе: " + ", ".join(unrecognized_lines[:10]) +
                      ". Пришли так: de kater → похмелье.",
                 reply_markup=_dictionary_nav(cid, lang))
             return
         await bot.send_message(
-            chat_id=cid, text="Не удалось распознать слова. Попробуй ещё раз.",
+            chat_id=cid, text="Не получилось распознать слова. Попробуй ещё раз.",
             reply_markup=_dictionary_nav(cid, lang)); return
 
     if added_entries:
@@ -1959,7 +1959,7 @@ async def add_words_batch(bot, cid, text, lang="nl", detailed_confirmation=False
             text=f"{batch_flag} Добавлено {len(added_entries)}: {terms}{more}")
     if unrecognized_lines:
         await bot.send_message(chat_id=cid,
-            text="⚠️ Не удалось распознать: " + ", ".join(unrecognized_lines[:10]),
+            text="Не получилось распознать: " + ", ".join(unrecognized_lines[:10]),
             reply_markup=_dictionary_nav(cid, lang))
     await send_dict_lang(bot, cid, lang)
 

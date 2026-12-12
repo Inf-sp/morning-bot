@@ -196,7 +196,7 @@ async def _render_next(bot, cid):
     state = trainer_session.get(cid)
     if not state:
         await ack.notice(
-            bot, cid, "Задание устарело, подбери новое.",
+            bot, cid, "Задание устарело. Подбери новое.",
             reply_markup=back_menu_keyboard("m_learn"))
         return
     queue = state["queue"]
@@ -367,7 +367,7 @@ def _reinsert_failed(state, data):
 
 async def _stale(bot, cid):
     """Кнопка задания, которого уже нет (рестарт, другое задание, старое сообщение), — подсказка, а не тишина."""
-    await ack.notice(bot, cid, "Задание устарело, подбери новое.", reply_markup=back_menu_keyboard("m_learn"))
+    await ack.notice(bot, cid, "Задание устарело. Подбери новое.", reply_markup=back_menu_keyboard("m_learn"))
 
 
 def _live(state, task_id) -> bool:
