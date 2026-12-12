@@ -492,14 +492,31 @@ _FESTIVE_RE = re.compile(r"\b(?:pride|festival|fest|carnival|parade|fair|feast|d
                          r"фестивал\w*|праздник\w*|карнавал\w*|ярмарк\w*|парад\w*|день)\b", re.IGNORECASE)
 
 
+def _stems(name, city="") -> set:
+    """Основы слов названия: без чисел, коротких слов и слов города; по 4 буквы («Magical» и «Magisch» — «magi»)."""
+    skip = {word[:4] for word in re.findall(r"\w+", str(city or "").casefold()) if len(word) >= 4}
+    return {word[:4] for word in re.findall(r"\w+", str(name or "").casefold())
+            if len(word) >= 4 and not word.isdigit()} - skip
+
+
+def same_event(a, b, city="") -> bool:
+    """Одно событие под разными названиями: «Magical Maastricht 2026 – Vrijthof Christmas Market» и «Magisch
+    Maastricht Vrijthof» — общих основ (кроме города) ≥ 2 и ≥ 60 % меньшего названия."""
+    first, second = _stems(a, city), _stems(b, city)
+    common = len(first & second)
+    return common >= 2 and common >= 0.6 * min(len(first), len(second))
+
+
 def _occasions(cid, fetch) -> list:
-    """События города (Pride, фестивали, праздники) и праздничные события афиши поездки, без повторов."""
-    found, seen = [], set()
+    """События города (Pride, фестивали, праздники) и праздничные события афиши поездки, без повторов — и под
+    другим названием (`same_event`): остаётся первое."""
+    found = []
+    city = _place(cid)[0]
     afisha = [event for event in trip_afisha(cid, fetch) if _FESTIVE_RE.search(str(event.get("name") or ""))]
     for event in [*events(cid, fetch), *afisha]:
-        name = str(event.get("name") or "").casefold()
-        if name and name not in seen:
-            seen.add(name)
+        name = str(event.get("name") or "")
+        if name and not any(name.casefold() == str(seen["name"]).casefold() or same_event(name, seen["name"], city)
+                            for seen in found):
             found.append(event)
     return found
 

@@ -479,9 +479,10 @@ def _day_wind_text(wind_ms):
     label = "сильный ветер" if value > 10 else "ветер"
     return f"{label} до {value:.0f} м/с"
 
-def _event_of_day(cid, day=None):
+def _event_of_day(cid, day=None, shown=()):
     """Событие дня — то, что идёт сегодня: концерт твоего артиста, иначе фестиваль, выставка или событие города
-    (афиша города и кэш концертов, без сети и AI); сегодня ничего — None."""
+    (афиша города и кэш концертов, без сети и AI); сегодня ничего — None. shown — строки праздников и событий
+    города сводки («Сегодня: Name — …»): то же событие под другим названием второй раз не показывается."""
     try:
         import leisure_events
         cards = leisure_events.feed(cid, parts=("concerts", "city"))  # без премьер и статей — без сети
@@ -490,9 +491,13 @@ def _event_of_day(cid, day=None):
         return None
     iso = (day or datetime.now(TZ).date()).isoformat()
     # Концерт — только твоего артиста: чужие концерты — в рассылках, не в «Моём дне».
+    import local_events
+    city = str(store.get_settings(cid).get("city") or "")
+    names = [str(line).partition(": ")[2].split(" — ")[0].split(" · ")[0] or str(line) for line in shown]
     today = [card for card in cards if card["kind"] not in ("premiere", "read", "holiday")
              and (card["kind"] != "concert" or card.get("mine"))
-             and card["date"] <= iso <= card["end"]]
+             and card["date"] <= iso <= card["end"]
+             and not any(local_events.same_event(card.get("name"), name, city) for name in names)]
     return next((card for card in today if card["kind"] == "concert"), None) or next(iter(today), None)
 
 
@@ -762,7 +767,8 @@ def _build_day_text(cid):
     # В отпуске премьеры дня (новый альбом, кино) нет — сводка о поездке.
     premiere = _premiere_of_day(cid) if on("premiere") and not trip else None
     # Из соседних разделов — по строке: ближайшее событие недели и статья (Досуг); образа и блюда в сводке нет.
-    event = _event_of_day(cid, now.date()) if on("leisure") else None
+    holidays = _holidays(s, cid) if on("holidays") else []
+    event = _event_of_day(cid, now.date(), holidays) if on("leisure") else None
     city_fact = _city_fact(s, now.date()) if on("city") and not trip else ""
     air = _air_line(s, now.date()) if on("air") else None
     msg = myday_ui.day_summary(
@@ -784,7 +790,7 @@ def _build_day_text(cid):
         quote_text=_clip_quote(quote.get("quote", "")),
         quote_author=quote.get("src", ""),
         rail_works=_rail_works(cid) if on("rail") else [],
-        holidays=_holidays(s, cid) if on("holidays") else [],
+        holidays=holidays,
         vacation=trip,
         premiere=premiere,
         event=event,
