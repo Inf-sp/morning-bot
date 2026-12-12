@@ -157,9 +157,14 @@ def city_choice(options):
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
 
-def city_changed(city, country="", country_code=""):
-    """«✅ Город изменён на Alkmaar, NL 🇳🇱» — и после ввода города, и после геолокации."""
-    return MessageSpec(text=f"✅ Город изменён на {city}{_country_suffix(country, country_code)}")
+def city_changed(city, country="", country_code="", back=None):
+    """«✅ Город изменён на Alkmaar, NL 🇳🇱» — и после ввода города, и после геолокации; back — кнопки «Мой день»
+    и «Назад | Главная» (смена из Настроек: подтверждение встаёт на место «📍 Напиши город»)."""
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    from .navigation import nav_row
+    markup = (InlineKeyboardMarkup([[InlineKeyboardButton("☀️ Мой день", callback_data="m_myday")], nav_row(back)])
+              if back else None)
+    return MessageSpec(text=f"✅ Город изменён на {city}{_country_suffix(country, country_code)}", reply_markup=markup)
 
 
 _MONTHS_RU = ("январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь",

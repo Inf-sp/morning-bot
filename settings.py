@@ -1266,15 +1266,25 @@ async def set_colors_avoid_toggle(bot, cid, i, q=None):
     await send_colors_avoid(bot, cid, q=q)
 
 
-async def send_city_input(bot, cid):
-    """«📍 Напиши город — переключу.» и, если город уже менялся, кнопка «Вернуть Alkmaar 🇳🇱»."""
+async def send_city_input(bot, cid, back="m_settings"):
+    """«📍 Напиши город — переключу.» на месте экрана, откуда пришёл, и, если город уже менялся, кнопка «Вернуть
+    Alkmaar 🇳🇱»; сообщение запоминается — в него встанет «✅ Город изменён…» (`weather_location.remember_prompt`)."""
     import util
     import weather_location
     store.pending_input[str(cid)] = "setcity"
     prev = weather_location.previous_city(cid)
     label = f"{prev['city']} {util.flag_from_cc(prev.get('cc') or '')}".strip() if prev else ""
-    msg = settings_ui.city_input(label)
-    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
+    msg = settings_ui.city_input(label, back)
+    sent = await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
+    weather_location.remember_prompt(cid, sent, back)
+
+
+def _city_back(q) -> str:
+    """Откуда нажали «Сменить локацию»: с «Настроить день» (под ним «Выбрать предпочтения») — туда, иначе Настройки."""
+    markup = getattr(getattr(q, "message", None), "reply_markup", None)
+    callbacks = [getattr(button, "callback_data", "") for row in getattr(markup, "inline_keyboard", None) or []
+                 for button in row]
+    return "set_myday" if "set_mydayprefs" in callbacks else "m_settings"
 
 
 async def send_constraints(bot, cid, q=None):
@@ -1560,7 +1570,7 @@ async def handle_callback(bot, cid, data, q=None):
         if not await vacation.return_home(bot, cid):
             await vacation.notice_over(bot, cid)
     elif data == "set_city":
-        await send_city_input(bot, cid)
+        await send_city_input(bot, cid, _city_back(q))
     elif data == "set_city_prev":
         import weather_location
         await weather_location.return_previous(bot, cid)
