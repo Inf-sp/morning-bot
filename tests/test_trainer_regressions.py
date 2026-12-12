@@ -158,7 +158,7 @@ def test_wrong_answer_offers_next_task_without_remove():
         for button in row
     ]
 
-    assert labels == ["✨ Следующее задание", "⬅️ Назад", "#️⃣ Главная"]
+    assert labels == ["🎯 Запустить тренировку", "⬅️ Назад", "#️⃣ Главная"]
 
 
 def test_correct_answer_sends_next_task_without_button(monkeypatch):
@@ -193,13 +193,13 @@ def test_correct_answer_sends_next_task_without_button(monkeypatch):
         return [button.text for row in sent[-1]["reply_markup"].inline_keyboard for button in row], data
 
     labels, data = answer(True)
-    assert "✨ Следующее задание" not in labels and "❌ Удалить" in labels
+    assert "🎯 Запустить тренировку" not in labels and "❌ Удалить" in labels
     assert rendered == [cid] and state["current"] is None and state["previous"] is data
     # «Удалить» под прошлым результатом работает и после нового задания.
     assert trainer._answered_task(state, "task-True") is data
 
     labels, _data = answer(False)
-    assert labels[0] == "✨ Следующее задание" and "❌ Удалить" not in labels and rendered == [cid]
+    assert labels[0] == "🎯 Запустить тренировку" and "❌ Удалить" not in labels and rendered == [cid]
     trainer_session.finish(cid)
 
 

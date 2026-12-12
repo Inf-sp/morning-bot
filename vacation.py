@@ -1707,7 +1707,7 @@ async def send_quiz(bot, cid):
         options=[option[:100] for option in options], type="quiz",
         correct_option_id=options.index(word["ru"]), is_anonymous=False,
         reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("✨ Следующее задание", callback_data="vac_train")],
+            [InlineKeyboardButton("🎯 Запустить тренировку", callback_data="vac_train")],  # зелёная
             [InlineKeyboardButton("⬅️ Назад", callback_data="m_learn"),
              InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
         ]),
