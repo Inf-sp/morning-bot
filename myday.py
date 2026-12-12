@@ -493,7 +493,8 @@ def _event_of_day(cid, day=None, shown=()):
     # Концерт — только твоего артиста: чужие концерты — в рассылках, не в «Моём дне».
     import local_events
     city = str(store.get_settings(cid).get("city") or "")
-    names = [str(line).partition(": ")[2].split(" — ")[0].split(" · ")[0] or str(line) for line in shown]
+    names = [line.get("name") if isinstance(line, dict)
+             else str(line).partition(": ")[2].split(" — ")[0].split(" · ")[0] or str(line) for line in shown]
     today = [card for card in cards if card["kind"] not in ("premiere", "read", "holiday")
              and (card["kind"] != "concert" or card.get("mine"))
              and card["date"] <= iso <= card["end"]
@@ -564,8 +565,8 @@ def _premiere_of_day(cid):
 
 
 def _holidays(settings_data, cid=None):
-    """Праздники страны из Настроек (Nager.Date) и местные события города в день события
-    (`local_events`, из недельного кэша, без сети); сбой — просто без строки."""
+    """Праздники страны из Настроек (Nager.Date) строками и местные события города в день события словарями
+    (`local_events.today_events`, из недельного кэша, без сети); сбой — просто без строки."""
     today = datetime.now(config.TZ).date()
     lines = []
     try:
@@ -576,7 +577,7 @@ def _holidays(settings_data, cid=None):
     if cid is not None:
         try:
             import local_events
-            lines = [*lines, *local_events.today_lines(cid, today)]
+            lines = [*lines, *local_events.today_events(cid, today)]  # события — словарями, одно на событие
         except Exception:
             _log.warning("myday: local events unavailable", exc_info=True)
     return lines

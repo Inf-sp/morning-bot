@@ -37,8 +37,10 @@ def test_my_day_and_eve_lines_from_cache(monkeypatch):
              "end": "2026-08-02", "url": PAGE["url"]}
     monkeypatch.setattr(local_events, "events", lambda _cid, fetch=True: [event])
 
-    assert local_events.today_lines("42", date(2026, 7, 28)) == ["Сегодня: Pride Amsterdam — прайд-фестиваль"]
-    assert local_events.today_lines("42", date(2026, 8, 3)) == []
+    monkeypatch.setattr(local_events, "trip_afisha", lambda _cid, fetch=True: [])
+    monkeypatch.setattr(local_events, "_place", lambda _cid: ("Amsterdam", "NL", "amsterdam|NL"))
+    assert [e["name"] for e in local_events.today_events("42", date(2026, 7, 28))] == ["Pride Amsterdam"]
+    assert local_events.today_events("42", date(2026, 8, 3)) == []
 
 
 def test_weekly_search_also_asks_for_city_holidays(monkeypatch):
@@ -129,7 +131,8 @@ def test_same_event_under_two_names_is_one_occasion(monkeypatch):
     monkeypatch.setattr(local_events, "trip_afisha", lambda _cid, _fetch=False: [
         {"name": dutch + " fair", "about": "зимняя ярмарка", "start": "2026-11-27", "end": "2026-12-27"}])
     from datetime import date
-    assert local_events.today_lines("42", date(2026, 12, 11)) == [f"Сегодня: {english} — рождественский рынок"]
+    found = local_events.today_events("42", date(2026, 12, 11))
+    assert [(e["name"], e["about"]) for e in found] == [(english, "рождественский рынок")]
 
 
 def test_christmas_market_lasting_five_weeks_is_kept_and_german_dates_are_read(monkeypatch):
@@ -192,17 +195,73 @@ def test_google_events_rows_join_the_weekly_search(monkeypatch):
 
 
 def test_my_day_city_event_has_time_and_place(monkeypatch):
-    from ui import myday as myday_ui
     from ui import leisure as leisure_ui
     event = {"name": "Magical Maastricht", "about": "рождественский рынок", "start": "2026-11-27",
              "end": "2026-12-27", "url": PAGE["url"], "time": "11:00", "place": "Vrijthof, Vrijthof 1"}
     monkeypatch.setattr(local_events, "events", lambda _cid, fetch=True: [event])
     monkeypatch.setattr(local_events, "trip_afisha", lambda _cid, fetch=True: [])
     monkeypatch.setattr(local_events, "_place", lambda _cid: ("Maastricht", "NL", "maastricht|NL"))
-    lines = local_events.today_lines("42", date(2026, 12, 12))
-    assert lines == ["Сегодня: Magical Maastricht · 11:00 · Vrijthof, Vrijthof 1 — рождественский рынок"]
-    text = myday_ui.day_summary("Сб, 12 декабря", "Maastricht", holidays=lines).text
-    assert "🎉 Magical Maastricht · 11:00 · Vrijthof, Vrijthof 1 — рождественский рынок" in text
+    found = local_events.today_events("42", date(2026, 12, 12))
+    assert [(e["time"], e["place"]) for e in found] == [("11:00", "Vrijthof, Vrijthof 1")]
     card = {"kind": "city", "name": "SideQuest", "date": "2026-12-12", "end": "2026-12-12", "time": "19:00",
             "place": "Grote Kerk"}
     assert leisure_ui._event_meta(card)[2][:3] == ["12 декабря", "19:00", "Grote Kerk"]
+
+
+AACHEN = {"name": "Aachener Weihnachtsmarkt", "start": "2026-11-20", "end": "2026-12-23",
+          "url": "https://www.aachenerweihnachtsmarkt.de/", "time": "11:00–21:00",
+          "about": "Праздничное зимнее волшебство вокруг Аахенского собора.",
+          "place": "Rund um den Aachener Dom und das Rathaus, Katschhof, 52062 Aachen"}
+
+
+def test_same_event_with_one_word_and_in_another_language():
+    assert local_events.same_event("Aachener Weihnachtsmarkt", "Aachener Weihnachtsmarkt", "Aachen")
+    assert local_events.same_event("Aachener Weihnachtsmarkt", "Aachen Christmas Market", "Aachen")
+    assert local_events.same_event("Kerstmarkt Valkenburg", "Valkenburg Christmas Market", "Valkenburg")
+    assert not local_events.same_event("Aachener Weihnachtsmarkt", "Aachen Marathon", "Aachen")
+
+
+def test_duplicates_merge_into_one_event_of_the_day(monkeypatch):
+    monkeypatch.setattr(local_events, "_place", lambda _cid: ("Aachen", "DE", "aachen|DE"))
+    monkeypatch.setattr(local_events, "events", lambda _cid, _fetch=False: [
+        AACHEN, {"name": "Aachen Christmas Market", "start": "2026-11-20", "end": "2026-12-23",
+                 "about": "Более 120 торговцев, ремесленников и гастрономических стендов."}])
+    monkeypatch.setattr(local_events, "trip_afisha", lambda _cid, _fetch=False: [])
+    assert local_events.today_events("42", date(2026, 12, 12)) == [{
+        "name": "Aachener Weihnachtsmarkt", "url": AACHEN["url"], "start": "2026-11-20", "end": "2026-12-23",
+        "time": "11:00–21:00", "about": "Более 120 торговцев, ремесленников и гастрономических стендов.",
+        "place": "Rund um den Aachener Dom und das Rathaus, Katschhof"}]
+
+
+def test_place_without_postcode_and_opening_hours():
+    assert (local_events._short_place("Rund um den Aachener Dom und das Rathaus, Katschhof, 52062 Aachen")
+            == "Rund um den Aachener Dom und das Rathaus, Katschhof")
+    assert local_events._short_place("Grote Kerk, Kerkplein 1, 1811 AB Alkmaar") == "Grote Kerk, Kerkplein 1"
+    assert local_events._page_time("11:00–21:00", "geöffnet täglich 11.00 - 21.00 Uhr") == "11:00–21:00"
+    assert local_events._page_time("11:00–22:00", "geöffnet täglich 11.00 - 21.00 Uhr") == ""
+    page = ('<script type="application/ld+json">{"@type": "Event", "startDate": "2026-11-20T11:00",'
+            ' "endDate": "2026-12-23T21:00", "location": {"name": "Katschhof"}}</script>')
+    assert local_events._page_event(page) == {"place": "Katschhof", "time": "11:00–21:00"}
+
+
+def test_my_day_shows_city_event_in_one_line_with_link(monkeypatch):
+    from ui import myday as myday_ui
+    from ui import leisure as leisure_ui
+    monkeypatch.setattr(leisure_ui, "local_today", lambda: date(2026, 12, 12))
+    event = {**AACHEN, "about": "Более 120 торговцев, ремесленников и гастрономических стендов.",
+             "place": "Rund um den Aachener Dom und das Rathaus, Katschhof"}
+    msg = myday_ui.day_summary("Сб, 12 декабря", "Aachen", holidays=[event])
+    line = ("🎉 Aachener Weihnachtsmarkt · 20 ноября – 23 декабря · 11:00–21:00 · Более 120 торговцев, ремесленников "
+            "и гастрономических стендов · Rund um den Aachener Dom und das Rathaus, Katschhof")
+    assert line in msg.text and msg.text.count("Weihnachtsmarkt") == 1
+    links = [e for e in msg.entities if e.type == "text_link"]
+    assert links and links[0].url == AACHEN["url"]
+
+
+def test_city_card_of_the_same_event_is_not_shown_twice(monkeypatch):
+    import leisure_events
+    import myday
+    monkeypatch.setattr(myday.store, "get_settings", lambda _cid: {"city": "Aachen"})
+    monkeypatch.setattr(leisure_events, "feed", lambda *_a, **_k: [
+        {"kind": "city", "name": "Aachener Weihnachtsmarkt", "date": "2026-11-20", "end": "2026-12-23"}])
+    assert myday._event_of_day("42", date(2026, 12, 12), [AACHEN]) is None

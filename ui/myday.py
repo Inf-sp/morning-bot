@@ -34,6 +34,23 @@ def _holiday_block(b, line) -> None:
     b.spacer()
 
 
+def _occasion_line(b, event) -> None:
+    """Событие города одной строкой: «🎉 Aachener Weihnachtsmarkt (ссылкой) · 20 ноября – 23 декабря · 11:00–21:00 ·
+    Более 120 торговцев… · Rund um den Aachener Dom, Katschhof»; однодневное — без даты."""
+    from .leisure import _event_span
+    b.text_line("🎉 ")
+    name, url = " ".join(str(event.get("name") or "").split()), str(event.get("url") or "")
+    b.link(name, url) if url.startswith("http") else b.text_line(name)
+    span = _event_span(event.get("start"), event.get("end")) if event.get("end", "") > event.get("start", "") else ""
+    about = " ".join(str(event.get("about") or "").split()).rstrip(".")
+    parts = [span, event.get("time"), about, event.get("place")]
+    values = [" ".join(str(part).split()) for part in parts if str(part or "").strip()]
+    if values:
+        b.text_line(" · " + " · ".join(values))
+    b.newline()
+    b.spacer()
+
+
 _MONTHS_GENITIVE = ("", "января", "февраля", "марта", "апреля", "мая", "июня",
                     "июля", "августа", "сентября", "октября", "ноября", "декабря")
 
@@ -368,7 +385,7 @@ def day_summary(
 
     # Праздники страны и события города — в день праздника и накануне.
     for line in holidays or []:
-        _holiday_block(b, line)
+        _occasion_line(b, line) if isinstance(line, dict) else _holiday_block(b, line)
 
     for line in vacation.get("country") or []:  # «🌍 ЮАР · столица Pretoria · ZAR (R) · …» — строкой, без подписей
         _emoji_line(b, *line.split(" ", 1))
