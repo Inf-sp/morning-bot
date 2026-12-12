@@ -193,6 +193,7 @@ PUBLIC_HOLIDAYS_KEY = "public_holidays.json"  # {cc|год: [праздники]
 WEB_CONCERTS_KEY = "web_concerts.json"  # {cc|понедельник: {ts, events}} — концерты недели из открытых источников
 LOCAL_EVENTS_KEY = "local_events.json"  # {город|cc и afisha|город|cc: {ts, events[{name, about, start, end, url}]}} — неделя
 CITY_NEWS_KEY = "city_news.json"  # {город|CC: {v, ts, opened[], soon[]}} — «Новое в городе», две недели
+CITY_INTRO_KEY = "city_intro.json"  # {город|CC: {v, ts, about, sights[], taste, fact, photo}} — карточка города, 90 дней
 ALBUM_NOTES_KEY = "album_notes.json"  # {«артист|альбом»: {ts, value: короткое описание}} — «Новая музыка»
 PREMIERE_FACTS_KEY = "premiere_facts.json"  # {«вид|id|сезон»: {ts, text, source}} — факты о премьере для описания
 TELEGRAPH_KEY = "telegraph.json"  # {token, pages: {cid: {week, hash, path, url}}} — статья «Премьеры»

@@ -175,6 +175,27 @@ def city_changed(city, country="", country_code="", back=None, waiting=""):
     return MessageSpec(text=f"✅ Город изменён на {city}{_country_suffix(country, country_code)}", reply_markup=markup)
 
 
+def city_card(city, country_code, intro):
+    """Карточка нового города (подпись к фото): «📍 Maastricht, NL 🇳🇱», что это за город, «🏛️ места · через · точку»,
+    «🍽 Попробуй · блюдо — что это», «💡 факт.», внизу курсивом — что уже переключено; до 1024 знаков."""
+    b = MessageBuilder()
+    b.title(f"📍 {city}{_country_suffix(country_code, country_code)}")
+    b.line(_finish_sentence(cap_sentence(intro.get("about") or "")))
+    sights = [str(item).strip() for item in intro.get("sights") or () if str(item or "").strip()]
+    if sights:
+        b.spacer()
+        b.line("🏛️ " + " · ".join(sights))
+    if intro.get("taste"):
+        b.spacer()
+        b.line(f"🍽 Попробуй · {intro['taste']}")
+    if intro.get("fact"):
+        b.spacer()
+        b.line("💡 " + _finish_sentence(cap_sentence(intro["fact"])))
+    b.spacer()
+    b.italic(f"Мой день, погода и события — уже для {city}")
+    return b.build_stripped()
+
+
 _MONTHS_RU = ("январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь",
               "ноябрь", "декабрь")
 
