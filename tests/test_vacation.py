@@ -646,7 +646,7 @@ def test_settings_on_vacation_show_trip_home_trip_language_and_skip_paused_learn
     asyncio.run(settings.send_home(bot, "42"))
 
     text = bot.sent[-1]["text"]
-    assert "Отпуск: Кейптаун, ЮАР 🇿🇦 · до 4 ноября\n\nДома: Алкмар\n\nЯзык в поездке: Африкаанс — фразы на каждый день" \
+    assert "Отпуск: Кейптаун, ZA 🇿🇦 · до 4 ноября\n\nДома: Алкмар\n\nЯзык в поездке: Африкаанс — фразы на каждый день" \
         in text
     assert "ZA ·" not in text and "Язык обучения" not in text and "кнопкой «Настроить»" not in text
     # «Обучение языку» в отпуске на паузе: не считается и не показывается следующим.

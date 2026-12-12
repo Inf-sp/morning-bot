@@ -27,7 +27,7 @@ def main_menu_kb():
 
 
 def welcome(name: str = "", city: str = "", country: str = "", flag: str = ""):
-    """«👋🏻🇳🇱 Привет, Дмитрий! Я DM — твой помощник на каждый день в Alkmaar, Нидерланды.» (в отпуске — город
+    """«👋🏻🇳🇱 Привет, Дмитрий! Я DM — твой помощник на каждый день в Alkmaar, NL.» (в отпуске — город
     поездки); без имени, города или флага — без этих частей."""
     name, city, country = (str(value or "").strip() for value in (name, city, country))
     place = ", ".join(part for part in (city, country) if part)

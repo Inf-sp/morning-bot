@@ -14,12 +14,12 @@ def welcome_for(cid):
     """Приветствие с именем из профиля и городом из Настроек (в отпуске — город поездки), если они уже есть."""
     if cid is None:
         return menu_ui.welcome()
-    import countries
     import util
     place = store.get_settings(cid) or {}
     cc = str(place.get("cc") or "").upper()
+    # Город и страна — «Alkmaar, NL», как в шапке «Моего дня» (домашний стиль бота).
     return menu_ui.welcome(store.get_profile(cid).get("name", ""), place.get("city", ""),
-                           countries.name_ru(cc) or place.get("country", ""), util.flag_from_cc(cc))
+                           cc or str(place.get("country") or ""), util.flag_from_cc(cc))
 
 
 def main_menu_kb():
