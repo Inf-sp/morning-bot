@@ -604,6 +604,45 @@ def feels_text(periods) -> str:
     return feels_phrase(min(values), max(values), real)
 
 
+_SUNNY = ("☀️", "🌤️")
+
+
+def _when_list(labels, total) -> str:
+    """[«Утром», «Днём»] → «утром и днём»; все части дня — «весь день»."""
+    words = [label.lower() for label in labels]
+    if len(words) == total and total > 1:
+        return "весь день"
+    return " и ".join(words) if len(words) <= 2 else f"{', '.join(words[:-1])} и {words[-1]}"
+
+
+def day_outlook(periods) -> str:
+    """Небо и осадки оставшихся частей дня словами, к «На улице холодно»: «днём солнечно, без дождя до ночи»,
+    «весь день пасмурно, без дождя», «утром дождь, днём солнечно», «вечером снег». Ночь — только «до ночи», если
+    ночью дождь. Нет частей дня — ""."""
+    day = [p for p in periods or () if p.get("label") != "Ночью"]
+    if not day:
+        return ""
+    wet = [p for p in day if _rain_real(p.get("rain") or 0, p.get("rain_mm"))]
+    parts = []
+    if wet:
+        kinds = {}
+        for p in wet:
+            kind = "снег" if snowfall(p) else "гроза" if p.get("icon") == "🌩️" else "дождь"
+            kinds.setdefault(kind, []).append(p["label"])
+        parts += [f"{_when_list(labels, len(day))} {kind}" for kind, labels in kinds.items()]
+    dry = [p for p in day if p not in wet]
+    sunny = [p["label"] for p in dry if p.get("icon") in _SUNNY]
+    if sunny:
+        parts.append(f"{_when_list(sunny, len(day))} солнечно")
+    elif dry and not wet:
+        parts.append(f"{_when_list([p['label'] for p in dry], len(day))} пасмурно")
+    if not wet:
+        night = [p for p in periods if p.get("label") == "Ночью"]
+        rain_at_night = any(_rain_real(p.get("rain") or 0, p.get("rain_mm")) for p in night)
+        parts.append("без дождя до ночи" if rain_at_night else "без дождя")
+    return ", ".join(parts)
+
+
 def feels_phrase(low, high, real=None) -> str:
     """«🥶 На улице холодно из-за ветра» по «ощущается» (low — самый холодный час, high — самый тёплый) и термометру
     (real — его минимум). Общая строка «Полного прогноза» и Гардероба."""
@@ -695,6 +734,8 @@ async def send_weather(bot, cid, mode="full", status=None, reply_markup=None):
         sunset = _clock((d.get("sunset") or [""])[0], local)
         sunrise_line = _daylight_line(sunrise, sunset)  # «Восход 08:34 · закат 16:28 · светло 7 ч 54 мин»
         feels = feels_text(raw_periods)  # будет ли холодно — первым в той же строке: «🥶 На улице холодно · восход …»
+        outlook = day_outlook(raw_periods)  # «🥶 На улице холодно, днём солнечно, без дождя до ночи · восход …»
+        feels = f"{feels}, {outlook}" if feels and outlook else feels
         if feels:
             sunrise_line = f"{feels} · {sunrise_line[:1].lower()}{sunrise_line[1:]}" if sunrise_line else feels
         advice = _qualitative_outlook([day_conditions(data, 1)], "Завтра")
