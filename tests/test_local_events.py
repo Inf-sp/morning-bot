@@ -114,3 +114,19 @@ def test_city_event_card_keeps_its_time(monkeypatch):
          "time": "19:00", "about": "Зимний фестиваль."}])
     card = leisure_events._city("42", date(2026, 12, 11))[0]
     assert card["time"] == "19:00" and card["place"] == "Grote Kerk"
+
+
+def test_same_event_under_two_names_is_one_occasion(monkeypatch):
+    english = "Magical Maastricht 2026 – Vrijthof Christmas Market"
+    dutch = "Magisch Maastricht Vrijthof"
+    assert local_events.same_event(english, dutch, "Maastricht")
+    assert not local_events.same_event("Amsterdam Dance Event", "Amsterdam Light Festival", "Amsterdam")
+    assert not local_events.same_event("Maastricht Jazz", "Maastricht Marathon", "Maastricht")
+
+    monkeypatch.setattr(local_events, "_place", lambda _cid: ("Maastricht", "NL", "maastricht|NL"))
+    monkeypatch.setattr(local_events, "events", lambda _cid, _fetch=False: [
+        {"name": english, "about": "рождественский рынок", "start": "2026-11-27", "end": "2026-12-27"}])
+    monkeypatch.setattr(local_events, "trip_afisha", lambda _cid, _fetch=False: [
+        {"name": dutch + " fair", "about": "зимняя ярмарка", "start": "2026-11-27", "end": "2026-12-27"}])
+    from datetime import date
+    assert local_events.today_lines("42", date(2026, 12, 11)) == [f"Сегодня: {english} — рождественский рынок"]

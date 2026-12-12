@@ -283,3 +283,18 @@ def test_daytime_refresh_rebuilds_only_old_summary_and_sleeps_at_night(monkeypat
     assert not asyncio.run(myday.refresh_day_cache(cid, now.replace(hour=3, minute=0)))  # ночью — нет
     assert asyncio.run(myday.refresh_day_cache(cid, now.replace(hour=9, minute=0))) and built == [1]
     myday._day_cache.pop(cid, None)
+
+
+def test_event_of_day_skips_a_city_event_already_shown_under_another_name(monkeypatch):
+    import leisure_events
+    from datetime import date as _d
+    market = {"kind": "city", "name": "Magical Maastricht 2026 – Vrijthof Christmas Market",
+              "date": "2026-11-27", "end": "2026-12-27"}
+    rink = {"kind": "city", "name": "Ice skating rink", "date": "2026-12-05", "end": "2027-01-03"}
+    monkeypatch.setattr(myday.store, "get_settings", lambda _cid: {"city": "Maastricht"})
+    shown = ["Сегодня: Magisch Maastricht Vrijthof — зимняя ярмарка"]
+    monkeypatch.setattr(leisure_events, "feed", lambda cid, parts=(): [market, rink])
+    assert myday._event_of_day("42", _d(2026, 12, 11), shown)["name"] == "Ice skating rink"
+    monkeypatch.setattr(leisure_events, "feed", lambda cid, parts=(): [market])
+    assert myday._event_of_day("42", _d(2026, 12, 11), shown) is None
+    assert myday._event_of_day("42", _d(2026, 12, 11))["name"] == market["name"]  # без строки 🎉 — показываем
