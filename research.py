@@ -255,6 +255,37 @@ def serpapi_search(query: str, max_results: int = 5, **_unused) -> list:
         return []
 
 
+def serpapi_events(query: str, max_results: int = 10) -> list:
+    """Афиша города из Google Events через SerpAPI (ярмарки, фестивали, рынки — по всей Европе): [{title, url,
+    content}], content — «когда · место, адрес · описание»; нет ключа или бюджета, сбой — []."""
+    if not config.SERP_API_KEY or not api_usage.has_budget("serpapi"):
+        return []
+    try:
+        r = requests.get("https://serpapi.com/search.json", timeout=tracking.bounded_timeout(15), params={
+            "engine": "google_events", "q": query, "hl": "en", "api_key": config.SERP_API_KEY,
+        })
+        ok = 200 <= r.status_code < 300
+        api_usage.record_request("serpapi", ok=ok, status_code=r.status_code,
+                                 error="" if ok else f"HTTP {r.status_code}")
+        if not ok:
+            return []
+        rows = []
+        for row in (r.json().get("events_results") or [])[:max_results]:
+            if not isinstance(row, dict) or not row.get("link") or not row.get("title"):
+                continue
+            when = str((row.get("date") or {}).get("when") or "")
+            venue = str((row.get("venue") or {}).get("name") or "")
+            address = ", ".join(str(part) for part in row.get("address") or [] if part)
+            place = address if venue and venue in address else ", ".join(part for part in (venue, address) if part)
+            content = " · ".join(part for part in (when, place, str(row.get("description") or "")) if part)
+            rows.append({"title": row["title"], "url": row["link"], "content": content})
+        return rows
+    except Exception as e:
+        api_usage.record_request("serpapi", ok=False, error=type(e).__name__)
+        _log.warning("serpapi_events failed: %s", str(e)[:120])
+        return []
+
+
 def web_search(query: str, max_results: int = 5, include_domains=None, *, scenario: str = "",
                allow_tavily: bool = False, search_priority: str = "firecrawl",
                topic: str = "general", time_range: str = "",
