@@ -121,14 +121,14 @@ async def _lookup(variants) -> list:
 
 
 _city_choices = {}  # cid -> [город] — варианты под кнопками «Alkmaar, NL 🇳🇱» (callback city_pick_<n>)
-_city_prompt = {}  # cid -> (message_id, back) — «📍 Напиши город», в которое встаёт «✅ Город изменён…»
+_city_prompt = {}  # cid -> message_id «📍 Напиши город», в которое встаёт «✅ Город изменён…»
 
 
-def remember_prompt(cid, message, back="m_settings"):
+def remember_prompt(cid, message):
     """Запомнить сообщение «📍 Напиши город — переключу.»: подтверждение смены встанет на его место."""
     message_id = getattr(message, "message_id", None)
     if message_id is not None:
-        _city_prompt[str(cid)] = (message_id, back)
+        _city_prompt[str(cid)] = message_id
 
 
 # Пока «Мой день» нового города собирается — фразы на зелёной кнопке под подтверждением (только то, что в сводке есть).
@@ -139,27 +139,26 @@ _DAY_BUILD_LIMIT = 90  # сек: дольше — кнопка «Мой день
 
 async def _announce(bot, cid, city_name, country, country_code):
     """«✅ Город изменён на Alkmaar, NL 🇳🇱» на месте «📍 Напиши город» (его нет — новым сообщением), под ним — зелёная
-    плашка «🌦️ Смотрю погоду в Alkmaar...» и «Назад | Главная»; (id сообщения, back) — для `_build_day_later`."""
-    message_id, back = _city_prompt.pop(str(cid), (None, "m_settings"))
-    msg = weather_ui.city_changed(city_name, country, country_code, back=back,
-                                  waiting=_DAY_STAGES[0].format(city=city_name))
+    плашка «🌦️ Смотрю погоду в Alkmaar...»; id сообщения — для `_build_day_later`."""
+    message_id = _city_prompt.pop(str(cid), None)
+    msg = weather_ui.city_changed(city_name, country, country_code, waiting=_DAY_STAGES[0].format(city=city_name))
     if message_id is not None:
         try:
             await bot.edit_message_text(chat_id=cid, message_id=message_id, text=msg.text,
                                         reply_markup=msg.reply_markup)
-            return message_id, back
+            return message_id
         except Exception:
             _log.debug("city prompt edit failed", exc_info=True)
     sent = await getattr(bot, "raw_bot", bot).send_message(chat_id=cid, text=msg.text, reply_markup=msg.reply_markup)
-    return getattr(sent, "message_id", None), back
+    return getattr(sent, "message_id", None)
 
 
-def _build_day_later(bot, cid, message_id, back, city_name):
+def _build_day_later(bot, cid, message_id, city_name):
     """«Мой день» нового города собирается фоном (погода, события, воздух); пока идёт сборка — фразы на кнопке под
-    подтверждением; готово — сводка приходит ниже, под подтверждением остаётся «Назад | Главная». Не успела за
+    подтверждением; готово — карточка города и сводка приходят ниже, кнопки под подтверждением убираются. Не успела за
     _DAY_BUILD_LIMIT — кнопка «Мой день», сборка доделывается."""
     import util
-    util.background(_day_after_city(getattr(bot, "raw_bot", bot), cid, message_id, back, city_name),
+    util.background(_day_after_city(getattr(bot, "raw_bot", bot), cid, message_id, city_name),
                     name="myday-after-city")
 
 
@@ -187,11 +186,10 @@ async def _send_city_card(bot, cid, intro):
     await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities)
 
 
-async def _day_after_city(bot, cid, message_id, back, city_name):
+async def _day_after_city(bot, cid, message_id, city_name):
     """Сборка «Моего дня» и сводки о городе параллельно; готово — карточка города (фото и сводка), затем «Мой день»."""
     import myday
     from telegram import InlineKeyboardMarkup
-    from ui.navigation import nav_row
     build = asyncio.ensure_future(myday.warm_day_cache(cid))
     intro = asyncio.ensure_future(asyncio.to_thread(_city_intro, cid))
 
@@ -210,7 +208,7 @@ async def _day_after_city(bot, cid, message_id, back, city_name):
         await asyncio.wait({build}, timeout=_STAGE_SECONDS)
         if not build.done() and stage + 1 < len(_DAY_STAGES):
             stage += 1
-            await markup(weather_ui.city_changed_rows(back, _DAY_STAGES[stage].format(city=city_name)))
+            await markup(weather_ui.city_changed_rows(_DAY_STAGES[stage].format(city=city_name)))
     left = max(1.0, _DAY_BUILD_LIMIT - (loop.time() - started))
     await asyncio.wait({intro}, timeout=left)
     try:
@@ -220,9 +218,9 @@ async def _day_after_city(bot, cid, message_id, back, city_name):
     if not build.done() or build.exception() is not None:
         if build.done():
             _log.warning("myday after city change failed cid=%s", cid, exc_info=build.exception())
-        await markup(weather_ui.city_changed_rows(back))  # «Мой день» — по кнопке, когда соберётся
+        await markup(weather_ui.city_changed_rows())  # «Мой день» — по кнопке, когда соберётся
         return
-    await markup([nav_row(back)])
+    await markup([])  # сводка пришла — под подтверждением кнопок нет
     await myday.send_plany(bot, cid)
 
 
@@ -314,8 +312,8 @@ async def _save_city(bot, cid, city, show_brief=True, announce=True):
         except Exception:
             _log.debug("set_city_text: ignored error", exc_info=True)
         if announce and show_brief:  # смена из Настроек: подтверждение с кнопками, «Мой день» — фоном
-            message_id, back = await _announce(bot, cid, city_name, country, country_code)
-            _build_day_later(bot, cid, message_id, back, city_name)
+            message_id = await _announce(bot, cid, city_name, country, country_code)
+            _build_day_later(bot, cid, message_id, city_name)
         elif announce:  # знакомство: дальше вопрос о языке — без кнопок
             msg = weather_ui.city_changed(city_name, country, country_code)
             await bot.send_message(chat_id=cid, text=msg.text)
@@ -360,7 +358,7 @@ async def location_handler(update, context):
         myday.reset_day_cache(cid)
     except Exception:
         _log.debug("location_handler: ignored error", exc_info=True)
-    message_id, back = await _announce(context.bot, cid, city, country, country_code)  # как после ввода города
-    _build_day_later(context.bot, cid, message_id, back, city)
+    message_id = await _announce(context.bot, cid, city, country, country_code)  # как после ввода города
+    _build_day_later(context.bot, cid, message_id, city)
     import city_news
     city_news.kick_off(context.bot, cid)

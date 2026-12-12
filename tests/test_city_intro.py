@@ -90,7 +90,7 @@ def test_after_city_change_card_with_photo_comes_before_my_day(monkeypatch):
         async def send_photo(self, **kwargs):
             order.append(("photo", kwargs["photo"], kwargs["caption"].splitlines()[0]))
 
-    asyncio.run(weather_location._day_after_city(Bot(), "42", 77, "m_settings", "Maastricht"))
+    asyncio.run(weather_location._day_after_city(Bot(), "42", 77, "Maastricht"))
     assert order == [("photo", "https://x/m.jpg", "📍 Maastricht, NL 🇳🇱"), "day"]
 
 
@@ -114,5 +114,5 @@ def test_no_intro_means_no_card(monkeypatch):
         async def send_message(self, **kwargs):
             order.append(kwargs["text"])
 
-    asyncio.run(weather_location._day_after_city(Bot(), "42", 77, "m_settings", "Maastricht"))
+    asyncio.run(weather_location._day_after_city(Bot(), "42", 77, "Maastricht"))
     assert order == ["day"]  # статьи нет (сеть в тестах выключена) — сразу «Мой день»

@@ -157,21 +157,20 @@ def city_choice(options):
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
 
-def city_changed_rows(back, waiting=""):
-    """Кнопки под «✅ Город изменён…»: пока «Мой день» собирается — зелёная плашка waiting (noop), иначе кнопка
-    «Мой день»; ниже «Назад | Главная»."""
+def city_changed_rows(waiting=""):
+    """Кнопка под «✅ Город изменён…»: пока «Мой день» собирается — зелёная плашка waiting (noop), иначе «Мой день»;
+    «Назад | Главная» здесь нет."""
     from telegram import InlineKeyboardButton
-    from .navigation import nav_row
     top = (InlineKeyboardButton(waiting, callback_data="noop") if waiting
            else InlineKeyboardButton("☀️ Мой день", callback_data="m_myday"))
-    return [[top], nav_row(back)]
+    return [[top]]
 
 
-def city_changed(city, country="", country_code="", back=None, waiting=""):
-    """«✅ Город изменён на Alkmaar, NL 🇳🇱» — и после ввода города, и после геолокации; back — кнопки (смена из
-    Настроек: подтверждение встаёт на место «📍 Напиши город»), waiting — плашка сборки «Моего дня» вместо кнопки."""
+def city_changed(city, country="", country_code="", waiting=""):
+    """«✅ Город изменён на Alkmaar, NL 🇳🇱» — и после ввода города, и после геолокации; waiting — плашка сборки
+    «Моего дня» под ним (смена из Настроек), без неё — без кнопок (знакомство)."""
     from telegram import InlineKeyboardMarkup
-    markup = InlineKeyboardMarkup(city_changed_rows(back, waiting)) if back else None
+    markup = InlineKeyboardMarkup(city_changed_rows(waiting)) if waiting else None
     return MessageSpec(text=f"✅ Город изменён на {city}{_country_suffix(country, country_code)}", reply_markup=markup)
 
 
