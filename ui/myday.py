@@ -180,8 +180,8 @@ _AGENDA_PER_SECTION = 5
 
 def holidays_agenda(city, period, holidays, events) -> MessageSpec:
     """«🎉 Праздники» в Досуге — городская афиша на месяц: «Праздники:», затем события по разделам (зима и праздники
-    сезона, концерты и культура, другое), в каждом до 5 ближайших по дате: «• 28 ноября · **Winterfair** — зимняя
-    ярмарка · Rekerdijk · бесплатно»."""
+    сезона, концерты и культура, другое), в каждом до 5 в порядке афиши (события раньше фона сезона): «• 28 ноября ·
+    **Winterfair** — зимняя ярмарка · Rekerdijk · бесплатно»."""
     from util import _MONTHS
 
     def day_label(value):
@@ -207,8 +207,8 @@ def holidays_agenda(city, period, holidays, events) -> MessageSpec:
                    + (f" — {holiday['about']}" if holiday.get("about") else ""))
         first = False
     for key, heading in _AGENDA_SECTIONS:
-        group = sorted((event for event in events or [] if (event.get("section") or "other") == key),
-                       key=lambda event: event["start"])[:_AGENDA_PER_SECTION]
+        # Сначала то, что идёт день-два (порядок задаёт `local_events.agenda_order`), фон сезона — в конце.
+        group = [event for event in events or [] if (event.get("section") or "other") == key][:_AGENDA_PER_SECTION]
         if not group:
             continue
         if not first:

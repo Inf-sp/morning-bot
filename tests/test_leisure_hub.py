@@ -802,7 +802,7 @@ def test_holidays_tab_shows_month_of_holidays_and_events(monkeypatch):
     assert "Концерты и культура:\n• 27 ноября · Grote Kerk · Vespers van Rachmaninov — хоровой концерт" in text
     assert "Другие события:\n• 20 ноября · Alkmaars Ontzet" in text
     assert "IJsbaan" not in text  # только заявка на разрешение — не показываем как подтверждённое
-    assert "Бесплатных событий · 1" in text and len(seen) == 3  # поиск на английском: афиша, зима, культура
+    assert "Бесплатных событий · 1" in text and len(seen) == 4  # поиск на английском: афиша, зима, культура, рынки
     assert routing.resolve_callback_handler("lz_holidays")["handled"]
 
 
