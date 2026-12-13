@@ -731,7 +731,8 @@ def _with_dot(text) -> str:
 
 def restaurants_nodes(items, pick="", intro="Лучшие по качеству кухни, а не по популярности.") -> list:
     """Статья: вступление курсивом; «• • •» и «Мой выбор №1» — фото, имя (ссылка на Google Maps), метаданные курсивом,
-    описание и почему он; «• • •» и «Топ ресторанов» — остальные через линию; внизу — источники курсивом."""
+    описание и почему он; «• • •» и «Топ ресторанов» — остальные через линию; «• • •» и «Если хочется…» — что в каком
+    месте лучше («Неаполитанской пиццы — Pizza Beppe»); внизу — источники курсивом."""
     if not items:
         return []
 
@@ -756,6 +757,11 @@ def restaurants_nodes(items, pick="", intro="Лучшие по качеству 
             if index:
                 nodes.append({"tag": "hr"})
             nodes += entry(item)
+    wants = [(item["want"], item["name"]) for item in items if item.get("want")]
+    if len(wants) >= 2:  # «Если хочется…» — шпаргалка выбора: «Неаполитанской пиццы — Pizza Beppe»
+        nodes += [{"tag": "aside", "children": ["• • •"]}, {"tag": "h3", "children": ["Если хочется…"]},
+                  {"tag": "ul", "children": [{"tag": "li", "children": [f"{want[:1].upper()}{want[1:]} — {name}"]}
+                                             for want, name in wants]}]
     nodes.append({"tag": "p", "children": [{"tag": "em", "children": [
         f"По данным {restaurants_sources(items)}. Оценки и цены на разных платформах могут отличаться."]}]})
     return nodes
