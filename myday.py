@@ -509,17 +509,36 @@ def _event_of_day(cid, day=None, shown=()):
     return next((card for card in today if card["kind"] == "concert"), None) or next(iter(today), None)
 
 
-def _event_score(event) -> int:
-    """Насколько полно описано событие: суть (≥ 4 слов) важнее всего, затем конкретика (цифра), место, время, ссылка."""
+def _span_days(event) -> int:
+    """Сколько дней идёт событие (однодневное — 1); даты не разобрать — 1."""
+    try:
+        return (date.fromisoformat(str(event.get("end"))[:10]) - date.fromisoformat(str(event.get("start"))[:10])).days + 1
+    except ValueError:
+        return 1
+
+
+def _worth_showing(event) -> bool:
+    """Событие понятно без перехода по ссылке: описание из 6+ слов или место и описание из 4+ слов. «De Levende
+    Adventskalender · Живой календарь на 24 дня» — непонятно, что это и куда идти, — не показываем."""
+    words = len(str(event.get("about") or "").split())
+    return words >= 6 or (bool(event.get("place")) and words >= 4)
+
+
+def _event_score(event) -> float:
+    """Чем событие полезнее сегодня: суть (6+ слов) важнее всего, затем конкретика (цифра), место, время; идёт только
+    сегодня или пару дней — выше, фон на весь месяц (адвент-календарь, иллюминация) — ниже; ссылка — при равенстве."""
     about = str(event.get("about") or "")
-    return (3 * (len(about.split()) >= 4) + bool(re.search(r"\d", about)) + bool(event.get("place"))
-            + bool(event.get("time")) + bool(event.get("url")))
+    span = _span_days(event)
+    return (3 * (len(about.split()) >= 6) + bool(re.search(r"\d", about)) + bool(event.get("place"))
+            + bool(event.get("time")) + (2 if span == 1 else 1 if span <= 3 else -1 if span > 14 else 0)
+            + 0.5 * bool(event.get("url")))
 
 
 def _one_city_event(holidays, event):
     """В «Моём дне» — одно событие города, но хорошее: из местных событий (🎉) и события дня Досуга (🏙️, не концерт
-    твоего артиста) остаётся самое полно описанное (`_event_score`, при равенстве — первое), строкой 🎉; пустые место
-    и время берутся у того же события из другого источника. Праздники страны (строки) и 🎫 концерт — как были."""
+    твоего артиста) остаётся самое полезное сегодня (`_event_score`, при равенстве — первое), строкой 🎉; пустые место
+    и время берутся у того же события из другого источника. Непонятное без ссылки (`_worth_showing`) — не
+    показывается: лучше без события, чем «Живой календарь на 24 дня». Праздники страны (строки) и 🎫 концерт — как были."""
     texts = [line for line in holidays if not isinstance(line, dict)]
     pool = [line for line in holidays if isinstance(line, dict)]
     card = event if event and event.get("kind") != "concert" else None
@@ -530,11 +549,16 @@ def _one_city_event(holidays, event):
     if not pool:
         return holidays, event
     import local_events
-    best = max(pool, key=_event_score)  # max берёт первое из равных
-    for other in pool:
-        if other is not best and local_events.same_occasion(best, other):
-            best = local_events._merge(best, other)
-    return [*texts, best], None if card else event
+    merged = []
+    for item in pool:  # одно событие из двух источников — сначала дополняем, потом выбираем
+        index = next((i for i, seen in enumerate(merged) if local_events.same_occasion(seen, item)), None)
+        if index is None:
+            merged.append(item)
+        else:
+            merged[index] = local_events._merge(merged[index], item)
+    shown = [item for item in merged if _worth_showing(item)]
+    best = max(shown, key=_event_score) if shown else None  # max берёт первое из равных
+    return [*texts, *([best] if best else [])], None if card else event
 
 
 def _bike_today(data, now) -> str:

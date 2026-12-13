@@ -314,3 +314,17 @@ def test_my_day_shows_one_city_event_the_best_described(monkeypatch):
     concert = {"kind": "concert", "name": "Muse", "date": "2026-12-13", "end": "2026-12-13", "mine": True}
     holidays, event = myday._one_city_event([local], concert)  # 🎫 концерт твоего артиста остаётся
     assert event is concert and holidays == [local]
+
+
+def test_my_day_skips_unclear_event_and_prefers_todays_over_month_long(monkeypatch):
+    import myday
+    advent = {"name": "De Levende Adventskalender", "url": "https://a", "start": "2026-12-01", "end": "2026-12-24",
+              "time": "", "place": "", "about": "Живой календарь на 24 дня"}
+    holidays, _event = myday._one_city_event([advent], None)
+    assert holidays == []  # непонятно, что это и куда идти, — лучше без события
+    houses = {"name": "Alkmaarse Kersthuisjes", "url": "https://h", "start": "2026-12-11", "end": "2026-12-26",
+              "time": "", "place": "Waagplein", "about": "Деревянные домики с глинтвейном, сыром и подарками у весов"}
+    knus = {"name": "Knus", "url": "https://k", "start": "2026-12-13", "end": "2026-12-13", "time": "11:00–16:00",
+            "place": "Grote Kerk", "about": "Тёплый рождественский рынок с 40 лавками мастеров"}
+    holidays, _event = myday._one_city_event([advent, houses, knus], None)
+    assert [h["name"] for h in holidays] == ["Knus"]  # только сегодня — полезнее фона на весь месяц
