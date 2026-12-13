@@ -311,6 +311,34 @@ def serpapi_maps(query: str, max_results: int = 20) -> list:
     return rows
 
 
+def osm_places(lat, lon, amenities="restaurant", cuisine="", radius=3000, limit=60) -> list:
+    """Заведения из OpenStreetMap (Overpass API, бесплатно, без ключа) в радиусе от точки: [{name, type, cuisine,
+    address, website, lat, lon}]; amenities — «restaurant|cafe», cuisine — регулярка тега cuisine («italian|pizza»).
+    Оценок в OSM нет. Сбой — исключение (вызывающий ставит паузу)."""
+    if lat is None or lon is None:
+        return []
+    cuisine_filter = f'["cuisine"~"{cuisine}",i]' if cuisine else ""
+    query = (f'[out:json][timeout:20];nwr["amenity"~"^({amenities})$"]["name"]{cuisine_filter}'
+             f'(around:{int(radius)},{float(lat)},{float(lon)});out center tags {int(limit)};')
+    r = requests.post("https://overpass-api.de/api/interpreter", data={"data": query},
+                      headers={"User-Agent": "morning-bot"}, timeout=tracking.bounded_timeout(25))
+    r.raise_for_status()
+    rows = []
+    for element in r.json().get("elements") or []:
+        tags = element.get("tags") or {}
+        center = element.get("center") or element
+        if not tags.get("name") or center.get("lat") is None:
+            continue
+        kinds = [part.strip().replace("_", " ") for part in str(tags.get("cuisine") or "").split(";") if part.strip()]
+        street = " ".join(part for part in (tags.get("addr:street"), tags.get("addr:housenumber")) if part)
+        rows.append({"name": str(tags["name"]), "cuisine": ", ".join(kinds),
+                     "type": f"{kinds[0].title()} {tags.get('amenity', 'restaurant')}" if kinds
+                     else str(tags.get("amenity") or "restaurant").title(),
+                     "address": street, "website": str(tags.get("website") or tags.get("contact:website") or ""),
+                     "lat": float(center["lat"]), "lon": float(center["lon"])})
+    return rows
+
+
 def web_search(query: str, max_results: int = 5, include_domains=None, *, scenario: str = "",
                allow_tavily: bool = False, search_priority: str = "firecrawl",
                topic: str = "general", time_range: str = "",

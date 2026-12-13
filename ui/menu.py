@@ -729,10 +729,11 @@ def _with_dot(text) -> str:
     return text if not text or text[-1] in ".!?…" else text + "."
 
 
-def restaurants_nodes(items, pick="", intro="Лучшие по качеству кухни, а не по популярности.") -> list:
+def restaurants_nodes(items, pick="", intro="Лучшие по качеству кухни, а не по популярности.", map_link=None) -> list:
     """Статья: вступление курсивом; «• • •» и «Мой выбор №1» — фото, имя (ссылка на Google Maps), метаданные курсивом,
     описание и почему он; «• • •» и «Топ ресторанов» — остальные через линию; «• • •» и «Если хочется…» — что в каком
-    месте лучше («Неаполитанской пиццы — Pizza Beppe»); внизу — источники курсивом."""
+    месте лучше («Неаполитанской пиццы — Pizza Beppe»); ссылка «Все … на Google Картах» (map_link); внизу — источники
+    курсивом. У места с сайтом — «Сайт и меню»."""
     if not items:
         return []
 
@@ -745,6 +746,9 @@ def restaurants_nodes(items, pick="", intro="Лучшие по качеству 
         nodes.append({"tag": "p", "children": [{"tag": "em", "children": [restaurant_meta(item)]}]})
         if item.get("about"):
             nodes.append({"tag": "p", "children": [_with_dot(item["about"][:1].upper() + item["about"][1:])]})
+        if str(item.get("website") or "").startswith(("https://", "http://")):
+            nodes.append({"tag": "p", "children": [{"tag": "a", "attrs": {"href": item["website"]},
+                                                    "children": ["Сайт и меню"]}]})
         return nodes
 
     nodes = [{"tag": "p", "children": [{"tag": "em", "children": [intro]}]},
@@ -762,6 +766,9 @@ def restaurants_nodes(items, pick="", intro="Лучшие по качеству 
         nodes += [{"tag": "aside", "children": ["• • •"]}, {"tag": "h3", "children": ["Если хочется…"]},
                   {"tag": "ul", "children": [{"tag": "li", "children": [f"{want[:1].upper()}{want[1:]} — {name}"]}
                                              for want, name in wants]}]
+    if map_link:  # «Все итальянские рестораны на Google Картах» — поиск темы на карте
+        label, url = map_link
+        nodes.append({"tag": "p", "children": [{"tag": "a", "attrs": {"href": url}, "children": [label]}]})
     nodes.append({"tag": "p", "children": [{"tag": "em", "children": [
         f"По данным {restaurants_sources(items)}. Оценки и цены на разных платформах могут отличаться."]}]})
     return nodes
@@ -801,8 +808,10 @@ def restaurants_message(title, intro, city, cc, items, pick, url) -> MessageSpec
     return b.build_stripped(reply_markup=InlineKeyboardMarkup([*rows, nav_row("food_card")]))
 
 
-def restaurants_note(text) -> MessageSpec:
-    """Статьи нет сразу (собирается, ничего не нашлось): одна строка и навигация в Кухню."""
+def restaurants_note(text, map_url="") -> MessageSpec:
+    """Статьи нет сразу (собирается, ничего не нашлось): одна строка и навигация в Кухню; не нашлось — над навигацией
+    кнопка-ссылка «Google Карты» с поиском темы в городе."""
     b = MessageBuilder()
     b.line(text)
-    return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("food_card")]))
+    rows = [[InlineKeyboardButton("🗺 Google Карты", url=map_url)]] if map_url else []
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup([*rows, nav_row("food_card")]))

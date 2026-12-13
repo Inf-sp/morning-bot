@@ -14,6 +14,7 @@ from ui import menu as menu_ui
 
 
 _REAL_COLLECT, _REAL_KICK, _REAL_THEME = restaurants._collect, restaurants.kick, restaurants.theme  # до заглушек conftest
+_REAL_OSM = research.osm_places
 
 
 @pytest.fixture(autouse=True)
@@ -21,6 +22,7 @@ def _no_pauses(monkeypatch):
     """Паузы источников (util.mark_failed) — только внутри теста; поиск подменяет сам тест."""
     monkeypatch.setattr(util, "_TTL_CACHE", {})
     monkeypatch.setattr(restaurants, "_collect", _REAL_COLLECT)
+    monkeypatch.setattr(research, "osm_places", lambda *_a, **_k: [])  # OpenStreetMap — без сети
 
 _MAPS = [
     {"name": "Neder", "rating": 4.8, "reviews": 81, "price": "€€€€", "type": "Dutch restaurant",
@@ -107,9 +109,11 @@ def test_nothing_found_is_honest_and_not_asked_again_today(monkeypatch):
 
     class Bot:
         async def send_message(self, **kwargs):
-            sent.append(kwargs["text"])
+            sent.append(kwargs)
     asyncio.run(restaurants.send(Bot(), "42"))
-    assert sent == ["Не нашёл ресторанов с хорошими оценками в Alkmaar. Попробуй позже."]
+    assert sent[0]["text"] == "Не нашёл ресторанов с хорошими оценками в Alkmaar. Открой все на карте."
+    maps = sent[0]["reply_markup"].inline_keyboard[0][0]
+    assert maps.url == "https://www.google.com/maps/search/?api=1&query=restaurants+Alkmaar+Netherlands"
 
 
 def test_ready_article_comes_at_once_with_preview(monkeypatch):
@@ -344,3 +348,66 @@ def test_article_has_if_you_want_cheatsheet():
     assert {"tag": "h3", "children": ["Если хочется…"]} in nodes
     assert [li["children"][0] for li in lists[0]["children"]] == ["Настоящей домашней пасты — Il Colosseo",
                                                                   "Неаполитанской пиццы — Pizza Beppe Mient"]
+
+
+_OSM = [
+    {"name": "Il Colosseo", "type": "Italian restaurant", "cuisine": "italian", "address": "Schoutenstraat 12",
+     "website": "https://ilcolosseo.nl", "lat": 52.632, "lon": 4.748},
+    {"name": "Mamma Peppino", "type": "Italian restaurant", "cuisine": "italian", "address": "Vrouwenstraat 16",
+     "website": "", "lat": 52.631, "lon": 4.746},
+    {"name": "Pizza Beppe Mient", "type": "Pizza restaurant", "cuisine": "pizza", "address": "Mient 6",
+     "website": "https://beppe.nl", "lat": 52.640, "lon": 4.760},
+    {"name": "Doner King", "type": "Kebab fast food", "cuisine": "kebab", "address": "Laat 9",
+     "website": "", "lat": 52.631, "lon": 4.747},
+]
+
+
+def test_without_ratings_sources_openstreetmap_still_gives_three_places_and_map_link(monkeypatch):
+    data = _kv(monkeypatch)
+    data_settings = {"city": "Alkmaar", "cc": "NL", "country": "Нидерланды", "lat": 52.6316, "lon": 4.7485}
+    monkeypatch.setattr(store, "get_settings", lambda _cid: data_settings)
+    _theme(monkeypatch, "italian")
+    _sources(monkeypatch, [])
+    monkeypatch.setattr(research, "serpapi_maps", lambda *_a, **_k: [])  # лимит SerpAPI кончился
+    monkeypatch.setattr(research, "web_search", lambda *_a, **_k: [])  # гиды молчат
+    asked = []
+    monkeypatch.setattr(research, "osm_places",
+                        lambda lat, lon, amenities, cuisine, radius: asked.append((amenities, cuisine)) or list(_OSM))
+    pages = []
+    monkeypatch.setattr(telegraph, "create_page",
+                        lambda title, nodes, **_k: pages.append(nodes) or {"path": "I", "url": "https://telegra.ph/I"})
+    found = restaurants.ensure("42")
+    assert asked == [("restaurant", "italian|pizza")]
+    assert [item["name"] for item in found["items"]] == ["Il Colosseo", "Pizza Beppe Mient", "Mamma Peppino"]
+    assert menu_ui.restaurants_sources(found["items"]) == "OpenStreetMap"
+    links = [child for node in pages[0] for child in node.get("children", []) if isinstance(child, dict)
+             and child.get("tag") == "a"]
+    assert {"tag": "a", "attrs": {"href": "https://ilcolosseo.nl"}, "children": ["Сайт и меню"]} in links
+    assert {"tag": "a", "attrs": {"href": "https://www.google.com/maps/search/?api=1&query=italian+restaurants+"
+                                          "Alkmaar+Netherlands"},
+            "children": ["Все итальянские рестораны на Google Картах"]} in links
+    assert set(data[config.RESTAURANTS_KEY]) == {"alkmaar|NL|italian"}
+
+
+def test_osm_places_reads_overpass_tags(monkeypatch):
+    sent = {}
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"elements": [
+                {"type": "node", "lat": 52.63, "lon": 4.75, "tags": {
+                    "name": "Il Colosseo", "amenity": "restaurant", "cuisine": "italian;regional",
+                    "addr:street": "Schoutenstraat", "addr:housenumber": "12", "website": "https://ilcolosseo.nl"}},
+                {"type": "way", "center": {"lat": 52.64, "lon": 4.76}, "tags": {
+                    "name": "Beppe", "amenity": "restaurant", "cuisine": "pizza"}},
+                {"type": "node", "lat": 52.6, "lon": 4.7, "tags": {"amenity": "restaurant"}}]}  # без имени — нет
+
+    monkeypatch.setattr(research.requests, "post", lambda url, data, **_k: sent.update(url=url, **data) or Response())
+    rows = _REAL_OSM(52.6316, 4.7485, "restaurant", "italian|pizza", 3000)
+    assert sent["url"] == "https://overpass-api.de/api/interpreter"
+    assert '["cuisine"~"italian|pizza",i](around:3000,52.6316,4.7485)' in sent["data"]
+    assert [(row["name"], row["type"], row["address"]) for row in rows] == [
+        ("Il Colosseo", "Italian restaurant", "Schoutenstraat 12"), ("Beppe", "Pizza restaurant", "")]
