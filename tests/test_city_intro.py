@@ -77,7 +77,7 @@ def test_city_card_text():
         "💡 Здесь в 1992 году подписали Маастрихтский договор.\n\n"
         "Мой день, погода и события — уже для Maastricht.")  # каждая строка — с точкой
     assert len(msg.text) <= 1024
-    assert [[b.callback_data for b in row] for row in msg.reply_markup.inline_keyboard] == [["m_myday"], ["m_menu"]]
+    assert [[b.callback_data for b in row] for row in msg.reply_markup.inline_keyboard] == [["m_menu"]]
     assert weather_ui.city_card("Alkmaar", "nl", {"about": "город сыра"}).text.startswith("📍 Alkmaar, NL 🇳🇱")
 
 
@@ -105,7 +105,7 @@ def test_after_city_change_only_the_card_with_buttons_comes(monkeypatch):
             order.append(("photo", kwargs["photo"], kwargs["caption"].splitlines()[0], rows))
 
     asyncio.run(weather_location._card_after_city(Bot(), "42", 77, "Maastricht"))
-    assert order == [("photo", "https://x/m.jpg", "📍 Maastricht, NL 🇳🇱", [["m_myday"], ["m_menu"]])]  # без «Моего дня»
+    assert order == [("photo", "https://x/m.jpg", "📍 Maastricht, NL 🇳🇱", [["m_menu"]])]  # без «Моего дня»
 
 
 def test_no_intro_means_no_card_and_no_my_day(monkeypatch):
@@ -129,7 +129,7 @@ def test_no_intro_means_no_card_and_no_my_day(monkeypatch):
             order.append(kwargs["text"])
 
     asyncio.run(weather_location._card_after_city(Bot(), "42", 77, "Maastricht"))
-    assert order == [] and markups[-1] == [["m_myday"]]  # статьи нет — «Мой день» кнопкой под подтверждением
+    assert order == [] and markups[-1] == [["m_menu"]]  # статьи нет — под подтверждением только «Главная»
 
 
 def test_template_taste_and_population_fact_are_dropped():

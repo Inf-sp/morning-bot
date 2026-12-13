@@ -134,7 +134,7 @@ def remember_prompt(cid, message):
 # Пока собирается карточка нового города — фразы на зелёной кнопке под подтверждением (только то, что в ней есть).
 _CARD_STAGES = ("🏙️ Узнаю, чем интересен {city}...", "📸 Ищу фото {city}...", "📝 Собираю карточку города...")
 _STAGE_SECONDS = 3
-_CARD_LIMIT = 30  # сек: дольше — без карточки, под подтверждением кнопка «Мой день»
+_CARD_LIMIT = 30  # сек: дольше — без карточки, под подтверждением кнопка «Главная»
 
 
 async def _announce(bot, cid, city_name, country, country_code):
@@ -155,7 +155,7 @@ async def _announce(bot, cid, city_name, country, country_code):
 
 def _build_day_later(bot, cid, message_id, city_name):
     """После смены города: карточка города (фото, о городе, что посмотреть и попробовать) и заранее собранный фоном
-    «Мой день» — он не присылается сам, открывается кнопкой под карточкой."""
+    «Мой день» — он не присылается сам; под карточкой только «Главная»."""
     import util
     util.background(_card_after_city(getattr(bot, "raw_bot", bot), cid, message_id, city_name),
                     name="city-card-after-change")
@@ -190,12 +190,12 @@ async def _send_city_card(bot, cid, intro) -> bool:
 
 async def _card_after_city(bot, cid, message_id, city_name):
     """Карточка города — как только готова (меняющиеся фразы на плашке под подтверждением, до _CARD_LIMIT); пришла —
-    кнопки под подтверждением убираются; нет — там кнопка «Мой день». «Мой день» собирается фоном заранее и сам не
+    кнопки под подтверждением убираются; нет — там кнопка «Главная». «Мой день» собирается фоном заранее и сам не
     приходит."""
     import myday
     import util
     from telegram import InlineKeyboardMarkup
-    util.background(myday.warm_day_cache(cid), name="myday-after-city")  # кнопка «Мой день» откроется сразу
+    util.background(myday.warm_day_cache(cid), name="myday-after-city")  # «Мой день» из меню откроется сразу
     intro = asyncio.ensure_future(asyncio.to_thread(_city_intro, cid))
 
     async def markup(rows):
@@ -219,7 +219,7 @@ async def _card_after_city(bot, cid, message_id, city_name):
         sent = await _send_city_card(bot, cid, intro.result() if intro.done() and intro.exception() is None else {})
     except Exception:
         _log.debug("city card skipped", exc_info=True)
-    await markup([] if sent else weather_ui.city_changed_rows())  # без карточки — «Мой день» по кнопке
+    await markup([] if sent else weather_ui.city_changed_rows())  # без карточки — «Главная» под подтверждением
 
 
 async def set_city_text(bot, cid, name, show_brief=True, announce=True, retry_kind="setcity", confirm=False):
@@ -309,7 +309,7 @@ async def _save_city(bot, cid, city, show_brief=True, announce=True):
             myday.reset_day_cache(cid)
         except Exception:
             _log.debug("set_city_text: ignored error", exc_info=True)
-        if announce and show_brief:  # смена из Настроек: подтверждение с кнопками, «Мой день» — фоном
+        if announce and show_brief:  # смена из Настроек: подтверждение, карточка города, «Мой день» — фоном
             message_id = await _announce(bot, cid, city_name, country, country_code)
             _build_day_later(bot, cid, message_id, city_name)
         elif announce:  # знакомство: дальше вопрос о языке — без кнопок
