@@ -60,7 +60,7 @@ _CITY_WORDS = "festivals local events pride parade city celebration"
 # Отдельный запрос о праздниках самого города (Alkmaars Ontzet, Leidens Ontzet, день города): общий запрос о
 # фестивалях их часто не находит.
 _HOLIDAY_WORDS = "city holiday traditional annual celebration day"
-_EVENTS_VERSION = 7  # 7 — описание без общих слов, что именно и чем полезно; 6 — описание короткой живой фразой без названия и города; 5 — место без индекса, время интервалом; 4 — 4 — Google Events, ярмарки до 2 месяцев, месяцы DE/FR; 3 — место с адресом, время и описание одним предложением; 2 — с запросом о праздниках города
+_EVENTS_VERSION = 8  # 8 — описание не пересказывает название; 7 — описание без общих слов, что именно и чем полезно; 6 — описание короткой живой фразой без названия и города; 5 — место без индекса, время интервалом; 4 — 4 — Google Events, ярмарки до 2 месяцев, месяцы DE/FR; 3 — место с адресом, время и описание одним предложением; 2 — с запросом о праздниках города
 _CITY_KINDS = ("Pride, городские фестивали, ярмарки, городские и местные праздники, карнавалы. Концерты отдельных "
                "артистов, спорт и выставки не нужны.")
 # Афиша поездки: что можно посмотреть в городе за время отпуска — шире, чем городские праздники «Моего дня».
@@ -149,7 +149,8 @@ _ABOUT_MAX = 120
 _ABOUT_RULE = ("about — чем интересно, по-русски: одна короткая живая фраза до 90 символов, грамотным разговорным "
                "языком, конкретикой со страницы («Каток, кёрлинг, 45-метровая карусель и деревянные домики с "
                "глинтвейном»): что именно там будет и чем полезно (бесплатно, для детей, где), без общих слов "
-               "вроде «программа с развлечениями»; без названия события и города, без «является», «привносит», "
+               "вроде «программа с развлечениями»; не перевод и не пересказ названия («Prachtkerst — Прекрасная "
+               "рождественская ярмарка» нельзя); без названия события и города, без «является», «привносит», "
                "«представляет собой», "
                "без часов работы и времени открытия; только по тексту страницы, без выдуманных цен и времени;")
 # Висящий хвост после обрезки: «… шатры с», «… и», «… для».
@@ -306,7 +307,7 @@ def week_events(cid, start, end, fetch=True) -> list:
     дата подтверждена цитатой со страницы; без повторов (`_dedupe`), по дате, не больше _MAX_EVENTS."""
     found = [event for event in [*events(cid, fetch), *trip_afisha(cid, fetch, home=True)]
              if event["start"] <= end.isoformat() and event["end"] >= start.isoformat()]
-    return sorted(_dedupe(found, _place(cid)[0]), key=lambda event: event["start"])[:_MAX_EVENTS]
+    return _unique_links(sorted(_dedupe(found, _place(cid)[0]), key=lambda event: event["start"])[:_MAX_EVENTS])
 
 
 def trip_afisha(cid, fetch=True, home=False) -> list:
@@ -349,7 +350,7 @@ def trip_afisha(cid, fetch=True, home=False) -> list:
 # события, концерты и культура. Каждое событие — с разделом, отметкой «бесплатно» и статусом: заявка на разрешение
 # и «ждёт подтверждения» не показываются как подтверждённые.
 _AGENDA_TTL = 3 * 86400
-_AGENDA_VERSION = 8  # 8 — описание без общих слов, что именно и чем полезно; 7 — описание короткой живой фразой без названия и города; 6 — место без индекса, время интервалом; 5 — 5 — события до 2 месяцев, месяцы DE/FR; 4 — место с адресом и время из JSON-LD страницы события; 3 3 — время начала (time), если оно написано на странице; 2 — вид события (фестиваль, выставка…) и картинка страницы для «Событий»
+_AGENDA_VERSION = 9  # 9 — описание не пересказывает название; 8 — описание без общих слов, что именно и чем полезно; 7 — описание короткой живой фразой без названия и города; 6 — место без индекса, время интервалом; 5 — 5 — события до 2 месяцев, месяцы DE/FR; 4 — место с адресом и время из JSON-LD страницы события; 3 3 — время начала (time), если оно написано на странице; 2 — вид события (фестиваль, выставка…) и картинка страницы для «Событий»
 _AGENDA_MAX = 20
 _AGENDA_SECTIONS = ("season", "culture", "other")
 _AGENDA_SEARCHES = (
@@ -531,9 +532,10 @@ def agenda(cid, start, end, fetch=True) -> list:
 
             store.mutate_kv(config.LOCAL_EVENTS_KEY, mutate)
     week = [{**event, "section": event.get("section") or "other"} for event in week_events(cid, start, end, False)]
-    found = [{**event, "about": _clip_about(event.get("about"))} for event in _dedupe([*found, *week], city)]
-    return sorted((event for event in found if event["end"] >= start.isoformat() and event["start"] <= end.isoformat()),
-                  key=lambda event: (event["start"], event["name"]))
+    found = [_tidy(event, city) for event in _dedupe([*found, *week], city)]
+    return _unique_links(sorted(
+        (event for event in found if event["end"] >= start.isoformat() and event["start"] <= end.isoformat()),
+        key=lambda event: (event["start"], event["name"])))
 
 
 # Из афиши поездки в «Мой день» и рассылку накануне — только праздники и фестивали (Johannesburg Pride, карнавал,
@@ -614,6 +616,30 @@ def _dedupe(found, city="") -> list:
     return out
 
 
+def _about_repeats_name(about, name, city="") -> bool:
+    """Описание лишь повторяет название: все основы названия (без города) есть в описании и нового в нём не больше
+    одного слова — «Volkskerstzang Alkmaar» и «Volkskerstzang 2026»."""
+    named, said = _stems(name, city), _stems(about, city)
+    return bool(named) and named <= said and len(said - named) <= 1
+
+
+def _tidy(event, city="") -> dict:
+    """Описание на выдаче: не длиннее _ABOUT_MAX и по слову (`_clip_about`); повторяет название — пустое."""
+    about = _clip_about(event.get("about"))
+    return {**event, "about": "" if _about_repeats_name(about, event.get("name"), city) else about}
+
+
+def _unique_links(found) -> list:
+    """Одна ссылка — одно событие: адрес, который уже стоит у более раннего события (общая статья-подборка), у
+    следующих убирается — название идёт без ссылки."""
+    seen, out = set(), []
+    for event in found:
+        url = str(event.get("url") or "")
+        out.append({**event, "url": ""} if url and url in seen else event)
+        seen.add(url)
+    return out
+
+
 def _occasions(cid, fetch) -> list:
     """События города (Pride, фестивали, праздники) и праздничные события афиши поездки, без повторов — и под
     другим названием (`same_occasion`): остаётся первое, дубль дополняет его деталями (`_merge`)."""
@@ -624,9 +650,9 @@ def _occasions(cid, fetch) -> list:
 def today_events(cid, day) -> list:
     """События города, идущие в этот день, — одно на событие, без сети: [{name, url, start, end, time, place,
     about}]; место — без индекса (`_short_place`, и для старого кэша)."""
-    iso = day.isoformat()
+    iso, city = day.isoformat(), _place(cid)[0]
     return [{key: event.get(key) or "" for key in ("name", "url", "start", "end", "time")}
-            | {"place": _short_place(event.get("place")), "about": _clip_about(event.get("about"))}
+            | {"place": _short_place(event.get("place")), "about": _tidy(event, city)["about"]}
             for event in _occasions(cid, False) if event["start"] <= iso <= event["end"]]
 
 
