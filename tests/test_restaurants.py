@@ -13,7 +13,7 @@ import util
 from ui import menu as menu_ui
 
 
-_REAL_COLLECT, _REAL_KICK = restaurants._collect, restaurants.kick  # до заглушек сети из conftest
+_REAL_COLLECT, _REAL_KICK, _REAL_THEME = restaurants._collect, restaurants.kick, restaurants.theme  # до заглушек conftest
 
 
 @pytest.fixture(autouse=True)
@@ -135,7 +135,7 @@ def test_ready_article_comes_at_once_with_preview(monkeypatch):
 
 def test_without_telegraph_the_list_is_in_the_message():
     items = restaurants.rank(_MAPS)
-    msg = menu_ui.restaurants_message("Alkmaar", "NL", items, "", "")
+    msg = menu_ui.restaurants_message("Лучшие рестораны", "", "Alkmaar", "NL", items, "", "")
     assert "Топ ресторанов:\n• Neder · ★ 4.8 · 81 отзыв · €€€€ · Laat 85\n" in msg.text
 
 
@@ -208,17 +208,17 @@ def test_both_sources_down_is_not_remembered_as_empty(monkeypatch):
 def test_kitchen_button_opens_ready_article_at_once(monkeypatch):
     import menu
     _kv(monkeypatch)
-    assert restaurants.article_url("42") == ""
+    assert restaurants.button("42") == ("Лучшие рестораны", "")
     button = menu_ui.food_card_kb().inline_keyboard[1][0]
     assert (button.callback_data, button.url) == ("food_rest", None)  # статьи нет — собирает по нажатию
     _sources(monkeypatch, [])
     monkeypatch.setattr(telegraph, "create_page", lambda *_a, **_k: {"path": "R", "url": "https://telegra.ph/R"})
     restaurants.ensure("42")
-    assert menu._restaurants_url("42") == "https://telegra.ph/R"
-    button = menu_ui.food_card_kb(restaurants_url="https://telegra.ph/R").inline_keyboard[1][0]
+    assert menu._restaurants_button("42") == ("Лучшие рестораны", "https://telegra.ph/R")
+    button = menu_ui.food_card_kb(restaurants=("Лучшие рестораны", "https://telegra.ph/R")).inline_keyboard[1][0]
     assert (button.text, button.url, button.callback_data) == ("🍽 Лучшие рестораны", "https://telegra.ph/R", None)
     trip = menu_ui.day_menu({}, cuisine_label="Южноафриканская", trip=True, trip_dish={"name": "Bobotie"},
-                            restaurants_url="https://telegra.ph/R")
+                            restaurants=("Лучшие рестораны", "https://telegra.ph/R"))
     assert "https://telegra.ph/R" in [b.url for row in trip.reply_markup.inline_keyboard for b in row]
 
 
@@ -233,3 +233,58 @@ def test_kitchen_builds_missing_article_in_background_once(monkeypatch):
         await asyncio.sleep(0.05)
     asyncio.run(run())
     assert built == ["42"]
+
+
+def test_theme_changes_every_week_and_is_the_same_all_week():
+    from datetime import date, timedelta
+    monday = date(2026, 12, 14)
+    week = {_REAL_THEME(monday + timedelta(days=d))["key"] for d in range(7)}
+    assert len(week) == 1  # понедельник–воскресенье — одна тема
+    keys = [_REAL_THEME(monday + timedelta(weeks=w))["key"] for w in range(len(restaurants.THEMES))]
+    assert sorted(keys) == sorted(t["key"] for t in restaurants.THEMES)  # за 5 недель — все темы по разу
+
+
+def _theme(monkeypatch, key):
+    topic = next(t for t in restaurants.THEMES if t["key"] == key)
+    monkeypatch.setattr(restaurants, "theme", lambda _day=None: topic)
+    return topic
+
+
+_BREAKFAST = [
+    {"name": "Bakkerij Bart", "rating": 4.8, "reviews": 120, "type": "Bakery", "address": "Laat 5"},
+    {"name": "Brunch Club", "rating": 4.7, "reviews": 90, "type": "Brunch restaurant", "address": "Laat 7"},
+    {"name": "Café De Toog", "rating": 4.9, "reviews": 300, "type": "Bar", "address": "Laat 9"},  # бар — нет
+    {"name": "Neder", "rating": 4.8, "reviews": 81, "type": "Dutch restaurant", "address": "Laat 85"},  # не завтрак
+]
+
+
+def test_breakfast_week_takes_cafes_and_bakeries_but_not_bars(monkeypatch):
+    topic = _theme(monkeypatch, "breakfast")
+    assert [i["name"] for i in restaurants.rank(_BREAKFAST, topic=topic)] == ["Bakkerij Bart", "Brunch Club"]
+
+
+def test_asian_week_takes_only_asian_kitchen(monkeypatch):
+    topic = _theme(monkeypatch, "asian")
+    found = [*_MAPS, {"name": "Umami Sushi", "rating": 4.7, "reviews": 200, "type": "Sushi restaurant",
+                      "address": "Laat 50"},
+             {"name": "Bangkok Kitchen", "rating": 4.6, "reviews": 80, "type": "Thai restaurant", "address": "Laat 60"}]
+    assert [i["name"] for i in restaurants.rank(found, topic=topic)] == ["Umami Sushi", "Bangkok Kitchen"]
+
+
+def test_week_theme_has_own_article_query_and_button(monkeypatch):
+    data = _kv(monkeypatch)
+    _theme(monkeypatch, "breakfast")
+    calls = []
+    _sources(monkeypatch, calls)
+    monkeypatch.setattr(research, "serpapi_maps", lambda query, **_k: calls.append(query) or list(_BREAKFAST))
+    titles = []
+    monkeypatch.setattr(telegraph, "create_page",
+                        lambda title, *_a, **_k: titles.append(title) or {"path": "B", "url": "https://telegra.ph/B"})
+    found = restaurants.ensure("42")
+    assert calls[0] == "best breakfast brunch in Alkmaar Netherlands"
+    assert titles == ["Лучшие завтраки · Alkmaar"]
+    assert set(data[config.RESTAURANTS_KEY]) == {"alkmaar|NL|breakfast"}  # «лучшие рестораны» не затёрты
+    assert found["theme"]["title"] == "Лучшие завтраки"
+    assert restaurants.button("42") == ("Лучшие завтраки", "https://telegra.ph/B")
+    button = menu_ui.food_card_kb(restaurants=restaurants.button("42")).inline_keyboard[1][0]
+    assert (button.text, button.url) == ("🍽 Лучшие завтраки", "https://telegra.ph/B")

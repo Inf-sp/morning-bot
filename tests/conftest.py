@@ -165,6 +165,7 @@ def _no_restaurants_network(monkeypatch):
     monkeypatch.setattr(restaurants, "_collect",
                         lambda *_a: (_ for _ in ()).throw(ConnectionError("no network in tests")))
     monkeypatch.setattr(restaurants, "kick", lambda _cid: None)
+    monkeypatch.setattr(restaurants, "theme", lambda _day=None: restaurants.THEMES[0])  # тема недели — не от даты
     yield
 
 
