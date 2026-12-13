@@ -311,7 +311,8 @@ def serpapi_maps(query: str, max_results: int = 20) -> list:
     return rows
 
 
-_OVERPASS_SERVERS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter")
+_OVERPASS_SERVERS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+                     "https://overpass.kumi.systems/api/interpreter")
 
 
 def osm_places(lat, lon, amenities="restaurant", cuisine="", radius=3000, limit=60) -> list:
@@ -321,15 +322,18 @@ def osm_places(lat, lon, amenities="restaurant", cuisine="", radius=3000, limit=
     if lat is None or lon is None:
         return []
     cuisine_filter = f'["cuisine"~"{cuisine}",i]' if cuisine else ""
-    query = (f'[out:json][timeout:20];nwr["amenity"~"^({amenities})$"]["name"]{cuisine_filter}'
-             f'(around:{int(radius)},{float(lat)},{float(lon)});out center tags {int(limit)};')
+    import math
+    dy, dx = radius / 111000, radius / (111000 * max(0.1, math.cos(math.radians(float(lat)))))
+    bbox = f"{float(lat) - dy:.5f},{float(lon) - dx:.5f},{float(lat) + dy:.5f},{float(lon) + dx:.5f}"
+    query = (f'[out:json][timeout:25][bbox:{bbox}];nwr["amenity"~"^({amenities})$"]["name"]{cuisine_filter};'
+             f'out center tags {int(limit)};')  # bbox легче around: реже 504 у перегруженных серверов
     data = None
     for server in _OVERPASS_SERVERS:  # основной сервер часто отвечает 429/504 — тогда запасной
         try:
             r = requests.post(server, data={"data": query}, timeout=tracking.bounded_timeout(25),
                               headers={"User-Agent": "morning-bot", "Accept": "application/json"})
             r.raise_for_status()
-            data = r.json()
+            data = r.json()  # ошибка сервера приходит HTML со статусом 200 — тут исключение, и дальше запасной
             break
         except Exception:
             if server == _OVERPASS_SERVERS[-1]:
