@@ -142,6 +142,27 @@ def article_summary(lang, title, sentences=2) -> tuple:
     return " ".join(_SENTENCE_END.split(extract)[:sentences]), image if image.startswith("https://") else ""
 
 
+_CITY_TEXT_MAX = 3000
+
+
+def city_page(query, lang="en") -> dict:
+    """Статья о городе одним запросом (generator=search + extracts + pageimages): {"title", "text" — вся вводная
+    часть, несколько абзацев, до _CITY_TEXT_MAX знаков, "image" — уменьшенная копия 1280 px: файл в полном размере
+    бывает больше лимита Telegram}; не нашлось — {}; сбой — исключение."""
+    response = requests.get(f"https://{lang}.wikipedia.org/w/api.php", params={
+        "action": "query", "format": "json", "generator": "search", "gsrsearch": query, "gsrlimit": 1,
+        "prop": "extracts|pageimages", "exintro": 1, "explaintext": 1, "redirects": 1,
+        "piprop": "thumbnail", "pithumbsize": 1280}, headers=_HEADERS, timeout=_TIMEOUT_SECONDS)
+    response.raise_for_status()
+    page = next(iter(((response.json().get("query") or {}).get("pages") or {}).values()), None)
+    if not isinstance(page, dict):
+        return {}
+    text = " ".join(str(page.get("extract") or "").replace("\u0301", "").split())[:_CITY_TEXT_MAX]
+    image = str((page.get("thumbnail") or {}).get("source") or "")
+    return {"title": str(page.get("title") or ""), "text": text,
+            "image": image if image.startswith("https://") else ""} if text else {}
+
+
 def article_intro(lang, title, sentences=2) -> str:
     """Первые предложения статьи Википедии (`article_summary`); сбой — исключение."""
     return article_summary(lang, title, sentences)[0]

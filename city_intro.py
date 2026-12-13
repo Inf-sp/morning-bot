@@ -17,7 +17,7 @@ import store
 _log = logging.getLogger(__name__)
 
 _TTL = 90 * 86400
-_VERSION = 3  # 3 — место с пояснением «что это», местным названием; 2 — конкретная еда «что и где», факт не про население
+_VERSION = 4  # 4 — вся вводная часть статьи и фото 1280 px; 3 — место с пояснением «что это», местным названием; 2 — конкретная еда «что и где», факт не про население
 _SIGHTS = 3
 
 _SCHEMA = ai.schema_object({"about": "string", "sights": {"type": "array", "items": ai.schema_object(
@@ -30,13 +30,10 @@ def _key(city, cc) -> str:
 
 
 def _wiki(city, country_en) -> dict:
-    """{"text": вступление статьи (до 8 предложений), "image": url} — английская Википедия; нет — {}; сбой — исключение."""
+    """{"text": вводная часть статьи, "image": фото 1280 px} — английская Википедия; нет — {}; сбой — исключение."""
     import wikidata_books
-    titles = wikidata_books.search_titles(f"{city} {country_en}".strip(), "en", 1)
-    if not titles:
-        return {}
-    text, image = wikidata_books.article_summary("en", titles[0], 8)  # текст и фото — одним запросом
-    return {"text": text, "image": image} if text else {}
+    page = wikidata_books.city_page(f"{city} {country_en}".strip())  # вводная часть и фото 1280 px — одним запросом
+    return {"text": page["text"], "image": page.get("image") or ""} if page.get("text") else {}
 
 
 def _clean(value, limit) -> str:

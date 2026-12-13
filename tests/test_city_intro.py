@@ -144,15 +144,57 @@ def test_template_taste_and_population_fact_are_dropped():
     assert city_intro._fact("Здесь в 1573 году горожане выдержали осаду испанцев").startswith("Здесь")
 
 
-def test_wiki_takes_text_and_photo_from_one_summary(monkeypatch):
+def test_wiki_takes_whole_intro_and_small_photo_in_one_request(monkeypatch):
     import wikidata_books
     calls = []
-    monkeypatch.setattr(wikidata_books, "search_titles", lambda *_a: calls.append("search") or ["Alkmaar"])
-    monkeypatch.setattr(wikidata_books, "article_summary",
-                        lambda *_a: calls.append("summary") or ("Alkmaar is a city.", "https://up/alk.jpg"))
-    monkeypatch.setattr(wikidata_books, "search_image", lambda *_a: calls.append("image") or "")
-    assert _REAL_WIKI("Alkmaar", "Netherlands") == {"text": "Alkmaar is a city.", "image": "https://up/alk.jpg"}
-    assert calls == ["search", "summary"]  # без отдельного поиска картинки
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"query": {"pages": {"727": {
+                "title": "Amsterdam",
+                "extract": "Amsterdam is the capital of the Netherlands.\n\nIt is known for its canals, the "
+                           "Rijksmuseum, the Van Gogh Museum and the Anne Frank House.",
+                "thumbnail": {"source": "https://upload.wikimedia.org/thumb/a/ab/Amsterdam.jpg/1280px-Amsterdam.jpg"}}}}}
+
+    monkeypatch.setattr(wikidata_books.requests, "get", lambda url, params, **_k: calls.append(params) or Response())
+    for name in ("search_titles", "article_summary", "search_image"):  # отдельные запросы больше не нужны
+        monkeypatch.setattr(wikidata_books, name, lambda *_a: calls.append("extra") or "")
+    page = _REAL_WIKI("Amsterdam", "Netherlands")
+    assert "Rijksmuseum" in page["text"]  # вся вводная часть, не только первый абзац
+    assert page["image"].endswith("1280px-Amsterdam.jpg")  # уменьшенная копия: полный файл больше лимита Telegram
+    assert len(calls) == 1 and calls[0]["generator"] == "search" and calls[0]["pithumbsize"] == 1280
+
+
+def test_card_falls_back_to_stock_photo_when_telegram_rejects(monkeypatch):
+    import countries
+    import myday
+    sent = []
+    monkeypatch.setattr(store, "get_settings", lambda _cid: {"city": "Amsterdam", "cc": "NL"})
+    monkeypatch.setattr(weather_location, "_city_intro", lambda _cid: {
+        "about": "Столица Нидерландов", "sights": [], "taste": "", "fact": "", "photo": "https://up/huge.jpg"})
+    monkeypatch.setattr(countries, "stock_photo", lambda topic: f"https://stock/{topic.replace(' ', '-')}.jpg")
+
+    async def warm(_cid):
+        pass
+    monkeypatch.setattr(myday, "warm_day_cache", warm)
+
+    class Bot:
+        async def edit_message_reply_markup(self, **_k):
+            pass
+
+        async def send_photo(self, **kwargs):
+            sent.append(kwargs["photo"])
+            if kwargs["photo"] == "https://up/huge.jpg":
+                raise RuntimeError("wrong file identifier/HTTP URL specified")
+
+        async def send_message(self, **_k):
+            sent.append("text")
+
+    asyncio.run(weather_location._card_after_city(Bot(), "42", 77, "Amsterdam"))
+    assert sent == ["https://up/huge.jpg", "https://stock/Amsterdam-city.jpg"]  # с фото, не текстом
 
 
 def test_one_sight_says_what_it_is_in_one_line():
