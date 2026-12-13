@@ -300,31 +300,57 @@ def test_event_of_day_skips_a_city_event_already_shown_under_another_name(monkey
     assert myday._event_of_day("42", _d(2026, 12, 11))["name"] == market["name"]  # без строки 🎉 — показываем
 
 
-def test_my_day_shows_one_city_event_the_best_described(monkeypatch):
+
+
+def test_my_day_lists_city_events_of_today_without_repeats(monkeypatch):
     import myday
     local = {"name": "Kas van Rouwen & Vieren", "url": "https://k", "start": "2026-12-12", "end": "2026-12-27",
-             "time": "", "place": "", "about": "Рождественская программа с развлечениями и ярмаркой"}
+             "time": "", "place": "", "about": "Рождественская программа с развлечениями и ярмаркой в саду"}
     card = {"kind": "city", "name": "Prachtkerst Schaatsbaan", "url": "https://p", "date": "2026-12-12",
-            "end": "2027-01-03", "place": "Waagplein", "about": "Каток на 400 м² у весов Waag, прокат коньков на месте"}
-    holidays, event = myday._one_city_event(["🎉 Сегодня: Sinterklaas — праздник"], card)
-    assert event is None and len(holidays) == 2  # праздник страны и одно событие города
-    assert holidays[1]["name"] == "Prachtkerst Schaatsbaan"  # описан полнее: суть, цифра, место
-    holidays, event = myday._one_city_event([local], card)
-    assert event is None and [h["name"] for h in holidays] == ["Prachtkerst Schaatsbaan"]
+            "end": "2027-01-03", "place": "Waagplein, 1811 Alkmaar", "about": "Каток на 400 м² у весов Waag, прокат"}
+    holidays, event = myday._city_today(["🎉 Сегодня: Sinterklaas — праздник"], card)
+    assert event is None and holidays[0] == "🎉 Сегодня: Sinterklaas — праздник"
+    assert [h["name"] for h in holidays[1:]] == ["Prachtkerst Schaatsbaan"] and holidays[1]["place"] == "Waagplein"
+    holidays, event = myday._city_today([local], card)
+    assert event is None and {h["name"] for h in holidays} == {"Kas van Rouwen & Vieren", "Prachtkerst Schaatsbaan"}
     concert = {"kind": "concert", "name": "Muse", "date": "2026-12-13", "end": "2026-12-13", "mine": True}
-    holidays, event = myday._one_city_event([local], concert)  # 🎫 концерт твоего артиста остаётся
-    assert event is concert and holidays == [local]
+    holidays, event = myday._city_today([local], concert)  # 🎫 концерт твоего артиста остаётся
+    assert event is concert and [h["name"] for h in holidays] == [local["name"]]
+    garden = {**local, "place": "Hortus"}
+    twin = {**garden, "name": "Kerst in de Hortus", "place": "Hortus, Alkmaar", "time": "12:00–20:00"}  # тот же
+    holidays, _event = myday._city_today([garden, twin], None)
+    assert len(holidays) == 1 and holidays[0]["time"] == "12:00–20:00"
 
 
-def test_my_day_skips_unclear_event_and_prefers_todays_over_month_long(monkeypatch):
+def test_my_day_city_list_skips_unclear_and_puts_todays_first(monkeypatch):
     import myday
     advent = {"name": "De Levende Adventskalender", "url": "https://a", "start": "2026-12-01", "end": "2026-12-24",
               "time": "", "place": "", "about": "Живой календарь на 24 дня"}
-    holidays, _event = myday._one_city_event([advent], None)
-    assert holidays == []  # непонятно, что это и куда идти, — лучше без события
-    houses = {"name": "Alkmaarse Kersthuisjes", "url": "https://h", "start": "2026-12-11", "end": "2026-12-26",
+    assert myday._city_today([advent], None)[0] == []  # непонятно, что это и куда идти, — без него
+    houses = {"name": "Alkmaarse Kersthuisjes", "url": "https://h", "start": "2026-12-01", "end": "2026-12-26",
               "time": "", "place": "Waagplein", "about": "Деревянные домики с глинтвейном, сыром и подарками у весов"}
     knus = {"name": "Knus", "url": "https://k", "start": "2026-12-13", "end": "2026-12-13", "time": "11:00–16:00",
             "place": "Grote Kerk", "about": "Тёплый рождественский рынок с 40 лавками мастеров"}
-    holidays, _event = myday._one_city_event([advent, houses, knus], None)
-    assert [h["name"] for h in holidays] == ["Knus"]  # только сегодня — полезнее фона на весь месяц
+    many = [{**knus, "name": f"Markt {n}", "place": f"Plein {n}", "url": f"https://m{n}"}
+            for n in ("Noord", "Zuid", "Oost", "West", "Centrum", "Haven")]
+    holidays, _event = myday._city_today([advent, houses, knus], None)
+    assert [h["name"] for h in holidays] == ["Knus", "Alkmaarse Kersthuisjes"]  # событие дня раньше фона месяца
+    assert len(myday._city_today(many, None)[0]) == myday._CITY_TODAY_MAX
+
+
+def test_my_day_shows_today_in_city_as_a_list():
+    from ui import myday as myday_ui
+    knus = {"name": "Knus", "url": "https://k.example", "start": "2026-12-13", "end": "2026-12-13",
+            "time": "11:00–16:00", "place": "Grote Kerk", "about": "Тёплый рынок с 40 лавками мастеров"}
+    houses = {"name": "Alkmaarse Kersthuisjes", "url": "", "start": "2026-12-11", "end": "2026-12-26",
+              "time": "", "place": "Waagplein", "about": "Домики с глинтвейном и сыром у весов"}
+    msg = myday_ui.day_summary("Вс, 13 декабря", "Alkmaar", holidays=["Сегодня: Sinterklaas — праздник", knus, houses])
+    assert ("🎉 Сегодня в городе:\n• 11:00–16:00 · Grote Kerk · Knus — тёплый рынок с 40 лавками мастеров.\n"
+            "• Waagplein · Alkmaarse Kersthuisjes — домики с глинтвейном и сыром у весов.") in msg.text
+    assert msg.text.index("Sinterklaas") < msg.text.index("Сегодня в городе")
+    bold = [msg.text.encode("utf-16-le")[2 * e.offset:2 * (e.offset + e.length)].decode("utf-16-le")
+            for e in msg.entities if e.type == "bold"]
+    assert "Сегодня в городе:" in bold and "Alkmaarse Kersthuisjes" in bold
+    assert [e.url for e in msg.entities if e.type == "text_link"] == ["https://k.example"]
+    one = myday_ui.day_summary("Вс, 13 декабря", "Alkmaar", holidays=[knus])  # одно — в той же строке
+    assert "🎉 Сегодня в городе: 11:00–16:00 · Grote Kerk · Knus — тёплый рынок с 40 лавками мастеров.\n" in one.text + "\n"

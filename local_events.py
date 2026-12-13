@@ -662,6 +662,18 @@ def _occasions(cid, fetch) -> list:
     return _dedupe([*events(cid, fetch), *afisha], _place(cid)[0])
 
 
+def city_today(cid, day) -> list:
+    """«Сегодня в городе» для «Моего дня»: афиша «Праздников» (кэш ночного прогрева) и праздники города недельного
+    кэша, идущие в этот день, — без сети, без повторов (`_dedupe`), в порядке афиши (`agenda_order`: события дня
+    раньше фона сезона), одна ссылка — одно событие: [{name, url, start, end, time, place, about}]."""
+    iso, city = day.isoformat(), _place(cid)[0]
+    found = [event for event in [*agenda(cid, day, day, fetch=False), *today_events(cid, day)]
+             if str(event.get("start") or "") <= iso <= str(event.get("end") or "")]
+    return _unique_links([{key: event.get(key) or "" for key in ("name", "url", "start", "end", "time", "about")}
+                          | {"place": _short_place(event.get("place"))}
+                          for event in sorted(_dedupe(found, city), key=agenda_order)])
+
+
 def today_events(cid, day) -> list:
     """События города, идущие в этот день, — одно на событие, без сети: [{name, url, start, end, time, place,
     about}]; место — без индекса (`_short_place`, и для старого кэша)."""

@@ -252,8 +252,8 @@ def test_my_day_shows_city_event_in_one_line_with_link(monkeypatch):
     event = {**AACHEN, "about": "Более 120 торговцев, ремесленников и гастрономических стендов.",
              "place": "Rund um den Aachener Dom und das Rathaus, Katschhof"}
     msg = myday_ui.day_summary("Сб, 12 декабря", "Aachen", holidays=[event])
-    line = ("🎉 Aachener Weihnachtsmarkt · 20 ноября – 23 декабря · 11:00–21:00 · Более 120 торговцев, ремесленников "
-            "и гастрономических стендов · Rund um den Aachener Dom und das Rathaus, Katschhof.\n")
+    line = ("🎉 Сегодня в городе: 11:00–21:00 · Rund um den Aachener Dom und das Rathaus, Katschhof · Aachener "
+            "Weihnachtsmarkt — более 120 торговцев, ремесленников и гастрономических стендов.\n")
     assert line in msg.text + "\n" and msg.text.count("Weihnachtsmarkt") == 1
     links = [e for e in msg.entities if e.type == "text_link"]
     assert links and links[0].url == AACHEN["url"]
@@ -329,6 +329,19 @@ def test_city_agenda_glues_the_same_market_for_tomorrow_plan(monkeypatch):
     import leisure_events  # путь «Плана на завтра»: лента событий → одна карточка
     cards = leisure_events._city("42", date(2026, 12, 13))
     assert [card["name"] for card in cards] == ["Magisch Maastricht"]
+
+
+def test_today_in_city_takes_the_agenda_and_city_holidays_once(monkeypatch):
+    knus = {"name": "Knus", "start": "2026-12-13", "end": "2026-12-13", "time": "11:00–16:00", "url": "https://k",
+            "place": "Grote Kerk, Kerkplein 1, 1811 AB Alkmaar", "about": "Тёплый рынок с 40 лавками мастеров",
+            "section": "season", "kind": "city"}
+    later = {**knus, "name": "Winterfair", "start": "2026-12-19", "end": "2026-12-19", "url": "https://w"}
+    _agenda_cache(monkeypatch, [{**_MAGISCH, "section": "season", "kind": "city"}, knus, later])
+    monkeypatch.setattr(local_events, "_occasions", lambda *_a: [_MARKET])  # то же событие из недельного кэша
+    found = local_events.city_today("42", date(2026, 12, 13))
+    assert [event["name"] for event in found] == ["Knus", "Magisch Maastricht"]  # событие дня раньше фона сезона
+    assert found[0]["place"] == "Grote Kerk, Kerkplein 1" and set(found[0]) == {
+        "name", "url", "start", "end", "time", "place", "about"}
 
 
 def test_event_description_is_short_lively_and_by_the_smarter_model(monkeypatch):
