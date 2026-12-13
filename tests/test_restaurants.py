@@ -476,3 +476,50 @@ def test_new_city_kitchen_button_becomes_the_link_on_the_open_screen(monkeypatch
 
 def test_kitchen_button_is_not_touched_after_user_left_the_screen(monkeypatch):
     assert _kitchen_swap(monkeypatch, moved=1) == []
+
+
+def test_one_failed_source_is_not_remembered_as_nothing_found(monkeypatch):
+    data = _kv(monkeypatch)
+    monkeypatch.setattr(store, "get_settings", lambda _cid: {"city": "Alkmaar", "cc": "NL", "country": "Нидерланды",
+                                                             "lat": 52.63, "lon": 4.75})
+    _theme(monkeypatch, "italian")
+    monkeypatch.setattr(research, "serpapi_maps", lambda *_a, **_k: [])  # лимит SerpAPI кончился — без ошибки
+    monkeypatch.setattr(research, "web_search", lambda *_a, **_k: [])
+    monkeypatch.setattr(research, "osm_places", lambda *_a, **_k: (_ for _ in ()).throw(ConnectionError("429")))
+    sent = []
+
+    class Bot:
+        async def send_message(self, **kwargs):
+            sent.append(kwargs)
+    asyncio.run(restaurants.send(Bot(), "42"))
+    assert sent[0]["text"] == "⏳ Сейчас не получилось собрать статью. Попробуй через несколько минут."
+    assert sent[0]["reply_markup"].inline_keyboard[0][0].url.startswith("https://www.google.com/maps/search/")
+    assert config.RESTAURANTS_KEY not in data  # сбой не запомнен как «не нашёл» на сутки
+
+
+def test_osm_place_with_several_cuisines_fits_the_theme(monkeypatch):
+    topic = _theme(monkeypatch, "italian")
+    found = [{"name": "Da Mario", "type": "Regional restaurant", "cuisine": "regional, italian", "website": "",
+              "distance": 0.2}]
+    assert [item["name"] for item in restaurants.rank(found, source="osm", topic=topic)] == ["Da Mario"]
+
+
+def test_overpass_busy_uses_the_reserve_server(monkeypatch):
+    servers = []
+
+    class Response:
+        def __init__(self, url):
+            self.url = url
+
+        def raise_for_status(self):
+            if "overpass-api.de" in self.url:
+                raise ConnectionError("429 Too Many Requests")
+
+        def json(self):
+            return {"elements": [{"type": "node", "lat": 52.63, "lon": 4.75,
+                                  "tags": {"name": "Il Colosseo", "amenity": "restaurant", "cuisine": "italian"}}]}
+
+    monkeypatch.setattr(research.requests, "post", lambda url, **_k: servers.append(url) or Response(url))
+    rows = _REAL_OSM(52.63, 4.75, "restaurant", "italian|pizza", 3000)
+    assert [row["name"] for row in rows] == ["Il Colosseo"]
+    assert servers == list(research._OVERPASS_SERVERS)

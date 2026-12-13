@@ -311,20 +311,32 @@ def serpapi_maps(query: str, max_results: int = 20) -> list:
     return rows
 
 
+_OVERPASS_SERVERS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter")
+
+
 def osm_places(lat, lon, amenities="restaurant", cuisine="", radius=3000, limit=60) -> list:
     """Заведения из OpenStreetMap (Overpass API, бесплатно, без ключа) в радиусе от точки: [{name, type, cuisine,
     address, website, lat, lon}]; amenities — «restaurant|cafe», cuisine — регулярка тега cuisine («italian|pizza»).
-    Оценок в OSM нет. Сбой — исключение (вызывающий ставит паузу)."""
+    Оценок в OSM нет. Сервер не ответил — запасной; оба упали — исключение (вызывающий ставит паузу)."""
     if lat is None or lon is None:
         return []
     cuisine_filter = f'["cuisine"~"{cuisine}",i]' if cuisine else ""
     query = (f'[out:json][timeout:20];nwr["amenity"~"^({amenities})$"]["name"]{cuisine_filter}'
              f'(around:{int(radius)},{float(lat)},{float(lon)});out center tags {int(limit)};')
-    r = requests.post("https://overpass-api.de/api/interpreter", data={"data": query},
-                      headers={"User-Agent": "morning-bot"}, timeout=tracking.bounded_timeout(25))
-    r.raise_for_status()
+    data = None
+    for server in _OVERPASS_SERVERS:  # основной сервер часто отвечает 429/504 — тогда запасной
+        try:
+            r = requests.post(server, data={"data": query}, timeout=tracking.bounded_timeout(25),
+                              headers={"User-Agent": "morning-bot", "Accept": "application/json"})
+            r.raise_for_status()
+            data = r.json()
+            break
+        except Exception:
+            if server == _OVERPASS_SERVERS[-1]:
+                raise
+            _log.info("overpass: %s failed, trying next server", server, exc_info=True)
     rows = []
-    for element in r.json().get("elements") or []:
+    for element in (data or {}).get("elements") or []:
         tags = element.get("tags") or {}
         center = element.get("center") or element
         if not tags.get("name") or center.get("lat") is None:
