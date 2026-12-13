@@ -172,7 +172,11 @@ def _no_city_intro_network(monkeypatch):
     """Статья Википедии для карточки города в тестах не запрашивается; свой тест подставит текст."""
     import city_intro
 
+    import wikidata_books
+
     monkeypatch.setattr(city_intro, "_wiki", lambda *_a: (_ for _ in ()).throw(ConnectionError("no network in tests")))
+    monkeypatch.setattr(wikidata_books, "golden_hour_photo",
+                        lambda *_a: (_ for _ in ()).throw(ConnectionError("no network in tests")))
     yield
 
 

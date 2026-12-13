@@ -1,5 +1,6 @@
 """Погодные сообщения: полный прогноз, неделя, предупреждения и смена города — на MessageBuilder."""
 
+import re
 from urllib.parse import quote_plus
 
 from .builder import MessageBuilder, MessageSpec, from_html
@@ -175,45 +176,45 @@ def city_changed(city, country="", country_code="", waiting=""):
     return MessageSpec(text=f"✅ Город изменён на {city}{_country_suffix(country, country_code)}", reply_markup=markup)
 
 
-def _sight_text(item) -> str:
-    """«Sint-Pietersberg — холм с подземными ходами.»; без пояснения — «Vrijthof.»; старая запись строкой — как есть."""
-    item = item if isinstance(item, dict) else {"name": item}
-    name, what = str(item.get("name") or "").strip(), str(item.get("what") or "").strip()
-    if not name:
-        return ""
-    return _finish_sentence(f"{name} — {what[:1].lower()}{what[1:]}" if what else name)
+# Значок вкуса города — по тому, что это: сыр, пиво, вино, кофе, сладкое, рыба; остальное — 🍽.
+_TASTE_ICONS = ((r"сыр|kaas|cheese|käse|fromage|queso", "🧀"), (r"пив|bier|beer|ale\b", "🍺"),
+                (r"вин[оа]|wijn|wine|wein|vin\b", "🍷"), (r"кофе|koffie|coffee|kaffee", "☕"),
+                (r"шоколад|chocola|пирог|торт|вафл|печень|сладост|vlaai|wafel|stroopwafel|koek|taart", "🥧"),
+                (r"рыб|сельд|селёдк|haring|herring|fish|vis\b|kibbeling|мид", "🐟"))
+
+
+def _taste_icon(text) -> str:
+    return next((icon for pattern, icon in _TASTE_ICONS if re.search(pattern, str(text or ""), re.IGNORECASE)), "🍽")
+
+
+def _card_line(b, icon, label, value) -> None:
+    """«🧀 **Вкус города:** Alkmaarse kaas — традиционный сыр.» — значок, подпись жирным, значение в той же строке."""
+    if not str(value or "").strip():
+        return
+    b.spacer()
+    b.text_line(f"{icon} ")
+    b.bold(f"{label}:")
+    b.line(" " + _finish_sentence(cap_sentence(str(value).strip())))
 
 
 def city_card(city, country_code, intro):
-    """Карточка нового города (подпись к фото): «📍 Maastricht, NL 🇳🇱», что это за город, «🏛️ Sint-Pietersberg — что
-    это.» (несколько мест — «Что посмотреть:» и пункты «•»),
-    «🍽 Попробуй · блюдо — что это и где.», «💡 факт.», внизу курсивом — что уже переключено; каждая строка — с точкой;
-    до 1024 знаков. Кнопка — только «Главная»."""
+    """Карточка нового города (подпись к фото): «📍 Alkmaar, NL 🇳🇱», одна выразительная характеристика, атмосфера
+    коротким абзацем, «🧀 **Вкус города:** …», «🏛 **Интересный факт:** …», «🌿 **Что рядом:** …» — значок, подпись,
+    значение в той же строке; внизу курсивом — что уже переключено; каждая строка — с точкой; до 1024 знаков. Кнопка —
+    только «Главная»."""
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
     code = str(country_code or "").upper()
     b = MessageBuilder()
     b.title(f"📍 {city}{_country_suffix(code, code)}")
     b.line(_finish_sentence(cap_sentence(intro.get("about") or "")))
-    sights = [_sight_text(item) for item in intro.get("sights") or ()]
-    sights = [item for item in sights if item]
-    if len(sights) == 1:  # «🏛️ Sint-Pietersberg — холм с подземными ходами, где добывали известняк.»
+    if intro.get("mood"):
         b.spacer()
-        b.line(f"🏛️ {sights[0]}")
-    elif sights:  # «🏛️ **Что посмотреть:**», ниже пункты «• Vrijthof — главная площадь с кафе.»
-        b.spacer()
-        b.text_line("🏛️ ")
-        b.bold("Что посмотреть:")
-        b.newline()
-        for item in sights:
-            b.bullet(item)
-    if intro.get("taste"):
-        b.spacer()
-        b.line(_finish_sentence(f"🍽 Попробуй · {intro['taste']}"))
-    if intro.get("fact"):
-        b.spacer()
-        b.line("💡 " + _finish_sentence(cap_sentence(intro["fact"])))
+        b.line(_finish_sentence(cap_sentence(intro["mood"])))
+    _card_line(b, _taste_icon(intro.get("taste")), "Вкус города", intro.get("taste"))
+    _card_line(b, "🏛", "Интересный факт", intro.get("fact"))
+    _card_line(b, "🌿", "Что рядом", intro.get("nearby"))
     b.spacer()
-    b.italic(f"Мой день, погода и события — уже для {city}.")
+    b.italic(f"Мой день, погода и события — {city}.")
     return b.build_stripped(reply_markup=InlineKeyboardMarkup([
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")]]))
 

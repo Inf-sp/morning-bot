@@ -137,7 +137,7 @@ def test_after_city_change_waiting_phrases_then_card_and_no_my_day(monkeypatch):
 
     def slow_intro(_cid):
         _time.sleep(0.05)
-        return {"about": "Самый южный город Нидерландов", "sights": [], "taste": "", "fact": ""}
+        return {"about": "Самый южный город Нидерландов", "taste": "", "fact": ""}
     monkeypatch.setattr(weather_location, "_city_intro", slow_intro)
 
     async def warm(cid):
