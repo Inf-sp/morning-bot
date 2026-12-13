@@ -16,6 +16,8 @@ import util
 from fakes import RecordingBot
 from ui import leisure as leisure_ui
 
+_REAL_HUB_URL = leisure_article.hub_url  # до заглушки из conftest
+
 
 def _movie(n):
     return {"id": n, "title": f"Film {n}", "title_ru": f"Фильм {n}", "date": "2026-12-09", "genres": "драма",
@@ -206,3 +208,24 @@ def test_article_takes_english_tmdb_posters_and_remembers_them(monkeypatch):
     first = len(calls)
     asyncio.run(leisure_article.send_article(RecordingBot(), "42"))  # кнопка: постеры — сохранённые, без сети
     assert len(calls) == first and api.methods() == ["createAccount", "createPage"]
+
+
+def test_hub_premieres_button_opens_ready_article_at_once(monkeypatch):
+    _setup(monkeypatch, _feed())
+    builds = []
+    monkeypatch.setattr(util, "build_off_loop", lambda key, func, *args: builds.append(key))
+    assert _REAL_HUB_URL("42") == "" and builds == [("lz_article", "42")]  # статьи нет — собирается фоном
+    button = leisure_ui.leisure_hub_kb().inline_keyboard[0][0]
+    assert (button.callback_data, button.url) == ("lz_article", None)
+
+    leisure_article.ensure_article("42")
+    builds.clear()
+    url = _REAL_HUB_URL("42")
+    assert url == "https://telegra.ph/Premery-12-10" and builds == []  # готова и свежая — без сборки
+    button = leisure_ui.leisure_hub_kb(url).inline_keyboard[0][0]
+    assert (button.text, button.url, button.callback_data) == ("🎟️ Премьеры", url, None)
+
+    monkeypatch.setattr(leisure_hub, "premieres_feed", lambda _cid: _feed(movies=3))
+    assert _REAL_HUB_URL("42") == url and builds == [("lz_article", "42")]  # лента изменилась: ссылка та же, правка фоном
+    monkeypatch.setattr(leisure_hub, "_today_and_cc", lambda _cid: (date(2026, 12, 15), "NL"))
+    assert _REAL_HUB_URL("42") == ""  # новая неделя — прошлую статью не открываем

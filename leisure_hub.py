@@ -919,9 +919,11 @@ async def _hub_screen(cid):
         if task is None or task.done():
             full = await asyncio.to_thread(premieres_feed, cid, today)
             _NOTES_TASKS[str(cid)] = util.background(describe_premieres(full), "premiere notes")
+    import leisure_article
+    article_url = await asyncio.to_thread(leisure_article.hub_url, cid)  # готовая статья — «Премьеры» сразу ссылкой
     msg = leisure_ui.leisure_today_screen(
         picks, place=data.get("country") or data["city"], library=data["library"],
-        reply_markup=leisure_ui.leisure_hub_kb(),
+        reply_markup=leisure_ui.leisure_hub_kb(article_url),
     )
     return msg, missing
 

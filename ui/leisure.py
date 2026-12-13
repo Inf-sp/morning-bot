@@ -1020,12 +1020,14 @@ def reads_card(items, index=0, done=False) -> MessageSpec:
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
 
-def leisure_hub_kb():
-    """Премьеры | Фильмы | Сериалы | Концерты | Статьи в один столбец: «Премьеры» — статья недели (Telegraph),
+def leisure_hub_kb(article_url=""):
+    """Премьеры | Фильмы | Сериалы | Концерты | Статьи в один столбец: «Премьеры» — статья недели (Telegraph; готова —
+    кнопка-ссылка сразу её открывает, нет — lz_article собирает),
     Фильмы и Сериалы — сразу подбор (movie_reco, tv_reco), Концерты — концерты, Статьи — ленту. Старые кнопки
     (lz_kb*, lz_prem*, music_reco) ведут сюда же."""
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("🎟️ Премьеры", callback_data="lz_article")],  # статья недели в Telegraph
+        [InlineKeyboardButton("🎟️ Премьеры", url=article_url) if article_url
+         else InlineKeyboardButton("🎟️ Премьеры", callback_data="lz_article")],  # статья недели в Telegraph
         [InlineKeyboardButton("🎬 Фильмы", callback_data="movie_reco")],  # в один столбец
         [InlineKeyboardButton("📺 Сериалы", callback_data="tv_reco")],
         [InlineKeyboardButton("🎫 Концерты", callback_data="lz_concerts")],

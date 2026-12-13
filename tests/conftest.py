@@ -158,6 +158,15 @@ def _no_sky_network(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_premiere_article_build(monkeypatch):
+    """Хаб Досуга в тестах не собирает статью «Премьеры» фоном; свой тест вернёт настоящую функцию."""
+    import leisure_article
+
+    monkeypatch.setattr(leisure_article, "hub_url", lambda _cid: "")
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_restaurants_network(monkeypatch):
     """«Лучшие рестораны» в тестах не ищутся по сети и не собираются фоном; свой тест вернёт настоящие функции."""
     import restaurants

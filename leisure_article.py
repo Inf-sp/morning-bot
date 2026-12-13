@@ -111,6 +111,20 @@ def ensure_article(cid, sections=None):
     return {"url": ready["url"], "title": title, "sections": sections}
 
 
+def hub_url(cid) -> str:
+    """Ссылка статьи этой недели для кнопки хаба «Премьеры», без сети: есть — кнопка сразу открывает её ("" — нет,
+    кнопка собирает по нажатию). Статьи нет или лента изменилась — сборка фоном (ссылка недели та же)."""
+    saved = _saved(cid)
+    url = str(saved.get("url") or "") if saved.get("week") == _week(cid).isoformat() and "posters" in saved else ""
+    try:
+        sections = article_sections(cid)
+        if any(items for _kind, items in sections) and _fresh(cid, sections)[0] is None and not telegraph.down():
+            util.build_off_loop(("lz_article", str(cid)), ensure_article, cid)
+    except Exception:
+        _log.debug("premiere article: background build skipped cid=%s", cid, exc_info=True)
+    return url
+
+
 async def warm_article(cid):
     """Ночной прогрев: статья собрана заранее — утром кнопка отдаёт готовую ссылку."""
     await asyncio.to_thread(ensure_article, cid)
