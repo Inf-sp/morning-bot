@@ -357,3 +357,31 @@ def test_event_line_without_place_and_event_card_end_with_a_dot(monkeypatch):
                                       "place": "Waagplein"})
     assert "и бесплатным входом.\n" in msg.text + "\n"
     assert "Waagplein.\n" in msg.text + "\n"
+
+
+def test_one_link_one_event_and_about_does_not_repeat_the_name(monkeypatch):
+    roundup = "https://alkmaar.example/kerst-in-alkmaar"  # общая статья-подборка
+    found = [
+        {"name": "De Levende Adventskalender", "start": "2026-12-01", "end": "2026-12-24", "url": roundup,
+         "about": "Каждый вечер в 19:00 открывается новое окно с сюрпризом"},
+        {"name": "Alkmaarse Kersthuisjes", "start": "2026-12-11", "end": "2026-12-26", "url": roundup,
+         "about": "Деревянные домики с глинтвейном и подарками у Waag"},
+        {"name": "Knus", "start": "2026-12-19", "end": "2026-12-19", "url": roundup, "time": "11:00–16:00",
+         "about": "Тёплый рождественский рынок с 40 лавками"},
+        {"name": "Volkskerstzang Alkmaar", "start": "2026-12-19", "end": "2026-12-19",
+         "url": "https://grotekerk.example/volkskerstzang", "place": "Grote Kerk", "about": "Volkskerstzang 2026"},
+    ]
+    _agenda_cache(monkeypatch, [{**event, "section": "other", "kind": "city"} for event in found])
+    monkeypatch.setattr(local_events, "_place", lambda _cid: ("Alkmaar", "NL", "maastricht|NL"))
+    agenda = local_events.agenda("42", date(2026, 12, 13), date(2026, 12, 19), fetch=False)
+    links = {event["name"]: event["url"] for event in agenda}
+    assert links["De Levende Adventskalender"] == roundup  # ссылка — только у самого раннего
+    assert links["Alkmaarse Kersthuisjes"] == "" and links["Knus"] == ""
+    assert links["Volkskerstzang Alkmaar"] == "https://grotekerk.example/volkskerstzang"  # своя страница
+    about = {event["name"]: event["about"] for event in agenda}
+    assert about["Volkskerstzang Alkmaar"] == ""  # «Volkskerstzang 2026» лишь повторяет название
+    assert about["Knus"] == "Тёплый рождественский рынок с 40 лавками"
+
+    from ui import myday as myday_ui
+    msg = myday_ui.holidays_agenda("Alkmaar", "13–19 декабря", [], agenda)
+    assert [e.url for e in msg.entities if e.type == "text_link"].count(roundup) == 1
