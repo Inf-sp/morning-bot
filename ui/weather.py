@@ -159,11 +159,11 @@ def city_choice(options):
 
 
 def city_changed_rows(waiting=""):
-    """Кнопка под «✅ Город изменён…»: пока «Мой день» собирается — зелёная плашка waiting (noop), иначе «Мой день»;
-    «Назад | Главная» здесь нет."""
+    """Кнопка под «✅ Город изменён…»: пока собирается карточка города — зелёная плашка waiting (noop), иначе
+    «Главная»; «Мой день» и «Назад» здесь нет."""
     from telegram import InlineKeyboardButton
     top = (InlineKeyboardButton(waiting, callback_data="noop") if waiting
-           else InlineKeyboardButton("☀️ Мой день", callback_data="m_myday"))
+           else InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu"))
     return [[top]]
 
 
@@ -188,7 +188,7 @@ def city_card(city, country_code, intro):
     """Карточка нового города (подпись к фото): «📍 Maastricht, NL 🇳🇱», что это за город, «🏛️ Sint-Pietersberg — что
     это.» (несколько мест — «Что посмотреть:» и пункты «•»),
     «🍽 Попробуй · блюдо — что это и где.», «💡 факт.», внизу курсивом — что уже переключено; каждая строка — с точкой;
-    до 1024 знаков. Кнопки: «Мой день», ниже «Главная»."""
+    до 1024 знаков. Кнопка — только «Главная»."""
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
     code = str(country_code or "").upper()
     b = MessageBuilder()
@@ -215,7 +215,6 @@ def city_card(city, country_code, intro):
     b.spacer()
     b.italic(f"Мой день, погода и события — уже для {city}.")
     return b.build_stripped(reply_markup=InlineKeyboardMarkup([
-        [InlineKeyboardButton("☀️ Мой день", callback_data="m_myday")],
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")]]))
 
 

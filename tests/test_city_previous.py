@@ -99,7 +99,7 @@ def test_city_change_lands_in_place_of_the_prompt_with_buttons(monkeypatch):
     assert len(sent) == 1 and edited[0]["message_id"] == 77
     assert edited[0]["text"] == "✅ Город изменён на Alkmaar, NL 🇳🇱"  # код страны, не название
     rows = [[b.callback_data for b in row] for row in edited[0]["reply_markup"].inline_keyboard]
-    assert rows == [["noop"]]  # пока собирается «Мой день» — только плашка, без «Назад | Главная»
+    assert rows == [["noop"]]  # пока собирается карточка — только плашка, без «Назад | Главная»
     assert edited[0]["reply_markup"].inline_keyboard[0][0].text == "🏙️ Узнаю, чем интересен Alkmaar..."
     assert built == [("42", 77, "Alkmaar")]
 
@@ -170,7 +170,7 @@ def test_slow_card_leaves_my_day_button(monkeypatch):
         pass
     monkeypatch.setattr(myday, "warm_day_cache", warm)
     asyncio.run(weather_location._card_after_city(_day_bot(markups, []), "42", 77, "Maastricht"))
-    assert markups[-1] == [["m_myday"]]
+    assert markups[-1] == [["m_menu"]]
 
 
 def test_last_three_cities_are_buttons_newest_first(monkeypatch):
