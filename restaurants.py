@@ -20,6 +20,7 @@ from datetime import datetime
 import ai
 import config
 import countries
+import recommendation_rotation as rotation
 import research
 import secure
 import store
@@ -49,24 +50,24 @@ _OSM_RADIUS = 3000  # метров от центра города из Наст�
 _NOT_RESTAURANT_RE = re.compile(r"\b(?:caf[eé]|coffee|bar|pub|brewery|fast food|snack|takeaway|take away|bakery|"
                                 r"ice cream|lunch ?room|sandwich|kebab|fries|friet|hotel|delivery|night ?club)\b",
                                 re.IGNORECASE)
-# Завтраки — в кафе и пекарнях: для них не идут только бары, фастфуд, доставка и отели.
+# Темы с кафе (завтраки, кофейни, вегетарианская): не идут только бары, фастфуд, доставка и отели.
 _NOT_BREAKFAST_RE = re.compile(r"\b(?:bar|pub|brewery|fast food|snack|takeaway|take away|kebab|fries|friet|hotel|"
                                r"delivery|night ?club)\b", re.IGNORECASE)
 _RUNNING = {}  # город и тема → задача сборки: двойное нажатие не собирает статью дважды
 
-# Темы недели по кругу. query — поиск на английском; need — тип места (или имя, цитата гида) должен подходить к теме;
-# none — «Не нашёл <none> в Alkmaar»; michelin — искать отметки Michelin Guide.
+# Темы недели по кругу (9 недель). query — поиск на английском; need — тип места (или имя, цитата гида, кухня из
+# OpenStreetMap) должен подходить к теме; cafes — кафе и пекарни можно (бары и фастфуд — нет); none — «Не нашёл <none>
+# в Alkmaar»; michelin — искать отметки Michelin Guide.
 THEMES = (
     {"key": "best", "title": "Лучшие рестораны", "what": "рестораны", "query": "best restaurants",
      "intro": "Лучшие по качеству кухни, а не по популярности.", "none": "ресторанов с хорошими оценками",
      "need": None, "michelin": True, "osm": ("restaurant", ""), "map": "restaurants",
      "map_label": "Все рестораны города на Google Картах"},
-    {"key": "breakfast", "title": "Лучшие завтраки", "what": "места для завтрака и бранча",
-     "query": "best breakfast brunch", "intro": "Где вкусно позавтракать — по качеству, а не по популярности.",
-     "none": "мест для завтрака с хорошими оценками", "michelin": False,
-     "osm": ("cafe|restaurant", "breakfast|brunch|pancake|coffee_shop"), "map": "breakfast brunch",
-     "map_label": "Все места для завтрака на Google Картах",
-     "need": r"breakfast|brunch|caf[eé]|bakery|coffee|lunch ?room|patisserie|pancake"},
+    {"key": "cafes", "title": "Кофейни и кафе", "what": "кофейни и кафе: кофе, выпечка, десерты",
+     "query": "best coffee cafe", "intro": "Где хороший кофе и выпечка — по качеству, а не по популярности.",
+     "none": "кофеен с хорошими оценками", "michelin": False, "cafes": True,
+     "osm": ("cafe", ""), "map": "coffee cafe", "map_label": "Все кофейни на Google Картах",
+     "need": r"caf[eé]|coffee|espresso|roaster|koffie|bakery|patisserie|cake|tea ?room|lunch ?room"},
     {"key": "asian", "title": "Азиатская кухня", "what": "азиатские рестораны: японские, тайские, китайские, "
      "вьетнамские, корейские, индонезийские", "query": "best asian restaurants",
      "intro": "Лучшая азиатская кухня города — по качеству, а не по популярности.",
@@ -76,18 +77,44 @@ THEMES = (
      "map_label": "Все азиатские рестораны на Google Картах",
      "need": r"asian|japanese|sushi|ramen|izakaya|thai|chinese|dim sum|cantonese|sichuan|vietnamese|pho|korean|"
              r"indonesian|malaysian|noodle|wok|poke"},
+    {"key": "breakfast", "title": "Лучшие завтраки", "what": "места для завтрака и бранча",
+     "query": "best breakfast brunch", "cafes": True, "intro": "Где вкусно позавтракать — по качеству, а не по популярности.",
+     "none": "мест для завтрака с хорошими оценками", "michelin": False,
+     "osm": ("cafe|restaurant", "breakfast|brunch|pancake|coffee_shop"), "map": "breakfast brunch",
+     "map_label": "Все места для завтрака на Google Картах",
+     "need": r"breakfast|brunch|caf[eé]|bakery|coffee|lunch ?room|patisserie|pancake"},
     {"key": "italian", "title": "Итальянская кухня", "what": "итальянские рестораны и пиццерии",
      "query": "best italian restaurants", "intro": "Лучшая итальянская кухня города — по качеству, а не по популярности.",
      "none": "итальянских ресторанов с хорошими оценками", "michelin": True,
      "osm": ("restaurant", "italian|pizza"), "map": "italian restaurants",
      "map_label": "Все итальянские рестораны на Google Картах",
      "need": r"italian|pizza|pizzeria|trattoria|osteria|pasta"},
+    {"key": "mediterranean", "title": "Средиземноморская кухня",
+     "what": "средиземноморские рестораны: греческие, турецкие, ливанские, испанские, ближневосточные",
+     "query": "best mediterranean greek lebanese restaurants",
+     "intro": "Лучшее со Средиземноморья — по качеству кухни, а не по популярности.",
+     "none": "средиземноморских ресторанов с хорошими оценками", "michelin": True,
+     "osm": ("restaurant", "mediterranean|greek|turkish|lebanese|spanish|tapas|middle_eastern|israeli|moroccan"),
+     "map": "mediterranean restaurants", "map_label": "Все средиземноморские рестораны на Google Картах",
+     "need": r"mediterranean|greek|turkish|lebanese|spanish|tapas|middle eastern|israeli|moroccan|mezze|falafel"},
+    {"key": "burgers", "title": "Бургеры и стейки", "what": "бургерные, стейкхаусы и гриль",
+     "query": "best burgers steakhouse", "intro": "Лучшие бургеры и стейки — по качеству, а не по популярности.",
+     "none": "бургерных и стейкхаусов с хорошими оценками", "michelin": True,
+     "osm": ("restaurant", "burger|steak_house|steak|grill|barbecue|bbq|argentinian"), "map": "burgers steakhouse",
+     "map_label": "Все бургерные и стейкхаусы на Google Картах",
+     "need": r"burger|steak|grill|barbecue|bbq|churrasc|argentin"},
     {"key": "seafood", "title": "Рыба и морепродукты", "what": "рыбные рестораны и морепродукты",
      "query": "best seafood restaurants", "intro": "Лучшие рыба и морепродукты города — по качеству, а не по популярности.",
      "none": "рыбных ресторанов с хорошими оценками", "michelin": True,
      "osm": ("restaurant", "seafood|fish"), "map": "seafood restaurants",
      "map_label": "Все рыбные рестораны на Google Картах",
      "need": r"seafood|fish|oyster|lobster|mussel|vis"},
+    {"key": "vegetarian", "title": "Вегетарианская кухня", "what": "вегетарианские и веганские рестораны и кафе",
+     "query": "best vegetarian vegan restaurants", "cafes": True,
+     "intro": "Лучшее без мяса — по качеству кухни, а не по популярности.",
+     "none": "вегетарианских мест с хорошими оценками", "michelin": True,
+     "osm": ("restaurant|cafe", "vegetarian|vegan"), "map": "vegetarian vegan restaurants",
+     "map_label": "Все вегетарианские места на Google Картах", "need": r"vegetarian|vegan|plant[- ]based"},
 )
 
 
@@ -98,10 +125,10 @@ def theme(day=None) -> dict:
 
 
 def _fits(item, topic, text="", loose=False) -> bool:
-    """Место подходит к теме: не бар и не фастфуд (для завтраков кафе можно), тип, имя или цитата — о теме. loose —
+    """Место подходит к теме: не бар и не фастфуд (на завтраках, в кофейнях и вегетарианской неделе кафе можно), тип, имя или цитата — о теме. loose —
     второй круг по выдаче Google Maps на запрос темы: тип без кухни («Restaurant») тоже подходит, чужая кухня — нет."""
     kind = str(item.get("type") or "")
-    if (_NOT_BREAKFAST_RE if topic["key"] == "breakfast" else _NOT_RESTAURANT_RE).search(kind):
+    if (_NOT_BREAKFAST_RE if topic.get("cafes") else _NOT_RESTAURANT_RE).search(kind):
         return False
     if not topic["need"] or re.search(topic["need"], f"{kind} {item.get('name', '')} {text}", re.IGNORECASE):
         return True
@@ -175,7 +202,7 @@ def _guide_share(item) -> float:
     return float(match.group(1).replace(",", ".")) / float(match.group(2)) if match and float(match.group(2)) else 0.0
 
 
-def rank(found, michelin_text="", source="maps", topic=THEMES[0]) -> list:
+def rank(found, michelin_text="", source="maps", topic=THEMES[0], limit=_TOP) -> list:
     """Лучшие _TOP мест темы без повторов; кафе, бары и фастфуд — по типу места — не идут (кафе — кроме завтраков),
     место не по теме недели — тоже (`_fits`).
     maps — Google Maps: оценка от _MIN_RATING и от _MIN_REVIEWS отзывов, по качеству кухни (`_score`); таких меньше
@@ -203,14 +230,14 @@ def rank(found, michelin_text="", source="maps", topic=THEMES[0]) -> list:
     out = pick(False, seen)
     if source == "guides":
         return sorted(out, key=lambda item: (item["michelin"], len(item.get("sources") or ()), _guide_share(item)),
-                      reverse=True)[:_TOP]
+                      reverse=True)[:limit]
     if source == "osm":  # оценок нет: отмечен Michelin, есть сайт, ближе к центру
         return sorted(out, key=lambda item: (not item["michelin"], not item.get("website"),
-                                             float(item.get("distance") or 0)))[:_TOP]
+                                             float(item.get("distance") or 0)))[:limit]
     out = sorted(out, key=_score, reverse=True)
     if len(out) < _MIN_PLACES:  # проверенные — первыми, второй круг — ниже них
         out += sorted(pick(True, seen), key=_score, reverse=True)
-    return out[:_TOP]
+    return out[:limit]
 
 
 # Запасной источник: гиды ресторанов из веб-поиска (Tavily, иначе Firecrawl), когда Google Maps (SerpAPI) молчит.
@@ -371,16 +398,17 @@ def _save(key, entry):
     store.mutate_kv(config.RESTAURANTS_KEY, change)
 
 
-def _collect(city, country, topic=THEMES[0], point=(None, None)) -> dict:
+def _collect(city, country, topic=THEMES[0], point=(None, None), shown=()) -> dict:
     """{items, pick}: Google Maps (SerpAPI); мест меньше трёх, пусто или сбой — дополняют гиды из веб-поиска, затем
     OpenStreetMap (Overpass, без ключа, по координатам города); затем описания. Меньше трёх и после них — «не нашёл»
     (статьи из одного места нет), но только если все спрошенные источники ответили: хоть один упал или на паузе —
-    исключение, пустой ответ не запоминается (иначе один сбой давал «не нашёл» на сутки)."""
+    исключение, пустой ответ не запоминается (иначе один сбой давал «не нашёл» на сутки). shown — места других статей
+    города и прошлой статьи этой темы: свежие идут раньше них (`recommendation_rotation`), статьи не повторяются."""
     items, status = [], {}
 
     def add(more):
         names = {_norm(item["name"]) for item in items}
-        return (items + [item for item in more if _norm(item["name"]) not in names])[:_TOP]
+        return items + [item for item in more if _norm(item["name"]) not in names]
 
     michelin = ""
     if util.failed_recently(*_FAIL_MAPS):
@@ -389,7 +417,7 @@ def _collect(city, country, topic=THEMES[0], point=(None, None)) -> dict:
         try:
             found = research.serpapi_maps(f"{topic['query']} in {city} {country}".strip())
             michelin = _michelin_names(city, country, topic) if found and topic["michelin"] else ""
-            items = rank(found, michelin, topic=topic)
+            items = rank(found, michelin, topic=topic, limit=None)
             status["maps"] = len(items)
         except Exception as error:
             _log.warning("restaurants: maps failed city=%s", city, exc_info=True)
@@ -401,7 +429,7 @@ def _collect(city, country, topic=THEMES[0], point=(None, None)) -> dict:
         else:
             try:
                 guides = rank(_extract_guides(city, _guide_rows(city, country, topic), topic), source="guides",
-                              topic=topic)
+                              topic=topic, limit=None)
                 items = add(guides)
                 status["guides"] = len(guides)
             except Exception as error:
@@ -418,7 +446,7 @@ def _collect(city, country, topic=THEMES[0], point=(None, None)) -> dict:
                 if not michelin and topic["michelin"] and found:
                     michelin = _michelin_names(city, country, topic)
                 places = rank([{**item, "distance": _distance(item, point), "sources": ["OpenStreetMap"]}
-                               for item in found], michelin, source="osm", topic=topic)
+                               for item in found], michelin, source="osm", topic=topic, limit=None)
                 items = add(places)
                 status["osm"] = len(places)
             except Exception as error:
@@ -428,6 +456,9 @@ def _collect(city, country, topic=THEMES[0], point=(None, None)) -> dict:
     # Одна строка на сборку — в journalctl видно, какой источник что дал: «maps=0 guides=1 osm=failed(HTTPError)».
     _log.info("restaurants: %s %s %s → %s places", city, topic["key"],
               " ".join(f"{name}={value}" for name, value in status.items()), len(items))
+    if len(items) >= _MIN_PLACES:  # свежие места — раньше показанных в других статьях города, лучшие — внутри групп
+        fresh = rotation.candidates_for_cycle(items, shown, key=_place_key)
+        items = (fresh + [item for item in items if item not in fresh])[:_TOP]
     if len(items) < _MIN_PLACES:
         if any(isinstance(value, str) for value in status.values()):
             raise ConnectionError("restaurant sources unavailable")
@@ -435,6 +466,17 @@ def _collect(city, country, topic=THEMES[0], point=(None, None)) -> dict:
     about, pick = _describe(city, items, topic)
     return {"items": [{**item, "about": about.get(_norm(item["name"]), ("", ""))[0],
                        "want": about.get(_norm(item["name"]), ("", ""))[1]} for item in items], "pick": pick}
+
+
+def _place_key(value) -> str:
+    return _norm(value.get("name") if isinstance(value, dict) else value)
+
+
+def _shown(key, city, cc) -> list:
+    """Места всех статей города (любой темы, и прошлая статья этой) — чтобы новая статья взяла другие."""
+    base = f"{city.casefold()}|{cc}"
+    keys = {base if t["key"] == "best" else f"{base}|{t['key']}" for t in THEMES} | {key}
+    return [item.get("name") for other in keys for item in _raw(other).get("items") or [] if isinstance(item, dict)]
 
 
 def _hash(title, nodes) -> str:
@@ -449,14 +491,15 @@ def _result(city, topic, saved) -> dict:
 def ensure(cid, day=None) -> dict:
     """{city, theme, items, pick, url} — подборка темы недели и ссылка на статью (url "" — Telegraph недоступен);
     нет города — {}; ничего не нашлось — items []. Сеть — только если кэша темы нет или он старше 30 дней."""
-    city, _cc, key, country, topic = _place(cid, day)
+    city, cc, key, country, topic = _place(cid, day)
     if not city:
         return {}
     saved = _saved(key)
     if not _fresh(saved):
         page = {field: value for field, value in _raw(key).items() if field in ("path", "url") and value}
         try:  # та же страница и ссылка, что раньше (и после смены версии): кнопка со старой ссылкой покажет новое
-            saved = {**page, **saved, **_collect(city, country, topic, _point(cid)), "ts": time.time()}
+            saved = {**page, **saved, **_collect(city, country, topic, _point(cid), _shown(key, city, cc)),
+                     "ts": time.time()}
         except Exception:
             _log.warning("restaurants: search failed city=%s", city, exc_info=True)
             return {**_result(city, topic, saved), "failed": True}  # сбой — не «не нашёл»
