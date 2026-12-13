@@ -131,17 +131,17 @@ def remember_prompt(cid, message):
         _city_prompt[str(cid)] = message_id
 
 
-# Пока «Мой день» нового города собирается — фразы на зелёной кнопке под подтверждением (только то, что в сводке есть).
-_DAY_STAGES = ("🌦️ Смотрю погоду в {city}...", "🎉 Ищу праздники и события...", "📝 Собираю «Мой день»...")
+# Пока собирается карточка нового города — фразы на зелёной кнопке под подтверждением (только то, что в ней есть).
+_CARD_STAGES = ("🏙️ Узнаю, чем интересен {city}...", "📸 Ищу фото {city}...", "📝 Собираю карточку города...")
 _STAGE_SECONDS = 3
-_DAY_BUILD_LIMIT = 90  # сек: дольше — кнопка «Мой день», сводка доделывается фоном
+_CARD_LIMIT = 30  # сек: дольше — без карточки, под подтверждением кнопка «Мой день»
 
 
 async def _announce(bot, cid, city_name, country, country_code):
     """«✅ Город изменён на Alkmaar, NL 🇳🇱» на месте «📍 Напиши город» (его нет — новым сообщением), под ним — зелёная
-    плашка «🌦️ Смотрю погоду в Alkmaar...»; id сообщения — для `_build_day_later`."""
+    плашка «🏙️ Узнаю, чем интересен Alkmaar...»; id сообщения — для `_build_day_later`."""
     message_id = _city_prompt.pop(str(cid), None)
-    msg = weather_ui.city_changed(city_name, country, country_code, waiting=_DAY_STAGES[0].format(city=city_name))
+    msg = weather_ui.city_changed(city_name, country, country_code, waiting=_CARD_STAGES[0].format(city=city_name))
     if message_id is not None:
         try:
             await bot.edit_message_text(chat_id=cid, message_id=message_id, text=msg.text,
@@ -154,12 +154,11 @@ async def _announce(bot, cid, city_name, country, country_code):
 
 
 def _build_day_later(bot, cid, message_id, city_name):
-    """«Мой день» нового города собирается фоном (погода, события, воздух); пока идёт сборка — фразы на кнопке под
-    подтверждением; готово — карточка города и сводка приходят ниже, кнопки под подтверждением убираются. Не успела за
-    _DAY_BUILD_LIMIT — кнопка «Мой день», сборка доделывается."""
+    """После смены города: карточка города (фото, о городе, что посмотреть и попробовать) и заранее собранный фоном
+    «Мой день» — он не присылается сам, открывается кнопкой под карточкой."""
     import util
-    util.background(_day_after_city(getattr(bot, "raw_bot", bot), cid, message_id, city_name),
-                    name="myday-after-city")
+    util.background(_card_after_city(getattr(bot, "raw_bot", bot), cid, message_id, city_name),
+                    name="city-card-after-change")
 
 
 def _city_intro(cid):
@@ -171,26 +170,32 @@ def _city_intro(cid):
     return city_intro.intro(data.get("city") or "", cc, countries.name_en(cc, data.get("country") or ""))
 
 
-async def _send_city_card(bot, cid, intro):
-    """Карточка нового города: фото с подписью; нет фото или Telegram его не взял — текстом; нет сводки — ничего."""
+async def _send_city_card(bot, cid, intro) -> bool:
+    """Карточка нового города с кнопками «Мой день» и «Главная»: фото с подписью; нет фото или Telegram его не взял —
+    текстом; нет сводки — ничего (False)."""
     if not intro.get("about"):
-        return
+        return False
     data = store.get_settings(cid)
-    msg = weather_ui.city_card(data.get("city") or "", data.get("cc") or "", intro)
+    msg = weather_ui.city_card(data.get("city") or "", str(data.get("cc") or "").upper(), intro)
     if intro.get("photo"):
         try:
-            await bot.send_photo(chat_id=cid, photo=intro["photo"], caption=msg.text, caption_entities=msg.entities)
-            return
+            await bot.send_photo(chat_id=cid, photo=intro["photo"], caption=msg.text, caption_entities=msg.entities,
+                                 reply_markup=msg.reply_markup)
+            return True
         except Exception:
             _log.debug("city card photo failed", exc_info=True)
-    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities)
+    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
+    return True
 
 
-async def _day_after_city(bot, cid, message_id, city_name):
-    """Сборка «Моего дня» и сводки о городе параллельно; готово — карточка города (фото и сводка), затем «Мой день»."""
+async def _card_after_city(bot, cid, message_id, city_name):
+    """Карточка города — как только готова (меняющиеся фразы на плашке под подтверждением, до _CARD_LIMIT); пришла —
+    кнопки под подтверждением убираются; нет — там кнопка «Мой день». «Мой день» собирается фоном заранее и сам не
+    приходит."""
     import myday
+    import util
     from telegram import InlineKeyboardMarkup
-    build = asyncio.ensure_future(myday.warm_day_cache(cid))
+    util.background(myday.warm_day_cache(cid), name="myday-after-city")  # кнопка «Мой день» откроется сразу
     intro = asyncio.ensure_future(asyncio.to_thread(_city_intro, cid))
 
     async def markup(rows):
@@ -204,24 +209,17 @@ async def _day_after_city(bot, cid, message_id, city_name):
 
     loop = asyncio.get_running_loop()
     started, stage = loop.time(), 0
-    while not build.done() and loop.time() - started < _DAY_BUILD_LIMIT:
-        await asyncio.wait({build}, timeout=_STAGE_SECONDS)
-        if not build.done() and stage + 1 < len(_DAY_STAGES):
+    while not intro.done() and loop.time() - started < _CARD_LIMIT:
+        await asyncio.wait({intro}, timeout=_STAGE_SECONDS)
+        if not intro.done() and stage + 1 < len(_CARD_STAGES):
             stage += 1
-            await markup(weather_ui.city_changed_rows(_DAY_STAGES[stage].format(city=city_name)))
-    left = max(1.0, _DAY_BUILD_LIMIT - (loop.time() - started))
-    await asyncio.wait({intro}, timeout=left)
+            await markup(weather_ui.city_changed_rows(_CARD_STAGES[stage].format(city=city_name)))
+    sent = False
     try:
-        await _send_city_card(bot, cid, intro.result() if intro.done() and intro.exception() is None else {})
+        sent = await _send_city_card(bot, cid, intro.result() if intro.done() and intro.exception() is None else {})
     except Exception:
         _log.debug("city card skipped", exc_info=True)
-    if not build.done() or build.exception() is not None:
-        if build.done():
-            _log.warning("myday after city change failed cid=%s", cid, exc_info=build.exception())
-        await markup(weather_ui.city_changed_rows())  # «Мой день» — по кнопке, когда соберётся
-        return
-    await markup([])  # сводка пришла — под подтверждением кнопок нет
-    await myday.send_plany(bot, cid)
+    await markup([] if sent else weather_ui.city_changed_rows())  # без карточки — «Мой день» по кнопке
 
 
 async def set_city_text(bot, cid, name, show_brief=True, announce=True, retry_kind="setcity", confirm=False):
