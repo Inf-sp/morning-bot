@@ -175,8 +175,18 @@ def city_changed(city, country="", country_code="", waiting=""):
     return MessageSpec(text=f"✅ Город изменён на {city}{_country_suffix(country, country_code)}", reply_markup=markup)
 
 
+def _sight_text(item) -> str:
+    """«Sint-Pietersberg — холм с подземными ходами.»; без пояснения — «Vrijthof.»; старая запись строкой — как есть."""
+    item = item if isinstance(item, dict) else {"name": item}
+    name, what = str(item.get("name") or "").strip(), str(item.get("what") or "").strip()
+    if not name:
+        return ""
+    return _finish_sentence(f"{name} — {what[:1].lower()}{what[1:]}" if what else name)
+
+
 def city_card(city, country_code, intro):
-    """Карточка нового города (подпись к фото): «📍 Maastricht, NL 🇳🇱», что это за город, «🏛️ места · через · точку.»,
+    """Карточка нового города (подпись к фото): «📍 Maastricht, NL 🇳🇱», что это за город, «🏛️ Sint-Pietersberg — что
+    это.» (несколько мест — «Что посмотреть:» и пункты «•»),
     «🍽 Попробуй · блюдо — что это и где.», «💡 факт.», внизу курсивом — что уже переключено; каждая строка — с точкой;
     до 1024 знаков. Кнопки: «Мой день», ниже «Главная»."""
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -184,10 +194,18 @@ def city_card(city, country_code, intro):
     b = MessageBuilder()
     b.title(f"📍 {city}{_country_suffix(code, code)}")
     b.line(_finish_sentence(cap_sentence(intro.get("about") or "")))
-    sights = [str(item).strip() for item in intro.get("sights") or () if str(item or "").strip()]
-    if sights:
+    sights = [_sight_text(item) for item in intro.get("sights") or ()]
+    sights = [item for item in sights if item]
+    if len(sights) == 1:  # «🏛️ Sint-Pietersberg — холм с подземными ходами, где добывали известняк.»
         b.spacer()
-        b.line(_finish_sentence("🏛️ " + " · ".join(sights)))
+        b.line(f"🏛️ {sights[0]}")
+    elif sights:  # «🏛️ **Что посмотреть:**», ниже пункты «• Vrijthof — главная площадь с кафе.»
+        b.spacer()
+        b.text_line("🏛️ ")
+        b.bold("Что посмотреть:")
+        b.newline()
+        for item in sights:
+            b.bullet(item)
     if intro.get("taste"):
         b.spacer()
         b.line(_finish_sentence(f"🍽 Попробуй · {intro['taste']}"))

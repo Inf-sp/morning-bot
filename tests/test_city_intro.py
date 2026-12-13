@@ -11,7 +11,7 @@ from ui import weather as weather_ui
 _REAL_WIKI = city_intro._wiki  # до заглушки сети из conftest: запросы Википедии подменяет сам тест
 
 _TEXT = ("Maastricht is a city in the south-eastern Netherlands on the Meuse. It is known for the Vrijthof square, "
-         "the Basilica of Saint Servatius and the caves of Sint-Pietersberg. The Maastricht Treaty was signed here "
+         "the Basilica of Saint Servatius and the caves of Mount Saint Peter (Sint-Pietersberg). The Maastricht Treaty was signed here "
          "in 1992. Local specialty is vlaai.")
 
 
@@ -30,7 +30,10 @@ def _answer(monkeypatch, calls):
     def llm_json(prompt, *_a, **_k):
         calls.append(prompt)
         return {"about": "Самый южный город Нидерландов на реке Маас.",
-                "sights": ["Vrijthof", "Basilica of Saint Servatius", "Eiffel Tower"],
+                "sights": [{"name": "Vrijthof", "what": "главная площадь с кафе и рождественской ярмаркой"},
+                           {"name": "Mount Saint Peter (Sint-Pietersberg)",
+                            "what": "холм с лабиринтом подземных ходов, где добывали известняк"},
+                           {"name": "Eiffel Tower", "what": "башня"}],
                 "taste": "Vlaai — открытый пирог с фруктами", "fact": "Здесь в 1992 году подписали Маастрихтский договор."}
     monkeypatch.setattr(ai, "llm_json", llm_json)
 
@@ -41,7 +44,9 @@ def test_intro_from_wikipedia_keeps_only_places_from_article_and_caches(monkeypa
     monkeypatch.setattr(city_intro, "_wiki", lambda city, country: pages.append((city, country)) or {
         "text": _TEXT, "image": "https://upload.wikimedia.org/maastricht.jpg"})
     found = city_intro.intro("Maastricht", "nl", "Netherlands")
-    assert found["sights"] == ["Vrijthof", "Basilica of Saint Servatius"]  # «Eiffel Tower» в статье нет
+    assert found["sights"] == [  # местное название из скобок, с пояснением; «Eiffel Tower» в статье нет
+        {"name": "Vrijthof", "what": "главная площадь с кафе и рождественской ярмаркой"},
+        {"name": "Sint-Pietersberg", "what": "холм с лабиринтом подземных ходов, где добывали известняк"}]
     assert found["about"] == "Самый южный город Нидерландов на реке Маас"
     assert found["photo"] == "https://upload.wikimedia.org/maastricht.jpg"
     assert pages == [("Maastricht", "Netherlands")] and "maastricht|NL" in data[config.CITY_INTRO_KEY]
@@ -58,12 +63,16 @@ def test_no_article_gives_no_card_and_is_not_cached(monkeypatch):
 
 def test_city_card_text():
     msg = weather_ui.city_card("Maastricht", "NL", {
-        "about": "самый южный город Нидерландов на реке Маас", "sights": ["Vrijthof", "Basilica of Saint Servatius"],
+        "about": "самый южный город Нидерландов на реке Маас",
+        "sights": [{"name": "Vrijthof", "what": "главная площадь с кафе"},
+                   {"name": "Sint-Pietersberg", "what": "Холм с подземными ходами"}],
         "taste": "Vlaai — открытый пирог с фруктами", "fact": "здесь в 1992 году подписали Маастрихтский договор"})
     assert msg.text == (
         "📍 Maastricht, NL 🇳🇱\n\n"
         "Самый южный город Нидерландов на реке Маас.\n\n"
-        "🏛️ Vrijthof · Basilica of Saint Servatius.\n\n"
+        "🏛️ Что посмотреть:\n"
+        "• Vrijthof — главная площадь с кафе.\n"
+        "• Sint-Pietersberg — холм с подземными ходами.\n\n"
         "🍽 Попробуй · Vlaai — открытый пирог с фруктами.\n\n"
         "💡 Здесь в 1992 году подписали Маастрихтский договор.\n\n"
         "Мой день, погода и события — уже для Maastricht.")  # каждая строка — с точкой
@@ -140,3 +149,14 @@ def test_wiki_takes_text_and_photo_from_one_summary(monkeypatch):
     monkeypatch.setattr(wikidata_books, "search_image", lambda *_a: calls.append("image") or "")
     assert _REAL_WIKI("Alkmaar", "Netherlands") == {"text": "Alkmaar is a city.", "image": "https://up/alk.jpg"}
     assert calls == ["search", "summary"]  # без отдельного поиска картинки
+
+
+def test_one_sight_says_what_it_is_in_one_line():
+    msg = weather_ui.city_card("Maastricht", "NL", {"about": "столица Лимбурга на Маасе", "sights": [
+        {"name": "Sint-Pietersberg", "what": "холм с лабиринтом подземных ходов, где добывали известняк"}]})
+    assert "\n🏛️ Sint-Pietersberg — холм с лабиринтом подземных ходов, где добывали известняк.\n" in msg.text
+    two = weather_ui.city_card("Maastricht", "NL", {"about": "город", "sights": [
+        {"name": "Vrijthof", "what": "площадь"}, {"name": "Helpoort", "what": "ворота"}]})
+    utf16 = two.text.encode("utf-16-le")  # offsets Telegram — в UTF-16
+    assert "Что посмотреть:" in [utf16[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")
+                                 for e in two.entities if e.type == "bold"]
