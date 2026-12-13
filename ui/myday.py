@@ -22,6 +22,12 @@ def _tagged(label, value) -> str:
     return f"{label} · {value}" if label else cap_sentence(value)
 
 
+def _dot(text) -> str:
+    """Точка в конце строки мероприятия, без чистки начала (значок и « · » остаются): «… Katschhof» → «… Katschhof.»."""
+    text = str(text or "").rstrip()
+    return text if not text or text[-1] in ".!?…" else text + "."
+
+
 def _holiday_block(b, line) -> None:
     """«Праздник: Sinterklaasavond · Вечер подарков…» → «🎉 Sinterklaasavond · Вечер подарков…» одной строкой; «Сегодня: Pride — …» →
     «🎉 Pride — …»; «Завтра: Koningsdag — …» → «🎉 Завтра · Koningsdag — …» (тут подпись — смысл)."""
@@ -30,13 +36,13 @@ def _holiday_block(b, line) -> None:
         label, rest = "", str(line)
     name, _sep, about = rest.partition(" · ")
     head = f"Завтра · {name}" if label == "Завтра" else name
-    b.line(" · ".join(part for part in (f"🎉 {head.strip()}", about.strip()) if part))  # без переноса
+    b.line(_dot(" · ".join(part for part in (f"🎉 {head.strip()}", about.strip()) if part)))  # без переноса, точка
     b.spacer()
 
 
 def _occasion_line(b, event) -> None:
     """Событие города одной строкой: «🎉 Aachener Weihnachtsmarkt (ссылкой) · 20 ноября – 23 декабря · 11:00–21:00 ·
-    Более 120 торговцев… · Rund um den Aachener Dom, Katschhof»; однодневное — без даты."""
+    Более 120 торговцев… · Rund um den Aachener Dom, Katschhof.»; однодневное — без даты; в конце — точка."""
     from .leisure import _event_span
     b.text_line("🎉 ")
     name, url = " ".join(str(event.get("name") or "").split()), str(event.get("url") or "")
@@ -45,8 +51,7 @@ def _occasion_line(b, event) -> None:
     about = " ".join(str(event.get("about") or "").split()).rstrip(".")
     parts = [span, event.get("time"), about, event.get("place")]
     values = [" ".join(str(part).split()) for part in parts if str(part or "").strip()]
-    if values:
-        b.text_line(" · " + " · ".join(values))
+    b.text_line(_dot(" · " + " · ".join(values)) if values else ".")  # строка мероприятия — всегда с точкой
     b.newline()
     b.spacer()
 
@@ -436,8 +441,7 @@ def day_summary(
         name, url = " ".join(str(event["name"]).split()), str(event.get("url") or "")
         b.link(name, url) if url.startswith("http") else b.text_line(name)
         values = [" ".join(str(value).split()) for value in meta if str(value or "").strip()]
-        if values:
-            b.text_line(" · " + " · ".join(values))
+        b.text_line(_dot(" · " + " · ".join(values)) if values else ".")  # точка в конце мероприятия
         b.newline()
         b.spacer()
 

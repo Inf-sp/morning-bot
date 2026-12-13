@@ -35,7 +35,7 @@ def test_day_summary_shows_holiday_line():
     msg = myday_ui.day_summary("Пн, 27 апр", "Alkmaar", weather_line="до +15°C",
                                holidays=["Сегодня: Koningsdag — День короля"])
 
-    assert "🎉 Koningsdag — День короля" in msg.text  # подпись «Сегодня:» лишняя — это сводка на сегодня
+    assert "\n🎉 Koningsdag — День короля.\n" in msg.text + "\n"  # без «Сегодня:», в конце мероприятия — точка
 
 
 def test_golden_hour_matches_known_sun_times():
