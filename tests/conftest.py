@@ -158,16 +158,6 @@ def _no_sky_network(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _no_energy_network(monkeypatch):
-    """Цены EnergyZero в тестах не запрашиваются; свой тест подставит ответ."""
-    import energy_prices
-
-    monkeypatch.setattr(energy_prices, "_download",
-                        lambda _day: (_ for _ in ()).throw(ConnectionError("no network in tests")))
-    yield
-
-
-@pytest.fixture(autouse=True)
 def _no_city_intro_network(monkeypatch):
     """Статья Википедии для карточки города в тестах не запрашивается; свой тест подставит текст."""
     import city_intro
