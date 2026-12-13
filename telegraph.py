@@ -49,11 +49,11 @@ def _token():
     return token
 
 
-def _page(method, path, title, nodes):
+def _page(method, path, title, nodes, author="Досуг"):
     token = _token()
     if not token:
         return None
-    params = {"access_token": token, "title": title[:256], "author_name": "Досуг",
+    params = {"access_token": token, "title": title[:256], "author_name": author,
               "content": json.dumps(nodes, ensure_ascii=False)}
     page = _call(f"{method}/{path}" if path else method, **params)
     if not page or not page.get("url"):
@@ -61,11 +61,11 @@ def _page(method, path, title, nodes):
     return {"path": page.get("path") or path, "url": page["url"]}
 
 
-def create_page(title, nodes):
-    """Новая страница: {path, url} или None."""
-    return _page("createPage", "", title, nodes)
+def create_page(title, nodes, author="Досуг"):
+    """Новая страница: {path, url} или None; author — подпись раздела под заголовком («Досуг», «Кухня»)."""
+    return _page("createPage", "", title, nodes, author)
 
 
-def edit_page(path, title, nodes):
+def edit_page(path, title, nodes, author="Досуг"):
     """Правка страницы по path — ссылка та же: {path, url} или None."""
-    return _page("editPage", path, title, nodes)
+    return _page("editPage", path, title, nodes, author)

@@ -126,6 +126,7 @@ def test_day_menu_screen_shows_dishes_with_short_cooking_and_no_meal_buttons():
     rows = [[(b.text, b.callback_data) for b in row] for row in msg.reply_markup.inline_keyboard]
     assert rows == [
         [("🥕 Из моих продуктов", "food_mine")],
+        [("🍽 Лучшие рестораны", "food_rest")],
         [("🎚️ Настроить продукты", "as_fridge_home"), ("#️⃣ Главная", "m_menu")],
     ]
     # В отпуске дома не готовишь — кнопки «Из моих продуктов» нет.

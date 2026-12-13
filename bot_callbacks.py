@@ -22,6 +22,7 @@ import leisure_article
 import leisure_concerts
 import leisure_events
 import plan
+import restaurants
 from ui.navigation import nav_row
 import leisure_hub
 import leisure_movies
@@ -67,6 +68,9 @@ def _status_stages(data):
     if data.startswith("food_mine"):
         return progress("🥕 Перебираю твои продукты...", "🍳 Придумываю блюдо...", "🧂 Подбираю специи...",
                         "📝 Пишу рецепт...")
+    if data == "food_rest":
+        return progress("🍽 Ищу лучшие рестораны...", "⭐ Сравниваю оценки гостей...", "📖 Листаю Michelin Guide...",
+                        "📰 Верстаю статью...")
     if data.startswith(("as_food", "as_fridge_cook", "food_", "as_recipe")):
         return progress("⏳ Ищу рецепт...", "🥕 Сверяю продукты...", "🍳 Готовлю рецепт...", "📝 Пишу шаги...")
     if data in ("m_wardrobe", "w_look") or data.startswith(("w_lookst_", "w_with_")):
@@ -563,6 +567,7 @@ _KEEP = ("m_close", "a_recipe_*", "food_go_*", "food_mine_*", "as_recipe*", "as_
          "a_cards_nl", "a_cards_en",  # старая «Карточки» — тоже тренировка новым сообщением
          "game_opt_*", "game_reveal",  # разгадка — под загадкой, загадка остаётся
          "lz_article",  # статья «Премьеры» — новым сообщением, хаб остаётся
+         "food_rest",  # статья «Лучшие рестораны» — новым сообщением, Кухня остаётся
          "gr_a_*")  # слово из справочника «Грамматика» — карточкой словаря, тема остаётся
 
 
@@ -637,6 +642,7 @@ ROUTES = (
     # (предпочтения не меняются). m_food_next — новое меню той же кухни. food_meal_* — старые сообщения.
     R(("food_pick", "food_meal_*"), _swap_kb(lambda c: menu_ui.food_cuisine_kb(settings.CUISINE_OPTIONS))),
     R("food_skip", _replaced(_food_skip)),
+    R("food_rest", lambda c: restaurants.send(c.bot, c.cid)),  # «Лучшие рестораны»: статья города (Telegraph)
     # «Назад» к Кухне (из «Из моих продуктов», выбора кухни): экран Кухни целиком на месте, из кэша.
     R("food_card", lambda c: c.status(
         lambda status: menu.send_food_menu(c.bot, c.cid, status=status), preserve_message=False)),

@@ -18,7 +18,7 @@ import provider_runtime
 
 
 _ENGLISH_SEARCH_SCENARIOS = {
-    "concert_specific", "game_releases", "local_events", "city_news",
+    "concert_specific", "game_releases", "local_events", "city_news", "restaurants",
 }
 _ENGLISH_PLACE_NAMES = {
     "нидерланды": "Netherlands", "алкмар": "Alkmaar", "амстердам": "Amsterdam",
@@ -69,6 +69,7 @@ _TAVILY_SCENARIOS = {
     "game_releases": {"ttl": 7 * 86400, "economy": False, "advanced": False},
     "local_events": {"ttl": 7 * 86400, "economy": False, "advanced": False},  # раз в неделю на город
     "city_news": {"ttl": 14 * 86400, "economy": False, "advanced": False},  # «Новое в городе»: при смене города
+    "restaurants": {"ttl": 30 * 86400, "economy": True, "advanced": False},  # «Лучшие рестораны»: Michelin, раз в месяц
     # Вопрос ассистенту о свежих фактах (дата выхода, премьера, новости): без поиска модель отвечает по старым знаниям.
     "fresh_facts": {"ttl": 6 * 3600, "economy": False, "advanced": False},
     # Факты о премьере недели (альбом, фильм, сериал), когда нет обзора TMDb и статьи Википедии: ~5–15 запросов в неделю.
@@ -284,6 +285,30 @@ def serpapi_events(query: str, max_results: int = 10) -> list:
         api_usage.record_request("serpapi", ok=False, error=type(e).__name__)
         _log.warning("serpapi_events failed: %s", str(e)[:120])
         return []
+
+
+def serpapi_maps(query: str, max_results: int = 20) -> list:
+    """Места из Google Maps через SerpAPI («best restaurants in Alkmaar Netherlands»): [{name, rating, reviews, price,
+    type, address, description, thumbnail, place_id}]; нет ключа или бюджета — []; сбой — исключение (вызывающий
+    ставит паузу)."""
+    if not config.SERP_API_KEY or not api_usage.has_budget("serpapi"):
+        return []
+    r = requests.get("https://serpapi.com/search.json", timeout=tracking.bounded_timeout(15), params={
+        "engine": "google_maps", "type": "search", "q": query, "hl": "en", "api_key": config.SERP_API_KEY,
+    })
+    ok = 200 <= r.status_code < 300
+    api_usage.record_request("serpapi", ok=ok, status_code=r.status_code, error="" if ok else f"HTTP {r.status_code}")
+    r.raise_for_status()
+    rows = []
+    for row in (r.json().get("local_results") or [])[:max_results]:
+        if not isinstance(row, dict) or not row.get("title"):
+            continue
+        rows.append({"name": str(row["title"]), "rating": float(row.get("rating") or 0),
+                     "reviews": int(row.get("reviews") or 0), "price": str(row.get("price") or ""),
+                     "type": str(row.get("type") or ", ".join(row.get("types") or [])),
+                     "address": str(row.get("address") or ""), "description": str(row.get("description") or ""),
+                     "thumbnail": str(row.get("thumbnail") or ""), "place_id": str(row.get("place_id") or "")})
+    return rows
 
 
 def web_search(query: str, max_results: int = 5, include_domains=None, *, scenario: str = "",
