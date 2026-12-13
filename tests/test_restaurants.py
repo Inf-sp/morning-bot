@@ -208,17 +208,17 @@ def test_both_sources_down_is_not_remembered_as_empty(monkeypatch):
 def test_kitchen_button_opens_ready_article_at_once(monkeypatch):
     import menu
     _kv(monkeypatch)
-    assert restaurants.button("42") == ("Лучшие рестораны", "")
+    assert restaurants.article_url("42") == ""
     button = menu_ui.food_card_kb().inline_keyboard[1][0]
     assert (button.callback_data, button.url) == ("food_rest", None)  # статьи нет — собирает по нажатию
     _sources(monkeypatch, [])
     monkeypatch.setattr(telegraph, "create_page", lambda *_a, **_k: {"path": "R", "url": "https://telegra.ph/R"})
     restaurants.ensure("42")
-    assert menu._restaurants_button("42") == ("Лучшие рестораны", "https://telegra.ph/R")
-    button = menu_ui.food_card_kb(restaurants=("Лучшие рестораны", "https://telegra.ph/R")).inline_keyboard[1][0]
-    assert (button.text, button.url, button.callback_data) == ("🍽 Лучшие рестораны", "https://telegra.ph/R", None)
+    assert menu._restaurants_url("42") == "https://telegra.ph/R"
+    button = menu_ui.food_card_kb(restaurants_url="https://telegra.ph/R").inline_keyboard[1][0]
+    assert (button.text, button.url, button.callback_data) == ("🍽 Куда сходить", "https://telegra.ph/R", None)
     trip = menu_ui.day_menu({}, cuisine_label="Южноафриканская", trip=True, trip_dish={"name": "Bobotie"},
-                            restaurants=("Лучшие рестораны", "https://telegra.ph/R"))
+                            restaurants_url="https://telegra.ph/R")
     assert "https://telegra.ph/R" in [b.url for row in trip.reply_markup.inline_keyboard for b in row]
 
 
@@ -285,6 +285,16 @@ def test_week_theme_has_own_article_query_and_button(monkeypatch):
     assert titles == ["Лучшие завтраки · Alkmaar"]
     assert set(data[config.RESTAURANTS_KEY]) == {"alkmaar|NL|breakfast"}  # «лучшие рестораны» не затёрты
     assert found["theme"]["title"] == "Лучшие завтраки"
-    assert restaurants.button("42") == ("Лучшие завтраки", "https://telegra.ph/B")
-    button = menu_ui.food_card_kb(restaurants=restaurants.button("42")).inline_keyboard[1][0]
-    assert (button.text, button.url) == ("🍽 Лучшие завтраки", "https://telegra.ph/B")
+    assert restaurants.article_url("42") == "https://telegra.ph/B"
+    button = menu_ui.food_card_kb(restaurants_url=restaurants.article_url("42")).inline_keyboard[1][0]
+    assert (button.text, button.url) == ("🍽 Куда сходить", "https://telegra.ph/B")  # подпись — одна, не тема
+
+
+def test_new_week_opens_last_ready_article_until_its_own_is_built(monkeypatch):
+    _kv(monkeypatch)
+    _sources(monkeypatch, [])
+    monkeypatch.setattr(telegraph, "create_page", lambda *_a, **_k: {"path": "R", "url": "https://telegra.ph/R"})
+    restaurants.ensure("42")  # неделя «Лучших ресторанов»
+    _theme(monkeypatch, "breakfast")  # новая неделя: статьи завтраков ещё нет
+    assert restaurants.cached("42") == {}
+    assert restaurants.article_url("42") == "https://telegra.ph/R"  # кнопка всё равно сразу открывает статью

@@ -378,24 +378,31 @@ def cached(cid, day=None) -> dict:
     return {}
 
 
-def button(cid) -> tuple:
-    """(подпись, ссылка) кнопки Кухни: тема недели («Лучшие завтраки») и готовая статья из кэша, без сети; статьи
-    нет — ссылка "" (кнопка тогда собирает её по нажатию)."""
+def article_url(cid) -> str:
+    """Ссылка кнопки «Куда сходить» из кэша, без сети: статья темы недели; её ещё нет — последняя готовая статья
+    другой темы этого города (меньше 30 дней); нет ни одной — "" (кнопка тогда собирает по нажатию)."""
     try:
-        return theme()["title"], str(cached(cid).get("url") or "")
+        url = str(cached(cid).get("url") or "")
+        if url:
+            return url
+        city, cc = _place(cid)[:2]
+        base = f"{city.casefold()}|{cc}"
+        ready = [saved for saved in (_saved(base if t["key"] == "best" else f"{base}|{t['key']}") for t in THEMES)
+                 if _fresh(saved) and saved.get("items") and saved.get("url")] if city else []
+        return str(max(ready, key=lambda saved: float(saved.get("ts") or 0))["url"]) if ready else ""
     except Exception:
         _log.debug("restaurants: cached url unavailable", exc_info=True)
-        return theme()["title"], ""
+        return ""
 
 
 _KICK_PAUSE = 600
 
 
 def kick(cid) -> None:
-    """Статьи темы недели ещё нет — собрать фоном (не чаще раза в 10 минут на город): следующий экран Кухни даст
-    кнопку-ссылку."""
+    """Статьи темы недели ещё нет — собрать фоном (не чаще раза в 10 минут на город): следующий экран Кухни откроет
+    её с кнопки."""
     city, _cc, key, _country, _topic = _place(cid)
-    if not city or button(cid)[1] or util.ttl_get("restaurants_kick", key, _KICK_PAUSE) is not None:
+    if not city or cached(cid).get("url") or util.ttl_get("restaurants_kick", key, _KICK_PAUSE) is not None:
         return
     util.ttl_set("restaurants_kick", key, True)
     task = _RUNNING.get(key)
@@ -415,7 +422,7 @@ async def _deliver(bot, cid, found):
 
 
 async def send(bot, cid):
-    """Кнопка темы недели («Лучшие рестораны», «Лучшие завтраки»…), пока статьи нет: сборка в лимите действия, не
+    """«Куда сходить», пока в городе нет ни одной готовой статьи (и старые food_rest из чата): сборка в лимите действия, не
     уложилась — позже; готовая — сразу."""
     city, _cc, key, _country, topic = _place(cid)
     if not city:

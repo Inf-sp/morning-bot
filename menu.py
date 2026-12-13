@@ -124,14 +124,15 @@ def _day_menu_message(menu, cid=None):
         trip_extra=(menu.get("extra") or {}) if trip else None,  # второе: десерт, напиток или закуска
         trip_stats=_trip_food_stats(cid, menu) if trip else None,
         eating_out=vacation.eating_out_line(cid) if trip else "",  # чаевые и курс — для кафе страны
-        restaurants=_restaurants_button(cid),  # тема недели; готовая статья — кнопка сразу открывает её
+        restaurants_url=_restaurants_url(cid),  # «Куда сходить» — сразу ссылкой на статью
     )
 
 
-def _restaurants_button(cid):
-    """(подпись, ссылка) кнопки статьи недели; без cid — (тема недели, "")."""
+def _restaurants_url(cid) -> str:
+    if cid is None:
+        return ""
     import restaurants
-    return restaurants.button(cid) if cid is not None else (restaurants.theme()["title"], "")
+    return restaurants.article_url(cid)
 
 
 def _trip_food_stats(cid, menu) -> dict:
