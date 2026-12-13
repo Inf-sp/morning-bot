@@ -351,6 +351,12 @@ def _saved(key) -> dict:
     return saved if isinstance(saved, dict) and saved.get("v") == _VERSION else {}
 
 
+def _raw(key) -> dict:
+    """Сохранённая запись любой версии — ради ссылки и пути страницы: страница Telegraph живёт и после пересборки."""
+    saved = (store._load(config.RESTAURANTS_KEY) or {}).get(key)
+    return saved if isinstance(saved, dict) else {}
+
+
 def _fresh(saved) -> bool:
     ttl = _TTL if saved.get("items") else _EMPTY_TTL
     return bool(saved) and time.time() - float(saved.get("ts") or 0) < ttl
@@ -443,8 +449,9 @@ def ensure(cid, day=None) -> dict:
         return {}
     saved = _saved(key)
     if not _fresh(saved):
-        try:
-            saved = {**saved, **_collect(city, country, topic, _point(cid)), "ts": time.time()}
+        page = {field: value for field, value in _raw(key).items() if field in ("path", "url") and value}
+        try:  # та же страница и ссылка, что раньше (и после смены версии): кнопка со старой ссылкой покажет новое
+            saved = {**page, **saved, **_collect(city, country, topic, _point(cid)), "ts": time.time()}
         except Exception:
             _log.warning("restaurants: search failed city=%s", city, exc_info=True)
             return _result(city, topic, saved)
@@ -475,16 +482,21 @@ def cached(cid, day=None) -> dict:
 
 
 def article_url(cid) -> str:
-    """Ссылка кнопки «Куда сходить» из кэша, без сети: статья темы недели; её ещё нет — последняя готовая статья
-    другой темы этого города (меньше 30 дней); нет ни одной — "" (кнопка тогда собирает по нажатию)."""
+    """Ссылка кнопки «Куда сходить» из кэша, без сети: статья темы недели; её ещё нет — самая новая свежая статья
+    другой темы этого города; нет и её — любая прежняя статья города (другой версии или старше 30 дней: страница
+    Telegraph жива, тема недели тем временем собирается фоном). "" — только если в городе статьи не было никогда."""
     try:
         url = str(cached(cid).get("url") or "")
         if url:
             return url
         city, cc = _place(cid)[:2]
+        if not city:
+            return ""
         base = f"{city.casefold()}|{cc}"
-        ready = [saved for saved in (_saved(base if t["key"] == "best" else f"{base}|{t['key']}") for t in THEMES)
-                 if _fresh(saved) and saved.get("items") and saved.get("url")] if city else []
+        keys = [base if t["key"] == "best" else f"{base}|{t['key']}" for t in THEMES]
+        fresh = [saved for saved in map(_saved, keys) if _fresh(saved) and saved.get("items") and saved.get("url")]
+        older = [saved for saved in map(_raw, keys) if saved.get("url")]
+        ready = fresh or older
         return str(max(ready, key=lambda saved: float(saved.get("ts") or 0))["url"]) if ready else ""
     except Exception:
         _log.debug("restaurants: cached url unavailable", exc_info=True)
@@ -494,16 +506,20 @@ def article_url(cid) -> str:
 _KICK_PAUSE = 600
 
 
-def kick(cid) -> None:
+def kick(cid):
     """Статьи темы недели ещё нет — собрать фоном (не чаще раза в 10 минут на город): следующий экран Кухни откроет
-    её с кнопки."""
+    её с кнопки. Возвращает задачу сборки (или None) — экран Кухни ждёт её, чтобы сделать кнопку ссылкой."""
     city, _cc, key, _country, _topic = _place(cid)
-    if not city or cached(cid).get("url") or util.ttl_get("restaurants_kick", key, _KICK_PAUSE) is not None:
-        return
-    util.ttl_set("restaurants_kick", key, True)
+    if not city or cached(cid).get("url"):
+        return None
     task = _RUNNING.get(key)
-    if task is None or task.done():
-        _RUNNING[key] = asyncio.ensure_future(asyncio.to_thread(ensure, cid))
+    if task is not None and not task.done():
+        return task
+    if util.ttl_get("restaurants_kick", key, _KICK_PAUSE) is not None:
+        return None
+    util.ttl_set("restaurants_kick", key, True)
+    task = _RUNNING[key] = asyncio.ensure_future(asyncio.to_thread(ensure, cid))
+    return task
 
 
 async def _deliver(bot, cid, found):

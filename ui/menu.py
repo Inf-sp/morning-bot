@@ -405,6 +405,13 @@ def _restaurants_button(url=""):
     return InlineKeyboardButton("🍽 Куда сходить", callback_data="food_rest")
 
 
+def with_restaurants_url(markup, url):
+    """Та же клавиатура Кухни, но «Куда сходить» — ссылка на готовую статью (кнопка food_rest заменена)."""
+    rows = [[_restaurants_button(url) if getattr(button, "callback_data", None) == "food_rest" else button
+             for button in row] for row in markup.inline_keyboard]
+    return InlineKeyboardMarkup(rows)
+
+
 def _trip_menu(dish, *, cuisine_label, intro, flag, fact, trip_stats=None, eating_out="", extra=None,
                restaurants_url=""):
     """«🇿🇦 Пробуем в отпуске · Южноафриканская кухня»: описание кухни одним коротким предложением без повтора

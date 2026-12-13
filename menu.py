@@ -62,18 +62,18 @@ def menu_screen(key, cid=None):
 
 
 async def _deliver(bot, cid, msg, status=None, q=None, **extra):
-    """Статус -> правка карточки -> новое сообщение."""
+    """Статус -> правка карточки -> новое сообщение. Возвращает сообщение экрана (если известно)."""
     if status is not None:
         await status.replace(msg.text, entities=msg.entities, reply_markup=msg.reply_markup, **extra)
-        return
+        return getattr(status, "message", None)
     if q is not None:
         try:
             await q.message.edit_text(
                 msg.text, entities=msg.entities, reply_markup=msg.reply_markup, **extra)
-            return
+            return q.message
         except Exception:
             _log.debug("_deliver: ignored error", exc_info=True)
-    await bot.send_message(
+    return await bot.send_message(
         chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup, **extra)
 
 
@@ -126,6 +126,31 @@ def _day_menu_message(menu, cid=None):
         eating_out=vacation.eating_out_line(cid) if trip else "",  # чаевые и курс — для кафе страны
         restaurants_url=_restaurants_url(cid),  # «Куда сходить» — сразу ссылкой на статью
     )
+
+
+def _link_when_ready(bot, cid, message, markup, building) -> None:
+    """Статья «Куда сходить» собирается, а экран Кухни уже открыт: дождаться сборки фоном и заменить кнопку food_rest
+    ссылкой на этом же экране — правкой одних кнопок и только если экран не менялся (пользователь не ушёл)."""
+    message_id = getattr(message, "message_id", None)
+    if building is None or message_id is None or markup is None:
+        return
+    import telegram_runtime
+    import util
+    edits = telegram_runtime.message_content_edits(cid, message_id)
+
+    async def swap():
+        await building
+        import restaurants
+        url = restaurants.article_url(cid)
+        if not url or telegram_runtime.message_content_edits(cid, message_id) != edits:
+            return
+        try:
+            await bot.edit_message_reply_markup(chat_id=cid, message_id=message_id,
+                                                reply_markup=menu_ui.with_restaurants_url(markup, url))
+        except Exception:
+            _log.debug("restaurants link swap skipped", exc_info=True)
+
+    util.background(swap(), "restaurants link")
 
 
 def _restaurants_url(cid) -> str:
@@ -276,21 +301,26 @@ async def send_food_menu(bot, cid, status=None, refresh=False, q=None, meal=None
         await _with_food_status(bot, cid, status, q, build_recipe)
         return
 
-    try:  # статьи «Лучшие рестораны» ещё нет — собирается фоном, кнопка станет ссылкой
+    building = None
+    try:  # статьи темы недели ещё нет — собирается фоном; статьи в городе не было — кнопка станет ссылкой на экране
         import restaurants
-        restaurants.kick(cid)
+        building = restaurants.kick(cid)
+        if restaurants.article_url(cid):
+            building = None  # кнопка уже ссылка (прежняя статья города)
     except Exception:
         _log.debug("restaurants kick skipped", exc_info=True)
 
     if not refresh:
         ready = day_menu.get_cached_day_menu(cid)
         if ready is not None:
-            await _deliver(bot, cid, _day_menu_message(ready, cid), status, q)
+            msg = _day_menu_message(ready, cid)
+            _link_when_ready(bot, cid, await _deliver(bot, cid, msg, status, q), msg.reply_markup, building)
             return
 
     async def build_menu(status):
         menu = await asyncio.to_thread(day_menu.get_day_menu, cid, None, refresh, cuisine, False)
         msg = _day_menu_message(menu, cid)
         await status.replace(msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
+        _link_when_ready(bot, cid, getattr(status, "message", None), msg.reply_markup, building)
 
     await _with_food_status(bot, cid, status, q, build_menu)

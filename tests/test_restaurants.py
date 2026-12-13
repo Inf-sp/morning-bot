@@ -425,3 +425,54 @@ def test_every_place_has_a_row_of_links():
         "Google Карты", " · ", "Сайт и меню", " · ", "Обзор Michelin Guide"]
     assert first[0]["attrs"]["href"].startswith("https://www.google.com/maps/search/?api=1&query=Neder")
     assert [part["children"][0] for part in rows[1]] == ["Google Карты"]  # без сайта — только карта
+
+
+def test_old_article_stays_the_button_link_and_is_edited_in_place(monkeypatch):
+    data = _kv(monkeypatch)
+    data[config.RESTAURANTS_KEY] = {"alkmaar|NL": {"v": 1, "ts": 1, "items": [{"name": "Neder"}],
+                                                   "path": "Old-12", "url": "https://telegra.ph/Old-12"}}
+    assert restaurants.cached("42") == {}  # прежняя версия — не готовая подборка
+    assert restaurants.article_url("42") == "https://telegra.ph/Old-12"  # но кнопка всё равно сразу ссылка
+    _sources(monkeypatch, [])
+    edited = []
+    monkeypatch.setattr(telegraph, "create_page", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("новая")))
+    monkeypatch.setattr(telegraph, "edit_page", lambda path, *_a, **_k: edited.append(path) or {
+        "path": path, "url": f"https://telegra.ph/{path}"})
+    assert restaurants.ensure("42")["url"] == "https://telegra.ph/Old-12" and edited == ["Old-12"]
+
+
+def _kitchen_swap(monkeypatch, moved):
+    import menu
+    import telegram_runtime
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    edits = {"n": 0}
+    monkeypatch.setattr(telegram_runtime, "message_content_edits", lambda *_a: edits["n"])
+    monkeypatch.setattr(util, "background", lambda coro, _name: asyncio.ensure_future(coro))
+    monkeypatch.setattr(restaurants, "article_url", lambda _cid: "https://telegra.ph/New")
+    markup = InlineKeyboardMarkup([[InlineKeyboardButton("🍽 Куда сходить", callback_data="food_rest")],
+                                   [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")]])
+    swapped = []
+
+    class Bot:
+        async def edit_message_reply_markup(self, **kwargs):
+            swapped.append(kwargs)
+
+    async def run():
+        building = asyncio.get_running_loop().create_future()
+        menu._link_when_ready(Bot(), "42", type("M", (), {"message_id": 7})(), markup, building)
+        edits["n"] += moved  # пользователь ушёл с экрана Кухни
+        building.set_result({})
+        await asyncio.sleep(0.01)
+    asyncio.run(run())
+    return swapped
+
+
+def test_new_city_kitchen_button_becomes_the_link_on_the_open_screen(monkeypatch):
+    swapped = _kitchen_swap(monkeypatch, moved=0)
+    first = swapped[0]["reply_markup"].inline_keyboard[0][0]
+    assert (swapped[0]["message_id"], first.text, first.url) == (7, "🍽 Куда сходить", "https://telegra.ph/New")
+    assert swapped[0]["reply_markup"].inline_keyboard[1][0].callback_data == "m_menu"
+
+
+def test_kitchen_button_is_not_touched_after_user_left_the_screen(monkeypatch):
+    assert _kitchen_swap(monkeypatch, moved=1) == []
