@@ -190,12 +190,11 @@ async def _send_city_card(bot, cid, intro) -> bool:
 
 async def _card_after_city(bot, cid, message_id, city_name):
     """Карточка города — как только готова (меняющиеся фразы на плашке под подтверждением, до _CARD_LIMIT); пришла —
-    кнопки под подтверждением убираются; нет — там кнопка «Главная». «Мой день» собирается фоном заранее и сам не
-    приходит."""
+    кнопки под подтверждением убираются; нет — там кнопка «Главная». После этого фоном собирается «Мой день» — сам
+    не приходит, из меню открывается без ожидания."""
     import myday
     import util
     from telegram import InlineKeyboardMarkup
-    util.background(myday.warm_day_cache(cid), name="myday-after-city")  # «Мой день» из меню откроется сразу
     intro = asyncio.ensure_future(asyncio.to_thread(_city_intro, cid))
 
     async def markup(rows):
@@ -220,6 +219,8 @@ async def _card_after_city(bot, cid, message_id, city_name):
     except Exception:
         _log.debug("city card skipped", exc_info=True)
     await markup([] if sent else weather_ui.city_changed_rows())  # без карточки — «Главная» под подтверждением
+    # Карточка показана — теперь фоном «Мой день»: не мешает карточке прийти быстрее, из меню откроется сразу.
+    util.background(myday.warm_day_cache(cid), name="myday-after-city")
 
 
 async def set_city_text(bot, cid, name, show_brief=True, announce=True, retry_kind="setcity", confirm=False):

@@ -89,7 +89,7 @@ def test_after_city_change_only_the_card_with_buttons_comes(monkeypatch):
         "about": "Самый южный город Нидерландов", "sights": [], "taste": "", "fact": "", "photo": "https://x/m.jpg"})
 
     async def warm(_cid):
-        return True
+        order.append("warm")
 
     async def send_plany(_bot, _cid):
         order.append("day")
@@ -104,8 +104,12 @@ def test_after_city_change_only_the_card_with_buttons_comes(monkeypatch):
             rows = [[b.callback_data for b in row] for row in kwargs["reply_markup"].inline_keyboard]
             order.append(("photo", kwargs["photo"], kwargs["caption"].splitlines()[0], rows))
 
-    asyncio.run(weather_location._card_after_city(Bot(), "42", 77, "Maastricht"))
-    assert order == [("photo", "https://x/m.jpg", "📍 Maastricht, NL 🇳🇱", [["m_menu"]])]  # без «Моего дня»
+    async def run():
+        await weather_location._card_after_city(Bot(), "42", 77, "Maastricht")
+        await asyncio.sleep(0)  # фоновая сборка «Моего дня»
+    asyncio.run(run())
+    # Сначала карточка, потом фоном сборка «Моего дня»; сам «Мой день» не приходит.
+    assert order == [("photo", "https://x/m.jpg", "📍 Maastricht, NL 🇳🇱", [["m_menu"]]), "warm"]
 
 
 def test_no_intro_means_no_card_and_no_my_day(monkeypatch):
