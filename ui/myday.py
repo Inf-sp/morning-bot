@@ -54,20 +54,12 @@ def _city_item(b, event) -> None:
     b.newline()
 
 
-def _city_today_block(b, events) -> None:
-    """«🎉 **Сегодня в городе:**», ниже события пунктами «• »; одно событие — в той же строке."""
-    if not events:
-        return
+def _city_today_line(b, event) -> None:
+    """«🎉 **Сегодня в городе:** 11:00–16:00 · Grote Kerk · **Knus** — тёплый рынок с 40 лавками мастеров.»"""
     b.text_line("🎉 ")
     b.bold("Сегодня в городе:")
-    if len(events) == 1:
-        b.text_line(" ")
-        _city_item(b, events[0])
-    else:
-        b.newline()
-        for event in events:
-            b.text_line("• ")
-            _city_item(b, event)
+    b.text_line(" ")
+    _city_item(b, event)
     b.spacer()
 
 
@@ -412,11 +404,9 @@ def day_summary(
         _emoji_line(b, "🔌", f"Дешевле всего {power['from']}–{power['to']} · {price} €/кВт·ч на бирже")
 
 
-    # Праздники страны строками, события города — блоком «Сегодня в городе:» (список, одно — в той же строке).
+    # Праздники страны и событие города («Сегодня в городе:», одно в день) — в день праздника и накануне.
     for line in holidays or []:
-        if not isinstance(line, dict):
-            _holiday_block(b, line)
-    _city_today_block(b, [line for line in holidays or [] if isinstance(line, dict)])
+        _city_today_line(b, line) if isinstance(line, dict) else _holiday_block(b, line)
 
     for line in vacation.get("country") or []:  # «🌍 ЮАР · столица Pretoria · ZAR (R) · …» — строкой, без подписей
         _emoji_line(b, *line.split(" ", 1))
