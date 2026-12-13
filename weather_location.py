@@ -171,19 +171,34 @@ def _city_intro(cid):
 
 
 async def _send_city_card(bot, cid, intro) -> bool:
-    """Карточка нового города с кнопками «Мой день» и «Главная»: фото с подписью; нет фото или Telegram его не взял —
-    текстом; нет сводки — ничего (False)."""
+    """Карточка нового города с кнопкой «Главная»: фото с подписью; Telegram фото не взял (или его нет) — тематическое
+    фото города; и его нет — текстом; нет сводки — ничего (False)."""
     if not intro.get("about"):
         return False
     data = store.get_settings(cid)
-    msg = weather_ui.city_card(data.get("city") or "", str(data.get("cc") or "").upper(), intro)
-    if intro.get("photo"):
+    city = data.get("city") or ""
+    msg = weather_ui.city_card(city, str(data.get("cc") or "").upper(), intro)
+
+    async def stock():
+        import countries
         try:
-            await bot.send_photo(chat_id=cid, photo=intro["photo"], caption=msg.text, caption_entities=msg.entities,
+            return await asyncio.to_thread(countries.stock_photo, f"{city} city")
+        except Exception:
+            _log.debug("city card stock photo failed", exc_info=True)
+            return ""
+
+    tried = set()
+    for photo in (intro.get("photo") or "", None):
+        photo = photo if photo is not None else await stock()
+        if not photo or photo in tried:
+            continue
+        tried.add(photo)
+        try:
+            await bot.send_photo(chat_id=cid, photo=photo, caption=msg.text, caption_entities=msg.entities,
                                  reply_markup=msg.reply_markup)
             return True
         except Exception:
-            _log.debug("city card photo failed", exc_info=True)
+            _log.warning("city card photo rejected city=%s", city, exc_info=True)
     await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
     return True
 
