@@ -375,8 +375,8 @@ def test_one_link_one_event_and_about_does_not_repeat_the_name(monkeypatch):
     monkeypatch.setattr(local_events, "_place", lambda _cid: ("Alkmaar", "NL", "maastricht|NL"))
     agenda = local_events.agenda("42", date(2026, 12, 13), date(2026, 12, 19), fetch=False)
     links = {event["name"]: event["url"] for event in agenda}
-    assert links["De Levende Adventskalender"] == roundup  # ссылка — только у самого раннего
-    assert links["Alkmaarse Kersthuisjes"] == "" and links["Knus"] == ""
+    assert links["Knus"] == roundup  # ссылка — только у первого в афише: событие дня раньше фона сезона
+    assert links["Alkmaarse Kersthuisjes"] == "" and links["De Levende Adventskalender"] == ""
     assert links["Volkskerstzang Alkmaar"] == "https://grotekerk.example/volkskerstzang"  # своя страница
     about = {event["name"]: event["about"] for event in agenda}
     assert about["Volkskerstzang Alkmaar"] == ""  # «Volkskerstzang 2026» лишь повторяет название
@@ -385,3 +385,20 @@ def test_one_link_one_event_and_about_does_not_repeat_the_name(monkeypatch):
     from ui import myday as myday_ui
     msg = myday_ui.holidays_agenda("Alkmaar", "13–19 декабря", [], agenda)
     assert [e.url for e in msg.entities if e.type == "text_link"].count(roundup) == 1
+
+
+def test_todays_short_events_are_not_pushed_out_by_season_background(monkeypatch):
+    background = [{"name": f"Lichtroute {i}", "start": "2026-12-01", "end": "2027-01-15", "section": "season",
+                   "kind": "city", "about": "световая инсталляция", "url": f"https://l/{i}"} for i in range(6)]
+    today = [{"name": "Museum Market", "start": "2026-12-13", "end": "2026-12-13", "section": "season",
+              "kind": "city", "about": "рынок дизайна и handmade", "url": "https://mm"},
+             {"name": "IJ-Hallen", "start": "2026-12-13", "end": "2026-12-14", "section": "season", "kind": "city",
+              "about": "большой блошиный рынок на NDSM", "url": "https://ij"}]
+    _agenda_cache(monkeypatch, [*background, *today])
+    agenda = local_events.agenda("42", date(2026, 12, 13), date(2027, 1, 11), fetch=False)
+    assert {event["name"] for event in agenda[:2]} == {"Museum Market", "IJ-Hallen"}  # события дня — первыми
+
+    from ui import myday as myday_ui
+    text = myday_ui.holidays_agenda("Amsterdam", "13 декабря – 11 января", [], agenda).text
+    assert "Museum Market" in text and "IJ-Hallen" in text  # в разделе до 5 — фон не вытесняет сегодняшнее
+    assert "Lichtroute 5" not in text

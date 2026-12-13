@@ -350,18 +350,32 @@ def trip_afisha(cid, fetch=True, home=False) -> list:
 # события, концерты и культура. Каждое событие — с разделом, отметкой «бесплатно» и статусом: заявка на разрешение
 # и «ждёт подтверждения» не показываются как подтверждённые.
 _AGENDA_TTL = 3 * 86400
-_AGENDA_VERSION = 9  # 9 — описание не пересказывает название; 8 — описание без общих слов, что именно и чем полезно; 7 — описание короткой живой фразой без названия и города; 6 — место без индекса, время интервалом; 5 — 5 — события до 2 месяцев, месяцы DE/FR; 4 — место с адресом и время из JSON-LD страницы события; 3 3 — время начала (time), если оно написано на странице; 2 — вид события (фестиваль, выставка…) и картинка страницы для «Событий»
-_AGENDA_MAX = 20
+_AGENDA_VERSION = 10  # 10 — рынки выходных, короткие события раньше фона сезона; 9 — описание не пересказывает название; 8 — описание без общих слов, что именно и чем полезно; 7 — описание короткой живой фразой без названия и города; 6 — место без индекса, время интервалом; 5 — 5 — события до 2 месяцев, месяцы DE/FR; 4 — место с адресом и время из JSON-LD страницы события; 3 3 — время начала (time), если оно написано на странице; 2 — вид события (фестиваль, выставка…) и картинка страницы для «Событий»
+_AGENDA_MAX = 30
 _AGENDA_SECTIONS = ("season", "culture", "other")
 _AGENDA_SEARCHES = (
     "events agenda what's on",
     "Christmas market ice rink winter fair",
     "concerts church concert theatre culture agenda",
+    "weekend market flea market design market",  # рынки выходных: Museum Market, IJ-Hallen
 )
 _AGENDA_KINDS = ("festival", "exhibition", "concert", "holiday", "city")
 _AGENDA_SCHEMA = ai.schema_list(
     "events", {key: "string" for key in ("name", "about", "start", "end", "url", "evidence", "place", "time",
                                           "section", "kind", "free", "status")}, ("name", "start"))
+
+
+_BACKGROUND_DAYS = 14  # дольше — фон сезона (иллюминация, адвент-календарь), а не событие дня
+
+
+def agenda_order(event) -> tuple:
+    """Порядок афиши: сначала события на день-два и до двух недель — по дате, затем фон сезона дольше
+    _BACKGROUND_DAYS — по дате. Так сегодняшний рынок не теряется за иллюминацией, идущей с 1 декабря."""
+    try:
+        days = (date.fromisoformat(str(event.get("end"))[:10]) - date.fromisoformat(str(event.get("start"))[:10])).days
+    except ValueError:
+        days = 0
+    return days > _BACKGROUND_DAYS, str(event.get("start") or ""), str(event.get("name") or "")
 
 
 def _page_time(value, text) -> str:
@@ -407,7 +421,7 @@ def _agenda_extract(city, rows, today, end) -> list:
         'JSON: {"events": [{"name": "", "about": "", "start": "", "end": "", "url": "", "evidence": "", '
         '"place": "", "time": "", "section": "", "kind": "", "free": "", "status": ""}]}'
     )
-    data = ai.llm_json(prompt, 2200, tier="smart", module="local_events",
+    data = ai.llm_json(prompt, 3200, tier="smart", module="local_events",
                        fallback_allowed=True, privacy_level="public", schema=_AGENDA_SCHEMA)
     texts = {page["url"]: _norm(page["text"]) for page in pages}
     found, seen = [], set()
@@ -433,7 +447,8 @@ def _agenda_extract(city, rows, today, end) -> list:
                       "section": section if section in _AGENDA_SECTIONS else "other",
                       "kind": kind if kind in _AGENDA_KINDS else "city",
                       "free": str(item.get("free") or "").strip().casefold() == "yes"})
-    return sorted(found, key=lambda event: event["start"])[:_AGENDA_MAX]
+    # Фон на весь месяц (адвент-календарь с 1 декабря) не вытесняет то, что идёт день-два: сначала короткие.
+    return sorted(sorted(found, key=agenda_order)[:_AGENDA_MAX], key=lambda event: event["start"])
 
 
 def _page_html(url) -> str:
@@ -533,9 +548,9 @@ def agenda(cid, start, end, fetch=True) -> list:
             store.mutate_kv(config.LOCAL_EVENTS_KEY, mutate)
     week = [{**event, "section": event.get("section") or "other"} for event in week_events(cid, start, end, False)]
     found = [_tidy(event, city) for event in _dedupe([*found, *week], city)]
-    return _unique_links(sorted(
+    return _unique_links(sorted(  # события на день-два — раньше фона сезона (`agenda_order`)
         (event for event in found if event["end"] >= start.isoformat() and event["start"] <= end.isoformat()),
-        key=lambda event: (event["start"], event["name"])))
+        key=agenda_order))
 
 
 # Из афиши поездки в «Мой день» и рассылку накануне — только праздники и фестивали (Johannesburg Pride, карнавал,
