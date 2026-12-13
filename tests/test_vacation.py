@@ -520,7 +520,7 @@ def test_trip_menu_is_what_to_try_with_top_dish_and_no_recipe_buttons(monkeypatc
                                                                        "ЮАР отмечают Национальный день брая"])
     msg = menu._day_menu_message(built, "42")
     assert [[b.callback_data for b in row] for row in msg.reply_markup.inline_keyboard] == [
-        ["food_trip_next"], ["m_menu"]]  # «Другое блюдо» и «Главная», без рецептов «Завтрак / Обед / Ужин»
+        ["food_trip_next"], ["food_rest"], ["m_menu"]]  # «Другое блюдо», «Лучшие рестораны» и «Главная», без рецептов «Завтрак / Обед / Ужин»
     # Одно блюдо — то, что стоит попробовать сегодня (top), жирным, ниже описание; без «Завтрак / Обед / Ужин».
     assert msg.text == ("🇿🇦 Пробуем в отпуске · Южноафриканская кухня\n\nБрай · Braai:\n"
                         "• Мясо на открытом огне.\n• Главная традиция выходных.")  # факта о кухне внизу нет — там статистика поездки

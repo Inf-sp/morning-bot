@@ -421,6 +421,7 @@ def _trip_menu(dish, *, cuisine_label, intro, flag, fact, trip_stats=None, eatin
         b.newline()
     return b.build_stripped(reply_markup=InlineKeyboardMarkup([
         [InlineKeyboardButton("✨ Другое блюдо", callback_data="food_trip_next")],
+        [InlineKeyboardButton("🍽 Лучшие рестораны", callback_data="food_rest")],  # рестораны города поездки
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ]))
 
@@ -663,12 +664,13 @@ def fridge_empty_for_mine():
 
 
 def food_card_kb(show_mine=True):
-    """Кнопки меню дня: «Из моих продуктов» (кроме отпуска). Кнопок «Пропустить» и «Завтрак / Обед / Ужин» нет —
+    """Кнопки меню дня: «Из моих продуктов» (кроме отпуска), «Лучшие рестораны» (статья города). Кнопок «Пропустить» и «Завтрак / Обед / Ужин» нет —
     короткое приготовление уже в меню; старые кнопки food_skip и a_recipe_* из истории чата по-прежнему работают."""
     rows = []
     if show_mine:
         # Рецепт из моих продуктов под время суток (меню дня — из любых продуктов).
         rows.append([InlineKeyboardButton("🥕 Из моих продуктов", callback_data="food_mine")])
+    rows.append([InlineKeyboardButton("🍽 Лучшие рестораны", callback_data="food_rest")])  # статья города
     rows.append([InlineKeyboardButton("🎚️ Настроить продукты", callback_data="as_fridge_home"),
                  InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")])
     return InlineKeyboardMarkup(rows)
@@ -684,3 +686,99 @@ def food_cuisine_kb(cuisines, prefix="food_go_day_", back="food_card", fridge=Fa
     rows.append(nav_row(back))
     return InlineKeyboardMarkup(rows)
 
+
+
+# ── «Лучшие рестораны» — статья Telegraph и сообщение со ссылкой ──
+
+_RESTAURANTS_INTRO = "Лучшие по качеству кухни, а не по популярности."
+
+
+def restaurants_title(city) -> str:
+    return f"Лучшие рестораны · {city}"
+
+
+def _maps_url(item) -> str:
+    from urllib.parse import quote_plus
+    query = ", ".join(part for part in (item.get("name"), item.get("address")) if part)
+    url = "https://www.google.com/maps/search/?api=1&query=" + quote_plus(query)
+    return url + (f"&query_place_id={quote_plus(item['place_id'])}" if item.get("place_id") else "")
+
+
+def restaurant_meta(item) -> str:
+    """«★ 4.8 · 81 отзыв · €€€€ · Laat 85 · Michelin Guide» — оценка, отзывы, цены, адрес без города и индекса."""
+    reviews = int(item.get("reviews") or 0)
+    address = str(item.get("address") or "").split(",")[0].strip()
+    parts = [f"★ {float(item.get('rating') or 0):.1f}" if item.get("rating") else "",
+             f"{reviews} {ru_plural(reviews, 'отзыв', 'отзыва', 'отзывов')}" if reviews else "",
+             str(item.get("price") or "").strip(), address, "Michelin Guide" if item.get("michelin") else ""]
+    return " · ".join(part for part in parts if part)
+
+
+def _with_dot(text) -> str:
+    text = str(text or "").strip()
+    return text if not text or text[-1] in ".!?…" else text + "."
+
+
+def restaurants_nodes(items, pick="") -> list:
+    """Статья: вступление курсивом; «• • •» и «Мой выбор №1» — фото, имя (ссылка на Google Maps), метаданные курсивом,
+    описание и почему он; «• • •» и «Топ ресторанов» — остальные через линию; внизу — источники курсивом."""
+    if not items:
+        return []
+
+    def entry(item):
+        nodes = []
+        if str(item.get("thumbnail") or "").startswith("https://"):
+            nodes.append({"tag": "figure", "children": [{"tag": "img", "attrs": {"src": item["thumbnail"]}}]})
+        nodes.append({"tag": "h4", "children": [{"tag": "a", "attrs": {"href": _maps_url(item)},
+                                                 "children": [item["name"]]}]})
+        nodes.append({"tag": "p", "children": [{"tag": "em", "children": [restaurant_meta(item)]}]})
+        if item.get("about"):
+            nodes.append({"tag": "p", "children": [_with_dot(item["about"][:1].upper() + item["about"][1:])]})
+        return nodes
+
+    nodes = [{"tag": "p", "children": [{"tag": "em", "children": [_RESTAURANTS_INTRO]}]},
+             {"tag": "aside", "children": ["• • •"]}, {"tag": "h3", "children": ["Мой выбор №1"]}, *entry(items[0])]
+    if pick:
+        nodes.append({"tag": "p", "children": [{"tag": "strong", "children": ["Почему он: "]}, _with_dot(pick)]})
+    if items[1:]:
+        nodes += [{"tag": "aside", "children": ["• • •"]}, {"tag": "h3", "children": ["Топ ресторанов"]}]
+        for index, item in enumerate(items[1:]):
+            if index:
+                nodes.append({"tag": "hr"})
+            nodes += entry(item)
+    sources = "Google Maps и Michelin Guide" if any(item.get("michelin") for item in items) else "Google Maps"
+    nodes.append({"tag": "p", "children": [{"tag": "em", "children": [
+        f"По данным {sources}. Оценки и цены на разных платформах могут отличаться."]}]})
+    return nodes
+
+
+def restaurants_message(city, cc, items, pick, url) -> MessageSpec:
+    """«**Лучшие рестораны · Alkmaar, NL 🇳🇱**», строка-пояснение, «**Мой выбор:** Neder — …» и ссылка на статью
+    (превью с Instant View). Статьи нет (Telegraph недоступен) — тот же список пунктами прямо в сообщении."""
+    from util import flag_from_cc
+    code = str(cc or "").upper()
+    place = ", ".join(part for part in (city, code) if part)
+    b = MessageBuilder()
+    b.title(" ".join(part for part in (f"Лучшие рестораны · {place}", flag_from_cc(code)) if part))
+    b.line(_RESTAURANTS_INTRO)
+    b.spacer()
+    best = items[0]
+    about = best.get("about") or ""
+    b.labeled_line("Мой выбор", _with_dot(f"{best['name']} — {about[:1].lower()}{about[1:]}" if about
+                                          else best["name"]), lowercase=False)
+    b.spacer()
+    if url:
+        b.line(url)
+    else:
+        b.bold("Топ ресторанов:")
+        b.newline()
+        for item in items:
+            b.bullet(f"{item['name']} · {restaurant_meta(item)}")
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("food_card")]))
+
+
+def restaurants_note(text) -> MessageSpec:
+    """Статьи нет сразу (собирается, ничего не нашлось): одна строка и навигация в Кухню."""
+    b = MessageBuilder()
+    b.line(text)
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("food_card")]))
