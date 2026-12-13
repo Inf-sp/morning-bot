@@ -253,8 +253,8 @@ def test_my_day_shows_city_event_in_one_line_with_link(monkeypatch):
              "place": "Rund um den Aachener Dom und das Rathaus, Katschhof"}
     msg = myday_ui.day_summary("Сб, 12 декабря", "Aachen", holidays=[event])
     line = ("🎉 Aachener Weihnachtsmarkt · 20 ноября – 23 декабря · 11:00–21:00 · Более 120 торговцев, ремесленников "
-            "и гастрономических стендов · Rund um den Aachener Dom und das Rathaus, Katschhof")
-    assert line in msg.text and msg.text.count("Weihnachtsmarkt") == 1
+            "и гастрономических стендов · Rund um den Aachener Dom und das Rathaus, Katschhof.\n")
+    assert line in msg.text + "\n" and msg.text.count("Weihnachtsmarkt") == 1
     links = [e for e in msg.entities if e.type == "text_link"]
     assert links and links[0].url == AACHEN["url"]
 
@@ -344,3 +344,16 @@ def test_event_description_is_short_lively_and_by_the_smarter_model(monkeypatch)
     assert len(calls) == 2
     for prompt, tier in calls:
         assert tier == "smart" and "без названия события и города" in prompt and "до 90 символов" in prompt
+
+
+def test_event_line_without_place_and_event_card_end_with_a_dot(monkeypatch):
+    from ui import leisure as leisure_ui
+    from ui import myday as myday_ui
+    monkeypatch.setattr(leisure_ui, "local_today", lambda: date(2026, 12, 13))
+    event = {"name": "Magisch Maastricht Vrijthof", "url": "https://m.example", "start": "2026-12-12",
+             "end": "2026-12-13", "about": "Зимняя ярмарка на главной площади с аттракционами и бесплатным входом"}
+    msg = myday_ui.day_summary("Вс, 13 декабря", "Maastricht", holidays=[event],
+                               event={"kind": "city", "name": "Ice rink", "date": "2026-12-13", "end": "2026-12-13",
+                                      "place": "Waagplein"})
+    assert "и бесплатным входом.\n" in msg.text + "\n"
+    assert "Waagplein.\n" in msg.text + "\n"
