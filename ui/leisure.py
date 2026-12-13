@@ -1330,8 +1330,8 @@ _ARTICLE_COUNTS = {"movie": ("фильм", "фильма", "фильмов"), "s
 
 
 def premiere_article_message(title, sections, url) -> MessageSpec:
-    """«**Премьеры недели · 7–13 декабря**», «5 фильмов · 4 сериала · 5 альбомов» и ссылка на статью — Telegram
-    показывает под ней превью с Instant View."""
+    """«**Премьеры недели · 7–13 декабря**», «5 фильмов · 4 сериала · 5 альбомов»; статья — кнопкой «Открыть
+    статью» (ссылка в кнопке, без строки-ссылки и превью)."""
     b = MessageBuilder()
     b.title(title)
     b.line(_ARTICLE_INTRO)
@@ -1339,9 +1339,8 @@ def premiere_article_message(title, sections, url) -> MessageSpec:
     counts = [f"{len(items)} {ru_plural(len(items), *_ARTICLE_COUNTS[kind])}" for kind, items in sections if items]
     if counts:
         b.line(" · ".join(counts))
-        b.spacer()
-    b.line(url)
-    return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("m_leisure")]))
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup([
+        [InlineKeyboardButton("📰 Открыть статью", url=url)], nav_row("m_leisure")]))
 
 
 def premiere_article_note(text) -> MessageSpec:

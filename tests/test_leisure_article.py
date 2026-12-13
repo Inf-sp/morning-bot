@@ -106,10 +106,11 @@ def test_same_feed_reuses_page_changed_feed_edits_new_week_creates(monkeypatch):
     sent = bot.sent[-1]
     assert sent["text"].startswith("Премьеры недели · 7–13 декабря\n\n"
                                    "Свежие фильмы, сериалы и альбомы — подобрал под твой вкус.\n\n"
-                                   "5 фильмов · 1 сериал · 1 альбом\n\n")  # подборка личная — сказано сразу
-    assert sent["text"].endswith("https://telegra.ph/Premery-12-10")
-    assert sent["link_preview_options"].url == "https://telegra.ph/Premery-12-10"  # превью с Instant View
-    assert [b.callback_data for b in sent["reply_markup"].inline_keyboard[-1]] == ["m_leisure", "m_menu"]
+                                   "5 фильмов · 1 сериал · 1 альбом")  # подборка личная — сказано сразу
+    assert "telegra.ph" not in sent["text"] and "link_preview_options" not in sent  # ссылка — в кнопке, без превью
+    first, nav = sent["reply_markup"].inline_keyboard
+    assert (first[0].text, first[0].url) == ("📰 Открыть статью", "https://telegra.ph/Premery-12-10")
+    assert [b.callback_data for b in nav] == ["m_leisure", "m_menu"]
 
     asyncio.run(leisure_article.send_article(bot, "42"))  # лента та же — ссылка без сети
     assert api.methods() == ["createAccount", "createPage"]
