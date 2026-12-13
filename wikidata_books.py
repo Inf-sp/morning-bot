@@ -129,11 +129,19 @@ def search_titles(query, lang="en", limit=3) -> list[str]:
     return [str(row.get("title") or "") for row in rows if row.get("title")]
 
 
-def article_intro(lang, title, sentences=2) -> str:
-    """Первые предложения статьи Википедии (REST summary — без скобок с датами и сносок); сбой — исключение."""
+def article_summary(lang, title, sentences=2) -> tuple:
+    """(первые предложения, картинка) статьи Википедии одним запросом REST summary — без скобок с датами и сносок;
+    картинки нет — ""; сбой — исключение."""
     response = requests.get(f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/{quote(title.replace(' ', '_'))}",
                             headers=_HEADERS, timeout=_TIMEOUT_SECONDS)
     response.raise_for_status()
+    data = response.json()
     # Знаки ударения русской Википедии («Уи́ллоу») в карточке не нужны.
-    extract = " ".join(str(response.json().get("extract") or "").replace("\u0301", "").split())
-    return " ".join(_SENTENCE_END.split(extract)[:sentences])
+    extract = " ".join(str(data.get("extract") or "").replace("\u0301", "").split())
+    image = str((data.get("originalimage") or data.get("thumbnail") or {}).get("source") or "")
+    return " ".join(_SENTENCE_END.split(extract)[:sentences]), image if image.startswith("https://") else ""
+
+
+def article_intro(lang, title, sentences=2) -> str:
+    """Первые предложения статьи Википедии (`article_summary`); сбой — исключение."""
+    return article_summary(lang, title, sentences)[0]

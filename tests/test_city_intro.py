@@ -8,6 +8,8 @@ import store
 import weather_location
 from ui import weather as weather_ui
 
+_REAL_WIKI = city_intro._wiki  # до заглушки сети из conftest: запросы Википедии подменяет сам тест
+
 _TEXT = ("Maastricht is a city in the south-eastern Netherlands on the Meuse. It is known for the Vrijthof square, "
          "the Basilica of Saint Servatius and the caves of Sint-Pietersberg. The Maastricht Treaty was signed here "
          "in 1992. Local specialty is vlaai.")
@@ -61,17 +63,19 @@ def test_city_card_text():
     assert msg.text == (
         "📍 Maastricht, NL 🇳🇱\n\n"
         "Самый южный город Нидерландов на реке Маас.\n\n"
-        "🏛️ Vrijthof · Basilica of Saint Servatius\n\n"
-        "🍽 Попробуй · Vlaai — открытый пирог с фруктами\n\n"
+        "🏛️ Vrijthof · Basilica of Saint Servatius.\n\n"
+        "🍽 Попробуй · Vlaai — открытый пирог с фруктами.\n\n"
         "💡 Здесь в 1992 году подписали Маастрихтский договор.\n\n"
-        "Мой день, погода и события — уже для Maastricht")
+        "Мой день, погода и события — уже для Maastricht.")  # каждая строка — с точкой
     assert len(msg.text) <= 1024
+    assert [[b.callback_data for b in row] for row in msg.reply_markup.inline_keyboard] == [["m_myday"], ["m_menu"]]
+    assert weather_ui.city_card("Alkmaar", "nl", {"about": "город сыра"}).text.startswith("📍 Alkmaar, NL 🇳🇱")
 
 
-def test_after_city_change_card_with_photo_comes_before_my_day(monkeypatch):
+def test_after_city_change_only_the_card_with_buttons_comes(monkeypatch):
     import myday
     order = []
-    monkeypatch.setattr(store, "get_settings", lambda _cid: {"city": "Maastricht", "cc": "NL"})
+    monkeypatch.setattr(store, "get_settings", lambda _cid: {"city": "Maastricht", "cc": "nl"})
     monkeypatch.setattr(weather_location, "_city_intro", lambda _cid: {
         "about": "Самый южный город Нидерландов", "sights": [], "taste": "", "fact": "", "photo": "https://x/m.jpg"})
 
@@ -88,15 +92,16 @@ def test_after_city_change_card_with_photo_comes_before_my_day(monkeypatch):
             pass
 
         async def send_photo(self, **kwargs):
-            order.append(("photo", kwargs["photo"], kwargs["caption"].splitlines()[0]))
+            rows = [[b.callback_data for b in row] for row in kwargs["reply_markup"].inline_keyboard]
+            order.append(("photo", kwargs["photo"], kwargs["caption"].splitlines()[0], rows))
 
-    asyncio.run(weather_location._day_after_city(Bot(), "42", 77, "Maastricht"))
-    assert order == [("photo", "https://x/m.jpg", "📍 Maastricht, NL 🇳🇱"), "day"]
+    asyncio.run(weather_location._card_after_city(Bot(), "42", 77, "Maastricht"))
+    assert order == [("photo", "https://x/m.jpg", "📍 Maastricht, NL 🇳🇱", [["m_myday"], ["m_menu"]])]  # без «Моего дня»
 
 
-def test_no_intro_means_no_card(monkeypatch):
+def test_no_intro_means_no_card_and_no_my_day(monkeypatch):
     import myday
-    order = []
+    order, markups = [], []
     monkeypatch.setattr(store, "get_settings", lambda _cid: {"city": "Maastricht", "cc": "NL"})
 
     async def warm(_cid):
@@ -108,11 +113,30 @@ def test_no_intro_means_no_card(monkeypatch):
     monkeypatch.setattr(myday, "send_plany", send_plany)
 
     class Bot:
-        async def edit_message_reply_markup(self, **_k):
-            pass
+        async def edit_message_reply_markup(self, **kwargs):
+            markups.append([[b.callback_data for b in row] for row in kwargs["reply_markup"].inline_keyboard])
 
         async def send_message(self, **kwargs):
             order.append(kwargs["text"])
 
-    asyncio.run(weather_location._day_after_city(Bot(), "42", 77, "Maastricht"))
-    assert order == ["day"]  # статьи нет (сеть в тестах выключена) — сразу «Мой день»
+    asyncio.run(weather_location._card_after_city(Bot(), "42", 77, "Maastricht"))
+    assert order == [] and markups[-1] == [["m_myday"]]  # статьи нет — «Мой день» кнопкой под подтверждением
+
+
+def test_template_taste_and_population_fact_are_dropped():
+    assert city_intro._taste("Оригинальное название - сыр") == ""
+    assert city_intro._taste("Alkmaarse kaas - молодой гауда с сырного рынка на Waagplein") == (
+        "Alkmaarse kaas — молодой гауда с сырного рынка на Waagplein")
+    assert city_intro._fact("В городе находится 113,170 человек по состоянию на 2023 год") == ""
+    assert city_intro._fact("Здесь в 1573 году горожане выдержали осаду испанцев").startswith("Здесь")
+
+
+def test_wiki_takes_text_and_photo_from_one_summary(monkeypatch):
+    import wikidata_books
+    calls = []
+    monkeypatch.setattr(wikidata_books, "search_titles", lambda *_a: calls.append("search") or ["Alkmaar"])
+    monkeypatch.setattr(wikidata_books, "article_summary",
+                        lambda *_a: calls.append("summary") or ("Alkmaar is a city.", "https://up/alk.jpg"))
+    monkeypatch.setattr(wikidata_books, "search_image", lambda *_a: calls.append("image") or "")
+    assert _REAL_WIKI("Alkmaar", "Netherlands") == {"text": "Alkmaar is a city.", "image": "https://up/alk.jpg"}
+    assert calls == ["search", "summary"]  # без отдельного поиска картинки

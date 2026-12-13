@@ -175,24 +175,29 @@ def city_changed(city, country="", country_code="", waiting=""):
 
 
 def city_card(city, country_code, intro):
-    """Карточка нового города (подпись к фото): «📍 Maastricht, NL 🇳🇱», что это за город, «🏛️ места · через · точку»,
-    «🍽 Попробуй · блюдо — что это», «💡 факт.», внизу курсивом — что уже переключено; до 1024 знаков."""
+    """Карточка нового города (подпись к фото): «📍 Maastricht, NL 🇳🇱», что это за город, «🏛️ места · через · точку.»,
+    «🍽 Попробуй · блюдо — что это и где.», «💡 факт.», внизу курсивом — что уже переключено; каждая строка — с точкой;
+    до 1024 знаков. Кнопки: «Мой день», ниже «Главная»."""
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    code = str(country_code or "").upper()
     b = MessageBuilder()
-    b.title(f"📍 {city}{_country_suffix(country_code, country_code)}")
+    b.title(f"📍 {city}{_country_suffix(code, code)}")
     b.line(_finish_sentence(cap_sentence(intro.get("about") or "")))
     sights = [str(item).strip() for item in intro.get("sights") or () if str(item or "").strip()]
     if sights:
         b.spacer()
-        b.line("🏛️ " + " · ".join(sights))
+        b.line(_finish_sentence("🏛️ " + " · ".join(sights)))
     if intro.get("taste"):
         b.spacer()
-        b.line(f"🍽 Попробуй · {intro['taste']}")
+        b.line(_finish_sentence(f"🍽 Попробуй · {intro['taste']}"))
     if intro.get("fact"):
         b.spacer()
         b.line("💡 " + _finish_sentence(cap_sentence(intro["fact"])))
     b.spacer()
-    b.italic(f"Мой день, погода и события — уже для {city}")
-    return b.build_stripped()
+    b.italic(f"Мой день, погода и события — уже для {city}.")
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup([
+        [InlineKeyboardButton("☀️ Мой день", callback_data="m_myday")],
+        [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")]]))
 
 
 _MONTHS_RU = ("январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь",
