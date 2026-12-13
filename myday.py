@@ -516,15 +516,35 @@ def _worth_showing(event) -> bool:
     return words >= 6 or (bool(event.get("place")) and words >= 4)
 
 
-_CITY_TODAY_MAX = 5
-_CITY_ABOUT_MAX = 80  # пункт списка — не длиннее двух строк на телефоне
+def _rotation_key(value) -> str:
+    import recommendation_rotation
+    return recommendation_rotation.identity(value.get("name") if isinstance(value, dict) else value)
 
 
-def _city_today(holidays, event, city=""):
-    """«🎉 Сегодня в городе:» — события города списком: местные события (словари из `_holidays`) и событие дня
-    Досуга (🏙️, не концерт твоего артиста) без повторов (`local_events._dedupe`: пустые место и время — у дубля),
-    только понятные (`_worth_showing`), в порядке афиши (события дня раньше фона сезона), до _CITY_TODAY_MAX; место —
-    площадкой без адреса, описание короче. Праздники страны (строки) и 🎫 концерт — как были."""
+def _event_for_today(cid, shown, today):
+    """Одно событие на день, по очереди: пока день тот же — то же событие; назавтра — следующее ещё не показанное в
+    порядке афиши (`recommendation_rotation`: свежие раньше повторов, после круга — не вчерашнее). Одно — оно и есть."""
+    if len(shown) <= 1 or cid is None:
+        return shown[:1]
+    import recommendation_rotation as rotation
+    profile = store.get_profile(cid)
+    saved = profile.get("myday_city_event") or {}
+    same = [item for item in shown if _rotation_key(item) == _rotation_key(saved.get("name"))]
+    if saved.get("date") == today and same:
+        return same[:1]
+    history = profile.get("myday_city_event_history") or []
+    pick = rotation.candidates_for_cycle(shown, history, current=saved.get("name"), key=_rotation_key)[0]
+    store.mutate_profile(cid, lambda data: ({
+        **data, "myday_city_event": {"date": today, "name": pick["name"]},
+        "myday_city_event_history": rotation.remember(history, pick["name"], limit=30, key=_rotation_key)}, None))
+    return [pick]
+
+
+def _city_today(holidays, event, city="", cid=None, today=""):
+    """«🎉 Сегодня в городе:» — одно событие города: из местных событий (словари из `_holidays`) и события дня Досуга
+    (🏙️, не концерт твоего артиста) без повторов (`local_events._dedupe`: пустые место и время — у дубля), только
+    понятные (`_worth_showing`), в порядке афиши (события дня раньше фона сезона); если их несколько — каждый день
+    другое (`_event_for_today`). Место — площадкой без адреса. Праздники страны (строки) и 🎫 концерт — как были."""
     texts = [line for line in holidays if not isinstance(line, dict)]
     pool = [line for line in holidays if isinstance(line, dict)]
     card = event if event and event.get("kind") != "concert" else None
@@ -536,9 +556,9 @@ def _city_today(holidays, event, city=""):
         return holidays, event
     import local_events
     shown = sorted((item for item in local_events._dedupe(pool, city) if _worth_showing(item)),
-                   key=local_events.agenda_order)[:_CITY_TODAY_MAX]
-    items = [{**item, "place": str(item.get("place") or "").split(",")[0].strip(),
-              "about": local_events._clip_about(item.get("about"), _CITY_ABOUT_MAX)} for item in shown]
+                   key=local_events.agenda_order)
+    items = [{**item, "place": str(item.get("place") or "").split(",")[0].strip()}
+             for item in _event_for_today(cid, shown, today)]
     return [*texts, *items], None if card else event
 
 
@@ -864,7 +884,7 @@ def _build_day_text(cid):
     # Из соседних разделов — по строке: ближайшее событие недели и статья (Досуг); образа и блюда в сводке нет.
     holidays = _holidays(s, cid) if on("holidays") else []
     event = _event_of_day(cid, now.date(), holidays) if on("leisure") else None
-    holidays, event = _city_today(holidays, event, s.get("city", ""))  # «Сегодня в городе:» — списком, без повторов
+    holidays, event = _city_today(holidays, event, s.get("city", ""), cid, now.date().isoformat())  # одно, по очереди
     city_fact = _city_fact(s, now.date()) if on("city") and not trip else ""
     bike = _bike_today(data, now) if on("bike") and not trip else ""
     sky_lines = _sky_tonight(cid, s, data) if on("sky") else []
