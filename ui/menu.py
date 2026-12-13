@@ -397,7 +397,15 @@ def _trip_dish_block(b, dish, kind=""):
             b.line(f"• {_with_period(sentence[:1].upper() + sentence[1:])}")
 
 
-def _trip_menu(dish, *, cuisine_label, intro, flag, fact, trip_stats=None, eating_out="", extra=None):
+def _restaurants_button(url=""):
+    """«Лучшие рестораны»: статья готова — кнопка-ссылка сразу её открывает; нет — собирает по нажатию (food_rest)."""
+    if url:
+        return InlineKeyboardButton("🍽 Лучшие рестораны", url=url)
+    return InlineKeyboardButton("🍽 Лучшие рестораны", callback_data="food_rest")
+
+
+def _trip_menu(dish, *, cuisine_label, intro, flag, fact, trip_stats=None, eating_out="", extra=None,
+               restaurants_url=""):
     """«🇿🇦 Пробуем в отпуске · Южноафриканская кухня»: описание кухни одним коротким предложением без повтора
     названия, одно блюдо жирным — «🥩 Билтонг · Biltong» (эмодзи и местное название, если есть) — с описанием, курсивом
     что пригодится в кафе — «Чаевые: 10–15 % в кафе · 1 € = 18,51 R» (eating_out); нет — день поездки;
@@ -421,7 +429,7 @@ def _trip_menu(dish, *, cuisine_label, intro, flag, fact, trip_stats=None, eatin
         b.newline()
     return b.build_stripped(reply_markup=InlineKeyboardMarkup([
         [InlineKeyboardButton("✨ Другое блюдо", callback_data="food_trip_next")],
-        [InlineKeyboardButton("🍽 Лучшие рестораны", callback_data="food_rest")],  # рестораны города поездки
+        [_restaurants_button(restaurants_url)],  # рестораны города поездки
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ]))
 
@@ -430,7 +438,7 @@ DISH_OF_DAY_ORDER = ("dinner", "lunch", "breakfast")
 
 
 def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=None, trip=False, trip_dish=None,
-             fact="", trip_stats=None, eating_out="", trip_extra=None):
+             fact="", trip_stats=None, eating_out="", trip_extra=None, restaurants_url=""):
     """Главный экран Кухни: кухня дня, тон меню под заголовком, блюда без рецептов, статистика внизу.
 
     show_mine=False — в отпуске: кнопки «Из моих продуктов» нет (в поездке не готовишь дома).
@@ -441,7 +449,8 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
     flag = flag or CUISINE_FLAG.get(str((menu or {}).get("cuisine") or ""), "🍳")
     if trip:
         return _trip_menu(trip_dish, cuisine_label=cuisine_label, intro=intro, flag=flag, fact=fact,
-                          trip_stats=trip_stats, eating_out=eating_out, extra=trip_extra)
+                          trip_stats=trip_stats, eating_out=eating_out, extra=trip_extra,
+                          restaurants_url=restaurants_url)
     b = MessageBuilder()
     b.section(f"{flag} Кухня · {cuisine_label}")  # «🇷🇺 Кухня · Русская» — название кухни, не страна
     dishes = (menu or {}).get("dishes") or {}
@@ -487,7 +496,7 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
         b.spacer()
         b.italic(tomorrow_line(stats.get("tomorrow"), stats.get("favorites")))
         b.newline()
-    return b.build_stripped(reply_markup=food_card_kb(show_mine=show_mine))
+    return b.build_stripped(reply_markup=food_card_kb(show_mine=show_mine, restaurants_url=restaurants_url))
 
 
 def _fact_without_name(fact, name) -> str:
@@ -663,14 +672,14 @@ def fridge_empty_for_mine():
     ]))
 
 
-def food_card_kb(show_mine=True):
+def food_card_kb(show_mine=True, restaurants_url=""):
     """Кнопки меню дня: «Из моих продуктов» (кроме отпуска), «Лучшие рестораны» (статья города). Кнопок «Пропустить» и «Завтрак / Обед / Ужин» нет —
     короткое приготовление уже в меню; старые кнопки food_skip и a_recipe_* из истории чата по-прежнему работают."""
     rows = []
     if show_mine:
         # Рецепт из моих продуктов под время суток (меню дня — из любых продуктов).
         rows.append([InlineKeyboardButton("🥕 Из моих продуктов", callback_data="food_mine")])
-    rows.append([InlineKeyboardButton("🍽 Лучшие рестораны", callback_data="food_rest")])  # статья города
+    rows.append([_restaurants_button(restaurants_url)])  # статья города: готова — сразу ссылкой
     rows.append([InlineKeyboardButton("🎚️ Настроить продукты", callback_data="as_fridge_home"),
                  InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")])
     return InlineKeyboardMarkup(rows)
