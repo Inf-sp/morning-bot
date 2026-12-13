@@ -197,6 +197,7 @@ def test_without_serpapi_the_article_comes_from_guides_checked_against_pages(mon
     assert [item["name"] for item in found["items"]] == ["Neder", "Rue de la Plume", "Bistro Nel"]  # Michelin первым
     neder, plume, _nel = found["items"]
     assert neder["sources"] == ["Michelin Guide", "TheFork"] and neder["address"] == "Laat 85"
+    assert [label for label, _url in neder["reviews_urls"]] == ["Michelin Guide", "TheFork"]  # «Обзор …» в статье
     assert neder["guide_rating"] == ""  # «9.9/10» нет в цитате — оценки нет
     assert menu_ui.restaurant_meta(neder) == "Laat 85 · Michelin Guide"
     assert menu_ui.restaurant_meta(plume) == "TheFork 9.2/10"
@@ -411,3 +412,16 @@ def test_osm_places_reads_overpass_tags(monkeypatch):
     assert '["cuisine"~"italian|pizza",i](around:3000,52.6316,4.7485)' in sent["data"]
     assert [(row["name"], row["type"], row["address"]) for row in rows] == [
         ("Il Colosseo", "Italian restaurant", "Schoutenstraat 12"), ("Beppe", "Pizza restaurant", "")]
+
+
+def test_every_place_has_a_row_of_links():
+    item = {"name": "Neder", "address": "Laat 85, Alkmaar", "place_id": "p1", "website": "https://neder.nl",
+            "reviews_urls": [["Michelin Guide", "https://guide.michelin.com/neder"]]}
+    nodes = menu_ui.restaurants_nodes([item, {"name": "Vito"}, {"name": "Beppe"}], "")
+    rows = [node["children"] for node in nodes if node["tag"] == "p" and node["children"]
+            and isinstance(node["children"][0], dict) and node["children"][0].get("tag") == "a"]
+    first = rows[0]
+    assert [part if isinstance(part, str) else part["children"][0] for part in first] == [
+        "Google Карты", " · ", "Сайт и меню", " · ", "Обзор Michelin Guide"]
+    assert first[0]["attrs"]["href"].startswith("https://www.google.com/maps/search/?api=1&query=Neder")
+    assert [part["children"][0] for part in rows[1]] == ["Google Карты"]  # без сайта — только карта

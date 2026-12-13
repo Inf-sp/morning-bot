@@ -733,7 +733,7 @@ def restaurants_nodes(items, pick="", intro="Лучшие по качеству 
     """Статья: вступление курсивом; «• • •» и «Мой выбор №1» — фото, имя (ссылка на Google Maps), метаданные курсивом,
     описание и почему он; «• • •» и «Топ ресторанов» — остальные через линию; «• • •» и «Если хочется…» — что в каком
     месте лучше («Неаполитанской пиццы — Pizza Beppe»); ссылка «Все … на Google Картах» (map_link); внизу — источники
-    курсивом. У места с сайтом — «Сайт и меню»."""
+    курсивом. Под каждым местом — строка ссылок «Google Карты · Сайт и меню · Обзор TheFork» (что есть)."""
     if not items:
         return []
 
@@ -746,9 +746,14 @@ def restaurants_nodes(items, pick="", intro="Лучшие по качеству 
         nodes.append({"tag": "p", "children": [{"tag": "em", "children": [restaurant_meta(item)]}]})
         if item.get("about"):
             nodes.append({"tag": "p", "children": [_with_dot(item["about"][:1].upper() + item["about"][1:])]})
-        if str(item.get("website") or "").startswith(("https://", "http://")):
-            nodes.append({"tag": "p", "children": [{"tag": "a", "attrs": {"href": item["website"]},
-                                                    "children": ["Сайт и меню"]}]})
+        links = [("Google Карты", _maps_url(item)), ("Сайт и меню", str(item.get("website") or "")),
+                 *((f"Обзор {label}", url) for label, url in item.get("reviews_urls") or ())]
+        children = []
+        for label, url in links:
+            if str(url).startswith(("https://", "http://")):
+                children += [" · "] if children else []
+                children.append({"tag": "a", "attrs": {"href": url}, "children": [label]})
+        nodes.append({"tag": "p", "children": children})  # «Google Карты · Сайт и меню · Обзор TheFork»
         return nodes
 
     nodes = [{"tag": "p", "children": [{"tag": "em", "children": [intro]}]},
