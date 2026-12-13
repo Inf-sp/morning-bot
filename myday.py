@@ -509,6 +509,34 @@ def _event_of_day(cid, day=None, shown=()):
     return next((card for card in today if card["kind"] == "concert"), None) or next(iter(today), None)
 
 
+def _event_score(event) -> int:
+    """Насколько полно описано событие: суть (≥ 4 слов) важнее всего, затем конкретика (цифра), место, время, ссылка."""
+    about = str(event.get("about") or "")
+    return (3 * (len(about.split()) >= 4) + bool(re.search(r"\d", about)) + bool(event.get("place"))
+            + bool(event.get("time")) + bool(event.get("url")))
+
+
+def _one_city_event(holidays, event):
+    """В «Моём дне» — одно событие города, но хорошее: из местных событий (🎉) и события дня Досуга (🏙️, не концерт
+    твоего артиста) остаётся самое полно описанное (`_event_score`, при равенстве — первое), строкой 🎉; пустые место
+    и время берутся у того же события из другого источника. Праздники страны (строки) и 🎫 концерт — как были."""
+    texts = [line for line in holidays if not isinstance(line, dict)]
+    pool = [line for line in holidays if isinstance(line, dict)]
+    card = event if event and event.get("kind") != "concert" else None
+    if card:
+        pool.append({"name": card.get("name") or "", "url": card.get("url") or "", "start": card.get("date") or "",
+                     "end": card.get("end") or "", "time": card.get("time") or "", "place": card.get("place") or "",
+                     "about": card.get("about") or ""})
+    if not pool:
+        return holidays, event
+    import local_events
+    best = max(pool, key=_event_score)  # max берёт первое из равных
+    for other in pool:
+        if other is not best and local_events.same_occasion(best, other):
+            best = local_events._merge(best, other)
+    return [*texts, best], None if card else event
+
+
 def _bike_today(data, now) -> str:
     """«сухо 08:00–13:00, потом дождь» — велоокно в оставшиеся часы сегодня (`plan.bike_window`, тот же прогноз, что
     у строки погоды, без сети); весь день хорошо или плохо, нет прогноза — ""."""
@@ -831,6 +859,7 @@ def _build_day_text(cid):
     # Из соседних разделов — по строке: ближайшее событие недели и статья (Досуг); образа и блюда в сводке нет.
     holidays = _holidays(s, cid) if on("holidays") else []
     event = _event_of_day(cid, now.date(), holidays) if on("leisure") else None
+    holidays, event = _one_city_event(holidays, event)  # событие города — одно, самое полное
     city_fact = _city_fact(s, now.date()) if on("city") and not trip else ""
     bike = _bike_today(data, now) if on("bike") and not trip else ""
     sky_lines = _sky_tonight(cid, s, data) if on("sky") else []

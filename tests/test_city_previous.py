@@ -25,7 +25,7 @@ def test_own_city_change_remembers_previous_but_vacation_moves_do_not(monkeypatc
     data = _settings_store(monkeypatch)
     store.set_settings("42", 52.6, 4.7, "Alkmaar", "Netherlands", "nl", remember_previous=True)
     store.set_settings("42", 50.8, 5.7, "Maastricht", "Netherlands", "nl", remember_previous=True)
-    assert data["42"]["prev"] == {"lat": 52.6, "lon": 4.7, "city": "Alkmaar", "country": "Netherlands", "cc": "nl"}
+    assert data["42"]["prev"] == {"lat": 52.6, "lon": 4.7, "city": "Alkmaar", "country": "Netherlands", "cc": "NL"}  # код — заглавными
     store.set_settings("42", -33.9, 18.4, "Cape Town", "South Africa", "za")  # переезд отпуска
     assert data["42"]["prev"]["city"] == "Alkmaar"
 
@@ -50,7 +50,7 @@ def test_city_input_offers_return_and_button_switches_back(monkeypatch):
     monkeypatch.setattr(weather_location, "_save_city", save)
     assert asyncio.run(weather_location.return_previous(Bot(), "42"))
     assert saved == [{"name": "Alkmaar", "latitude": 52.6, "longitude": 4.7, "country": "Netherlands",
-                      "country_code": "nl"}]
+                      "country_code": "NL"}]
     assert "42" not in store.pending_input
 
 
@@ -97,7 +97,7 @@ def test_city_change_lands_in_place_of_the_prompt_with_buttons(monkeypatch):
     city = {"name": "Alkmaar", "latitude": 52.6, "longitude": 4.7, "country": "Netherlands", "country_code": "NL"}
     assert asyncio.run(weather_location._save_city(Bot(), "42", city))
     assert len(sent) == 1 and edited[0]["message_id"] == 77
-    assert edited[0]["text"] == "✅ Город изменён на Alkmaar, Netherlands 🇳🇱"
+    assert edited[0]["text"] == "✅ Город изменён на Alkmaar, NL 🇳🇱"  # код страны, не название
     rows = [[b.callback_data for b in row] for row in edited[0]["reply_markup"].inline_keyboard]
     assert rows == [["noop"]]  # пока собирается «Мой день» — только плашка, без «Назад | Главная»
     assert edited[0]["reply_markup"].inline_keyboard[0][0].text == "🏙️ Узнаю, чем интересен Alkmaar..."
@@ -205,3 +205,8 @@ def test_old_profile_with_prev_only_still_offers_it(monkeypatch):
     data["42"] = {"city": "Leiden", "lat": 1, "lon": 2,
                   "prev": {"city": "Alkmaar", "lat": 52.6, "lon": 4.7, "country": "", "cc": "NL"}}
     assert [place["city"] for place in weather_location.recent_cities("42")] == ["Alkmaar"]
+
+
+def test_old_lowercase_country_code_is_read_in_capitals(monkeypatch):
+    monkeypatch.setattr(store, "_load", lambda _key: {"42": {"city": "Alkmaar", "cc": "nl", "lat": 52.6, "lon": 4.7}})
+    assert store.get_settings("42")["cc"] == "NL"  # старая запись геопозиции: «Alkmaar, NL», не «nl»
