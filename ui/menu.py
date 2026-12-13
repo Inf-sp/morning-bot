@@ -397,15 +397,17 @@ def _trip_dish_block(b, dish, kind=""):
             b.line(f"• {_with_period(sentence[:1].upper() + sentence[1:])}")
 
 
-def _restaurants_button(url=""):
-    """«Лучшие рестораны»: статья готова — кнопка-ссылка сразу её открывает; нет — собирает по нажатию (food_rest)."""
+def _restaurants_button(restaurants=None):
+    """Статья темы недели — («Лучшие завтраки», url): готова — кнопка-ссылка сразу её открывает; нет — собирает по
+    нажатию (food_rest). Подпись — тема недели."""
+    label, url = restaurants or ("Лучшие рестораны", "")
     if url:
-        return InlineKeyboardButton("🍽 Лучшие рестораны", url=url)
-    return InlineKeyboardButton("🍽 Лучшие рестораны", callback_data="food_rest")
+        return InlineKeyboardButton(f"🍽 {label}", url=url)
+    return InlineKeyboardButton(f"🍽 {label}", callback_data="food_rest")
 
 
 def _trip_menu(dish, *, cuisine_label, intro, flag, fact, trip_stats=None, eating_out="", extra=None,
-               restaurants_url=""):
+               restaurants=None):
     """«🇿🇦 Пробуем в отпуске · Южноафриканская кухня»: описание кухни одним коротким предложением без повтора
     названия, одно блюдо жирным — «🥩 Билтонг · Biltong» (эмодзи и местное название, если есть) — с описанием, курсивом
     что пригодится в кафе — «Чаевые: 10–15 % в кафе · 1 € = 18,51 R» (eating_out); нет — день поездки;
@@ -429,7 +431,7 @@ def _trip_menu(dish, *, cuisine_label, intro, flag, fact, trip_stats=None, eatin
         b.newline()
     return b.build_stripped(reply_markup=InlineKeyboardMarkup([
         [InlineKeyboardButton("✨ Другое блюдо", callback_data="food_trip_next")],
-        [_restaurants_button(restaurants_url)],  # рестораны города поездки
+        [_restaurants_button(restaurants)],  # рестораны города поездки
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ]))
 
@@ -438,7 +440,7 @@ DISH_OF_DAY_ORDER = ("dinner", "lunch", "breakfast")
 
 
 def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=None, trip=False, trip_dish=None,
-             fact="", trip_stats=None, eating_out="", trip_extra=None, restaurants_url=""):
+             fact="", trip_stats=None, eating_out="", trip_extra=None, restaurants=None):
     """Главный экран Кухни: кухня дня, тон меню под заголовком, блюда без рецептов, статистика внизу.
 
     show_mine=False — в отпуске: кнопки «Из моих продуктов» нет (в поездке не готовишь дома).
@@ -450,7 +452,7 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
     if trip:
         return _trip_menu(trip_dish, cuisine_label=cuisine_label, intro=intro, flag=flag, fact=fact,
                           trip_stats=trip_stats, eating_out=eating_out, extra=trip_extra,
-                          restaurants_url=restaurants_url)
+                          restaurants=restaurants)
     b = MessageBuilder()
     b.section(f"{flag} Кухня · {cuisine_label}")  # «🇷🇺 Кухня · Русская» — название кухни, не страна
     dishes = (menu or {}).get("dishes") or {}
@@ -496,7 +498,7 @@ def day_menu(menu, *, cuisine_label, intro="", flag="", show_mine=True, stats=No
         b.spacer()
         b.italic(tomorrow_line(stats.get("tomorrow"), stats.get("favorites")))
         b.newline()
-    return b.build_stripped(reply_markup=food_card_kb(show_mine=show_mine, restaurants_url=restaurants_url))
+    return b.build_stripped(reply_markup=food_card_kb(show_mine=show_mine, restaurants=restaurants))
 
 
 def _fact_without_name(fact, name) -> str:
@@ -672,14 +674,14 @@ def fridge_empty_for_mine():
     ]))
 
 
-def food_card_kb(show_mine=True, restaurants_url=""):
+def food_card_kb(show_mine=True, restaurants=None):
     """Кнопки меню дня: «Из моих продуктов» (кроме отпуска), «Лучшие рестораны» (статья города). Кнопок «Пропустить» и «Завтрак / Обед / Ужин» нет —
     короткое приготовление уже в меню; старые кнопки food_skip и a_recipe_* из истории чата по-прежнему работают."""
     rows = []
     if show_mine:
         # Рецепт из моих продуктов под время суток (меню дня — из любых продуктов).
         rows.append([InlineKeyboardButton("🥕 Из моих продуктов", callback_data="food_mine")])
-    rows.append([_restaurants_button(restaurants_url)])  # статья города: готова — сразу ссылкой
+    rows.append([_restaurants_button(restaurants)])  # статья города: готова — сразу ссылкой
     rows.append([InlineKeyboardButton("🎚️ Настроить продукты", callback_data="as_fridge_home"),
                  InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")])
     return InlineKeyboardMarkup(rows)
@@ -699,11 +701,9 @@ def food_cuisine_kb(cuisines, prefix="food_go_day_", back="food_card", fridge=Fa
 
 # ── «Лучшие рестораны» — статья Telegraph и сообщение со ссылкой ──
 
-_RESTAURANTS_INTRO = "Лучшие по качеству кухни, а не по популярности."
-
-
-def restaurants_title(city) -> str:
-    return f"Лучшие рестораны · {city}"
+def restaurants_title(title, city) -> str:
+    """«Лучшие завтраки · Alkmaar» — тема недели и город."""
+    return f"{title} · {city}"
 
 
 def _maps_url(item) -> str:
@@ -730,7 +730,7 @@ def _with_dot(text) -> str:
     return text if not text or text[-1] in ".!?…" else text + "."
 
 
-def restaurants_nodes(items, pick="") -> list:
+def restaurants_nodes(items, pick="", intro="Лучшие по качеству кухни, а не по популярности.") -> list:
     """Статья: вступление курсивом; «• • •» и «Мой выбор №1» — фото, имя (ссылка на Google Maps), метаданные курсивом,
     описание и почему он; «• • •» и «Топ ресторанов» — остальные через линию; внизу — источники курсивом."""
     if not items:
@@ -747,7 +747,7 @@ def restaurants_nodes(items, pick="") -> list:
             nodes.append({"tag": "p", "children": [_with_dot(item["about"][:1].upper() + item["about"][1:])]})
         return nodes
 
-    nodes = [{"tag": "p", "children": [{"tag": "em", "children": [_RESTAURANTS_INTRO]}]},
+    nodes = [{"tag": "p", "children": [{"tag": "em", "children": [intro]}]},
              {"tag": "aside", "children": ["• • •"]}, {"tag": "h3", "children": ["Мой выбор №1"]}, *entry(items[0])]
     if pick:
         nodes.append({"tag": "p", "children": [{"tag": "strong", "children": ["Почему он: "]}, _with_dot(pick)]})
@@ -771,16 +771,16 @@ def restaurants_sources(items) -> str:
     return ", ".join(labels[:-1]) + f" и {labels[-1]}" if len(labels) > 1 else (labels or ["Google Maps"])[0]
 
 
-def restaurants_message(city, cc, items, pick, url) -> MessageSpec:
-    """«**Лучшие рестораны · Alkmaar, NL 🇳🇱**», строка-пояснение, «**Мой выбор:** Neder — …»; статья — кнопкой
+def restaurants_message(title, intro, city, cc, items, pick, url) -> MessageSpec:
+    """«**Лучшие завтраки · Alkmaar, NL 🇳🇱**» (тема недели), строка-пояснение, «**Мой выбор:** Neder — …»; статья — кнопкой
     «Открыть статью» (ссылка в кнопке, без строки-ссылки и превью). Статьи нет (Telegraph недоступен) — тот же список
     пунктами прямо в сообщении."""
     from util import flag_from_cc
     code = str(cc or "").upper()
     place = ", ".join(part for part in (city, code) if part)
     b = MessageBuilder()
-    b.title(" ".join(part for part in (f"Лучшие рестораны · {place}", flag_from_cc(code)) if part))
-    b.line(_RESTAURANTS_INTRO)
+    b.title(" ".join(part for part in (f"{title} · {place}", flag_from_cc(code)) if part))
+    b.line(intro)
     b.spacer()
     best = items[0]
     about = best.get("about") or ""
