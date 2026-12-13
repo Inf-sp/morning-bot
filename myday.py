@@ -509,14 +509,6 @@ def _event_of_day(cid, day=None, shown=()):
     return next((card for card in today if card["kind"] == "concert"), None) or next(iter(today), None)
 
 
-def _span_days(event) -> int:
-    """Сколько дней идёт событие (однодневное — 1); даты не разобрать — 1."""
-    try:
-        return (date.fromisoformat(str(event.get("end"))[:10]) - date.fromisoformat(str(event.get("start"))[:10])).days + 1
-    except ValueError:
-        return 1
-
-
 def _worth_showing(event) -> bool:
     """Событие понятно без перехода по ссылке: описание из 6+ слов или место и описание из 4+ слов. «De Levende
     Adventskalender · Живой календарь на 24 дня» — непонятно, что это и куда идти, — не показываем."""
@@ -524,21 +516,15 @@ def _worth_showing(event) -> bool:
     return words >= 6 or (bool(event.get("place")) and words >= 4)
 
 
-def _event_score(event) -> float:
-    """Чем событие полезнее сегодня: суть (6+ слов) важнее всего, затем конкретика (цифра), место, время; идёт только
-    сегодня или пару дней — выше, фон на весь месяц (адвент-календарь, иллюминация) — ниже; ссылка — при равенстве."""
-    about = str(event.get("about") or "")
-    span = _span_days(event)
-    return (3 * (len(about.split()) >= 6) + bool(re.search(r"\d", about)) + bool(event.get("place"))
-            + bool(event.get("time")) + (2 if span == 1 else 1 if span <= 3 else -1 if span > 14 else 0)
-            + 0.5 * bool(event.get("url")))
+_CITY_TODAY_MAX = 5
+_CITY_ABOUT_MAX = 80  # пункт списка — не длиннее двух строк на телефоне
 
 
-def _one_city_event(holidays, event):
-    """В «Моём дне» — одно событие города, но хорошее: из местных событий (🎉) и события дня Досуга (🏙️, не концерт
-    твоего артиста) остаётся самое полезное сегодня (`_event_score`, при равенстве — первое), строкой 🎉; пустые место
-    и время берутся у того же события из другого источника. Непонятное без ссылки (`_worth_showing`) — не
-    показывается: лучше без события, чем «Живой календарь на 24 дня». Праздники страны (строки) и 🎫 концерт — как были."""
+def _city_today(holidays, event, city=""):
+    """«🎉 Сегодня в городе:» — события города списком: местные события (словари из `_holidays`) и событие дня
+    Досуга (🏙️, не концерт твоего артиста) без повторов (`local_events._dedupe`: пустые место и время — у дубля),
+    только понятные (`_worth_showing`), в порядке афиши (события дня раньше фона сезона), до _CITY_TODAY_MAX; место —
+    площадкой без адреса, описание короче. Праздники страны (строки) и 🎫 концерт — как были."""
     texts = [line for line in holidays if not isinstance(line, dict)]
     pool = [line for line in holidays if isinstance(line, dict)]
     card = event if event and event.get("kind") != "concert" else None
@@ -549,16 +535,11 @@ def _one_city_event(holidays, event):
     if not pool:
         return holidays, event
     import local_events
-    merged = []
-    for item in pool:  # одно событие из двух источников — сначала дополняем, потом выбираем
-        index = next((i for i, seen in enumerate(merged) if local_events.same_occasion(seen, item)), None)
-        if index is None:
-            merged.append(item)
-        else:
-            merged[index] = local_events._merge(merged[index], item)
-    shown = [item for item in merged if _worth_showing(item)]
-    best = max(shown, key=_event_score) if shown else None  # max берёт первое из равных
-    return [*texts, *([best] if best else [])], None if card else event
+    shown = sorted((item for item in local_events._dedupe(pool, city) if _worth_showing(item)),
+                   key=local_events.agenda_order)[:_CITY_TODAY_MAX]
+    items = [{**item, "place": str(item.get("place") or "").split(",")[0].strip(),
+              "about": local_events._clip_about(item.get("about"), _CITY_ABOUT_MAX)} for item in shown]
+    return [*texts, *items], None if card else event
 
 
 def _bike_today(data, now) -> str:
@@ -678,7 +659,7 @@ def _premiere_of_day(cid):
 
 def _holidays(settings_data, cid=None):
     """Праздники страны из Настроек (Nager.Date) строками и местные события города в день события словарями
-    (`local_events.today_events`, из недельного кэша, без сети); сбой — просто без строки."""
+    (`local_events.city_today`: афиша и недельный кэш, без сети); сбой — просто без строки."""
     today = datetime.now(config.TZ).date()
     lines = []
     try:
@@ -689,7 +670,7 @@ def _holidays(settings_data, cid=None):
     if cid is not None:
         try:
             import local_events
-            lines = [*lines, *local_events.today_events(cid, today)]  # события — словарями, одно на событие
+            lines = [*lines, *local_events.city_today(cid, today)]  # события — словарями, одно на событие
         except Exception:
             _log.warning("myday: local events unavailable", exc_info=True)
     return lines
@@ -883,7 +864,7 @@ def _build_day_text(cid):
     # Из соседних разделов — по строке: ближайшее событие недели и статья (Досуг); образа и блюда в сводке нет.
     holidays = _holidays(s, cid) if on("holidays") else []
     event = _event_of_day(cid, now.date(), holidays) if on("leisure") else None
-    holidays, event = _one_city_event(holidays, event)  # событие города — одно, самое полное
+    holidays, event = _city_today(holidays, event, s.get("city", ""))  # «Сегодня в городе:» — списком, без повторов
     city_fact = _city_fact(s, now.date()) if on("city") and not trip else ""
     bike = _bike_today(data, now) if on("bike") and not trip else ""
     sky_lines = _sky_tonight(cid, s, data) if on("sky") else []

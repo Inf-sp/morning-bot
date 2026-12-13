@@ -40,19 +40,34 @@ def _holiday_block(b, line) -> None:
     b.spacer()
 
 
-def _occasion_line(b, event) -> None:
-    """Событие города одной строкой: «🎉 Aachener Weihnachtsmarkt (ссылкой) · 20 ноября – 23 декабря · 11:00–21:00 ·
-    Более 120 торговцев… · Rund um den Aachener Dom, Katschhof.»; однодневное — без даты; в конце — точка."""
-    from .leisure import _event_span
-    b.text_line("🎉 ")
+def _city_item(b, event) -> None:
+    """Событие города: «11:00–21:00 · Katschhof · **Aachener Weihnachtsmarkt** (ссылкой) — более 120 торговцев.» —
+    когда · где · что — описание; в конце точка."""
+    when_where = _when_where("", event)
+    b.text_line(f"{when_where} · " if when_where else "")
     name, url = " ".join(str(event.get("name") or "").split()), str(event.get("url") or "")
-    b.link(name, url) if url.startswith("http") else b.text_line(name)
-    span = _event_span(event.get("start"), event.get("end")) if event.get("end", "") > event.get("start", "") else ""
-    about = " ".join(str(event.get("about") or "").split()).rstrip(".")
-    parts = [span, event.get("time"), about, event.get("place")]
-    values = [" ".join(str(part).split()) for part in parts if str(part or "").strip()]
-    b.text_line(_dot(" · " + " · ".join(values)) if values else ".")  # строка мероприятия — всегда с точкой
+    b.bold_link(name, url) if url.startswith("http") else b.bold(name)
+    about = " ".join(str(event.get("about") or "").split())
+    if re.match(r"[А-ЯЁ][а-яё]", about):  # после «—» — со строчной: «— зимняя ярмарка», имена и аббревиатуры не трогаем
+        about = about[0].lower() + about[1:]
+    b.text_line(_dot(f" — {about}") if about else ".")  # строка мероприятия — всегда с точкой
     b.newline()
+
+
+def _city_today_block(b, events) -> None:
+    """«🎉 **Сегодня в городе:**», ниже события пунктами «• »; одно событие — в той же строке."""
+    if not events:
+        return
+    b.text_line("🎉 ")
+    b.bold("Сегодня в городе:")
+    if len(events) == 1:
+        b.text_line(" ")
+        _city_item(b, events[0])
+    else:
+        b.newline()
+        for event in events:
+            b.text_line("• ")
+            _city_item(b, event)
     b.spacer()
 
 
@@ -397,9 +412,11 @@ def day_summary(
         _emoji_line(b, "🔌", f"Дешевле всего {power['from']}–{power['to']} · {price} €/кВт·ч на бирже")
 
 
-    # Праздники страны и события города — в день праздника и накануне.
+    # Праздники страны строками, события города — блоком «Сегодня в городе:» (список, одно — в той же строке).
     for line in holidays or []:
-        _occasion_line(b, line) if isinstance(line, dict) else _holiday_block(b, line)
+        if not isinstance(line, dict):
+            _holiday_block(b, line)
+    _city_today_block(b, [line for line in holidays or [] if isinstance(line, dict)])
 
     for line in vacation.get("country") or []:  # «🌍 ЮАР · столица Pretoria · ZAR (R) · …» — строкой, без подписей
         _emoji_line(b, *line.split(" ", 1))
