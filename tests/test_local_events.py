@@ -282,8 +282,7 @@ def test_same_market_under_english_and_own_name_is_one_line_with_own_name(monkey
     monkeypatch.setattr(local_events, "trip_afisha", lambda _cid, _fetch=False: [])
     found = local_events.today_events("42", date(2026, 12, 12))
     assert len(found) == 1 and found[0]["name"] == "Magisch Maastricht"  # собственное имя из описания
-    assert "45-метровую карусель" in found[0]["about"] and found[0]["about"].endswith("и подарками")
-    assert len(found[0]["about"]) <= 160
+    assert found[0]["about"].endswith("каток, кёрлинг") and len(found[0]["about"]) <= 120  # описание с цифрой
 
 
 def test_same_dates_but_other_place_and_name_are_two_events():
@@ -295,8 +294,9 @@ def test_same_dates_but_other_place_and_name_are_two_events():
 
 def test_about_is_cut_at_a_phrase_not_mid_word():
     clipped = local_events._clip_about(_MARKET_ABOUT)
-    assert len(_MARKET_ABOUT) > 160 and len(clipped) <= 160
-    assert clipped.endswith("шатры с угощениями и подарками")  # по слову, без висящего «для»
+    assert len(_MARKET_ABOUT) > 120 and len(clipped) <= 120
+    assert clipped.endswith("каток, кёрлинг")  # по запятой в конце, не посреди слова
+    assert local_events._clip_about("Каток, кёрлинг и шатеры с") == "Каток, кёрлинг и шатеры"  # старый кэш
     assert local_events._clip_about("коротко") == "коротко"
 
 
@@ -324,8 +324,23 @@ def test_city_agenda_glues_the_same_market_for_tomorrow_plan(monkeypatch):
     _agenda_cache(monkeypatch, [old_cut, {**_MAGISCH, "section": "season", "kind": "city"}])
     found = local_events.agenda("42", date(2026, 12, 13), date(2026, 12, 19), fetch=False)
     assert [event["name"] for event in found] == ["Magisch Maastricht"]
-    assert "45-метровую карусель" in found[0]["about"] and not found[0]["about"].endswith(" с")
+    assert found[0]["about"].endswith("кёрлинг")  # старый обрезанный кэш — без «шатры с»
 
     import leisure_events  # путь «Плана на завтра»: лента событий → одна карточка
     cards = leisure_events._city("42", date(2026, 12, 13))
     assert [card["name"] for card in cards] == ["Magisch Maastricht"]
+
+
+def test_event_description_is_short_lively_and_by_the_smarter_model(monkeypatch):
+    calls = []
+
+    def llm_json(prompt, *_a, **kwargs):
+        calls.append((prompt, kwargs.get("tier")))
+        return {"events": []}
+    monkeypatch.setattr(local_events.ai, "llm_json", llm_json)
+    page = {"url": "https://m.example/x", "title": "Magisch Maastricht", "content": "27 November - 27 December 2026"}
+    local_events._extract("Maastricht", [page], date(2026, 12, 13))
+    local_events._agenda_extract("Maastricht", [page], date(2026, 12, 13), date(2026, 12, 27))
+    assert len(calls) == 2
+    for prompt, tier in calls:
+        assert tier == "smart" and "без названия события и города" in prompt and "до 90 символов" in prompt
