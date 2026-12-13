@@ -8,8 +8,6 @@ import hashlib
 import json
 import logging
 
-from telegram import LinkPreviewOptions
-
 import config
 import leisure_hub
 import store
@@ -118,15 +116,14 @@ async def warm_article(cid):
     await asyncio.to_thread(ensure_article, cid)
 
 
-async def _send(bot, cid, msg, url=None):
-    extra = {"link_preview_options": LinkPreviewOptions(url=url, prefer_large_media=True)} if url else {}
-    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup, **extra)
+async def _send(bot, cid, msg):
+    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
 
 
 async def _deliver(bot, cid, article):
     if article:
-        await _send(bot, cid, leisure_ui.premiere_article_message(article["title"], article["sections"], article["url"]),
-                    url=article["url"])  # превью с кнопкой Instant View
+        # Ссылка — в кнопке «Открыть статью», без превью.
+        await _send(bot, cid, leisure_ui.premiere_article_message(article["title"], article["sections"], article["url"]))
     elif telegraph.down():
         await _send(bot, cid, leisure_ui.premiere_article_note(
             "Статья сейчас недоступна — премьеры недели есть в «Фильмы», «Сериалы» и «Музыка»."))

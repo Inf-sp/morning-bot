@@ -763,8 +763,9 @@ def restaurants_sources(items) -> str:
 
 
 def restaurants_message(city, cc, items, pick, url) -> MessageSpec:
-    """«**Лучшие рестораны · Alkmaar, NL 🇳🇱**», строка-пояснение, «**Мой выбор:** Neder — …» и ссылка на статью
-    (превью с Instant View). Статьи нет (Telegraph недоступен) — тот же список пунктами прямо в сообщении."""
+    """«**Лучшие рестораны · Alkmaar, NL 🇳🇱**», строка-пояснение, «**Мой выбор:** Neder — …»; статья — кнопкой
+    «Открыть статью» (ссылка в кнопке, без строки-ссылки и превью). Статьи нет (Telegraph недоступен) — тот же список
+    пунктами прямо в сообщении."""
     from util import flag_from_cc
     code = str(cc or "").upper()
     place = ", ".join(part for part in (city, code) if part)
@@ -776,15 +777,14 @@ def restaurants_message(city, cc, items, pick, url) -> MessageSpec:
     about = best.get("about") or ""
     b.labeled_line("Мой выбор", _with_dot(f"{best['name']} — {about[:1].lower()}{about[1:]}" if about
                                           else best["name"]), lowercase=False)
-    b.spacer()
-    if url:
-        b.line(url)
-    else:
+    if not url:
+        b.spacer()
         b.bold("Топ ресторанов:")
         b.newline()
         for item in items:
             b.bullet(f"{item['name']} · {restaurant_meta(item)}")
-    return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("food_card")]))
+    rows = [[InlineKeyboardButton("📰 Открыть статью", url=url)]] if url else []
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup([*rows, nav_row("food_card")]))
 
 
 def restaurants_note(text) -> MessageSpec:

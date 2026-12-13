@@ -29,3 +29,7 @@ def test_link_previews_are_never_attached():
     import telegram_runtime
     assert telegram_runtime.MenuCleanupBot._without_link_preview({"link_preview_options": object()}) == {
         "disable_web_page_preview": True}  # превью ссылок не прикрепляются никогда
+    from telegram import LinkPreviewOptions
+    article = {"link_preview_options": LinkPreviewOptions(url="https://telegra.ph/R", prefer_large_media=True)}
+    assert telegram_runtime.MenuCleanupBot._without_link_preview(article) == {
+        "disable_web_page_preview": True}  # и у статей: ссылка — в кнопке «Открыть статью»

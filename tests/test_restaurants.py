@@ -122,10 +122,11 @@ def test_ready_article_comes_at_once_with_preview(monkeypatch):
     asyncio.run(restaurants.send(Bot(), "42"))
     msg = sent[0]
     assert msg["text"].startswith("Лучшие рестораны · Alkmaar, NL 🇳🇱\n\nЛучшие по качеству кухни, а не по популярности.")
-    assert "Мой выбор: Neder — современная нидерландская кухня из сезонных продуктов с ферм.\n\nhttps://telegra.ph/R" in (
-        msg["text"])
-    assert msg["link_preview_options"].url == "https://telegra.ph/R"
-    assert [[b.callback_data for b in row] for row in msg["reply_markup"].inline_keyboard] == [["food_card", "m_menu"]]
+    assert msg["text"].endswith("Мой выбор: Neder — современная нидерландская кухня из сезонных продуктов с ферм.")
+    assert "link_preview_options" not in msg  # ссылка — в кнопке, без превью
+    rows = msg["reply_markup"].inline_keyboard
+    assert [(b.text, b.url) for b in rows[0]] == [("📰 Открыть статью", "https://telegra.ph/R")]
+    assert [b.callback_data for b in rows[1]] == ["food_card", "m_menu"]
 
 
 def test_without_telegraph_the_list_is_in_the_message():

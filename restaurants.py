@@ -15,8 +15,6 @@ import logging
 import re
 import time
 
-from telegram import LinkPreviewOptions
-
 import ai
 import config
 import countries
@@ -330,9 +328,7 @@ async def _deliver(bot, cid, found):
     else:
         msg = menu_ui.restaurants_note(f"Не нашёл ресторанов с хорошими оценками в {city or 'твоём городе'}. "
                                        "Попробуй позже.")
-    url = found.get("url") or ""
-    extra = {"link_preview_options": LinkPreviewOptions(url=url, prefer_large_media=True)} if url else {}
-    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup, **extra)
+    await bot.send_message(chat_id=cid, **_kwargs(msg))  # ссылка — в кнопке «Открыть статью», без превью
 
 
 async def send(bot, cid):
