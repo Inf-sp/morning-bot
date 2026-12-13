@@ -8,7 +8,10 @@ import store
 import weather_location
 from ui import weather as weather_ui
 
+import wikidata_books
+
 _REAL_WIKI = city_intro._wiki  # до заглушки сети из conftest: запросы Википедии подменяет сам тест
+_REAL_GOLDEN = wikidata_books.golden_hour_photo
 
 _TEXT = ("Maastricht is a city in the south-eastern Netherlands on the Meuse. It is known for the Vrijthof square, "
          "the Basilica of Saint Servatius and the caves of Mount Saint Peter (Sint-Pietersberg). The Maastricht Treaty was signed here "
@@ -27,30 +30,53 @@ def _kv(monkeypatch):
 
 
 def _answer(monkeypatch, calls):
-    def llm_json(prompt, *_a, **_k):
-        calls.append(prompt)
-        return {"about": "Самый южный город Нидерландов на реке Маас.",
-                "sights": [{"name": "Vrijthof", "what": "главная площадь с кафе и рождественской ярмаркой"},
-                           {"name": "Mount Saint Peter (Sint-Pietersberg)",
-                            "what": "холм с лабиринтом подземных ходов, где добывали известняк"},
-                           {"name": "Eiffel Tower", "what": "башня"}],
-                "taste": "Vlaai — открытый пирог с фруктами", "fact": "Здесь в 1992 году подписали Маастрихтский договор."}
+    def llm_json(prompt, *_a, **kwargs):
+        calls.append((prompt, kwargs.get("tier")))
+        return {"about": "Город на Маасе, где подписали договор о Евросоюзе.",
+                "mood": "Мощёные площади, кафе под липами и старые крепостные ворота.",
+                "taste": "Vlaai - открытый пирог с фруктами", "fact": "Здесь в 1992 году подписали Маастрихтский договор.",
+                "nearby": "Холм Sint-Pietersberg с подземными ходами и долина Geuldal"}
     monkeypatch.setattr(ai, "llm_json", llm_json)
 
 
-def test_intro_from_wikipedia_keeps_only_places_from_article_and_caches(monkeypatch):
+def test_intro_from_wikipedia_with_golden_hour_photo_and_cache(monkeypatch):
     data, calls, pages = _kv(monkeypatch), [], []
     _answer(monkeypatch, calls)
     monkeypatch.setattr(city_intro, "_wiki", lambda city, country: pages.append((city, country)) or {
         "text": _TEXT, "image": "https://upload.wikimedia.org/maastricht.jpg"})
+    monkeypatch.setattr(wikidata_books, "golden_hour_photo", lambda city: f"https://commons/{city}-sunset.jpg")
     found = city_intro.intro("Maastricht", "nl", "Netherlands")
-    assert found["sights"] == [  # местное название из скобок, с пояснением; «Eiffel Tower» в статье нет
-        {"name": "Vrijthof", "what": "главная площадь с кафе и рождественской ярмаркой"},
-        {"name": "Sint-Pietersberg", "what": "холм с лабиринтом подземных ходов, где добывали известняк"}]
-    assert found["about"] == "Самый южный город Нидерландов на реке Маас"
-    assert found["photo"] == "https://upload.wikimedia.org/maastricht.jpg"
+    assert found == {"about": "Город на Маасе, где подписали договор о Евросоюзе",
+                     "mood": "Мощёные площади, кафе под липами и старые крепостные ворота",
+                     "taste": "Vlaai — открытый пирог с фруктами",
+                     "fact": "Здесь в 1992 году подписали Маастрихтский договор",
+                     "nearby": "Холм Sint-Pietersberg с подземными ходами и долина Geuldal",
+                     "photo": "https://commons/Maastricht-sunset.jpg"}  # закат с Commons — раньше картинки статьи
+    prompt, tier = calls[0]
+    assert tier == "smart" and "а не рекламу" in prompt and "«живой город»" in prompt
     assert pages == [("Maastricht", "Netherlands")] and "maastricht|NL" in data[config.CITY_INTRO_KEY]
     assert city_intro.intro("Maastricht", "NL", "Netherlands") == found and len(calls) == 1  # второй раз — из кэша
+    monkeypatch.setattr(wikidata_books, "golden_hour_photo", lambda city: "")
+    data.clear()
+    assert city_intro.intro("Maastricht", "NL", "Netherlands")["photo"] == "https://upload.wikimedia.org/maastricht.jpg"
+
+
+def test_tourist_cliches_are_dropped():
+    assert city_intro._clean("Популярный культурный пункт и живой город", 120) == ""
+    assert city_intro._clean("Город является жемчужиной региона", 120) == ""
+    assert city_intro._clean("Город каналов, сыра и старой Голландии", 70) == "Город каналов, сыра и старой Голландии"
+
+
+def test_cliche_tagline_falls_back_to_mood_and_nearby_needs_names(monkeypatch):
+    _kv(monkeypatch)
+    monkeypatch.setattr(city_intro, "_wiki", lambda *_a: {"text": _TEXT, "image": ""})
+    monkeypatch.setattr(wikidata_books, "golden_hour_photo", lambda city: "https://commons/x.jpg")
+    monkeypatch.setattr(ai, "llm_json", lambda *_a, **_k: {
+        "about": "Популярный туристический город", "mood": "Узкие улочки и старые фасады у воды",
+        "taste": "", "fact": "", "nearby": "Красивая природа и пляжи"})
+    found = city_intro.intro("Maastricht", "NL", "Netherlands")
+    assert found["about"] == "Узкие улочки и старые фасады у воды" and found["mood"] == ""
+    assert found["nearby"] == ""  # без названий — общие слова, не показываем
 
 
 def test_no_article_gives_no_card_and_is_not_cached(monkeypatch):
@@ -62,23 +88,28 @@ def test_no_article_gives_no_card_and_is_not_cached(monkeypatch):
 
 
 def test_city_card_text():
-    msg = weather_ui.city_card("Maastricht", "NL", {
-        "about": "самый южный город Нидерландов на реке Маас",
-        "sights": [{"name": "Vrijthof", "what": "главная площадь с кафе"},
-                   {"name": "Sint-Pietersberg", "what": "Холм с подземными ходами"}],
-        "taste": "Vlaai — открытый пирог с фруктами", "fact": "здесь в 1992 году подписали Маастрихтский договор"})
+    msg = weather_ui.city_card("Alkmaar", "NL", {
+        "about": "город каналов, сыра и старой Голландии",
+        "mood": "Узкие улочки, исторические фасады, уютные дворики и набережные",
+        "taste": "Alkmaarse kaas — традиционный голландский сыр с многовековой историей",
+        "fact": "Сырный рынок на Waagplein — городская традиция уже несколько столетий",
+        "nearby": "пляжи Bergen и Egmond, дюны и старые деревни Северной Голландии"})
     assert msg.text == (
-        "📍 Maastricht, NL 🇳🇱\n\n"
-        "Самый южный город Нидерландов на реке Маас.\n\n"
-        "🏛️ Что посмотреть:\n"
-        "• Vrijthof — главная площадь с кафе.\n"
-        "• Sint-Pietersberg — холм с подземными ходами.\n\n"
-        "🍽 Попробуй · Vlaai — открытый пирог с фруктами.\n\n"
-        "💡 Здесь в 1992 году подписали Маастрихтский договор.\n\n"
-        "Мой день, погода и события — уже для Maastricht.")  # каждая строка — с точкой
+        "📍 Alkmaar, NL 🇳🇱\n\n"
+        "Город каналов, сыра и старой Голландии.\n\n"
+        "Узкие улочки, исторические фасады, уютные дворики и набережные.\n\n"
+        "🧀 Вкус города: Alkmaarse kaas — традиционный голландский сыр с многовековой историей.\n\n"
+        "🏛 Интересный факт: Сырный рынок на Waagplein — городская традиция уже несколько столетий.\n\n"
+        "🌿 Что рядом: Пляжи Bergen и Egmond, дюны и старые деревни Северной Голландии.\n\n"
+        "Мой день, погода и события — Alkmaar.")  # каждая строка — с точкой
     assert len(msg.text) <= 1024
+    utf16 = msg.text.encode("utf-16-le")  # offsets Telegram — в UTF-16
+    assert [utf16[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le") for e in msg.entities
+            if e.type == "bold"][1:] == ["Вкус города:", "Интересный факт:", "Что рядом:"]
     assert [[b.callback_data for b in row] for row in msg.reply_markup.inline_keyboard] == [["m_menu"]]
-    assert weather_ui.city_card("Alkmaar", "nl", {"about": "город сыра"}).text.startswith("📍 Alkmaar, NL 🇳🇱")
+    short = weather_ui.city_card("Maastricht", "nl", {"about": "город на Маасе", "taste": "Vlaai — пирог с фруктами"})
+    assert short.text.startswith("📍 Maastricht, NL 🇳🇱") and "🥧 Вкус города: Vlaai" in short.text
+    assert "Интересный факт" not in short.text and "Что рядом" not in short.text
 
 
 def test_after_city_change_only_the_card_with_buttons_comes(monkeypatch):
@@ -86,7 +117,7 @@ def test_after_city_change_only_the_card_with_buttons_comes(monkeypatch):
     order = []
     monkeypatch.setattr(store, "get_settings", lambda _cid: {"city": "Maastricht", "cc": "nl"})
     monkeypatch.setattr(weather_location, "_city_intro", lambda _cid: {
-        "about": "Самый южный город Нидерландов", "sights": [], "taste": "", "fact": "", "photo": "https://x/m.jpg"})
+        "about": "Самый южный город Нидерландов", "taste": "", "fact": "", "photo": "https://x/m.jpg"})
 
     async def warm(_cid):
         order.append("warm")
@@ -156,7 +187,8 @@ def test_wiki_takes_whole_intro_and_small_photo_in_one_request(monkeypatch):
             return {"query": {"pages": {"727": {
                 "title": "Amsterdam",
                 "extract": "Amsterdam is the capital of the Netherlands.\n\nIt is known for its canals, the "
-                           "Rijksmuseum, the Van Gogh Museum and the Anne Frank House.",
+                           "Rijksmuseum, the Van Gogh Museum and the Anne Frank House.\n\n== Cuisine ==\n"
+                           "Raw herring is sold from street stalls.\n\n== See also ==\nList of cities",
                 "thumbnail": {"source": "https://upload.wikimedia.org/thumb/a/ab/Amsterdam.jpg/1280px-Amsterdam.jpg"}}}}}
 
     monkeypatch.setattr(wikidata_books.requests, "get", lambda url, params, **_k: calls.append(params) or Response())
@@ -164,6 +196,8 @@ def test_wiki_takes_whole_intro_and_small_photo_in_one_request(monkeypatch):
         monkeypatch.setattr(wikidata_books, name, lambda *_a: calls.append("extra") or "")
     page = _REAL_WIKI("Amsterdam", "Netherlands")
     assert "Rijksmuseum" in page["text"]  # вся вводная часть, не только первый абзац
+    assert "Cuisine: Raw herring" in page["text"] and "List of cities" not in page["text"]  # разделы о характере
+    assert "exintro" not in calls[0]
     assert page["image"].endswith("1280px-Amsterdam.jpg")  # уменьшенная копия: полный файл больше лимита Telegram
     assert len(calls) == 1 and calls[0]["generator"] == "search" and calls[0]["pithumbsize"] == 1280
 
@@ -174,7 +208,7 @@ def test_card_falls_back_to_stock_photo_when_telegram_rejects(monkeypatch):
     sent = []
     monkeypatch.setattr(store, "get_settings", lambda _cid: {"city": "Amsterdam", "cc": "NL"})
     monkeypatch.setattr(weather_location, "_city_intro", lambda _cid: {
-        "about": "Столица Нидерландов", "sights": [], "taste": "", "fact": "", "photo": "https://up/huge.jpg"})
+        "about": "Столица Нидерландов", "taste": "", "fact": "", "photo": "https://up/huge.jpg"})
     monkeypatch.setattr(countries, "stock_photo", lambda topic: f"https://stock/{topic.replace(' ', '-')}.jpg")
 
     async def warm(_cid):
@@ -197,12 +231,28 @@ def test_card_falls_back_to_stock_photo_when_telegram_rejects(monkeypatch):
     assert sent == ["https://up/huge.jpg", "https://stock/Amsterdam-city.jpg"]  # с фото, не текстом
 
 
-def test_one_sight_says_what_it_is_in_one_line():
-    msg = weather_ui.city_card("Maastricht", "NL", {"about": "столица Лимбурга на Маасе", "sights": [
-        {"name": "Sint-Pietersberg", "what": "холм с лабиринтом подземных ходов, где добывали известняк"}]})
-    assert "\n🏛️ Sint-Pietersberg — холм с лабиринтом подземных ходов, где добывали известняк.\n" in msg.text
-    two = weather_ui.city_card("Maastricht", "NL", {"about": "город", "sights": [
-        {"name": "Vrijthof", "what": "площадь"}, {"name": "Helpoort", "what": "ворота"}]})
-    utf16 = two.text.encode("utf-16-le")  # offsets Telegram — в UTF-16
-    assert "Что посмотреть:" in [utf16[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")
-                                 for e in two.entities if e.type == "bold"]
+def test_golden_hour_photo_is_the_city_at_sunset_wide_and_small(monkeypatch):
+    calls = []
+
+    def page(index, title, width=4000, height=2600, mime="image/jpeg"):
+        return {"index": index, "title": title, "imageinfo": [{
+            "width": width, "height": height, "mime": mime, "thumburl": f"https://upload/{index}-1280px.jpg"}]}
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"query": {"pages": {
+                "1": page(1, "File:Alkmaar Grote Kerk.jpg"),  # без заката
+                "2": page(2, "File:Sunset over Amsterdam.jpg"),  # другой город
+                "3": page(3, "File:Alkmaar zonsondergang portrait.jpg", width=2000, height=3000),  # вертикальное
+                "4": page(4, "File:Alkmaar sunset small.jpg", width=800, height=500),  # маленькое
+                "5": page(5, "File:Alkmaar canal at sunset.jpg"),
+                "6": page(6, "File:Alkmaar sunrise.jpg")}}}
+
+    monkeypatch.setattr(wikidata_books.requests, "get", lambda url, params, **_k: calls.append((url, params))
+                        or Response())
+    assert _REAL_GOLDEN("Alkmaar") == "https://upload/5-1280px.jpg"
+    url, params = calls[0]
+    assert "commons.wikimedia.org" in url and params["iiurlwidth"] == 1280 and '"Alkmaar"' in params["gsrsearch"]

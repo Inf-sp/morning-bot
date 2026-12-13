@@ -142,25 +142,75 @@ def article_summary(lang, title, sentences=2) -> tuple:
     return " ".join(_SENTENCE_END.split(extract)[:sentences]), image if image.startswith("https://") else ""
 
 
-_CITY_TEXT_MAX = 3000
+_CITY_TEXT_MAX = 6000
+_CITY_SECTION_MAX = 1200
+# Разделы статьи, где есть характер города: еда, рынки, традиции, история, окрестности; «See also» и сноски — нет.
+_CITY_SECTIONS_RE = re.compile(r"cheese|market|cuisine|food|gastronom|culture|tradition|touris|sight|landmark|"
+                               r"attraction|architect|geograph|nature|surround|landscape|beach|econom|history",
+                               re.IGNORECASE)
+_HEADING_RE = re.compile(r"\n={2,}\s*([^=\n]+?)\s*={2,}[ \t]*(?=\n|$)")
+
+
+def _city_text(extract) -> str:
+    """Вводная часть статьи и разделы о характере города (`_CITY_SECTIONS_RE`, каждый до _CITY_SECTION_MAX знаков) —
+    до _CITY_TEXT_MAX знаков, без знаков ударения."""
+    parts = _HEADING_RE.split("\n" + str(extract or "").replace("\u0301", ""))
+    text = " ".join(parts[0].split())
+    for heading, body in zip(parts[1::2], parts[2::2]):
+        body = " ".join(body.split())
+        if body and _CITY_SECTIONS_RE.search(heading) and len(text) < _CITY_TEXT_MAX:
+            text += f" {heading}: {body[:_CITY_SECTION_MAX]}"
+    return text[:_CITY_TEXT_MAX]
 
 
 def city_page(query, lang="en") -> dict:
-    """Статья о городе одним запросом (generator=search + extracts + pageimages): {"title", "text" — вся вводная
-    часть, несколько абзацев, до _CITY_TEXT_MAX знаков, "image" — уменьшенная копия 1280 px: файл в полном размере
-    бывает больше лимита Telegram}; не нашлось — {}; сбой — исключение."""
+    """Статья о городе одним запросом (generator=search + extracts + pageimages): {"title", "text" — вводная часть и
+    разделы о еде, традициях, истории и окрестностях (`_city_text`), "image" — уменьшенная копия 1280 px: файл в
+    полном размере бывает больше лимита Telegram}; не нашлось — {}; сбой — исключение."""
     response = requests.get(f"https://{lang}.wikipedia.org/w/api.php", params={
         "action": "query", "format": "json", "generator": "search", "gsrsearch": query, "gsrlimit": 1,
-        "prop": "extracts|pageimages", "exintro": 1, "explaintext": 1, "redirects": 1,
+        "prop": "extracts|pageimages", "explaintext": 1, "exsectionformat": "wiki", "redirects": 1,
         "piprop": "thumbnail", "pithumbsize": 1280}, headers=_HEADERS, timeout=_TIMEOUT_SECONDS)
     response.raise_for_status()
     page = next(iter(((response.json().get("query") or {}).get("pages") or {}).values()), None)
     if not isinstance(page, dict):
         return {}
-    text = " ".join(str(page.get("extract") or "").replace("\u0301", "").split())[:_CITY_TEXT_MAX]
+    text = _city_text(page.get("extract"))
     image = str((page.get("thumbnail") or {}).get("source") or "")
     return {"title": str(page.get("title") or ""), "text": text,
             "image": image if image.startswith("https://") else ""} if text else {}
+
+
+# Закат или рассвет в названии файла Commons — на языках, на которых их подписывают.
+_GOLDEN_RE = re.compile(r"sunset|sunrise|zonsondergang|zonsopkomst|zonsopgang|sonnenuntergang|sonnenaufgang|"
+                        r"coucher de soleil|lever de soleil|dusk|dawn|golden hour|blue hour|tramonto|atardecer|"
+                        r"amanecer|p[oô]r do sol", re.IGNORECASE)
+_GOLDEN_MIN_WIDTH = 1600
+
+
+def golden_hour_photo(city) -> str:
+    """Фото города на закате или рассвете с Wikimedia Commons: в названии файла — город и закат/рассвет
+    (`_GOLDEN_RE`), JPEG, горизонтальное, от _GOLDEN_MIN_WIDTH px; отдаётся уменьшенная копия 1280 px; нет — "";
+    сбой — исключение."""
+    city = " ".join(str(city or "").split())
+    if not city:
+        return ""
+    response = requests.get("https://commons.wikimedia.org/w/api.php", params={
+        "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 30,
+        "gsrsearch": f'intitle:"{city}" sunset OR sunrise OR zonsondergang OR zonsopkomst OR sonnenuntergang OR '
+                     "dusk OR dawn filetype:bitmap",
+        "prop": "imageinfo", "iiprop": "url|size|mime", "iiurlwidth": 1280}, headers=_HEADERS,
+        timeout=_TIMEOUT_SECONDS)
+    response.raise_for_status()
+    pages = ((response.json().get("query") or {}).get("pages") or {}).values()
+    for page in sorted(pages, key=lambda item: item.get("index") or 0):  # порядок поиска — самое подходящее раньше
+        title, info = str(page.get("title") or ""), ((page.get("imageinfo") or [{}])[0] or {})
+        width, height = int(info.get("width") or 0), int(info.get("height") or 0)
+        url = str(info.get("thumburl") or "")
+        if (city.casefold() in title.casefold() and _GOLDEN_RE.search(title) and info.get("mime") == "image/jpeg"
+                and width >= _GOLDEN_MIN_WIDTH and width >= 1.25 * height and url.startswith("https://")):
+            return url
+    return ""
 
 
 def article_intro(lang, title, sentences=2) -> str:
