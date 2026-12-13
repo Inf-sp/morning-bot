@@ -151,6 +151,7 @@ _GUIDE_PAGES = [
      "content": "Neder, Laat 85, Alkmaar. At Neder everything on the plate comes from the Netherlands."},
     {"url": "https://www.thefork.com/restaurants/alkmaar", "title": "Best restaurants in Alkmaar",
      "content": "Rue de la Plume — 9.2/10 — creative surprise menu. Neder — 9.4/10 — Dutch fine dining. "
+                "Bistro Nel — 8.8/10 — seasonal bistro. "
                 "Koffiehuis De Waag — 9.0/10 — coffee."},
 ]
 
@@ -184,11 +185,13 @@ def test_without_serpapi_the_article_comes_from_guides_checked_against_pages(mon
          "evidence": "Koffiehuis De Waag — 9.0/10 — coffee"},
         {"name": "Zuid", "type": "Restaurant", "address": "", "rating": "", "url": thefork,  # цитата выдумана
          "evidence": "Zuid serves the best steak"},
+        {"name": "Bistro Nel", "type": "Bistro", "address": "", "rating": "8.8/10", "url": thefork,
+         "evidence": "Bistro Nel — 8.8/10 — seasonal bistro"},
     ])
     monkeypatch.setattr(telegraph, "create_page", lambda *_a, **_k: {"path": "R", "url": "https://telegra.ph/R"})
     found = restaurants.ensure("42")
-    assert [item["name"] for item in found["items"]] == ["Neder", "Rue de la Plume"]  # Michelin первым
-    neder, plume = found["items"]
+    assert [item["name"] for item in found["items"]] == ["Neder", "Rue de la Plume", "Bistro Nel"]  # Michelin первым
+    neder, plume, _nel = found["items"]
     assert neder["sources"] == ["Michelin Guide", "TheFork"] and neder["address"] == "Laat 85"
     assert neder["guide_rating"] == ""  # «9.9/10» нет в цитате — оценки нет
     assert menu_ui.restaurant_meta(neder) == "Laat 85 · Michelin Guide"
@@ -255,12 +258,14 @@ _BREAKFAST = [
     {"name": "Brunch Club", "rating": 4.7, "reviews": 90, "type": "Brunch restaurant", "address": "Laat 7"},
     {"name": "Café De Toog", "rating": 4.9, "reviews": 300, "type": "Bar", "address": "Laat 9"},  # бар — нет
     {"name": "Neder", "rating": 4.8, "reviews": 81, "type": "Dutch restaurant", "address": "Laat 85"},  # не завтрак
+    {"name": "De Ontbijtkamer", "rating": 4.6, "reviews": 50, "type": "Breakfast restaurant", "address": "Laat 11"},
 ]
 
 
 def test_breakfast_week_takes_cafes_and_bakeries_but_not_bars(monkeypatch):
     topic = _theme(monkeypatch, "breakfast")
-    assert [i["name"] for i in restaurants.rank(_BREAKFAST, topic=topic)] == ["Bakkerij Bart", "Brunch Club"]
+    assert [i["name"] for i in restaurants.rank(_BREAKFAST, topic=topic)] == ["Bakkerij Bart", "Brunch Club",
+                                                                                "De Ontbijtkamer"]
 
 
 def test_asian_week_takes_only_asian_kitchen(monkeypatch):
@@ -298,3 +303,44 @@ def test_new_week_opens_last_ready_article_until_its_own_is_built(monkeypatch):
     _theme(monkeypatch, "breakfast")  # новая неделя: статьи завтраков ещё нет
     assert restaurants.cached("42") == {}
     assert restaurants.article_url("42") == "https://telegra.ph/R"  # кнопка всё равно сразу открывает статью
+
+
+_ITALIAN = [
+    {"name": "Il Colosseo", "rating": 4.6, "reviews": 81, "type": "Italian restaurant", "address": "Schoutenstraat 12"},
+    {"name": "Mamma Peppino", "rating": 4.5, "reviews": 123, "type": "Restaurant", "address": "Vrouwenstraat 16"},
+    {"name": "Roberto bar e cucina", "rating": 4.1, "reviews": 103, "type": "Italian restaurant",
+     "address": "Kennemerstraatweg 159"},
+    {"name": "Pizza Beppe Mient", "rating": 5.0, "reviews": 7, "type": "Pizza restaurant", "address": "Mient 6"},
+    {"name": "Restaurant Vito", "rating": 3.8, "reviews": 141, "type": "Italian restaurant", "address": "Turfmarkt 1"},
+    {"name": "Neder", "rating": 4.8, "reviews": 81, "type": "Dutch restaurant", "address": "Laat 85"},  # чужая кухня
+    {"name": "Nonna", "rating": 5.0, "reviews": 3, "type": "Italian restaurant", "address": "Laat 2"},  # 3 отзыва
+    {"name": "Trattoria Bassa", "rating": 3.5, "reviews": 90, "type": "Italian restaurant", "address": "Laat 4"},
+]
+
+
+def test_fewer_than_three_checked_places_adds_a_looser_second_round(monkeypatch):
+    topic = _theme(monkeypatch, "italian")
+    names = [item["name"] for item in restaurants.rank(_ITALIAN, topic=topic)]
+    assert names[0] == "Il Colosseo"  # проверенный (от 4.3 и 15 отзывов) — первым
+    assert sorted(names[1:]) == sorted(["Mamma Peppino", "Roberto bar e cucina", "Pizza Beppe Mient",
+                                        "Restaurant Vito"])  # тип «Restaurant» из выдачи темы — тоже
+
+
+def test_article_always_has_three_places_or_none(monkeypatch):
+    _kv(monkeypatch)
+    _theme(monkeypatch, "italian")
+    _sources(monkeypatch, [])
+    monkeypatch.setattr(research, "serpapi_maps", lambda *_a, **_k: list(_ITALIAN[:1]) + list(_ITALIAN[5:]))
+    monkeypatch.setattr(research, "web_search", lambda *_a, **_k: [])  # гиды ничего не добавили
+    monkeypatch.setattr(telegraph, "create_page", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("статья")))
+    assert restaurants.ensure("42")["items"] == []  # одно место — не статья
+
+
+def test_article_has_if_you_want_cheatsheet():
+    items = [{"name": "Il Colosseo", "want": "настоящей домашней пасты"},
+             {"name": "Pizza Beppe Mient", "want": "неаполитанской пиццы"}, {"name": "Restaurant Vito", "want": ""}]
+    nodes = menu_ui.restaurants_nodes(items, "")
+    lists = [node for node in nodes if node["tag"] == "ul"]
+    assert {"tag": "h3", "children": ["Если хочется…"]} in nodes
+    assert [li["children"][0] for li in lists[0]["children"]] == ["Настоящей домашней пасты — Il Colosseo",
+                                                                  "Неаполитанской пиццы — Pizza Beppe Mient"]
