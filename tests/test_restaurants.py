@@ -524,3 +524,24 @@ def test_overpass_busy_uses_the_reserve_server(monkeypatch):
     rows = _REAL_OSM(52.63, 4.75, "restaurant", "italian|pizza", 3000)
     assert [row["name"] for row in rows] == ["Il Colosseo"]
     assert servers == list(research._OVERPASS_SERVERS[:2])  # основной упал — ответил первый запасной
+
+
+def test_cafes_week_takes_coffee_places_but_not_bars(monkeypatch):
+    topic = _theme(monkeypatch, "cafes")
+    found = [{"name": "Koffiehuis De Waag", "rating": 4.9, "reviews": 400, "type": "Coffee shop", "address": "Waagplein 2"},
+             {"name": "Bakkerij Bart", "rating": 4.8, "reviews": 120, "type": "Bakery", "address": "Laat 5"},
+             {"name": "Café De Toog", "rating": 4.9, "reviews": 300, "type": "Bar", "address": "Laat 9"},
+             {"name": "Neder", "rating": 4.8, "reviews": 81, "type": "Dutch restaurant", "address": "Laat 85"}]
+    assert [i["name"] for i in restaurants.rank(found, topic=topic)] == ["Koffiehuis De Waag", "Bakkerij Bart"]
+    assert {t["key"] for t in restaurants.THEMES} >= {"cafes", "vegetarian", "mediterranean", "burgers"}
+
+
+def test_new_article_takes_places_not_shown_in_other_articles_first(monkeypatch):
+    data = _kv(monkeypatch)
+    data[config.RESTAURANTS_KEY] = {"alkmaar|NL|italian": {"v": 4, "ts": 1, "url": "https://telegra.ph/I", "items": [
+        {"name": "Neder"}, {"name": "Rue de la Plume"}]}}  # уже были в другой статье города
+    _sources(monkeypatch, [])
+    monkeypatch.setattr(telegraph, "create_page", lambda *_a, **_k: {"path": "R", "url": "https://telegra.ph/R"})
+    names = [item["name"] for item in restaurants.ensure("42")["items"]]
+    assert set(names[:3]) == {"Bistro Heerlijk Nel", "Restaurant Granville", "'t Stokpaardje"}  # свежие — первыми
+    assert set(names[3:]) == {"Neder", "Rue de la Plume"}  # повторы — только после них
