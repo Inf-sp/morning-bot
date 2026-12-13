@@ -13,10 +13,14 @@ import util
 from ui import menu as menu_ui
 
 
+_REAL_COLLECT, _REAL_KICK = restaurants._collect, restaurants.kick  # до заглушек сети из conftest
+
+
 @pytest.fixture(autouse=True)
 def _no_pauses(monkeypatch):
-    """Паузы источников (util.mark_failed) — только внутри теста."""
+    """Паузы источников (util.mark_failed) — только внутри теста; поиск подменяет сам тест."""
     monkeypatch.setattr(util, "_TTL_CACHE", {})
+    monkeypatch.setattr(restaurants, "_collect", _REAL_COLLECT)
 
 _MAPS = [
     {"name": "Neder", "rating": 4.8, "reviews": 81, "price": "€€€€", "type": "Dutch restaurant",
@@ -199,3 +203,33 @@ def test_both_sources_down_is_not_remembered_as_empty(monkeypatch):
     monkeypatch.setattr(research, "web_search", lambda *_a, **_k: (_ for _ in ()).throw(ConnectionError("down")))
     assert restaurants.ensure("42")["items"] == []
     assert config.RESTAURANTS_KEY not in data  # сбой — не «ничего нет»: позже спросим снова
+
+
+def test_kitchen_button_opens_ready_article_at_once(monkeypatch):
+    import menu
+    _kv(monkeypatch)
+    assert restaurants.article_url("42") == ""
+    button = menu_ui.food_card_kb().inline_keyboard[1][0]
+    assert (button.callback_data, button.url) == ("food_rest", None)  # статьи нет — собирает по нажатию
+    _sources(monkeypatch, [])
+    monkeypatch.setattr(telegraph, "create_page", lambda *_a, **_k: {"path": "R", "url": "https://telegra.ph/R"})
+    restaurants.ensure("42")
+    assert menu._restaurants_url("42") == "https://telegra.ph/R"
+    button = menu_ui.food_card_kb(restaurants_url="https://telegra.ph/R").inline_keyboard[1][0]
+    assert (button.text, button.url, button.callback_data) == ("🍽 Лучшие рестораны", "https://telegra.ph/R", None)
+    trip = menu_ui.day_menu({}, cuisine_label="Южноафриканская", trip=True, trip_dish={"name": "Bobotie"},
+                            restaurants_url="https://telegra.ph/R")
+    assert "https://telegra.ph/R" in [b.url for row in trip.reply_markup.inline_keyboard for b in row]
+
+
+def test_kitchen_builds_missing_article_in_background_once(monkeypatch):
+    _kv(monkeypatch)
+    built = []
+    monkeypatch.setattr(restaurants, "ensure", lambda cid: built.append(cid) or {})
+
+    async def run():
+        _REAL_KICK("42")
+        _REAL_KICK("42")  # второе открытие Кухни — без новой сборки (пауза 10 минут)
+        await asyncio.sleep(0.05)
+    asyncio.run(run())
+    assert built == ["42"]

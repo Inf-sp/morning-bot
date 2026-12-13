@@ -321,6 +321,29 @@ def cached(cid) -> dict:
     return {}
 
 
+def article_url(cid) -> str:
+    """Ссылка на готовую статью города из кэша, без сети; нет — "" (кнопка Кухни тогда собирает её по нажатию)."""
+    try:
+        return str(cached(cid).get("url") or "")
+    except Exception:
+        _log.debug("restaurants: cached url unavailable", exc_info=True)
+        return ""
+
+
+_KICK_PAUSE = 600
+
+
+def kick(cid) -> None:
+    """Статьи ещё нет — собрать фоном (не чаще раза в 10 минут на город): следующий экран Кухни даст кнопку-ссылку."""
+    city, _cc, key, _country = _place(cid)
+    if not city or article_url(cid) or util.ttl_get("restaurants_kick", key, _KICK_PAUSE) is not None:
+        return
+    util.ttl_set("restaurants_kick", key, True)
+    task = _RUNNING.get(key)
+    if task is None or task.done():
+        _RUNNING[key] = asyncio.ensure_future(asyncio.to_thread(ensure, cid))
+
+
 async def _deliver(bot, cid, found):
     city, cc = _place(cid)[:2]
     if found.get("items"):

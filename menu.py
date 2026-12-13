@@ -124,7 +124,15 @@ def _day_menu_message(menu, cid=None):
         trip_extra=(menu.get("extra") or {}) if trip else None,  # второе: десерт, напиток или закуска
         trip_stats=_trip_food_stats(cid, menu) if trip else None,
         eating_out=vacation.eating_out_line(cid) if trip else "",  # чаевые и курс — для кафе страны
+        restaurants_url=_restaurants_url(cid),  # готовая статья — кнопка сразу открывает её
     )
+
+
+def _restaurants_url(cid) -> str:
+    if cid is None:
+        return ""
+    import restaurants
+    return restaurants.article_url(cid)
 
 
 def _trip_food_stats(cid, menu) -> dict:
@@ -267,6 +275,12 @@ async def send_food_menu(bot, cid, status=None, refresh=False, q=None, meal=None
 
         await _with_food_status(bot, cid, status, q, build_recipe)
         return
+
+    try:  # статьи «Лучшие рестораны» ещё нет — собирается фоном, кнопка станет ссылкой
+        import restaurants
+        restaurants.kick(cid)
+    except Exception:
+        _log.debug("restaurants kick skipped", exc_info=True)
 
     if not refresh:
         ready = day_menu.get_cached_day_menu(cid)

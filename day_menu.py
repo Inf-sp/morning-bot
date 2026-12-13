@@ -1041,6 +1041,11 @@ def warm_day_menu(cid, now=None) -> bool:
             extend_dish_facts(order)
     except Exception:
         _log.warning("dish how warm failed", exc_info=True)
+    try:  # статья «Лучшие рестораны» города — утром кнопка Кухни сразу открывает её (кэш города 30 дней)
+        import restaurants
+        restaurants.ensure(cid)
+    except Exception:
+        _log.warning("restaurants warm failed", exc_info=True)
     return bool(menu)
 
 

@@ -158,6 +158,17 @@ def _no_sky_network(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_restaurants_network(monkeypatch):
+    """«Лучшие рестораны» в тестах не ищутся по сети и не собираются фоном; свой тест вернёт настоящие функции."""
+    import restaurants
+
+    monkeypatch.setattr(restaurants, "_collect",
+                        lambda *_a: (_ for _ in ()).throw(ConnectionError("no network in tests")))
+    monkeypatch.setattr(restaurants, "kick", lambda _cid: None)
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_city_intro_network(monkeypatch):
     """Статья Википедии для карточки города в тестах не запрашивается; свой тест подставит текст."""
     import city_intro
