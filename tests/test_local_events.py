@@ -1,5 +1,6 @@
 from datetime import date
 
+import config
 import local_events
 
 TODAY = date(2026, 7, 20)
@@ -307,3 +308,24 @@ def test_city_card_with_other_name_same_dates_and_place_is_not_shown_again(monke
         {"kind": "city", "name": "Magisch Maastricht", "date": "2026-11-27", "end": "2026-12-27",
          "place": "Vrijthof"}])
     assert myday._event_of_day("42", date(2026, 12, 12), [_MARKET]) is None
+
+
+def _agenda_cache(monkeypatch, found):
+    import time as _time
+    key = "agenda|maastricht|NL"
+    data = {config.LOCAL_EVENTS_KEY: {key: {"v": local_events._AGENDA_VERSION, "ts": _time.time(), "events": found}}}
+    monkeypatch.setattr(local_events.store, "_load", lambda name: data.get(name))
+    monkeypatch.setattr(local_events, "_place", lambda _cid: ("Maastricht", "NL", "maastricht|NL"))
+    monkeypatch.setattr(local_events, "week_events", lambda *_a, **_k: [])
+
+
+def test_city_agenda_glues_the_same_market_for_tomorrow_plan(monkeypatch):
+    old_cut = {**_MARKET, "about": _MARKET_ABOUT[:160], "section": "season", "kind": "city"}  # старый кэш: «шатры с»
+    _agenda_cache(monkeypatch, [old_cut, {**_MAGISCH, "section": "season", "kind": "city"}])
+    found = local_events.agenda("42", date(2026, 12, 13), date(2026, 12, 19), fetch=False)
+    assert [event["name"] for event in found] == ["Magisch Maastricht"]
+    assert "45-метровую карусель" in found[0]["about"] and not found[0]["about"].endswith(" с")
+
+    import leisure_events  # путь «Плана на завтра»: лента событий → одна карточка
+    cards = leisure_events._city("42", date(2026, 12, 13))
+    assert [card["name"] for card in cards] == ["Magisch Maastricht"]

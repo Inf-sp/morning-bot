@@ -297,14 +297,10 @@ def _ticketmaster_city(city, cc, today, end) -> list:
 
 def week_events(cid, start, end, fetch=True) -> list:
     """События города на неделю: праздники и фестивали города и его афиша (концерты, ярмарки, вечеринки, выставки) —
-    дата подтверждена цитатой со страницы; без повторов, по дате, не больше _MAX_EVENTS."""
-    found, seen = [], set()
-    for event in [*events(cid, fetch), *trip_afisha(cid, fetch, home=True)]:
-        name = str(event.get("name") or "").casefold()
-        if name and name not in seen and event["start"] <= end.isoformat() and event["end"] >= start.isoformat():
-            seen.add(name)
-            found.append(event)
-    return sorted(found, key=lambda event: event["start"])[:_MAX_EVENTS]
+    дата подтверждена цитатой со страницы; без повторов (`_dedupe`), по дате, не больше _MAX_EVENTS."""
+    found = [event for event in [*events(cid, fetch), *trip_afisha(cid, fetch, home=True)]
+             if event["start"] <= end.isoformat() and event["end"] >= start.isoformat()]
+    return sorted(_dedupe(found, _place(cid)[0]), key=lambda event: event["start"])[:_MAX_EVENTS]
 
 
 def trip_afisha(cid, fetch=True, home=False) -> list:
@@ -529,9 +525,8 @@ def agenda(cid, start, end, fetch=True) -> list:
                 return data, None
 
             store.mutate_kv(config.LOCAL_EVENTS_KEY, mutate)
-    names = {event["name"].casefold() for event in found}
-    found += [{**event, "section": event.get("section") or "other"} for event in week_events(cid, start, end, False)
-              if event["name"].casefold() not in names]
+    week = [{**event, "section": event.get("section") or "other"} for event in week_events(cid, start, end, False)]
+    found = [{**event, "about": _clip_about(event.get("about"))} for event in _dedupe([*found, *week], city)]
     return sorted((event for event in found if event["end"] >= start.isoformat() and event["start"] <= end.isoformat()),
                   key=lambda event: (event["start"], event["name"]))
 
@@ -597,23 +592,28 @@ def _merge(kept, other) -> dict:
     return merged
 
 
-def _occasions(cid, fetch) -> list:
-    """События города (Pride, фестивали, праздники) и праздничные события афиши поездки, без повторов — и под
-    другим названием (`same_occasion`): остаётся первое, дубль дополняет его деталями (`_merge`)."""
-    found = []
-    city = _place(cid)[0]
-    afisha = [event for event in trip_afisha(cid, fetch) if _FESTIVE_RE.search(str(event.get("name") or ""))]
-    for event in [*events(cid, fetch), *afisha]:
+def _dedupe(found, city="") -> list:
+    """События без повторов — и под другим названием (`same_occasion`): остаётся первое, дубль дополняет его
+    деталями (`_merge`). Общая склейка «Моего дня», афиши города («План на завтра», «Праздники», рассылка)."""
+    out = []
+    for event in found:
         name = str(event.get("name") or "")
         if not name:
             continue
-        index = next((i for i, seen in enumerate(found) if name.casefold() == str(seen["name"]).casefold()
+        index = next((i for i, seen in enumerate(out) if name.casefold() == str(seen["name"]).casefold()
                       or same_occasion(event, seen, city)), None)
         if index is None:
-            found.append(event)
+            out.append(event)
         else:
-            found[index] = _merge(found[index], event)
-    return found
+            out[index] = _merge(out[index], event)
+    return out
+
+
+def _occasions(cid, fetch) -> list:
+    """События города (Pride, фестивали, праздники) и праздничные события афиши поездки, без повторов — и под
+    другим названием (`same_occasion`): остаётся первое, дубль дополняет его деталями (`_merge`)."""
+    afisha = [event for event in trip_afisha(cid, fetch) if _FESTIVE_RE.search(str(event.get("name") or ""))]
+    return _dedupe([*events(cid, fetch), *afisha], _place(cid)[0])
 
 
 def today_events(cid, day) -> list:
