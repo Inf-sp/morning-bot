@@ -32,7 +32,7 @@ _log = logging.getLogger(__name__)
 
 _TTL = 30 * 86400
 _EMPTY_TTL = 86400  # ничего не нашлось — не спрашиваем SerpAPI снова весь день
-_VERSION = 3  # 3: OpenStreetMap третьим источником — «не нашёл» прошлых версий спрашивается заново
+_VERSION = 4  # 4: пустой ответ — только когда все источники ответили; «не нашёл» прошлых версий спрашивается заново
 _TOP = 5
 _MIN_PLACES = 3  # меньше — не статья: тема недели в городе пропускается (кнопка откроет статью другой темы)
 _MIN_REVIEWS = 15  # меньше — оценка случайна: 5.0 от трёх друзей владельца
@@ -187,7 +187,8 @@ def rank(found, michelin_text="", source="maps", topic=THEMES[0]) -> list:
         out = []
         for item in found:
             key = _norm(item.get("name"))
-            if not key or key in seen or not _fits(item, topic, item.get("evidence") or "", loose):  # «Eetcafé X»
+            text = f"{item.get('evidence') or ''} {item.get('cuisine') or ''}"  # OSM: «regional, italian» — вся кухня
+            if not key or key in seen or not _fits(item, topic, text, loose):  # «Eetcafé X» — по типу
                 continue
             rating, reviews = float(item.get("rating") or 0), int(item.get("reviews") or 0)
             if source == "maps" and (rating < (_LOOSE_RATING if loose else _MIN_RATING)
@@ -373,59 +374,63 @@ def _save(key, entry):
 def _collect(city, country, topic=THEMES[0], point=(None, None)) -> dict:
     """{items, pick}: Google Maps (SerpAPI); мест меньше трёх, пусто или сбой — дополняют гиды из веб-поиска, затем
     OpenStreetMap (Overpass, без ключа, по координатам города); затем описания. Меньше трёх и после них — «не нашёл»
-    (статьи из одного места нет). Все спрошенные источники упали или на паузе — исключение: пустой ответ не
-    запоминается."""
-    items, tried, failed = [], 0, 0
+    (статьи из одного места нет), но только если все спрошенные источники ответили: хоть один упал или на паузе —
+    исключение, пустой ответ не запоминается (иначе один сбой давал «не нашёл» на сутки)."""
+    items, status = [], {}
 
     def add(more):
         names = {_norm(item["name"]) for item in items}
         return (items + [item for item in more if _norm(item["name"]) not in names])[:_TOP]
 
     michelin = ""
-    tried += 1
     if util.failed_recently(*_FAIL_MAPS):
-        failed += 1
+        status["maps"] = "paused"
     else:
         try:
             found = research.serpapi_maps(f"{topic['query']} in {city} {country}".strip())
             michelin = _michelin_names(city, country, topic) if found and topic["michelin"] else ""
             items = rank(found, michelin, topic=topic)
-        except Exception:
+            status["maps"] = len(items)
+        except Exception as error:
             _log.warning("restaurants: maps failed city=%s", city, exc_info=True)
             util.mark_failed(*_FAIL_MAPS)
-            failed += 1
+            status["maps"] = f"failed({type(error).__name__})"
     if len(items) < _MIN_PLACES:
-        tried += 1
         if util.failed_recently(*_FAIL_GUIDES):
-            failed += 1
+            status["guides"] = "paused"
         else:
             try:
-                items = add(rank(_extract_guides(city, _guide_rows(city, country, topic), topic), source="guides",
-                                 topic=topic))
-            except Exception:
+                guides = rank(_extract_guides(city, _guide_rows(city, country, topic), topic), source="guides",
+                              topic=topic)
+                items = add(guides)
+                status["guides"] = len(guides)
+            except Exception as error:
                 _log.warning("restaurants: guides failed city=%s", city, exc_info=True)
                 util.mark_failed(*_FAIL_GUIDES)
-                failed += 1
+                status["guides"] = f"failed({type(error).__name__})"
     if len(items) < _MIN_PLACES and point[0] is not None:
-        tried += 1
         if util.failed_recently(*_FAIL_OSM):
-            failed += 1
+            status["osm"] = "paused"
         else:
             try:
                 amenities, cuisine = topic["osm"]
                 found = research.osm_places(*point, amenities, cuisine, _OSM_RADIUS)
                 if not michelin and topic["michelin"] and found:
                     michelin = _michelin_names(city, country, topic)
-                items = add(rank([{**item, "distance": _distance(item, point), "sources": ["OpenStreetMap"]}
-                                  for item in found], michelin, source="osm", topic=topic))
-            except Exception:
+                places = rank([{**item, "distance": _distance(item, point), "sources": ["OpenStreetMap"]}
+                               for item in found], michelin, source="osm", topic=topic)
+                items = add(places)
+                status["osm"] = len(places)
+            except Exception as error:
                 _log.warning("restaurants: osm failed city=%s", city, exc_info=True)
                 util.mark_failed(*_FAIL_OSM)
-                failed += 1
+                status["osm"] = f"failed({type(error).__name__})"
+    # Одна строка на сборку — в journalctl видно, какой источник что дал: «maps=0 guides=1 osm=failed(HTTPError)».
+    _log.info("restaurants: %s %s %s → %s places", city, topic["key"],
+              " ".join(f"{name}={value}" for name, value in status.items()), len(items))
     if len(items) < _MIN_PLACES:
-        if failed == tried:
+        if any(isinstance(value, str) for value in status.values()):
             raise ConnectionError("restaurant sources unavailable")
-        _log.info("restaurants: only %s places city=%s theme=%s", len(items), city, topic["key"])
         return {"items": [], "pick": ""}
     about, pick = _describe(city, items, topic)
     return {"items": [{**item, "about": about.get(_norm(item["name"]), ("", ""))[0],
@@ -454,7 +459,7 @@ def ensure(cid, day=None) -> dict:
             saved = {**page, **saved, **_collect(city, country, topic, _point(cid)), "ts": time.time()}
         except Exception:
             _log.warning("restaurants: search failed city=%s", city, exc_info=True)
-            return _result(city, topic, saved)
+            return {**_result(city, topic, saved), "failed": True}  # сбой — не «не нашёл»
         _save(key, saved)
     items = saved.get("items") or []
     if items:
@@ -529,8 +534,10 @@ async def _deliver(bot, cid, found):
         msg = menu_ui.restaurants_message(topic["title"], topic["intro"], city, cc, found["items"],
                                           found.get("pick") or "", found.get("url") or "")
     else:
-        msg = menu_ui.restaurants_note(f"Не нашёл {topic['none']} в {city or 'твоём городе'}. Открой все на карте.",
-                                       map_url(topic, city, _place(cid)[3]) if city else "")
+        maps = map_url(topic, city, _place(cid)[3]) if city else ""
+        text = ("⏳ Сейчас не получилось собрать статью. Попробуй через несколько минут." if found.get("failed")
+                else f"Не нашёл {topic['none']} в {city or 'твоём городе'}. Открой все на карте.")
+        msg = menu_ui.restaurants_note(text, maps)
     await bot.send_message(chat_id=cid, **_kwargs(msg))  # ссылка — в кнопке «Открыть статью», без превью
 
 
