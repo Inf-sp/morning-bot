@@ -155,7 +155,8 @@ trattoria…; рыба — seafood, fish, oyster… На завтраках ка
   паузе — пустой ответ не запоминается (один сбой не даёт «не нашёл» на сутки). В лог — одна строка на сборку:
   «restaurants: Alkmaar italian maps=0 guides=1 osm=failed(HTTPError) → 1 places».
 - Третий источник — OpenStreetMap (Overpass API, бесплатно, без ключа; `research.osm_places`; основной сервер overpass-api.de
-  не ответил — запасной overpass.kumi.systems), когда после Google Maps
+  не ответил или прислал ошибку — запасные overpass.private.coffee и overpass.kumi.systems по очереди; запрос — по
+  квадрату вокруг города, он легче), когда после Google Maps
   и гидов мест меньше трёх: заведения темы в радиусе 3 км от города из Настроек по тегу cuisine («italian|pizza»,
   «asian|japanese|sushi|thai…», «seafood|fish»; завтраки — кафе и рестораны с «breakfast|brunch|pancake|coffee_shop»;
   «Лучшие рестораны» — любые рестораны). Тема сверяется по всей кухне места («regional, italian»

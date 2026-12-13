@@ -409,7 +409,8 @@ def test_osm_places_reads_overpass_tags(monkeypatch):
     monkeypatch.setattr(research.requests, "post", lambda url, data, **_k: sent.update(url=url, **data) or Response())
     rows = _REAL_OSM(52.6316, 4.7485, "restaurant", "italian|pizza", 3000)
     assert sent["url"] == "https://overpass-api.de/api/interpreter"
-    assert '["cuisine"~"italian|pizza",i](around:3000,52.6316,4.7485)' in sent["data"]
+    assert '[bbox:52.60457,4.70397,52.65863,4.79303];nwr["amenity"~"^(restaurant)$"]["name"]["cuisine"~"italian|pizza",i];' \
+        in sent["data"]
     assert [(row["name"], row["type"], row["address"]) for row in rows] == [
         ("Il Colosseo", "Italian restaurant", "Schoutenstraat 12"), ("Beppe", "Pizza restaurant", "")]
 
@@ -522,4 +523,4 @@ def test_overpass_busy_uses_the_reserve_server(monkeypatch):
     monkeypatch.setattr(research.requests, "post", lambda url, **_k: servers.append(url) or Response(url))
     rows = _REAL_OSM(52.63, 4.75, "restaurant", "italian|pizza", 3000)
     assert [row["name"] for row in rows] == ["Il Colosseo"]
-    assert servers == list(research._OVERPASS_SERVERS)
+    assert servers == list(research._OVERPASS_SERVERS[:2])  # основной упал — ответил первый запасной
