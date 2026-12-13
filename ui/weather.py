@@ -134,10 +134,11 @@ def city_not_found(raw):
 
 
 def _country_suffix(country="", country_code=""):
+    """«, NL 🇳🇱» — город и страна вместе: код страны заглавными и флаг после (AGENTS.md); кода нет — страна как есть."""
     country = str(country or "").strip()
     code = str(country_code or "").strip().upper()
     flag = flag_from_cc(code) or flag_from_cc(country.upper()) or country_flag(country)
-    suffix = f", {country}" if country else ""
+    suffix = f", {code}" if len(code) == 2 else f", {country}" if country else ""
     return f"{suffix} {flag}".rstrip() if flag else suffix
 
 

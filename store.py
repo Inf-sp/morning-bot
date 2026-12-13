@@ -19,7 +19,10 @@ _profile_lock = threading.Lock()
 
 # --- helpers ---
 def get_settings(chat_id):
-    return _load(config.SETTINGS_FILE).get(str(chat_id)) or dict(config.DEFAULT_CITY)
+    """Город пользователя; код страны — заглавными («NL»), и у старых записей с «nl» от геопозиции."""
+    data = _load(config.SETTINGS_FILE).get(str(chat_id)) or dict(config.DEFAULT_CITY)
+    cc = data.get("cc")
+    return {**data, "cc": cc.upper()} if isinstance(cc, str) and cc != cc.upper() else data
 
 RECENT_CITIES = 3  # последние города — кнопками на экране «📍 Напиши город»
 
@@ -44,7 +47,7 @@ def set_settings(chat_id, lat, lon, city, country="", cc="", *, remember_previou
                 unique.append(place)
         recent = unique[:RECENT_CITIES]
         data[str(chat_id)] = {
-            "lat": lat, "lon": lon, "city": city, "country": country, "cc": cc,
+            "lat": lat, "lon": lon, "city": city, "country": country, "cc": str(cc or "").upper(),
             **({"prev": recent[0], "recent": recent} if recent else {}),
         }
         return data, None

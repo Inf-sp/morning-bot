@@ -298,3 +298,19 @@ def test_event_of_day_skips_a_city_event_already_shown_under_another_name(monkey
     monkeypatch.setattr(leisure_events, "feed", lambda cid, parts=(): [market])
     assert myday._event_of_day("42", _d(2026, 12, 11), shown) is None
     assert myday._event_of_day("42", _d(2026, 12, 11))["name"] == market["name"]  # без строки 🎉 — показываем
+
+
+def test_my_day_shows_one_city_event_the_best_described(monkeypatch):
+    import myday
+    local = {"name": "Kas van Rouwen & Vieren", "url": "https://k", "start": "2026-12-12", "end": "2026-12-27",
+             "time": "", "place": "", "about": "Рождественская программа с развлечениями и ярмаркой"}
+    card = {"kind": "city", "name": "Prachtkerst Schaatsbaan", "url": "https://p", "date": "2026-12-12",
+            "end": "2027-01-03", "place": "Waagplein", "about": "Каток на 400 м² у весов Waag, прокат коньков на месте"}
+    holidays, event = myday._one_city_event(["🎉 Сегодня: Sinterklaas — праздник"], card)
+    assert event is None and len(holidays) == 2  # праздник страны и одно событие города
+    assert holidays[1]["name"] == "Prachtkerst Schaatsbaan"  # описан полнее: суть, цифра, место
+    holidays, event = myday._one_city_event([local], card)
+    assert event is None and [h["name"] for h in holidays] == ["Prachtkerst Schaatsbaan"]
+    concert = {"kind": "concert", "name": "Muse", "date": "2026-12-13", "end": "2026-12-13", "mine": True}
+    holidays, event = myday._one_city_event([local], concert)  # 🎫 концерт твоего артиста остаётся
+    assert event is concert and holidays == [local]
