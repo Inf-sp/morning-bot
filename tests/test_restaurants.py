@@ -1,13 +1,22 @@
 """Кухня → «Лучшие рестораны»: подбор по качеству кухни, статья Telegraph, кэш на город, сообщение со ссылкой."""
 import asyncio
 
+import pytest
+
 import ai
 import config
 import research
 import restaurants
 import store
 import telegraph
+import util
 from ui import menu as menu_ui
+
+
+@pytest.fixture(autouse=True)
+def _no_pauses(monkeypatch):
+    """Паузы источников (util.mark_failed) — только внутри теста."""
+    monkeypatch.setattr(util, "_TTL_CACHE", {})
 
 _MAPS = [
     {"name": "Neder", "rating": 4.8, "reviews": 81, "price": "€€€€", "type": "Dutch restaurant",
@@ -87,6 +96,7 @@ def test_nothing_found_is_honest_and_not_asked_again_today(monkeypatch):
     _kv(monkeypatch)
     calls = []
     monkeypatch.setattr(research, "serpapi_maps", lambda query, **_k: calls.append(query) or [])
+    monkeypatch.setattr(research, "web_search", lambda *_a, **_k: [])  # и гиды ничего не дали
     assert restaurants.ensure("42")["items"] == [] and restaurants.ensure("42")["items"] == []
     assert len(calls) == 1
     sent = []
@@ -129,3 +139,62 @@ def test_kitchen_has_best_restaurants_button():
     assert home.index("food_mine") < home.index("food_rest")
     trip = menu_ui.day_menu({}, cuisine_label="Южноафриканская", trip=True, trip_dish={"name": "Bobotie"})
     assert "food_rest" in [b.callback_data for row in trip.reply_markup.inline_keyboard for b in row]
+
+
+_GUIDE_PAGES = [
+    {"url": "https://guide.michelin.com/nl/en/noord-holland/alkmaar/restaurant/neder", "title": "Neder – MICHELIN Guide",
+     "content": "Neder, Laat 85, Alkmaar. At Neder everything on the plate comes from the Netherlands."},
+    {"url": "https://www.thefork.com/restaurants/alkmaar", "title": "Best restaurants in Alkmaar",
+     "content": "Rue de la Plume — 9.2/10 — creative surprise menu. Neder — 9.4/10 — Dutch fine dining. "
+                "Koffiehuis De Waag — 9.0/10 — coffee."},
+]
+
+
+def _guides(monkeypatch, rows):
+    monkeypatch.setattr(research, "serpapi_maps", lambda *_a, **_k: [])  # нет ключа или лимит кончился
+    searches = []
+    monkeypatch.setattr(research, "web_search", lambda query, **_k: searches.append(query) or list(_GUIDE_PAGES))
+
+    def llm_json(prompt, *_a, schema=None, **_k):
+        if '"restaurants"' in prompt:
+            return {"restaurants": rows}
+        return {"items": [], "pick": ""}
+    monkeypatch.setattr(ai, "llm_json", llm_json)
+    return searches
+
+
+def test_without_serpapi_the_article_comes_from_guides_checked_against_pages(monkeypatch):
+    _kv(monkeypatch)
+    michelin, thefork = (page["url"] for page in _GUIDE_PAGES)
+    searches = _guides(monkeypatch, [
+        {"name": "Rue de la Plume", "type": "Fine dining restaurant", "address": "", "rating": "9.2/10",
+         "url": thefork, "evidence": "Rue de la Plume — 9.2/10 — creative surprise menu"},
+        {"name": "Neder", "type": "Dutch restaurant", "address": "Laat 85", "rating": "", "url": michelin,
+         "evidence": "At Neder everything on the plate comes from the Netherlands"},
+        {"name": "Neder", "type": "", "address": "", "rating": "9.9/10", "url": thefork,  # оценки нет в цитате
+         "evidence": "Neder — 9.4/10 — Dutch fine dining"},
+        {"name": "De Rijk", "type": "Restaurant", "address": "", "rating": "", "url": thefork,  # нет на странице
+         "evidence": "De Rijk is great"},
+        {"name": "Koffiehuis De Waag", "type": "Coffee shop", "address": "", "rating": "9.0/10", "url": thefork,
+         "evidence": "Koffiehuis De Waag — 9.0/10 — coffee"},
+        {"name": "Zuid", "type": "Restaurant", "address": "", "rating": "", "url": thefork,  # цитата выдумана
+         "evidence": "Zuid serves the best steak"},
+    ])
+    monkeypatch.setattr(telegraph, "create_page", lambda *_a, **_k: {"path": "R", "url": "https://telegra.ph/R"})
+    found = restaurants.ensure("42")
+    assert [item["name"] for item in found["items"]] == ["Neder", "Rue de la Plume"]  # Michelin первым
+    neder, plume = found["items"]
+    assert neder["sources"] == ["Michelin Guide", "TheFork"] and neder["address"] == "Laat 85"
+    assert neder["guide_rating"] == ""  # «9.9/10» нет в цитате — оценки нет
+    assert menu_ui.restaurant_meta(neder) == "Laat 85 · Michelin Guide"
+    assert menu_ui.restaurant_meta(plume) == "TheFork 9.2/10"
+    assert menu_ui.restaurants_sources(found["items"]) == "Michelin Guide и TheFork"
+    assert all("{" not in query and "Alkmaar Netherlands" in query for query in searches) and len(searches) == 2
+
+
+def test_both_sources_down_is_not_remembered_as_empty(monkeypatch):
+    data = _kv(monkeypatch)
+    monkeypatch.setattr(research, "serpapi_maps", lambda *_a, **_k: (_ for _ in ()).throw(ConnectionError("down")))
+    monkeypatch.setattr(research, "web_search", lambda *_a, **_k: (_ for _ in ()).throw(ConnectionError("down")))
+    assert restaurants.ensure("42")["items"] == []
+    assert config.RESTAURANTS_KEY not in data  # сбой — не «ничего нет»: позже спросим снова

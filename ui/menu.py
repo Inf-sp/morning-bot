@@ -705,10 +705,12 @@ def _maps_url(item) -> str:
 
 
 def restaurant_meta(item) -> str:
-    """«★ 4.8 · 81 отзыв · €€€€ · Laat 85 · Michelin Guide» — оценка, отзывы, цены, адрес без города и индекса."""
+    """«★ 4.8 · 81 отзыв · €€€€ · Laat 85 · Michelin Guide» — оценка, отзывы, цены, адрес без города и индекса; из
+    гидов — «TheFork 9.2/10 · Veerstraat 22»."""
     reviews = int(item.get("reviews") or 0)
     address = str(item.get("address") or "").split(",")[0].strip()
-    parts = [f"★ {float(item.get('rating') or 0):.1f}" if item.get("rating") else "",
+    parts = [str(item.get("guide_rating") or "").strip(),
+             f"★ {float(item.get('rating') or 0):.1f}" if item.get("rating") else "",
              f"{reviews} {ru_plural(reviews, 'отзыв', 'отзыва', 'отзывов')}" if reviews else "",
              str(item.get("price") or "").strip(), address, "Michelin Guide" if item.get("michelin") else ""]
     return " · ".join(part for part in parts if part)
@@ -746,10 +748,18 @@ def restaurants_nodes(items, pick="") -> list:
             if index:
                 nodes.append({"tag": "hr"})
             nodes += entry(item)
-    sources = "Google Maps и Michelin Guide" if any(item.get("michelin") for item in items) else "Google Maps"
     nodes.append({"tag": "p", "children": [{"tag": "em", "children": [
-        f"По данным {sources}. Оценки и цены на разных платформах могут отличаться."]}]})
+        f"По данным {restaurants_sources(items)}. Оценки и цены на разных платформах могут отличаться."]}]})
     return nodes
+
+
+def restaurants_sources(items) -> str:
+    """«Google Maps и Michelin Guide»; из гидов — сами гиды по порядку: «Michelin Guide, TheFork и Tripadvisor»."""
+    labels = []
+    for item in items:
+        found = item.get("sources") or ["Google Maps", *(["Michelin Guide"] if item.get("michelin") else [])]
+        labels += [label for label in found if label not in labels]
+    return ", ".join(labels[:-1]) + f" и {labels[-1]}" if len(labels) > 1 else (labels or ["Google Maps"])[0]
 
 
 def restaurants_message(city, cc, items, pick, url) -> MessageSpec:
