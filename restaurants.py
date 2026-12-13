@@ -289,9 +289,12 @@ def _extract_guides(city, rows, topic=THEMES[0]) -> list:
         address = " ".join(str(row.get("address") or "").split())
         item = merged.setdefault(key, {"name": name, "type": str(row.get("type") or ""), "address": "",
                                        "rating": 0, "reviews": 0, "price": "", "thumbnail": "", "place_id": "",
-                                       "description": "", "evidence": "", "guide_rating": "", "sources": []})
+                                       "description": "", "evidence": "", "guide_rating": "", "sources": [],
+                                       "reviews_urls": []})
         if label not in item["sources"]:
             item["sources"].append(label)
+            if url.startswith("https://"):  # страница гида — ссылка «Обзор TheFork» в статье
+                item["reviews_urls"].append((label, url))
         if address and not item["address"] and _norm(address) in page:
             item["address"] = address
         if rating and not item["guide_rating"]:
