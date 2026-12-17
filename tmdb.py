@@ -559,6 +559,13 @@ def trailer_url(tmdb_id, kind="movie"):
     return url
 
 
+def cached_trailer_url(tmdb_id, kind="movie") -> str:
+    """Трейлер из кэша `trailer_url` без сети; не искали — ""."""
+    if not tmdb_id or kind not in ("movie", "tv"):
+        return ""
+    return str(util.ttl_get("tmdb_trailer", f"trailer-v3|{kind}|{tmdb_id}", 7 * 24 * 3600) or "")
+
+
 def discover(kind, genre_ids=None, min_rating=None, year_gte=None, year_lte=None, region=None,
              keywords=None, sort_by="popularity.desc", page=1, any_genre=False):
     """Подбор кандидатов по жанру/фильтрам/настроению. any_genre — хотя бы один из жанров (OR), иначе все сразу."""

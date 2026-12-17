@@ -189,7 +189,7 @@ def collect(cid, now=None, live=True) -> dict:
                       and card["date"] <= iso <= card["end"]][:4]
     # Премьеры завтра — из той же ленты, что в Досуге (фильм, сериал, альбом — по одному виду, только кэш);
     # лента пустая — прежние премьеры «Событий».
-    plan["week_premieres"] = safe("premieres", lambda: _tomorrow_premieres(cid, tomorrow))
+    plan["week_premieres"] = safe("premieres", lambda: _with_trailers(_tomorrow_premieres(cid, tomorrow), live))
     plan["premieres"] = [] if plan["week_premieres"] else [
         card for card in cards if card["kind"] == "premiere" and card["date"] == iso][:2]
     # Каждому событию и премьере — короткое описание «чем интересно» (общий кэш описаний, один ИИ-запрос на новые).
@@ -226,6 +226,26 @@ def _tomorrow_premieres(cid, tomorrow) -> list:
         if leisure_hub._release_day(item) == iso and kind not in found:
             found[kind] = item
     return [(kind, found[kind]) for kind in leisure_hub.TODAY_SECTIONS if kind in found]
+
+
+_TMDB_KIND = {"movie": "movie", "series": "tv"}
+
+
+def _with_trailers(premieres, live=True) -> list:
+    """Фильм и сериал — с прямой ссылкой на трейлер (`tmdb.trailer_url`, кэш неделю), а не на поиск YouTube.
+    Уведомление (live) ищет трейлер сразу; кнопка — только из кэша, недостающий ищется фоном к следующему открытию."""
+    import tmdb
+    out = []
+    for kind, item in premieres:
+        tmdb_kind = _TMDB_KIND.get(kind)
+        if tmdb_kind and item.get("id") and not item.get("trailer_url"):
+            url = (tmdb.trailer_url(item["id"], tmdb_kind) if live
+                   else tmdb.cached_trailer_url(item["id"], tmdb_kind))
+            if not url and not live:
+                util.build_off_loop(("plan_trailer", tmdb_kind, item["id"]), tmdb.trailer_url, item["id"], tmdb_kind)
+            item = {**item, "trailer_url": url} if url else item
+        out.append((kind, item))
+    return out
 
 
 _BLOCK_FIELDS = {"bike": ("bike",), "events": ("events", "concerts_soon"),

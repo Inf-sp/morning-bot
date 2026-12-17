@@ -171,3 +171,23 @@ def test_knmi_phenomenon_already_in_the_weather_goes_to_its_tail(monkeypatch):
     assert found["weather"]["line"] == ("туман утром и днём, от +5° до +7° · ветер до 2 м/с · жёлтый код KNMI "
                                         "с 00:00 до 10:00")  # туман — один раз
     assert found["official"] == ["Код оранжевый KNMI — гроза, с 14:00 до 21:00"]  # гроза в погоде не названа
+
+
+def test_tomorrow_premieres_link_to_the_trailer_itself_not_a_search(monkeypatch):
+    import plan
+    import tmdb
+    import util
+    asked, queued = [], []
+    monkeypatch.setattr(tmdb, "trailer_url", lambda tmdb_id, kind: asked.append((tmdb_id, kind)) or
+                        f"https://www.youtube.com/watch?v={kind}{tmdb_id}")
+    monkeypatch.setattr(tmdb, "cached_trailer_url", lambda *_a: "")
+    monkeypatch.setattr(util, "build_off_loop", lambda key, *_a: queued.append(key))
+    premieres = [("movie", {"id": 7, "title": "Ray Gunn"}), ("series", {"id": 9, "name": "Show"}),
+                 ("music", {"artist": "Muse", "title": "X"})]
+    live = plan._with_trailers(premieres, live=True)  # уведомление — трейлер сразу
+    assert [item.get("trailer_url") for _kind, item in live] == [
+        "https://www.youtube.com/watch?v=movie7", "https://www.youtube.com/watch?v=tv9", None]
+    assert asked == [(7, "movie"), (9, "tv")]
+    button = plan._with_trailers(premieres, live=False)  # кнопка сеть не ждёт: кэш, поиск — фоном
+    assert all("trailer_url" not in item for _kind, item in button)
+    assert queued == [("plan_trailer", "movie", 7), ("plan_trailer", "tv", 9)] and len(asked) == 2
