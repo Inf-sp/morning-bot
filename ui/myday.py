@@ -548,19 +548,30 @@ def tomorrow_plan(plan, reply_markup=None) -> MessageSpec:
         pick = leisure_ui.today_week_premiere(kind, item)
         # Без «фильм» / «сериал» и даты; у музыки первым идёт тип релиза («сингл») — он нужен.
         meta = [value for value in pick["meta"][0 if kind == "music" else 1:] if value and not value[:1].isdigit()]
+        # Название — ссылка, как в «Моём дне»: фильм и сериал — трейлер, альбом — YouTube Music.
         extra.append((*_TOMORROW_PREMIERE[kind],
-                      with_about([pick["name"], *meta], leisure_ui._one_sentence(pick.get("about")))))
+                      with_about([pick["name"], *meta], leisure_ui._one_sentence(pick.get("about"))), (),
+                      (pick["name"], pick.get("url") or "")))
     for card in plan.get("premieres") or []:
         emoji, _label, meta = leisure_ui._event_meta(card)
         values = [value for value in meta[:-1] if str(value or "").strip()]  # без даты — она завтра
-        extra.append((emoji, "Премьера", with_about([card["name"], *values], card.get("about"))))
+        extra.append((emoji, "Премьера", with_about([card["name"], *values], card.get("about")), (),
+                      (card["name"], str(card.get("url") or ""))))
     if extra:
         # Каждый пункт — одной строкой через пустую строку: детали и описание — через «·», без переносов.
         for entry in extra:
-            emoji, label, value, below = (*entry, ())[:4]
+            emoji, label, value, below, link = (*entry, (), None)[:5]
             tail = [cap_sentence(str(line).strip().rstrip(".")) for line in below if str(line or "").strip()]
             b.spacer()
-            b.line(f"{emoji} " + " · ".join([_tagged(label, value), *tail]))
+            text = f"{emoji} " + " · ".join([_tagged(label, value), *tail])
+            name, url = link or ("", "")
+            start = f"{emoji} {label} · " if label else f"{emoji} "
+            if name and url.startswith(("https://", "http://")) and text.startswith(start + name):
+                b.text_line(start)  # «🎬 Премьера фильма · » + название ссылкой + остаток строки
+                b.link(name, url)
+                b.line(text[len(start) + len(name):])
+            else:
+                b.line(text)
     elif weather_day.get("line"):  # «день свободен» — только когда погода известна
         b.spacer()
         b.italic("Завтра без особых событий — день можно планировать свободно.")

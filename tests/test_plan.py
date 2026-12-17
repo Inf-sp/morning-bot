@@ -130,6 +130,22 @@ def test_tomorrow_plan_lists_each_item_apart_and_tomorrows_premieres():
     assert msg.text.endswith("\n\n📺 Новый сериал · Blade Runner 2099 · Prime Video")  # без пустого «· Сериал.»
 
 
+def test_tomorrow_plan_premiere_name_links_to_the_trailer():
+    from ui.builder import u16_len
+    msg = myday_ui.tomorrow_plan({
+        "day": date(2026, 12, 18), "city": "Alkmaar", "cc": "NL", "flag": "🇳🇱",
+        "weather": {"icon": "☁️", "line": "облачно, от +8° до +10°"},
+        "week_premieres": [("movie", {"title": "Ray Gunn", "title_ru": "Рэй Ганн", "genres": ["animation"],
+                                      "release_date": "2026-12-18", "trailer_url": "https://youtu.be/rg",
+                                      "note": "Частный детектив расследует загадочное убийство."})],
+        "works": [], "official": [], "holidays": [], "events": [], "premieres": []})
+    assert "🎬 Премьера фильма · Рэй Ганн · анимация · Частный детектив расследует загадочное убийство." in msg.text
+    links = [e for e in msg.entities if e.type == "text_link"]
+    assert [e.url for e in links] == ["https://youtu.be/rg"]
+    start = msg.text.index("Рэй Ганн")
+    assert (links[0].offset, links[0].length) == (u16_len(msg.text[:start]), u16_len("Рэй Ганн"))
+
+
 def test_tomorrow_premieres_come_from_the_leisure_feed(monkeypatch):
     import leisure_hub
     feed = [("movie", {"title": "A", "release_date": "2026-12-01"}), ("movie", {"title": "B", "release_date": "2026-12-01"}),
