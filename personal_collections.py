@@ -261,6 +261,88 @@ JSON: {{"items": [{{"value": "точный поисковый запрос", "la
     return result[:3]
 
 
+async def resolve_artist(text):
+    """Имя артиста как в каталоге: сначала точное совпадение в Deezer («muse» → «Muse»), затем варианты ИИ, сверенные
+    с Deezer («калий Миноуг» → «Kylie Minogue»). Deezer недоступен — первое имя от ИИ; ничего — None."""
+    import asyncio
+
+    import apple_music
+
+    query = " ".join(str(text or "").split())
+    if not query:
+        return None
+    deezer_down = False
+
+    async def catalog_name(name):
+        nonlocal deezer_down
+        try:
+            row = await asyncio.to_thread(apple_music._deezer_artist, name)
+        except Exception:
+            deezer_down = True
+            return None
+        return " ".join(str((row or {}).get("name") or "").split()) or None
+
+    found = await catalog_name(query)
+    if found:
+        return found
+    names = [item["value"] for item in await _analyze_collection_candidates("artists", query)]
+    for name in names:
+        found = await catalog_name(name)
+        if found:
+            return found
+    return names[0] if deezer_down and names else None
+
+
+# Удаление добавленного из чата: «lovedel:a:<id>» — короткий стабильный id записи, работает и после рестарта.
+_CHAT_DELETE = {"a": ("artists", "music_favorite_artists", "Моей музыки"),
+                "m": ("movies", "cinema_favorites", "Моей фильмотеки")}
+_CHAT_DELETE_ID = 12
+
+
+def added_delete_markup(cid, key, titles):
+    """«❌ Удалить» под «❤️ Добавил в библиотеку»: одна запись — одна кнопка, несколько — по кнопке с именем."""
+    collection = _COLLECTIONS.get(key)
+    kind = next((code for code, (name, _ctx, _label) in _CHAT_DELETE.items() if name == key), None)
+    if not titles or collection is None or kind is None:
+        return None
+    records = store.ensure_list_ids(collection[0], cid)
+    rows = []
+    for title in titles:
+        record = next((item for item in reversed(records) if _item_text(item) == title), None)
+        if record:
+            label = "❌ Удалить" if len(titles) == 1 else f"❌ Удалить {title[:40]}"
+            rows.append([InlineKeyboardButton(
+                label, callback_data=f"lovedel:{kind}:{record['id'][:_CHAT_DELETE_ID]}")])
+    return InlineKeyboardMarkup(rows) if rows else None
+
+
+async def delete_added_from_chat(bot, cid, q, data):
+    """Нажата «Удалить» под подтверждением из чата: запись удаляется сразу (как «Удалить» в списке). Последняя
+    кнопка — сообщение становится «✅ «X» удалён из «Моей музыки»», иначе убирается только её кнопка."""
+    import cleanup
+
+    _prefix, kind, short_id = (str(data).split(":") + ["", ""])[:3]
+    key, ctx, folder = _CHAT_DELETE.get(kind, _CHAT_DELETE["a"])
+    records = store.ensure_list_ids(_COLLECTIONS[key][0], cid)
+    record = next((item for item in records if short_id and str(item.get("id", "")).startswith(short_id)), None)
+    if record:
+        cleanup._view_delete(ctx, cid, {record["id"]})
+    done = f"✅ «{_item_text(record)}» удалён из «{folder}»" if record else "Уже нет в библиотеке"
+    markup = getattr(getattr(q, "message", None), "reply_markup", None)
+    rows = [[button for button in row if getattr(button, "callback_data", None) != data]
+            for row in (getattr(markup, "inline_keyboard", None) or [])]
+    rows = [row for row in rows if row]
+    try:
+        if q is not None and not rows and record:
+            await q.edit_message_text(done, reply_markup=None)
+            return
+        if q is not None:
+            await q.edit_message_reply_markup(reply_markup=InlineKeyboardMarkup(rows) if rows else None)
+    except Exception:
+        _log.debug("chat delete: message not edited cid=%s", cid, exc_info=True)
+    await ack.notice(bot, cid, done)
+
+
 _MOVIE_KIND_WORDS = {
     "сериал": "сериал", "сериала": "сериал", "series": "сериал", "show": "сериал", "tv": "сериал",
     "фильм": "фильм", "фильма": "фильм", "film": "фильм", "movie": "фильм",
@@ -469,6 +551,9 @@ async def _open_legacy_collection(bot, cid, key):
 
 async def handle_collection_callback(bot, cid, q, data):
     """Обрабатывает личные коллекции, экспорт и безопасные старые callbacks."""
+    if data.startswith("lovedel:"):
+        await delete_added_from_chat(bot, cid, q, data)
+        return
     if data.startswith("collection_pick:"):
         _prefix, token, index = data.split(":", 2)
         await confirm_collection_choice(bot, cid, q, token, int(index))
