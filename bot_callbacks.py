@@ -582,7 +582,7 @@ def _tomorrow_kb(back="m_myday"):
 
 ROUTES = (
     R("ob_*", lambda c: onboard.handle_callback(c.bot, c.cid, c.q, c.data), sub="onboard"),
-    R("collection_pick:*", lambda c: personal_collections.handle_collection_callback(
+    R(("collection_pick:*", "lovedel:*"), lambda c: personal_collections.handle_collection_callback(
         c.bot, c.cid, c.q, c.data), sub="personal_collections"),
     # Раздела игр и «Новинки» больше нет: их старые кнопки из истории чата открывают хаб «Досуг».
     R(("game_add_ok:*", "game_add_next:*", "game_premiere_page:*", "game_prefs", "game_love",

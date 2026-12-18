@@ -290,6 +290,15 @@ async def try_add_love_from_chat(bot, cid, text):
                 missing.append(title)
                 continue
             title = canonical_movie_label(raw, metadata)
+        else:
+            # Имя из каталога, а не текст запроса: «калий Миноуг» (голос, опечатка) → «Kylie Minogue».
+            try:
+                title = await asyncio.wait_for(personal_collections.resolve_artist(title), timeout=12.0)
+            except asyncio.TimeoutError:
+                title = None
+            if not title:
+                missing.append(plain_label(raw))
+                continue
         if comparable(title) in existing:
             already.append(title)
             continue
@@ -302,9 +311,14 @@ async def try_add_love_from_chat(bot, cid, text):
         lines.append(f"❤️ Добавил в библиотеку · {folder_label}: {quoted(added)}.")
     if already:
         lines.append(f"Уже в библиотеке: {quoted(already)}.")
-    if missing:
+    if missing and store_key == "movies":
         lines.append(f"Не нашёл {quoted(missing)} среди фильмов и сериалов. Уточни название — можно оригинальное.")
-    await bot.send_message(chat_id=cid, text="\n".join(lines))
+    elif missing:
+        lines.append(f"Не нашёл {quoted(missing)} среди артистов. Уточни имя — можно латиницей.")
+    # Под подтверждением — «Удалить»; у одного фильма она на его карточке ниже.
+    markup = None if store_key == "movies" and len(added) == 1 \
+        else personal_collections.added_delete_markup(cid, store_key, added)
+    await bot.send_message(chat_id=cid, text="\n".join(lines), reply_markup=markup)
     shown = added + already
     if store_key == "movies" and len(shown) == 1:
         # Один фильм — сразу его карточка в «Моей фильмотеке»: «Удалить», «Настроить досуг», «Главная».
