@@ -157,6 +157,15 @@ def collect_context(data, cid) -> WarnContext:
     gust_ms = _first("windgusts_10m_max")
     rain_prob = _first("precipitation_probability_max") or 0
     rain_mm = _first("precipitation_sum")
+    # Дождь — в окне 08–20, как в «Полном прогнозе»: суточный максимум ловит ночной дождь, и утром приходило
+    # «дождь 100% · в течение дня» при сухом дне. Часов на всё окно нет — суточный агрегат провайдера.
+    window = weather.DAYTIME_END_H - weather.DAYTIME_START_H
+    probs = weather._daytime_values(data, day_str, "precipitation_probability") if day_str else []
+    if len(probs) >= window:
+        rain_prob = max(probs)
+    amounts = weather._daytime_values(data, day_str, "precipitation") if day_str else []
+    if len(amounts) >= window:
+        rain_mm = sum(amounts)
     weathercode = _first("weathercode")
     uv = _first("uv_index_max")
     humidity = _daytime_max_hourly(data, day_str, "relativehumidity_2m")
