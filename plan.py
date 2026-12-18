@@ -215,6 +215,9 @@ def collect(cid, now=None, live=True) -> dict:
     favorite = {str(item.get("title") or "").casefold() for item in plan["releases"]}
     plan["week_premieres"] = [(kind, item) for kind, item in plan.get("week_premieres") or []
                               if not (kind == "music" and str(item.get("title") or "").casefold() in favorite)]
+    if plan["week_premieres"]:  # показанное в плане статья «Премьеры» следующих недель не повторит
+        import leisure_hub
+        leisure_hub.mark_premieres_shown(cid, plan["week_premieres"], now.date())
     return _only_chosen(cid, plan)
 
 

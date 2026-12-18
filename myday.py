@@ -862,6 +862,9 @@ def _build_day_text(cid):
     quote = _daily_literary_quote(cid) if on("quote") else {}
     # В отпуске премьеры дня (новый альбом, кино) нет — сводка о поездке.
     premiere = _premiere_of_day(cid) if on("premiere") and not trip else None
+    if premiere:  # показанное в «Моём дне» статья «Премьеры» следующих недель не повторит
+        import leisure_hub
+        leisure_hub.mark_premieres_shown(cid, [(premiere.get("kind"), premiere)], now.date())
     # Из соседних разделов — по строке: ближайшее событие недели и статья (Досуг); образа и блюда в сводке нет.
     holidays = _holidays(s, cid) if on("holidays") else []
     event = _event_of_day(cid, now.date(), holidays) if on("leisure") else None

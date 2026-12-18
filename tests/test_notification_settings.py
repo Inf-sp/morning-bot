@@ -302,3 +302,19 @@ def test_myday_settings_has_location_and_preferences_inside(monkeypatch):
     labels = [b.text for row in sent[-1]["reply_markup"].inline_keyboard for b in row]
     assert "✅ Премьера или новая музыка" in labels
     assert sent[-1]["text"].startswith("☀️ Предпочтения дня\n\n")
+
+
+def test_myday_marks_its_premiere_as_shown(monkeypatch):
+    import leisure_hub
+    import myday
+
+    monkeypatch.setattr(settings, "myday_block_on", lambda _cid, key: key == "premiere")
+    monkeypatch.setattr(myday.store, "get_settings", lambda _cid: {"city": "Alkmaar", "lat": 1, "lon": 2})
+    monkeypatch.setattr(myday.store, "learning_is_enabled", lambda _cid: False)
+    monkeypatch.setattr(myday, "_rail_works", lambda _cid: [])
+    premiere = {"kind": "movie", "id": 7, "title": "Ray Gunn", "name": "Рэй Ганн"}
+    monkeypatch.setattr(myday, "_premiere_of_day", lambda _cid: premiere)
+    marked = []
+    monkeypatch.setattr(leisure_hub, "mark_premieres_shown", lambda cid, entries, day: marked.append((cid, entries)))
+    myday._build_day_text("42")
+    assert marked == [("42", [("movie", premiere)])]

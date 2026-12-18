@@ -191,3 +191,20 @@ def test_tomorrow_premieres_link_to_the_trailer_itself_not_a_search(monkeypatch)
     button = plan._with_trailers(premieres, live=False)  # кнопка сеть не ждёт: кэш, поиск — фоном
     assert all("trailer_url" not in item for _kind, item in button)
     assert queued == [("plan_trailer", "movie", 7), ("plan_trailer", "tv", 9)] and len(asked) == 2
+
+
+def test_tomorrow_plan_marks_its_premieres_as_shown(monkeypatch):
+    from datetime import datetime
+    import config
+    import leisure_events
+    import leisure_hub
+    monkeypatch.setattr(plan.store, "get_settings", lambda _cid: {"city": "Alkmaar", "cc": "NL"})
+    monkeypatch.setattr(plan, "_weather_periods", lambda *_a: [])
+    monkeypatch.setattr(leisure_events, "feed", lambda _cid, parts=None: [])
+    week = [("movie", {"id": 7, "title": "Ray Gunn"})]
+    monkeypatch.setattr(plan, "_tomorrow_premieres", lambda *_a: week)
+    monkeypatch.setattr(plan, "_with_trailers", lambda premieres, _live: premieres)
+    marked = []
+    monkeypatch.setattr(leisure_hub, "mark_premieres_shown", lambda cid, entries, day: marked.append((cid, entries, day)))
+    plan.collect("42", now=datetime(2026, 12, 17, 20, tzinfo=config.TZ))
+    assert marked == [("42", week, date(2026, 12, 17))]  # статья следующих недель их не повторит

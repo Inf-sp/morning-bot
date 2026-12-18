@@ -1336,3 +1336,13 @@ def test_hub_music_premiere_names_the_artist():
                                                     "date": "2026-12-11"})
     text = leisure_ui.leisure_today_screen({"sections": {"music": [pick]}}).text
     assert "• VLNY — «Полночь» (сингл · 11 декабря)" in text
+
+
+def test_hub_screen_marks_its_premieres_as_shown(monkeypatch):
+    from datetime import date as _date
+    item = {"id": 3, "title": "Film"}
+    monkeypatch.setattr(leisure_hub, "hub_premieres", lambda _cid, _today: {"movie": [item], "music": []})
+    marked = []
+    monkeypatch.setattr(leisure_hub, "mark_premieres_shown", lambda cid, entries, day: marked.append((cid, entries, day)))
+    leisure_hub._mark_hub_shown("42", _date(2026, 12, 17))
+    assert marked == [("42", [("movie", item)], _date(2026, 12, 17))]
