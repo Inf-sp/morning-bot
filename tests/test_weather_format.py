@@ -494,7 +494,8 @@ def test_tomorrow_warning_uses_tomorrow_and_only_important_hazards(monkeypatch):
                                "• Порывы ветра до 22 м/с.\n• Ожидается дождь с вероятностью 90%.")
     assert "Когда: 12:00–18:00" in msg.text
     calm = {**data, "daily": {**data["daily"], "windgusts_10m_max": [9, 9], "precipitation_probability_max": [10, 10],
-                              "weathercode": [3, 3], "uv_index_max": [1, 8]}}
+                              "weathercode": [3, 3], "uv_index_max": [1, 8]},
+            "hourly": {**data["hourly"], "precipitation_probability": [0] * 48}}
     assert weather_warn.build_warning(calm, "42", tomorrow=True) is None  # UV завтра — не повод писать накануне
 
 
@@ -696,3 +697,19 @@ def test_city_confirmation_is_one_house_style_line():
     assert weather_ui.city_changed("Alkmaar", "NL", "nl").text == "✅ Город изменён на Alkmaar, NL 🇳🇱"
     assert not hasattr(weather_ui, "location_changed")  # геолокация — тем же подтверждением
     assert weather_ui.city_not_found("Alkmar").text == "Не нашёл город «Alkmar». Проверь написание и напиши название ещё раз."
+
+
+def test_night_rain_does_not_warn_about_a_dry_day(monkeypatch):
+    monkeypatch.setattr(weather_warn.store, "get_settings", lambda _cid: {"city": "Alkmaar", "cc": "NL"})
+    monkeypatch.setattr(weather_warn, "_air_events", lambda _place: [])
+    hours = [f"2026-12-17T{hour:02d}:00" for hour in range(24)]
+    night = [100] * 7 + [0] * 13 + [90] * 4  # дождь до 07:00 и после 20:00, днём сухо
+    data = {"daily": {"time": ["2026-12-17"], "temperature_2m_max": [9], "temperature_2m_min": [7],
+                      "windspeed_10m_max": [4], "windgusts_10m_max": [9], "precipitation_probability_max": [100],
+                      "precipitation_sum": [6], "weathercode": [61], "uv_index_max": [1]},
+            "hourly": {"time": hours, "precipitation_probability": night,
+                       "precipitation": [1.0] * 7 + [0.0] * 13 + [0.5] * 4}}
+    assert weather_warn.build_warning(data, "42") is None  # «Полный прогноз»: утром и днём без дождя
+    rainy = {**data, "hourly": {**data["hourly"], "precipitation_probability": [0] * 12 + [95] * 6 + [0] * 6}}
+    msg = weather_warn.build_warning(rainy, "42")
+    assert "Сегодня ожидается дождь с вероятностью 95%" in msg.text and "12:00–18:00" in msg.text
