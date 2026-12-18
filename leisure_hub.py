@@ -106,6 +106,48 @@ def _album_key(item) -> str:
     return f"{item.get('artist', '')}|{item.get('title', '')}".casefold()
 
 
+_SHOWN_KEY = "premieres_shown"  # профиль: {ключ премьеры: дата первого показа} — статья недели не повторяет прошлые
+_SHOWN_DAYS = 60
+
+
+def shown_key(kind, item) -> str:
+    """Ключ показа премьеры: фильм и сериал — вид и id TMDb (без сезона: у сериала из пула его бывает нет), без id —
+    название; альбом — «артист|альбом»."""
+    item = item or {}
+    if kind == "music":
+        return f"music|{_album_key(item)}"
+    name = item.get("id") or item.get("title") or item.get("name") or ""
+    return f"{kind}|{name}".casefold() if name else ""
+
+
+def mark_premieres_shown(cid, entries, day=None) -> None:
+    """Запоминает показ премьер [(вид, пункт)] — «Досуг на сегодня», «Мой день», «План на завтра», статья. Пишет
+    профиль, только если есть новые ключи; старше _SHOWN_DAYS — забывается. Сбой не ломает экран."""
+    try:
+        iso = (day or _today_and_cc(cid)[0]).isoformat()
+        keys = {key for kind, item in entries or () if (key := shown_key(kind, item))}
+        known = ((store.get_profile(cid) or {}).get(_SHOWN_KEY) or {})
+        if not keys or keys <= set(known):
+            return
+        horizon = (date.fromisoformat(iso) - timedelta(days=_SHOWN_DAYS)).isoformat()
+
+        def change(profile):
+            shown = {key: when for key, when in dict(profile.get(_SHOWN_KEY) or {}).items() if str(when) >= horizon}
+            for key in keys:
+                shown.setdefault(key, iso)
+            profile[_SHOWN_KEY] = shown
+        store.mutate_profile(cid, change)
+    except Exception:
+        _log.debug("premieres shown not saved cid=%s", cid, exc_info=True)
+
+
+def shown_before_week(cid, day=None) -> set:
+    """Премьеры, показанные до понедельника недели day: статья этой недели их не берёт."""
+    monday = _week_start(day or _today_and_cc(cid)[0]).isoformat()
+    shown = (store.get_profile(cid) or {}).get(_SHOWN_KEY) or {}
+    return {key for key, when in shown.items() if str(when) < monday}
+
+
 _NOTES_VERSION = 2  # описания по фактам (premiere_facts); прежние жанровые клише пересобираются
 
 
@@ -900,6 +942,14 @@ def _edits(message):
     return telegram_runtime.message_edits(message.chat_id, message.message_id)
 
 
+def _mark_hub_shown(cid, today) -> None:
+    try:
+        mark_premieres_shown(cid, [(kind, item) for kind, items in hub_premieres(cid, today).items() for item in items],
+                             today)
+    except Exception:
+        _log.debug("hub premieres shown not marked cid=%s", cid, exc_info=True)
+
+
 async def _hub_screen(cid):
     """Хаб из готовых кэшей: (экран, недостающие виды премьер)."""
     data = await asyncio.to_thread(today_data, cid)
@@ -911,6 +961,7 @@ async def _hub_screen(cid):
     today = _today_and_cc(cid)[0]
     _refresh_favorite_releases(cid)  # релизы любимых артистов сегодня не проверялись — фоном, к следующему открытию
     options = await asyncio.to_thread(today_options, cid, today)
+    await asyncio.to_thread(_mark_hub_shown, cid, today)  # показанное — статья следующих недель не повторит
     missing = [kind for kind in TODAY_SECTIONS if not (options.get("sections") or {}).get(kind)]
     picks = today_lineup(data, options, today)  # факт дня и премьеры; статьи, фильм и музыка — кнопками
     if any(not pick.get("about") for items in picks["sections"].values() for pick in items):

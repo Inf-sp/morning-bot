@@ -28,10 +28,18 @@ def _week(cid):
 
 
 def article_sections(cid) -> list:
-    """[(вид, пункты)] — до PER_KIND премьер каждого вида из ленты (только кэши, фильтры пользователя уже в ней)."""
+    """[(вид, пункты)] — до PER_KIND премьер каждого вида из ленты (только кэши, фильтры пользователя уже в ней).
+    Показанное до понедельника этой недели — в прошлых статьях, «Досуге на сегодня», «Моём дне», «Плане на завтра» —
+    не берётся (`leisure_hub.shown_before_week`): на его место встают следующие премьеры недели."""
     feed = leisure_hub.premieres_feed(cid)
-    return [(kind, [item for entry_kind, item in feed if entry_kind == kind][:PER_KIND])
+    seen = leisure_hub.shown_before_week(cid, _today(cid))
+    return [(kind, [item for entry_kind, item in feed
+                    if entry_kind == kind and leisure_hub.shown_key(kind, item) not in seen][:PER_KIND])
             for kind in leisure_ui.WEEK_PAGES]
+
+
+def _today(cid):
+    return leisure_hub._today_and_cc(cid)[0]
 
 
 def _hash(title, nodes) -> str:
@@ -108,6 +116,7 @@ def ensure_article(cid, sections=None):
         ready = {"week": _week(cid).isoformat(), "hash": digest, "path": page["path"], "url": page["url"],
                  "posters": posters}
         _save(cid, ready)
+        leisure_hub.mark_premieres_shown(cid, [(kind, item) for kind, items in sections for item in items], _today(cid))
     return {"url": ready["url"], "title": title, "sections": sections}
 
 

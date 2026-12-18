@@ -229,3 +229,51 @@ def test_hub_premieres_button_opens_ready_article_at_once(monkeypatch):
     assert _REAL_HUB_URL("42") == url and builds == [("lz_article", "42")]  # лента изменилась: ссылка та же, правка фоном
     monkeypatch.setattr(leisure_hub, "_today_and_cc", lambda _cid: (date(2026, 12, 15), "NL"))
     assert _REAL_HUB_URL("42") == ""  # новая неделя — прошлую статью не открываем
+
+
+def _profiles(monkeypatch):
+    import store
+    profiles = {}
+    monkeypatch.setattr(store, "get_profile", lambda cid: dict(profiles.get(str(cid), {})))
+
+    def mutate(cid, change):
+        profile = dict(profiles.get(str(cid), {}))
+        change(profile)
+        profiles[str(cid)] = profile
+    monkeypatch.setattr(store, "mutate_profile", mutate)
+    return profiles
+
+
+def test_article_skips_premieres_shown_before_this_week(monkeypatch):
+    _setup(monkeypatch, _feed())  # неделя 7–13 декабря, сегодня 10-е
+    profiles = _profiles(monkeypatch)
+    profiles["42"] = {"premieres_shown": {"movie|film 0": "2026-12-01",  # прошлая неделя — не повторяем
+                                          "movie|1": "2026-12-07",  # эта неделя — остаётся
+                                          "music|alvvays|blue rev": "2026-12-03"}}
+    sections = dict(leisure_article.article_sections("42"))
+    assert [item["id"] for item in sections["movie"]] == [1, 2, 3, 4, 5]  # на место «Фильма 0» — следующий
+    assert sections["music"] == [] and [item["id"] for item in sections["series"]] == [7]
+
+
+def test_shown_premieres_are_remembered_once_and_forgotten_after_60_days(monkeypatch):
+    profiles = _profiles(monkeypatch)
+    profiles["42"] = {"premieres_shown": {"movie|old": "2026-09-01"}}
+    writes = []
+    import store
+    real = store.mutate_profile
+    monkeypatch.setattr(store, "mutate_profile", lambda cid, change: writes.append(cid) or real(cid, change))
+    leisure_hub.mark_premieres_shown("42", [("movie", {"id": 5}), ("series", {"id": 7, "season_number": 2})],
+                                     date(2026, 12, 10))
+    assert profiles["42"]["premieres_shown"] == {"movie|5": "2026-12-10", "series|7": "2026-12-10"}
+    leisure_hub.mark_premieres_shown("42", [("movie", {"id": 5})], date(2026, 12, 15))  # уже было — без записи
+    assert len(writes) == 1 and profiles["42"]["premieres_shown"]["movie|5"] == "2026-12-10"
+    assert leisure_hub.shown_before_week("42", date(2026, 12, 15)) == {"movie|5", "series|7"}
+
+
+def test_built_article_marks_its_premieres_as_shown(monkeypatch):
+    _setup(monkeypatch, _feed(movies=2))
+    profiles = _profiles(monkeypatch)
+    leisure_article.ensure_article("42")
+    assert profiles["42"]["premieres_shown"] == {
+        "movie|film 0": "2026-12-10", "movie|1": "2026-12-10", "series|7": "2026-12-10",
+        "music|alvvays|blue rev": "2026-12-10"}
