@@ -123,7 +123,9 @@ def test_same_feed_reuses_page_changed_feed_edits_new_week_creates(monkeypatch):
     assert api.calls[-1][1]["access_token"] == "t"
 
     monkeypatch.setattr(leisure_hub, "_today_and_cc", lambda _cid: (date(2026, 12, 15), "NL"))
-    asyncio.run(leisure_article.send_article(bot, "42"))  # новая неделя — новая страница
+    # Новая неделя — новая страница; прошлонедельные премьеры уже показаны, в статье — новые.
+    monkeypatch.setattr(leisure_hub, "premieres_feed", lambda _cid: [("movie", _movie(n)) for n in range(20, 23)])
+    asyncio.run(leisure_article.send_article(bot, "42"))
     assert api.methods()[-1] == "createPage" and api.methods().count("createAccount") == 1
 
 
@@ -236,10 +238,9 @@ def _profiles(monkeypatch):
     profiles = {}
     monkeypatch.setattr(store, "get_profile", lambda cid: dict(profiles.get(str(cid), {})))
 
-    def mutate(cid, change):
-        profile = dict(profiles.get(str(cid), {}))
-        change(profile)
-        profiles[str(cid)] = profile
+    def mutate(cid, change):  # тот же контракт, что у store.mutate_profile: change → (профиль, результат)
+        profiles[str(cid)], result = change(dict(profiles.get(str(cid), {})))
+        return result
     monkeypatch.setattr(store, "mutate_profile", mutate)
     return profiles
 
@@ -277,3 +278,14 @@ def test_built_article_marks_its_premieres_as_shown(monkeypatch):
     assert profiles["42"]["premieres_shown"] == {
         "movie|film 0": "2026-12-10", "movie|1": "2026-12-10", "series|7": "2026-12-10",
         "music|alvvays|blue rev": "2026-12-10"}
+
+
+def test_shown_premieres_are_saved_by_the_real_store(monkeypatch):
+    import store
+    from datetime import date
+    cid = "shown-real-store"
+    store.set_profile(cid, {"name": "Dmitry"})
+    leisure_hub.mark_premieres_shown(cid, [("movie", {"id": 5, "title": "Film"})], date(2026, 12, 1))
+    profile = store.get_profile(cid)
+    assert profile["premieres_shown"] == {"movie|5": "2026-12-01"} and profile["name"] == "Dmitry"
+    assert leisure_hub.shown_before_week(cid, date(2026, 12, 9)) == {"movie|5"}

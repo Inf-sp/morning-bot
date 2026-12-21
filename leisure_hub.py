@@ -135,7 +135,7 @@ def mark_premieres_shown(cid, entries, day=None) -> None:
             shown = {key: when for key, when in dict(profile.get(_SHOWN_KEY) or {}).items() if str(when) >= horizon}
             for key in keys:
                 shown.setdefault(key, iso)
-            profile[_SHOWN_KEY] = shown
+            return {**profile, _SHOWN_KEY: shown}, None  # контракт store.mutate_profile: (профиль, результат)
         store.mutate_profile(cid, change)
     except Exception:
         _log.debug("premieres shown not saved cid=%s", cid, exc_info=True)
