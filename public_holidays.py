@@ -88,7 +88,10 @@ def _year_holidays(year, cc):
     if cached is not None:
         return cached
     saved = list((store._load(config.PUBLIC_HOLIDAYS_KEY) or {}).get(key) or [])
-    if util.failed_recently("nager_holidays", key):
+    if saved or util.failed_recently("nager_holidays", key):
+        # Список праздников на год не меняется: сохранённый — сразу, без сети (иначе после каждого рестарта
+        # первый экран ждал Nager.Date).
+        util.ttl_set("nager_holidays", key, saved)
         return saved
     try:
         response = requests.get(_URL.format(year=year, cc=cc), timeout=_TIMEOUT_SECONDS)

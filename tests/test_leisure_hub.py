@@ -199,6 +199,7 @@ def test_music_week_is_fixed_from_friday_to_thursday(monkeypatch):
     today["day"] = date(2026, 10, 18)  # воскресенье
     monkeypatch.setattr(leisure_hub.leisure_movies, "_movie_premieres_cache_get", lambda *_a, **_k: [])
     monkeypatch.setattr(leisure_hub, "_cached_series", lambda *_a, **_k: [])
+    leisure_hub.weekly_music(cid, "NL", today["day"])  # прогрев собрал выпуск — экран берёт сохранённое
     rows = leisure_hub.week_data(cid, "music")
     assert [day for day, _item in rows] == ["Пт"] * 9
     assert [item["title"] for _day, item in rows] == [f"Альбом {i}" for i in range(9)]

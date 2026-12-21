@@ -28,8 +28,10 @@ def test_screens_get_saved_music_week_and_rebuild_in_background(monkeypatch):
     assert leisure_hub.weekly_music(cid, "NL", day, fetch=False)[0]["title"] == "Старый"
     assert fetched == [] and queued == [(cid, "NL", day, True)]  # сеть — только фоном
     leisure_hub.store.set_profile(cid, {})
-    leisure_hub.weekly_music(cid, "NL", day, fetch=False)
-    assert fetched == [1]  # выпуска нет совсем — собираем сразу
+    assert leisure_hub.weekly_music(cid, "NL", day, fetch=False) == []
+    assert fetched == [] and len(queued) == 2  # выпуска нет совсем — тоже фоном: экран не ждёт Deezer и Apple
+    leisure_hub.weekly_music(cid, "NL", day, fetch=True)
+    assert fetched == [1]  # прогрев и фон — из сети сразу
 
 
 def test_gemini_posts_run_in_parallel_within_rate_limit(monkeypatch):

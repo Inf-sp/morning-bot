@@ -22,6 +22,16 @@ def test_holidays_use_saved_list_when_nager_is_down(monkeypatch):
     assert public_holidays._year_holidays(2026, "NL") == [{"date": "2026-04-27"}]
 
 
+def test_saved_holidays_are_used_without_asking_nager_again(monkeypatch):
+    import public_holidays
+    monkeypatch.setattr(public_holidays.util, "ttl_get", lambda *_a: None)  # рестарт: кэш в памяти пуст
+    asked = []
+    monkeypatch.setattr(public_holidays.requests, "get", lambda *_a, **_k: asked.append(1))
+    monkeypatch.setattr(public_holidays.store, "_load", lambda _key: {"NL|2026": [{"date": "2026-04-27"}]})
+    assert public_holidays._year_holidays(2026, "NL") == [{"date": "2026-04-27"}]
+    assert asked == []  # список на год не меняется — без сети
+
+
 def test_currency_rate_falls_back_to_open_er_api(monkeypatch):
     import vacation
 

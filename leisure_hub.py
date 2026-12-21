@@ -361,8 +361,8 @@ def weekly_music(cid, cc, day, fetch=True) -> list[dict]:
 
     Другие стили или страна — выпуск собирается заново сразу; чарт недоступен — остаётся прошлый.
     Сохраняется только выпуск текущей недели (прогрев «на завтра» в четверг не затирает сегодняшний).
-    fetch=False (экраны) — без сети: устаревший выпуск отдаётся сразу, новый собирается фоном; сеть сразу — только
-    когда сохранённого выпуска нет совсем.
+    fetch=False (экраны) — без сети: устаревший выпуск отдаётся сразу, новый собирается фоном; выпуска нет совсем —
+    тоже фоном (экран не ждёт Deezer и Apple по всем стилям), пока — только релизы любимых.
     """
     friday = _week_start(day, _FRIDAY)
     key = {"week": friday.isoformat(), "cc": cc, "styles": sorted(leisure_music._music_styles(cid) or []),
@@ -371,7 +371,7 @@ def weekly_music(cid, cc, day, fetch=True) -> list[dict]:
     kept = [item for item in saved.get("items") or [] if apple_music.is_fresh_album(item)]
     if kept and len(kept) == len(saved["items"]) and all(saved.get(name) == value for name, value in key.items()):
         return kept  # выпуск с отсеянным альбомом (детский, переиздание…) собирается заново
-    if not fetch and saved.get("items"):
+    if not fetch:
         util.build_off_loop(("hub_music", str(cid), friday.isoformat()), weekly_music, cid, cc, day, True)
         return _with_favorites(cid, kept, day)
     items = new_music(cid, cc, day)[:_FEED_PER_KIND]
