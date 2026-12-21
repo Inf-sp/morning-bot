@@ -908,5 +908,5 @@ async def send_logs(bot, cid, q=None):
     buttons.append(nav_row("adm_home"))
     kb = InlineKeyboardMarkup(buttons)
     now = int(time.time())
-    msg = ui.logs(visible_rows, len(visible_rows), _updated_at(now), now)
+    msg = ui.logs(visible_rows, _updated_at(now), now)
     await _show(bot, cid, msg, kb, q)

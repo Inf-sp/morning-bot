@@ -55,7 +55,7 @@ def _table_blocks(message):
 
 def test_logs_use_phone_friendly_table():
     logs = admin_ui.logs(
-        ["08:00 · Система · Groq · лимит исчерпан"], 1, "12:30",
+        ["08:00 · Система · Groq · лимит исчерпан"], "12:30",
     )
     log_table = _table_blocks(logs)[0]
     assert [cell["text"] for cell in log_table["cells"][0]] == ["Дата и время", "Инцидент"]
@@ -66,7 +66,7 @@ def test_logs_use_phone_friendly_table():
 
 def test_rich_delivery_uses_rich_payload_and_falls_back_on_api_validation_error(monkeypatch):
     monkeypatch.setattr(rich_delivery.config, "TELEGRAM_RICH_MESSAGES", True)
-    message = admin_ui.logs(["08:00 · Система · Groq · лимит исчерпан"], 1, "12:30")
+    message = admin_ui.logs(["08:00 · Система · Groq · лимит исчерпан"], "12:30")
 
     rich_bot = _RichBot()
     asyncio.run(rich_delivery.send(rich_bot, "42", message, reply_markup="buttons"))
@@ -86,7 +86,7 @@ def test_rich_delivery_uses_rich_payload_and_falls_back_on_api_validation_error(
 
 def test_rich_edit_not_modified_is_a_noop_not_a_new_message(monkeypatch):
     monkeypatch.setattr(rich_delivery.config, "TELEGRAM_RICH_MESSAGES", True)
-    message = admin_ui.logs(["08:00 · Система · Groq · лимит исчерпан"], 1, "12:30")
+    message = admin_ui.logs(["08:00 · Система · Groq · лимит исчерпан"], "12:30")
 
     class EditBot(_RichBot):
         async def edit_rich_message(self, **kwargs):

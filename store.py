@@ -380,8 +380,7 @@ def mutate_wardrobe(cid, mutator_fn):
 
     w, before_ids = mutate_kv(key, change)
     after_ids = _all_item_ids(w)
-    _invalidate_dependents(cid, removed_ids=before_ids - after_ids,
-                           added_ids=after_ids - before_ids)
+    _invalidate_dependents(cid, removed_ids=before_ids - after_ids)
     return w
 
 
@@ -441,7 +440,7 @@ def get_valid_wardrobe_daylook(cid):
     return cached
 
 
-def _invalidate_dependents(cid, removed_ids, added_ids):
+def _invalidate_dependents(cid, removed_ids):
     """Единая точка синхронизации кэшей при любой мутации гардероба. Согласно
     текущему скоупу зависимых кэшей — только wardrobe_daylook требует активной
     инвалидации (recent_looks/last_look — текстовые снапшоты на момент показа,

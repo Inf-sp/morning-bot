@@ -250,7 +250,7 @@ def _logs_rich_message(rows, updated_at, updated_unix=None):
     return rich.message(blocks)
 
 
-def logs(rows, errors_24h, updated_at, updated_unix=None):
+def logs(rows, updated_at, updated_unix=None):
     b = MessageBuilder()
     b.bold("⚠️ Ошибки")
     b.newline()

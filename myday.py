@@ -911,7 +911,7 @@ def _build_day_text(cid):
         _log.warning("[verify] weather: %s", w)
     return text, msg.entities
 
-async def send_plany(bot, cid, force=False, show_loading=True, status=None, reply_markup=None):
+async def send_plany(bot, cid, force=False, status=None, reply_markup=None):
     """Собирает и отправляет сводку «Мой день». При inline-действии статус
     остаётся кнопкой под исходным экраном, а готовая сводка приходит отдельно.
     reply_markup — свои кнопки (утренняя рассылка в отпуске: «Настроить уведомления | Главная»)."""

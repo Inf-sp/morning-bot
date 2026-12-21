@@ -849,9 +849,8 @@ def _save_artist_check_results(cid, artists, cc, events):
     store.mutate_kv(config.CONCERT_ARTIST_CHECKS_KEY, mutate)
 
 
-async def _fetch_concerts(artists, cc, cname, *, explicit_artist_search=False,
-                          cid=None, force_artists=()):
-    """Ticketmaster для обычной афиши; web-search только для явного поиска артиста."""
+async def _fetch_concerts(artists, cc, cname, *, cid=None, force_artists=()):
+    """Ticketmaster; артисты, которых он не нашёл (и только что добавленные), — ограниченным веб-поиском."""
     from datetime import datetime, timedelta
     now = datetime.now(config.TZ)
     date_from = now.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1090,7 +1089,7 @@ async def find_concerts(bot, cid, mode="home", artists_override=None, q=None):
 
         async def fetch():
             found = await _fetch_concerts(
-                artists, cc, cname, explicit_artist_search=bool(artists_override), cid=cid,
+                artists, cc, cname, cid=cid,
                 force_artists=artists_override or (),
             )
             _concerts_cache_set(cid, cc, found)

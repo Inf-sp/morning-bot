@@ -722,7 +722,7 @@ async def studio_page(bot, cid, data, q=None):
 
 
 async def send_looks(bot, cid, status=None, kb=None, previous_item_ids=None,
-                     previous_style_tip=None, previous_weather_intro=None,
+                     previous_style_tip=None,
                      previous_style=None, q=None, silent=False,
                      style=None, anchor_id=None):
     result_kb = kb or build_wardrobe_keyboard(cid)

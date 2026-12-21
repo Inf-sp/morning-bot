@@ -3,7 +3,7 @@
 import re
 from urllib.parse import quote_plus
 
-from .builder import MessageBuilder, MessageSpec, from_html
+from .builder import MessageBuilder, MessageSpec
 from util import cap_sentence, country_flag, flag_from_cc
 
 

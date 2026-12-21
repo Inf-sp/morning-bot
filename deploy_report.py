@@ -83,7 +83,7 @@ def load_release_title(version, release_notes) -> str:
     return _DEFAULT_TITLE
 
 
-def build_deploy_report_message(version, release_notes, check_list=None):
+def build_deploy_report_message(version, release_notes):
     clean_notes = [
         line for note in (release_notes or [])
         if (line := _clean_release_note_line(str(note)))
