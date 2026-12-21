@@ -198,3 +198,17 @@ def _no_day_build_after_city(monkeypatch):
 
     monkeypatch.setattr(weather_location, "_build_day_later", lambda *_a, **_k: None)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _no_network_at_all(monkeypatch):
+    """Последний рубеж: любой HTTP-запрос через requests в тестах — сразу ConnectionError, без выхода в сеть.
+    Подмены `requests.get` и функций модулей в тестах работают как раньше; забытая подмена не ходит наружу,
+    а идёт по ветке «сервис недоступен»."""
+    import requests
+
+    def blocked(_self, method, url, *_a, **_k):
+        raise requests.ConnectionError(f"no network in tests: {method} {str(url).split('?')[0]}")
+
+    monkeypatch.setattr(requests.Session, "request", blocked)
+    yield
