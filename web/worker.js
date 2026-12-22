@@ -4,7 +4,7 @@
 const DAY_TTL = 2 * 24 * 3600; // день без обновлений стирается сам: закрыли доступ к боту — исчез и сайт
 const SESSION_TTL = 90 * 24 * 3600;
 const CLOCK_SKEW = 300;
-const MAX_BODY = 256 * 1024; // в разделах — весь словарь
+const MAX_BODY = 512 * 1024; // в разделах — весь словарь
 const COOKIE = "__Host-dm";
 const USER = /^[\w-]{22}$/;
 

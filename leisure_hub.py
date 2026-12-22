@@ -677,7 +677,8 @@ def _movie_pick(kind, cached):
     # Досуг — коротко: год · главный жанр (у фильма ещё длительность); страна — только неожиданная.
     meta = [year if year.isdigit() else "", genre, _unusual(countries.short_label(codes[0]) if codes else "")]
     return {"kind": kind, "name": tm.get("name") or it.get("title") or "", "url": url, "meta": meta,
-            "runtime": leisure_ui.runtime_label(minutes) if kind == "movie" else "", "about": tm.get("overview") or ""}
+            "runtime": leisure_ui.runtime_label(minutes) if kind == "movie" else "", "about": tm.get("overview") or "",
+            "poster": tm.get("poster_vertical") or ""}
 
 
 # «Досуг» — одна карточка, по кругу при каждом открытии (даже в течение дня), только свежее: ближайший

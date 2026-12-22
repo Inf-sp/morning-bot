@@ -201,6 +201,7 @@ ARTIST_YEARS_KEY = "artist_years.json"  # {артист: {ts, value: «с 2011»
 ARTIST_SUMMARY_KEY = "artist_summary.json"  # {артист: {ts, value}} — описание из Википедии для карточки без AI, месяц
 ARTIST_ALBUM_KEY = "artist_album.json"  # {артист: {ts, value: {title, date}}} — последний альбом, MusicBrainz, месяц
 ARTIST_PHOTO_KEY = "artist_photo_v2.json"  # {артист: {ts, value: url}} — фото артиста с Deezer (самый известный тёзка), месяц; v2 — после фото тёзок
+TITLE_POSTER_KEY = "title_poster.json"  # {вид|год|название: {ts, value: url}} — вертикальный постер TMDb для сайта, месяц
 EVENT_IMAGE_KEY = "event_image.json"  # {запрос: {ts, value: url}} — картинка события из Википедии, месяц
 ARTIST_FANS_KEY = "artist_fans.json"  # {артист: {ts, value: {fans}}} — поклонники на Deezer, месяц
 GAME_CATALOG_KEY = "game_catalog.json"  # {язык: [загадки AI, прошедшие проверку]} — до 500 на язык

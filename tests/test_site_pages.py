@@ -1,18 +1,22 @@
 """Страницы сайта (docs/site.md): Гардероб, Кухня, Обучение и Досуг собираются из готового, без сети, ИИ и фоновых сборок."""
 import json
+import time
 from datetime import datetime, timedelta
 
 import pytest
 import requests
 
 import config
+import countries
 import site_pages
 import store
+import tmdb
 import util
 from ui import site as site_ui
 
 CID = "site-pages"
 TODAY = datetime.now(config.TZ).date()
+TMDB, DEEZER = "https://image.tmdb.org/t/p", "https://cdn-images.dzcdn.net/images/artist"
 SOON = (TODAY + timedelta(days=5)).isoformat()
 ITEMS = [{"id": "a", "name": "Белая футболка", "zone": "Верх"}, {"id": "b", "name": "Синяя рубашка", "zone": "Верх"},
          {"id": "c", "name": "Чёрные джинсы", "zone": "Низ", "last_used": "2026-12-01"}]
@@ -22,7 +26,6 @@ ITEMS = [{"id": "a", "name": "Белая футболка", "zone": "Верх"},
 def data(monkeypatch):
     """Настоящее хранилище в памяти с данными одного пользователя; сеть, ИИ и фоновые сборки запрещены."""
     import ai
-    import countries
     import day_menu
     import leisure_concerts
     import leisure_hub
@@ -52,12 +55,15 @@ def data(monkeypatch):
     monkeypatch.setattr(day_menu, "dish_fact", lambda cuisine, dish: f"{cuisine}: {dish['name']}")
     monkeypatch.setattr(day_menu, "planned_cuisine", lambda _cid, _day, previous: "japanese" if previous == "italian" else "")
     monkeypatch.setattr(leisure_hub, "hub_premieres", lambda _cid, _today: {
-        "movie": [{"title": "Уличный боец", "date": SOON, "genres": "боевик, драма", "country_label": "🇩🇪 DE", "overview": "Турнир."}],
-        "music": [{"artist": "Muse", "title": "Will", "date": SOON, "genre_label": "альбом", "url": "https://x.example/"}]})
+        "movie": [{"title": "Уличный боец", "date": SOON, "genres": "боевик, драма", "country_label": "🇩🇪 DE", "overview": "Турнир.",
+                   "poster_vertical": f"{TMDB}/w500/s.jpg"}],
+        "music": [{"artist": "Muse", "title": "Will", "date": SOON, "genre_label": "альбом", "url": "https://x.example/",
+                   "cover": "https://is1-ssl.mzstatic.com/a.jpg"}]})
     monkeypatch.setattr(leisure_concerts, "cached_favorite_concerts", lambda _cid, limit: [
         {"artist": "Muse", "title": "Muse live", "date": SOON, "time": "20:00", "venue": "Ziggo Dome", "city": "Amsterdam",
          "price": "от 60 EUR", "url": "https://t.example/"}][:limit])
-    monkeypatch.setattr(countries, "artist_photo", lambda name, fetch=True: "" if fetch else f"https://p.example/{name}")
+    monkeypatch.setattr(countries, "artist_photo", lambda name, fetch=True: deny() if fetch else f"{DEEZER}/{name}/1000x1000-0.jpg")
+    saved[config.TITLE_POSTER_KEY] = {"movie|2007|зодиак": {"ts": time.time(), "value": f"{TMDB}/w500/z.jpg"}}
     saved[config.FAVORITE_MOVIES_KEY] = ["Зодиак (фильм, 2007)", {"id": "1", "name": "Severance"}]
     saved[config.FRIDGE_KEY] = [{"name": "курица", "cat": "мясо и птица", "on": True, "group": "chicken"},
                                 {"name": "говядина", "cat": "мясо и птица", "on": False, "group": "beef"}]
@@ -83,11 +89,73 @@ def test_every_section_is_built_offline(data):
     assert learning["words"] == [["Wachten", "Ждать", "Глаголы", 0], ["Het gevolg", "Следствие", "Существительные", 1]]
     leisure = pages["leisure"]
     assert [item["name"] for item in leisure["premieres"]] == ["Уличный боец", "Muse — «Will»"]
-    assert leisure["premieres"][0]["meta"].startswith("боевик, драма") and leisure["premieres"][1]["meta"].startswith("альбом")
+    assert leisure["premieres"][0]["meta"].startswith("боевик, драма, DE") and leisure["premieres"][1]["meta"].startswith("альбом")
     assert leisure["concerts"] == [{"name": "Muse", "date": SOON, "time": "20:00", "place": "Ziggo Dome, Amsterdam",
-                                    "price": "от 60 EUR", "url": "https://t.example/", "photo": "https://p.example/Muse"}]
-    assert leisure["library"] == [{"name": "Зодиак", "kind": "movie", "year": "2007"}, {"name": "Severance", "kind": "", "year": ""}]
+                                    "price": "от 60 EUR", "url": "https://t.example/", "photo": f"{DEEZER}/Muse/500x500-0.jpg"}]
+    assert leisure["library"] == [{"name": "Зодиак", "kind": "movie", "year": "2007", "poster": f"{TMDB}/w342/z.jpg"}, {"name": "Severance"}]
+    assert leisure["premieres"][0]["poster"] == f"{TMDB}/w342/s.jpg" and "poster" not in leisure["premieres"][1]
     assert " · " not in json.dumps(pages, ensure_ascii=False)
+
+
+def test_only_two_picture_hosts_reach_the_site():
+    """Обложка с чужого адреса или похожий домен — без картинки: браузер её всё равно не загрузит (web/public/_headers)."""
+    assert site_ui.picture(f"{TMDB}/w500/a.jpg") == f"{TMDB}/w342/a.jpg"
+    assert site_ui.picture("https://cdn-images.dzcdn.net/images/cover/x/1000x1000-000000-80-0-0.jpg").endswith("/500x500-000000-80-0-0.jpg")
+    for url in (None, "", "http://image.tmdb.org/t/p/w500/a.jpg", "https://image.tmdb.org.evil.example/t/p/w500/a.jpg",
+                "https://evil.example/x.dzcdn.net/a.jpg", "https://is1-ssl.mzstatic.com/a.jpg"):
+        assert site_ui.picture(url) == ""
+
+
+@pytest.fixture
+def titles(data, monkeypatch):
+    """TMDb, который знает только «Severance»; записывает, о чём спросили."""
+    import leisure_hub
+    asked = []
+
+    def lookup(title, strict=False, kind="", year=""):
+        assert strict  # похожее название не подходит: чужой постер хуже, чем никакого
+        asked.append((title, kind, year))
+        return {"poster_vertical": f"{TMDB}/w500/sev.jpg"} if title == "Severance" else None
+
+    monkeypatch.setattr(store, "mutate_kv", lambda key, change: data.__setitem__(key, change(dict(data.get(key) or {}))[0]))
+    monkeypatch.setattr(tmdb, "lookup_title", lookup)
+    monkeypatch.setattr(leisure_hub, "today_data", lambda _cid: {"picks": [
+        {"kind": "movie", "name": "Драйв", "meta": ["2011"]}, {"kind": "tv", "name": "Fargo", "meta": [], "poster": f"{TMDB}/w500/f.jpg"}]})
+    monkeypatch.setattr(countries, "artist_photo", lambda name, fetch=True: "https://cdn-images.dzcdn.net/m.jpg")
+    return asked
+
+
+def test_missing_posters_are_found_once_and_kept(data, titles, monkeypatch):
+    site_pages.warm_pictures(CID)
+    assert titles == [("Драйв", "movie", "2011"), ("Severance", "", "")]  # «Зодиак» уже есть, у Fargo и премьеры свой постер
+    assert site_pages.build(CID)["leisure"]["library"][1]["poster"] == f"{TMDB}/w342/sev.jpg"
+    site_pages.warm_pictures(CID)
+    assert len(titles) == 2  # «не нашли» — до следующей ночи
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + 31 * 86400)
+    assert site_pages.build(CID)["leisure"]["library"][1]["poster"]  # месяц прошёл — постер на месте, пока не обновится
+    site_pages.warm_pictures(CID)
+    assert ("Зодиак", "movie", "2007") in titles[2:] and ("Severance", "", "") in titles[2:]
+
+
+def test_tmdb_gives_the_vertical_poster_of_the_same_title(data, monkeypatch):
+    """В карточке Telegram картинка горизонтальная, сайту нужен вертикальный постер того же фильма."""
+    monkeypatch.setattr(config, "TMDB_API_KEY", "x")
+    monkeypatch.setattr(store, "mutate_kv", lambda key, change: data.__setitem__(key, change(dict(data.get(key) or {}))[0]))
+    monkeypatch.setattr(util, "_TTL_CACHE", {})
+    monkeypatch.setattr(tmdb, "card_image", lambda *_a: "https://image.tmdb.org/t/p/w1280/wide.jpg")
+    found = {"id": 1, "media_type": "movie", "title": "Прибытие", "overview": "О языке.", "poster_path": "/tall.jpg"}
+    monkeypatch.setattr(tmdb, "_get", lambda *_a, **_k: {"results": [found]})
+    assert countries.title_poster("Прибытие", "movie") == "https://image.tmdb.org/t/p/w500/tall.jpg"
+    assert countries.title_poster("Совсем другое кино", "movie") == ""
+    monkeypatch.setattr(tmdb, "_get", lambda *_a, **_k: None)  # TMDb не ответил
+    assert countries.title_poster("Дюна", "movie") == "" and countries.title_poster("Прибытие", "movie")
+
+
+def test_search_for_pictures_is_limited_in_time(data, titles, monkeypatch):
+    monkeypatch.setattr(site_pages, "PICTURES_SECONDS", -1)
+    site_pages.warm_pictures(CID)
+    assert titles == []
 
 
 def test_broken_section_does_not_take_the_others(data, monkeypatch):

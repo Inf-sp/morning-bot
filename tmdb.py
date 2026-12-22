@@ -188,6 +188,7 @@ def lookup_title(title, title_en="", strict=False, kind="", year=""):
             "kind": kind,
             # Горизонтальный арт или англоязычный постер, иначе обычный постер TMDb — карточка не без картинки.
             "poster": card_image(item.get("id"), kind) or _poster(item.get("poster_path")),
+            "poster_vertical": _poster(item.get("poster_path")) or "",  # для сайта (docs/site.md)
             "url": f"https://www.themoviedb.org/{kind}/{item.get('id')}",
             "overview": overview,
         }

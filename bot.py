@@ -457,6 +457,16 @@ async def job_new_seasons(context: ContextTypes.DEFAULT_TYPE):
             logging.exception("job_new_seasons failed for cid=%s", cid)
 
 
+async def job_site_pictures(context: ContextTypes.DEFAULT_TYPE):
+    """Постеры и фото артистов для сайта — ночью, у тех, кто открыл сайт (docs/site.md)."""
+    import daily_site
+    for cid in access.get_allowed_cids():
+        try:
+            await daily_site.warm(cid)
+        except Exception:
+            logging.exception("job_site_pictures failed for cid=%s", cid)
+
+
 @ai.background_job
 async def job_vacation_return(context: ContextTypes.DEFAULT_TYPE):
     """День возвращения из отпуска: домашний город обратно."""
@@ -859,6 +869,7 @@ def _build_application():
         **_job_options("movie_premieres_cache_daily"),
     )
     jq.run_daily(job_new_seasons, time=_t("03:20"), days=tuple(range(7)), **_job_options("new_seasons_daily"))
+    jq.run_daily(job_site_pictures, time=_t("03:40"), days=tuple(range(7)), **_job_options("site_pictures_daily"))
     # Концерты прогреваются до самого раннего времени «Концертов недели» (09:00).
     jq.run_daily(
         job_refresh_concerts_cache, time=_t("08:30"), days=tuple(range(7)),  # анонсы — каждый день

@@ -57,6 +57,14 @@ export function icon(name) {
   node.style.setProperty("--icon", `url(/icons/${name}.svg)`);
   return node;
 }
+/** Постер или фото; не загрузилось — на его месте instead, без него картинка просто исчезает. */
+export function picture(url, instead) {
+  if (!/^https:\/\//.test(url ?? "")) return instead;
+  const image = el("img", { cls: "pic", loading: "lazy", decoding: "async", alt: "" });
+  image.addEventListener("error", () => image.replaceWith(...[instead].filter(Boolean)), { once: true });
+  image.src = url;
+  return image;
+}
 /** Блок с заголовком; page — раздел, куда ведёт заголовок. */
 export function block(cls, title, page, ...kids) {
   return el("section", { cls: `block ${cls}` },
@@ -74,9 +82,9 @@ export function say(phrase, title, w, page) {
     el("p", { cls: "big", text: phrase.text, attrs: phrase.lang ? { lang: phrase.lang } : {} }),
     phrase.translation && reveal, phrase.translation && meaning);
 }
-export const films = (items, w) => el("div", { cls: "films" }, ...items.map((item) => el("article", {},
+export const films = (items, w) => el("div", { cls: "films" }, ...items.map((item) => el("article", {}, picture(item.poster), el("div", {},
   el("h3", { text: item.name }),
   item.meta && el("p", { text: item.meta }),
   item.about && el("p", { cls: "about", text: item.about }),
-  link(item.url, w.trailer))));
+  link(item.url, w.trailer)))));
 export const dishMeta = (dish, w) => [dish.minutes && w.min(dish.minutes), dish.kcal && w.kcal(dish.kcal)].filter(Boolean).join(", ");

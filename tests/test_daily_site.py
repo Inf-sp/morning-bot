@@ -72,6 +72,7 @@ def profile(monkeypatch):
     monkeypatch.setattr(daily_site, "_films", lambda _cid: [])
     monkeypatch.setattr(daily_site, "_reads", lambda _cid: "")
     monkeypatch.setattr(site_pages, "build", lambda _cid: {"kitchen": {"tomorrow": "Японская"}})
+    monkeypatch.setattr(site_pages, "warm_pictures", lambda _cid: None)
     monkeypatch.setattr(requests, "put", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("сеть")))
     return saved
 
@@ -253,6 +254,17 @@ def test_pages_go_only_after_the_screen_named_them(profile, sent, monkeypatch):
     monkeypatch.setattr(site_pages, "build", lambda _cid: {"kitchen": {"tomorrow": "Тайская"}})
     asyncio.run(daily_site.sync("42"))
     assert [call["url"] for call in sent[2:]] == ["https://dm.example/api/pages"]  # день прежний — ушли только разделы
+
+
+def test_pictures_are_searched_only_for_those_who_agreed(profile, sent, monkeypatch):
+    """Ночной сбор — только у тех, кому экран «Сайт» назвал фильмотеку и артистов; потом разделы уходят ещё раз."""
+    import bot
+    searched = []
+    monkeypatch.setattr(site_pages, "warm_pictures", searched.append)
+    monkeypatch.setattr(bot.access, "get_allowed_cids", lambda: ["1", "42", "7"])
+    profile |= {"1": {}, "42": {"site": {"on": daily_site.CONSENT}}, "7": {"site": {"on": True}}}
+    asyncio.run(bot.job_site_pictures(None))
+    assert searched == ["42"] and [call["url"].rsplit("/", 1)[-1] for call in sent] == ["day", "pages"]
 
 
 def test_simultaneous_pushes_send_the_day_once(profile, sent, monkeypatch):

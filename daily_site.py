@@ -29,6 +29,7 @@ RESEND_SECONDS = 12 * 3600  # без изменений — всё равно р
 _TIMEOUT = 10
 CONSENT = 2  # что назвал экран «Сайт», когда его открыли: True — только день, 2 — ещё шкаф, продукты, словарь и Досуг
 _sent = {}  # (cid, day или pages) -> (хеш, когда отправлено)
+_warming = set()  # чьи картинки собираются сейчас: два нажатия «Открыть сайт» не ищут их дважды
 _locks = {}  # cid -> замок: прогрев и кнопка одновременно — одна отправка, старый день не ляжет поверх нового
 
 
@@ -136,7 +137,8 @@ def _dish(cid) -> dict:
 
 def _films(cid) -> list:
     import leisure_hub
-    return [site_ui.film(pick) for pick in leisure_hub.today_data(cid)["picks"]]
+    import site_pages
+    return [site_ui.film(pick, site_pages.pick_poster(pick)) for pick in leisure_hub.today_data(cid)["picks"]]
 
 
 def _reads(cid) -> str:
@@ -222,11 +224,25 @@ def settings_row(cid) -> list:
 
 
 async def _first_push(cid):
-    """После «Открыть сайт»: сводки нет (бот только что перезапущен) — собрать её и отправить."""
+    """После «Открыть сайт»: сводки нет (бот только что перезапущен) — собрать её и отправить, потом собрать картинки."""
     import myday
     today = datetime.now(config.TZ).strftime("%Y-%m-%d")
     if myday.day_fields(cid, today) is None:
         await myday._rebuild_day_cache(cid, today)
+    await sync(cid)
+    await warm(cid)
+
+
+async def warm(cid):
+    """Постеры и фото для сайта — ночью и после «Открыть сайт»; нашлись новые — данные уходят ещё раз."""
+    if not enabled() or not _agreed(cid) or cid in _warming:
+        return
+    import site_pages
+    _warming.add(cid)
+    try:
+        await asyncio.to_thread(site_pages.warm_pictures, cid)
+    finally:
+        _warming.discard(cid)
     await sync(cid)
 
 

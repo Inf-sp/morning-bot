@@ -126,11 +126,20 @@ def dish(data) -> dict:
     return {key: value for key, value in found.items() if value}
 
 
-def film(pick) -> dict:
+def picture(url, size="w342") -> str:
+    """Картинка для сайта — только TMDb и Deezer (их же разрешает web/public/_headers), размером под страницу; иначе ""."""
+    url = str(url or "")
+    if url.startswith("https://image.tmdb.org/t/p/"):
+        return re.sub(r"/t/p/\w+/", f"/t/p/{size}/", url, count=1)
+    return url.replace("/1000x1000-", "/500x500-") if re.match(r"https://[a-z0-9-]+\.dzcdn\.net/", url) else ""
+
+
+def film(pick, poster="") -> dict:
     """Карточка «Посмотреть»: «2007, драма, 2 ч 40 мин»."""
     meta = [str(part) for part in (*(pick.get("meta") or ()), pick.get("runtime")) if str(part or "").strip()]
-    return {"kind": pick.get("kind"), "name": pick["name"], "meta": ", ".join(meta), "about": pick.get("about") or "",
+    card = {"kind": pick.get("kind"), "name": pick["name"], "meta": ", ".join(meta), "about": pick.get("about") or "",
             "url": pick.get("url") or ""}
+    return card | ({"poster": poster} if (poster := picture(poster, "w500")) else {})
 
 
 def topic(card, lesson) -> dict:
@@ -140,12 +149,19 @@ def topic(card, lesson) -> dict:
     return {key: value for key, value in found.items() if value}
 
 
-def premiere(line, item) -> dict:
+def premiere(line, item, poster="") -> dict:
     """Премьера: строка «Досуга на сегодня» (ui.leisure.today_week_premiere) — вид, название, «драма, Netflix, 26 ноября»."""
     first = (line.get("meta") or [""])[0]
-    meta = [part for part in line.get("meta") or () if part != first or line["kind"] == "music"]
+    meta = [part.rsplit(" ", 1)[-1] if part == item.get("country_label") else part  # «🇩🇪 DE» → «DE»
+            for part in line.get("meta") or () if part != first or line["kind"] == "music"]
     found = {"kind": line["kind"], "name": _plain(line["name"]), "meta": ", ".join(meta),
-             "about": line.get("about") or "", "url": line.get("url") or ""}
+             "about": line.get("about") or "", "url": line.get("url") or "", "poster": picture(poster)}
+    return {key: value for key, value in found.items() if value}
+
+
+def title(name, kind, year, poster="") -> dict:
+    """Фильм или сериал «Моей фильмотеки»."""
+    found = {"name": name, "kind": {"сериал": "series", "фильм": "movie"}.get(kind), "year": year, "poster": picture(poster)}
     return {key: value for key, value in found.items() if value}
 
 
@@ -153,7 +169,7 @@ def concert(item, photo="") -> dict:
     """Концерт артиста из «Моей музыки»: дата — отдельно, её пишет страница."""
     found = {"name": item.get("artist") or item.get("title"), "date": item.get("date"), "time": item.get("time"),
              "place": ", ".join(part for part in (item.get("venue"), item.get("city")) if part),
-             "price": item.get("price"), "url": item.get("url"), "photo": photo}
+             "price": item.get("price"), "url": item.get("url"), "photo": picture(photo)}
     return {key: value for key, value in found.items() if value}
 
 

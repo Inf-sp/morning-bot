@@ -84,7 +84,7 @@ test("день принимается только с верной свежей 
 
 test("слишком большой день не принимается", async () => {
   const { call, kv } = site();
-  assert.equal((await push(call, { text: "x".repeat(256 * 1024 + 1) })).status, 413);
+  assert.equal((await push(call, { text: "x".repeat(512 * 1024 + 1) })).status, 413);
   assert.equal(kv.size, 0);
 });
 

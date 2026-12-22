@@ -458,9 +458,20 @@ def _deezer_photo(name) -> str:
 
 
 def artist_photo(name, fetch=True) -> str:
-    """Фото артиста для карточки «Музыки»; fetch=False — только кэш."""
+    """Фото артиста для карточки «Музыки»; fetch=False — только кэш, вдвое дольше: фото не пропадает до обновления."""
     return _person_cache(config.ARTIST_PHOTO_KEY, _full_name(name), _deezer_photo, fetch, keep_empty=True,
-                         ttl=_FANS_TTL) or ""
+                         ttl=_FANS_TTL if fetch else 2 * _FANS_TTL) or ""
+
+
+def title_poster(name, kind="", year="", fetch=True) -> str:
+    """Вертикальный постер фильма (movie) или сериала (tv) с TMDb — для сайта; только при уверенном совпадении названия.
+    Обновляется раз в месяц, «не нашли» — до следующей ночи; fetch=False — только кэш, вдвое дольше: постер не пропадает
+    до обновления."""
+    def load(_key):
+        import tmdb
+        return (tmdb.lookup_title(name, strict=True, kind=kind, year=year) or {}).get("poster_vertical")
+    return _person_cache(config.TITLE_POSTER_KEY, f"{kind}|{year}|{name}", load, fetch,
+                         ttl=_FANS_TTL if fetch else 2 * _FANS_TTL, empty_ttl=20 * 3600) or ""
 
 
 def wiki_image(query, fetch=True) -> str:

@@ -1,5 +1,5 @@
 // Гардероб, Кухня, Обучение, Досуг: главный блок — то же, что в «Сегодня», но целиком; ниже — свои данные раздела.
-import { HINTS, block, dishMeta, el, films, link, outfit, say } from "./ui.js";
+import { HINTS, block, dishMeta, el, films, link, outfit, picture, say } from "./ui.js";
 
 const head = (title, note) => el("header", { cls: "head" }, el("h1", { cls: "title", text: title, tabIndex: -1 }), note && el("p", { text: note }));
 const article = (url, title, w) => link(url, w.read) && block("paper", title, "", link(url, w.read));
@@ -102,7 +102,8 @@ const when = (item, lang) => [new Intl.DateTimeFormat(lang === "en" ? "en-GB" : 
 
 const LIBRARY = 24;
 function library(items, w) {
-  const tile = (item) => el("li", {}, el("div", { cls: "tile" }, el("p", { text: item.name })),
+  const tile = (item) => el("li", {}, picture(item.poster, el("div", { cls: "tile" }, el("p", { text: item.name }))),
+    item.poster && el("p", { cls: "name", text: item.name }),
     el("p", { text: [item.kind && w[item.kind === "series" ? "series" : "film"], item.year].filter(Boolean).join(", ") }));
   const list = el("ul", { cls: "tiles" }, ...items.slice(0, LIBRARY).map(tile));
   const next = items.length > LIBRARY && el("button", { type: "button", cls: "next", text: w.next });
@@ -110,14 +111,20 @@ function library(items, w) {
   return part(w.library, "", list, next);
 }
 
+/** Подпись, которую TMDb требует у своих постеров; текст и логотип — их, без изменений. */
+const credit = () => el("div", { cls: "credit" },
+  el("img", { src: "/icons/tmdb.svg", alt: "TMDB", width: 123, height: 16 }),
+  el("p", { text: "This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.", attrs: { lang: "en" } }));
+
 export function leisurePage({ day, data, missing, lang, w }) {
   return [head(w.leisure),
     lead(day?.watch?.length && block("main tonight", w.tonight, "", films(day.watch, w)),
-      data?.premieres?.length && block("", w.premieres, "", el("ul", { cls: "premieres" }, ...data.premieres.map((item) => el("li", {},
-        el("h3", {}, link(item.url, item.name) ?? item.name), item.meta && el("p", { text: item.meta }))))),
+      data?.premieres?.length && block("", w.premieres, "", el("ul", { cls: "premieres" }, ...data.premieres.map((item) => el("li", {}, picture(item.poster),
+        el("div", {}, el("h3", {}, link(item.url, item.name) ?? item.name), item.meta && el("p", { text: item.meta })))))),
       article(data?.article, w.news, w)),
-    data?.concerts?.length && part(w.concerts, "", el("ul", { cls: "concerts" }, ...data.concerts.map((item) => el("li", { cls: "block" },
+    data?.concerts?.length && part(w.concerts, "", el("ul", { cls: "concerts" }, ...data.concerts.map((item) => el("li", { cls: "block" }, picture(item.photo),
       el("h3", { text: item.name }), item.date && el("p", { cls: "meta", text: when(item, lang) }), item.place && el("p", { text: item.place }),
       item.price && el("p", { text: item.price }), link(item.url, w.tickets))))),
-    data?.library?.length ? library(data.library, w) : hint(HINTS[data ? "leisure" : missing])];
+    data?.library?.length ? library(data.library, w) : hint(HINTS[data ? "leisure" : missing]),
+    JSON.stringify([day?.watch, data]).includes("//image.tmdb.org/") && credit()];
 }
