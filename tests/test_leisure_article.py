@@ -81,7 +81,7 @@ def test_nodes_have_up_to_five_per_kind_with_image_name_and_link(monkeypatch):
     text = json.dumps(nodes, ensure_ascii=False)
     # Разделы: заголовок h3 без числа; первый открывает обложка выпуска, остальные — полоса.
     assert [n["children"][0] for n in nodes if n["tag"] == "h3"] == ["Фильмы", "Сериалы", "Музыка"]
-    assert nodes[2] == {"tag": "h3", "children": ["Фильмы"]} and text.count("/strip.png") == 2
+    assert nodes[2] == {"tag": "h3", "children": ["Фильмы"]} and text.count("/line.png") == 2
     assert not [n for n in nodes if n["tag"] == "h3" and "·" in n["children"][0]]  # без чисел
     assert "В выпуске" not in text  # оглавления нет
     assert text.count('"img"') == 7 + 3 and text.count('"href"') == 7 and "None" not in text

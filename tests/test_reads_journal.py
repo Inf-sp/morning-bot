@@ -164,7 +164,7 @@ def test_every_article_has_its_cover_in_the_repo():
     names |= {f"food-{theme['key']}" for theme in restaurants.THEMES}
     names |= {f"language-{topic['key']}" for topic in language_journal.study()["topics"]}
     names |= {f"{kind}-{article_ui.turn(n)}" for kind in ("premieres", "reads") for n in range(4)}
-    names.add("strip")  # полоса между разделами — одна на все статьи
+    names.add("line")  # полоса между разделами — одна на все статьи
     assert names == {path.stem for path in folder.glob("*.png")}
     assert config.COVERS_URL.endswith("/assets/articles")
 

@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 W, H = 1600, 1000
+LINE = 120  # высота полосы: ниже — прорези «d» на телефоне слипаются
 PINK, WHITE = "#F05E92", "#FFFFFF"
 BAR, GAP, SIZE = 98, 28, 602
 ROUND = 86  # скругление «d» логотипа: чуть меньше толщины бруска
@@ -44,9 +45,9 @@ _M = ("M2684.22 1055.19H2728.35C2862.29 1055.19 2952.11 1079.48 2997.79 1128.02 
       "V2044.58H2684.22zM2575.32 2044.58H2193.22V1055.19H2575.32zM2088.01 2044.58H1704.07V1055.19H2088.01z")
 
 
-def logo(height, d=_D + _M) -> str:
+def logo(height, d=_D + _M, fill=WHITE) -> str:
     """Знак «dm» — контуры из файла логотипа; без «m» — одна буква «d»."""
-    return f'<path fill="{WHITE}" transform="scale({height / 1489.62:.5f}) translate(-533.68 -1055.19)" d="{d}"/>'
+    return f'<path fill="{fill}" transform="scale({height / 1489.62:.5f}) translate(-533.68 -1055.19)" d="{d}"/>'
 
 
 def col(n) -> int:
@@ -196,8 +197,8 @@ def words():
 
 
 def bubble():
-    bars = "".join(cut(161 + n * 98, 126, 84 - GAP, 168, tr=42 if n == 2 else 0) for n in range(3))
-    return block(0, 0, 602, 434, tr=ROUND, br=ROUND) + shape("M0 420H252L70 602H0z") + bars
+    sign = f'<g transform="translate(97 97)">{logo(240, fill=PINK)}</g>'
+    return block(0, 0, 602, 434, tr=ROUND, br=ROUND) + shape("M0 420H252L70 602H0z") + sign
 
 
 def closed_book():
@@ -275,9 +276,12 @@ def cover(draw, height) -> str:
 
 
 def strip() -> str:
-    """Полоса между разделами статьи: бруски «m» из логотипа."""
-    group = "".join(block(n * 33, 0, 26, 44, tr=26 if n == 2 else 0) for n in range(3))
-    return svg(1600, 80, "".join(f'<g transform="translate({28 + k * 121} 18)">{group}</g>' for k in range(13)))
+    """Полоса между разделами статьи: девять знаков «dm» в ряд."""
+    height, gap, count = 76, 46, 9
+    width = height * 2532.64 / 1489.62
+    left = (W - count * width - (count - 1) * gap) / 2
+    return svg(W, LINE, "".join(f'<g transform="translate({left + k * (width + gap):.1f} {(LINE - height) / 2})">{logo(height)}</g>'
+                                for k in range(count)))
 
 
 def svg(w, h, body) -> str:
@@ -290,17 +294,18 @@ def render(target, source, w, h):
         page = Path(folder) / "page.html"
         page.write_text(f"<style>*{{margin:0}}svg{{display:block}}</style>{source}", encoding="utf8")
         subprocess.run([os.getenv("CHROMIUM", "/opt/pw-browsers/chromium"), "--headless", "--no-sandbox", "--disable-gpu",
-                        "--hide-scrollbars", f"--user-data-dir={folder}/profile", f"--window-size={w},{h}",
+                        "--hide-scrollbars", f"--user-data-dir={folder}/profile", f"--window-size={w},{h + 200}",
                         f"--screenshot={target}", page.as_uri()], check=True, capture_output=True, timeout=60)
     from PIL import Image  # два цвета и сглаживание: палитра вместо полного цвета — файл втрое легче
-    Image.open(target).convert("RGB").quantize(16, dither=Image.Dither.NONE).save(target, optimize=True)
+    # Окно выше картинки: видимая часть у Chromium меньше заказанной, и низ оставался белым.
+    Image.open(target).convert("RGB").crop((0, 0, w, h)).quantize(16, dither=Image.Dither.NONE).save(target, optimize=True)
 
 
 def main():
     folder = Path(sys.argv[1] if len(sys.argv) > 1 else "assets/articles").resolve()
     folder.mkdir(parents=True, exist_ok=True)
     jobs = [(folder / f"{kind}-{key}.png", cover(*icon), W, H) for kind, icons in COVERS.items() for key, icon in icons.items()]
-    jobs.append((folder / "strip.png", strip(), 1600, 80))
+    jobs.append((folder / "line.png", strip(), W, LINE))
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(lambda job: render(*job), jobs))
     print(f"{len(jobs)} → {folder}")
