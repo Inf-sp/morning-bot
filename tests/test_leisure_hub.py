@@ -527,14 +527,14 @@ def test_today_screen_has_fact_premieres_and_library(monkeypatch):
     assert [e.type for e in msg.entities][-1] == "italic"
 
 
-def test_without_film_series_is_main_and_premieres_button_is_first(monkeypatch):
+def test_without_film_series_is_main_and_premieres_button_is_last(monkeypatch):
     data = _today_picks(monkeypatch)
 
     assert data["picks"][1]["meta"][:2] == ["2025", "драма"]  # сериал — год и жанр, без канала
 
     kb = leisure_ui.leisure_hub_kb()
-    assert _labels(kb)[:5] == [["🎟️ Премьеры"], ["🎬 Фильмы"], ["📺 Сериалы"], ["🎫 Концерты"], ["📰 Статьи"]]  # в один столбец
-    assert _callbacks(kb)[:4] == ["lz_article", "movie_reco", "tv_reco", "lz_concerts"]  # сразу подбор и концерты
+    assert _labels(kb)[:5] == [["🎬 Фильмы"], ["📺 Сериалы"], ["🎫 Концерты"], ["🎟️ Премьеры"], ["🎚️ Настроить досуг"]]  # в один столбец
+    assert _callbacks(kb)[:4] == ["movie_reco", "tv_reco", "lz_concerts", "lz_article"]  # сразу подбор и концерты
     for old in ("lz_kb", "lz_kb_kino", "lz_kb_music", "lz_prem", "lz_concerts", "lz_holidays", "lz_ev_3",
                 "movie_reco", "tv_reco", "music_reco"):  # новые и старые кнопки — с обработчиком
         assert routing.resolve_callback_handler(old)["handled"]
@@ -560,7 +560,7 @@ def test_hub_open_reads_caches_without_network_or_ai(monkeypatch):
 
     text = bot.sent[0]["text"]
     assert text.startswith("🍿 Досуг · Нидерланды\n\n") and "Восставший" not in text  # фильм — кнопкой
-    assert _callbacks(bot.sent[0]["reply_markup"])[:2] == ["lz_article", "movie_reco"]  # статья, Фильмы — сразу подбор
+    assert _callbacks(bot.sent[0]["reply_markup"])[:2] == ["movie_reco", "tv_reco"]  # сразу подбор
 
 
 def test_runtime_label_and_weekday_limit():

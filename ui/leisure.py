@@ -989,7 +989,7 @@ def split_ref(tail) -> tuple:
 def reads_card(items, index=0, done=False) -> MessageSpec:
     """«📰 Статьи» лентой, как «Премьеры»: «📰 **Заголовок**» ссылкой на статью, «Quanta · 21 ноября · EN · 8 мин»
     (дата публикации, год — если не текущий), краткое содержание по-русски;
-    «Ещё статья» (lz_rdone_<n>_<ключ>) — текущая прочитана, на её месте следующая; всё прочитано (done) — так и пишем; «Назад» — в хаб. Картинку-превью прикладывает обработчик."""
+    «Ещё статья» (lz_rdone_<n>_<ключ>) — текущая прочитана, на её месте следующая; всё прочитано (done) — так и пишем; «Назад» — в «Мой день». Картинку-превью прикладывает обработчик."""
     b = MessageBuilder()
     items = [item for item in items or () if str(item.get("title") or "").strip()
              and str(item.get("link") or "").startswith("http")]
@@ -997,7 +997,7 @@ def reads_card(items, index=0, done=False) -> MessageSpec:
         b.title("📰 Статьи")
         b.line("Все статьи на сегодня прочитаны — новые появятся завтра." if done
                else "Статьи на сегодня ещё собираются — загляни чуть позже.")
-        return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("m_leisure")]))
+        return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("m_myday")]))
     index %= len(items)
     item = items[index]
     b.text_line("📰 ")
@@ -1015,23 +1015,22 @@ def reads_card(items, index=0, done=False) -> MessageSpec:
     rows = []
     rows.append([InlineKeyboardButton("Ещё статья",  # текущая — прочитана; ключ — именно эта статья
                                       callback_data=f"lz_rdone_{index}_{card_ref(item['link'])}")])
-    rows.append([InlineKeyboardButton("🎚️ Настроить досуг", callback_data="lz_rt")])  # темы статей
-    rows.append(nav_row("m_leisure"))
+    rows.append([InlineKeyboardButton("🎚️ Настроить статьи", callback_data="lz_rt")])  # темы статей
+    rows.append(nav_row("m_myday"))
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
 
 def leisure_hub_kb(article_url=""):
-    """Премьеры | Фильмы | Сериалы | Концерты | Статьи в один столбец: «Премьеры» — статья недели (Telegraph; готова —
-    кнопка-ссылка сразу её открывает, нет — lz_article собирает),
-    Фильмы и Сериалы — сразу подбор (movie_reco, tv_reco), Концерты — концерты, Статьи — ленту. Старые кнопки
+    """Фильмы | Сериалы | Концерты | Премьеры в один столбец: Фильмы и Сериалы — сразу подбор (movie_reco, tv_reco),
+    Концерты — концерты, «Премьеры» — статья недели (Telegraph; готова — кнопка-ссылка сразу её открывает, нет —
+    lz_article собирает). Лента «Статьи» — в «Моём дне». Старые кнопки
     (lz_kb*, lz_prem*, music_reco) ведут сюда же."""
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("🎟️ Премьеры", url=article_url) if article_url
-         else InlineKeyboardButton("🎟️ Премьеры", callback_data="lz_article")],  # статья недели в Telegraph
         [InlineKeyboardButton("🎬 Фильмы", callback_data="movie_reco")],  # в один столбец
         [InlineKeyboardButton("📺 Сериалы", callback_data="tv_reco")],
         [InlineKeyboardButton("🎫 Концерты", callback_data="lz_concerts")],
-        [InlineKeyboardButton("📰 Статьи", callback_data="lz_reads")],
+        [InlineKeyboardButton("🎟️ Премьеры", url=article_url) if article_url
+         else InlineKeyboardButton("🎟️ Премьеры", callback_data="lz_article")],  # статья недели в Telegraph
         # Настройки всех разделов — одним экраном; в разделах «Настроить фильмотеку / мою музыку / …» остаются.
         [InlineKeyboardButton("🎚️ Настроить досуг", callback_data="lz_settings")],
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],

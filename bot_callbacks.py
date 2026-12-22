@@ -720,7 +720,7 @@ ROUTES = (
     R("city_check", lambda c: plan.send(c.bot, c.cid, reply_markup=_tomorrow_kb(), q=c.q)),
     R("lz_ev", lambda c: leisure_events.send_events(c.bot, c.cid, q=c.q)),  # старая «События» из истории чата
     R("lz_ev_*", lambda c: leisure_events.send_events(c.bot, c.cid, c.data.removeprefix("lz_ev_"), q=c.q)),
-    R("lz_reads", lambda c: leisure_hub.send_reads(c.bot, c.cid, q=c.q)),  # «Статьи» в хабе — первая карточка
+    R("lz_reads", lambda c: leisure_hub.send_reads(c.bot, c.cid, q=c.q)),  # «Статьи» в «Моём дне» — первая карточка
     R("lz_reads_*", lambda c: leisure_hub.send_reads(c.bot, c.cid, c.data.removeprefix("lz_reads_"), q=c.q)),
     R("lz_rskip_*", lambda c: leisure_hub.send_reads(c.bot, c.cid, c.data.removeprefix("lz_rskip_"), q=c.q)),  # старая «Отметить»
     R("lz_cskip_*", _swap_kb(lambda c: leisure_ui.concert_skip_kb(c.data.removeprefix("lz_cskip_")))),

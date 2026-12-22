@@ -462,11 +462,13 @@ def _save_day_cache(cid, today, text, entities, ts):
 
 def _day_menu_kb(cid=None):
     import vacation
-    trip = [[InlineKeyboardButton("🏠 Вернуться из отпуска", callback_data="set_vachome")]] \
-        if cid is not None and vacation.active(cid) else []
+    away = cid is not None and vacation.active(cid)
+    trip = [[InlineKeyboardButton("🏠 Вернуться из отпуска", callback_data="set_vachome")]] if away else []
+    reads = [] if away else [[InlineKeyboardButton("📰 Статьи", callback_data="lz_reads")]]  # лента статей дня
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🗓️ Полный прогноз на сегодня", callback_data="a_w_full")],
         [InlineKeyboardButton("🗓️ Погода на неделю", callback_data="a_w_week")],
+        *reads,
         # План на завтра — только вечерняя рассылка.
         # Блоки сводки — «Настроить день» (синяя); в отпуске над «Главной» — «Вернуться из отпуска».
         [InlineKeyboardButton("🎚️ Настроить день", callback_data="set_myday")],

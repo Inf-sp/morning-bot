@@ -140,6 +140,42 @@ def test_telegraph_down_is_honest_and_paused(monkeypatch):
     assert len(api.calls) == calls and bot.sent[-1]["text"].startswith("Статья сейчас недоступна")
 
 
+def _telegraph_answers(monkeypatch, *answers):
+    """Telegraph отвечает по очереди: ошибка — строкой, обрыв — исключением; возвращает паузы между попытками."""
+    from types import SimpleNamespace
+    util._TTL_CACHE.clear()
+    memory, waits, queue = {config.TELEGRAPH_KEY: {"token": "t"}}, [], list(answers)
+    monkeypatch.setattr(telegraph.store, "_load", lambda key: memory.get(key, {}))
+    monkeypatch.setattr(telegraph, "_sleep", waits.append)
+
+    def post(*_a, **_k):
+        answer = queue.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        body = {"ok": False, "error": answer} if answer else {"ok": True, "result": {"path": "P", "url": "https://telegra.ph/P"}}
+        return SimpleNamespace(json=lambda: body)
+
+    monkeypatch.setattr(telegraph.requests, "post", post)
+    return waits
+
+
+def test_flood_wait_is_waited_out(monkeypatch):
+    waits = _telegraph_answers(monkeypatch, "FLOOD_WAIT_4", "")  # так Telegraph отвечает на серию страниц
+    assert telegraph.create_page("T", [])["url"] == "https://telegra.ph/P"
+    assert 5 in waits and not telegraph.down()
+
+
+def test_one_dropped_connection_is_retried(monkeypatch):
+    _telegraph_answers(monkeypatch, ConnectionError("reset"), "")
+    assert telegraph.create_page("T", []) and not telegraph.down()
+
+
+def test_refused_page_does_not_stop_the_others(monkeypatch):
+    _telegraph_answers(monkeypatch, "CONTENT_TOO_BIG", "")
+    assert telegraph.create_page("T", []) is None
+    assert telegraph.create_page("T", []) and not telegraph.down()
+
+
 def test_empty_feed_says_still_building_and_warms_in_background(monkeypatch):
     api = _setup(monkeypatch, [])
     warmed = []
@@ -162,7 +198,7 @@ def test_empty_feed_says_still_building_and_warms_in_background(monkeypatch):
 
 def test_hub_button_route_vacation_and_warm_step():
     rows = [[b.callback_data for b in row] for row in leisure_ui.leisure_hub_kb().inline_keyboard]
-    assert rows[0] == ["lz_article"]
+    assert rows[3] == ["lz_article"]  # под Концертами
     assert routing.resolve_callback_handler("lz_article")["handled"]
     assert "lz_article" in bot_callbacks._KEEP and "lz_article" in bot_callbacks.TRIP_LEISURE_KEYS
     assert bot_callbacks._status_stages("lz_article")[-1][1] == "📰 Верстаю статью..."
@@ -217,14 +253,14 @@ def test_hub_premieres_button_opens_ready_article_at_once(monkeypatch):
     builds = []
     monkeypatch.setattr(util, "build_off_loop", lambda key, func, *args: builds.append(key))
     assert _REAL_HUB_URL("42") == "" and builds == [("lz_article", "42")]  # статьи нет — собирается фоном
-    button = leisure_ui.leisure_hub_kb().inline_keyboard[0][0]
+    button = leisure_ui.leisure_hub_kb().inline_keyboard[3][0]
     assert (button.callback_data, button.url) == ("lz_article", None)
 
     leisure_article.ensure_article("42")
     builds.clear()
     url = _REAL_HUB_URL("42")
     assert url == "https://telegra.ph/Premery-12-10" and builds == []  # готова и свежая — без сборки
-    button = leisure_ui.leisure_hub_kb(url).inline_keyboard[0][0]
+    button = leisure_ui.leisure_hub_kb(url).inline_keyboard[3][0]
     assert (button.text, button.url, button.callback_data) == ("🎟️ Премьеры", url, None)
 
     monkeypatch.setattr(leisure_hub, "premieres_feed", lambda _cid: _feed(movies=3))

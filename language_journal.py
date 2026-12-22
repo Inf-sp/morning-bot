@@ -34,6 +34,7 @@ _STUDY_FILE = _FILE.with_name("language_study.json")
 _MATERIAL = "language|nl"
 _HEADERS = {"User-Agent": "morning-bot/1.0 (personal Telegram bot)"}
 _FAIL = "language_journal"
+_VERSION = 2  # новый состав статьи: выпуск этой недели правится на той же странице
 _NEWS, _TIPS, _HEADLINES = 3, 3, 30
 _LOCK = threading.Lock()
 _HOLIDAYS = "feestdagen"  # тема последних двух недель года, в общий круг не входит
@@ -274,7 +275,7 @@ def ensure(cid, today=None) -> dict:
     with _LOCK:
         issue, week, topic = _load(cid), journal_events.week_of(today), study_topic(today)
         same = issue.get("week") == week and issue.get("url")
-        if same and issue.get("full"):
+        if same and issue.get("full") and issue.get("v") == _VERSION:
             return _result(issue, today, issue.get("tips") or topic["tips"])
         found = _material(today, topic)
         events, events_ready = journal_events.find(cid, "language", today)
@@ -285,10 +286,13 @@ def ensure(cid, today=None) -> dict:
         digest = hashlib.sha1(json.dumps([title, nodes], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
         page = {"path": issue.get("path"), "url": issue.get("url")} if same else {}
         if not page or issue.get("hash") != digest:
-            page = (telegraph.edit_page(page["path"], title, nodes, author="Обучение") if page
-                    else telegraph.create_page(title, nodes, author="Обучение")) or {}
+            fresh = (telegraph.edit_page(page["path"], title, nodes, author="Обучение") if page
+                     else telegraph.create_page(title, nodes, author="Обучение"))
+            if not fresh:  # правка не прошла — прежняя страница недели всё ещё открывается
+                return _result(page, today, found["tips"])
+            page = fresh
         if page:
-            entry = {"week": week, "tips": found["tips"], **page, "hash": digest,
+            entry = {"v": _VERSION, "week": week, "tips": found["tips"], **page, "hash": digest,
                      "full": bool(found["ready"] and events_ready)}
             store.mutate_kv(config.JOURNAL_KEY, lambda data: (
                 {**(data if isinstance(data, dict) else {}), _key(cid): entry}, None))
@@ -323,5 +327,12 @@ def _known(cid, topic, limit=5) -> list:
     return found[:limit]
 
 
-def message(cid, issue):
-    return journal_ui.language_message(issue, _known(cid, issue["theme"]))
+def offline(_cid) -> dict:
+    """Выпуск из одних выверенных текстов: сборка упала."""
+    today = _today()
+    return _result({}, today, study_topic(today)["tips"])
+
+
+def message(cid, issue, full=False):
+    """full — содержание прямо на экране раздела, когда страницы нет."""
+    return journal_ui.language_message(issue, _known(cid, issue["theme"]), full=full)

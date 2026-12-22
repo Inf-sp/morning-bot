@@ -1,10 +1,12 @@
 """«Журнал недели»: статьи по очереди в чат — вторник мода, четверг премьеры, суббота куда сходить поесть,
 воскресенье — нидерландский язык (кто его учит).
 
-Статьи собирает ночной прогрев (`warm`), рассылка только отдаёт готовое; какие выпуски присылать — в настройках
-рассылки (`notif_options`)."""
+Статьи собирает фоновый прогрев (`warm`, каждые 30 минут; готовые — без сети), рассылка и кнопки только отдают готовое;
+какие выпуски присылать — в настройках рассылки (`notif_options`)."""
 import asyncio
+import importlib
 import logging
+import time
 from datetime import datetime
 
 from telegram import InlineKeyboardMarkup
@@ -14,6 +16,9 @@ import notif_options
 
 _log = logging.getLogger(__name__)
 DAYS = {1: "fashion", 3: "premieres", 5: "food", 6: "language"}  # понедельник и пятница заняты праздниками и концертами
+# Статьи нет — следующая попытка через полчаса; вышла (готова или ждёт раздел от источника) — через шесть часов.
+_RETRY_SECONDS, _REFRESH_SECONDS = 25 * 60, 6 * 3600
+_NEXT: dict = {}  # (статья, cid) → когда собирать снова
 
 
 def _today():
@@ -46,7 +51,7 @@ def _build(cid, key):
     if key == "fashion":
         import style_journal
         found = style_journal.ensure(cid)
-        return style_journal.message(cid, found) if found else None
+        return style_journal.message(cid, found) if found["trends"] or found["shops"] else None
     if key == "language":
         import language_journal
         return language_journal.message(cid, language_journal.ensure(cid))
@@ -73,7 +78,7 @@ async def send(bot, cid):
 
 
 def warm(cid):
-    """Ночью: все статьи недели собраны и обновлены; готовые — без сети."""
+    """Фоном: все статьи недели собраны и обновлены; готовые — без сети."""
     import language_journal
     import leisure_article
     import restaurants
@@ -81,44 +86,98 @@ def warm(cid):
     for name, build in (("fashion", style_journal.ensure), ("food", restaurants.ensure),
                         ("premieres", leisure_article.ensure_article),
                         ("language", lambda user: language_journal.active(user) and language_journal.ensure(user))):
+        if time.monotonic() < _NEXT.get((name, str(cid)), 0.0):
+            continue
+        found = None
         try:
-            build(cid)
+            found = build(cid)
         except Exception:
             _log.warning("journal warm: %s failed", name, exc_info=True)
+        ready = isinstance(found, dict) and found.get("url")
+        _NEXT[(name, str(cid))] = time.monotonic() + (_REFRESH_SECONDS if ready else _RETRY_SECONDS)
 
 
-# Кнопка раздела, пока статьи в городе ещё не было: callback → (модуль, куда «Назад», если не собралась).
+# Кнопка раздела, пока статьи в городе ещё не было: callback → (модуль, куда «Назад» с её содержания).
 _BUTTONS = {"w_style": ("style_journal", "m_wardrobe"), "learn_week": ("language_journal", "m_learn")}
 
 
-async def link_button(bot, cid, q, callback):
-    """Статья собирается по нажатию, и та же кнопка становится ссылкой — без отдельного сообщения. Не уложились в
-    лимит действия — кнопка сменится, когда статья будет готова, если экран не менялся."""
-    import importlib
+class _Screen:
+    """Экран с кнопкой статьи: меняем его, только пока пользователь с него не ушёл."""
 
-    import telegram_runtime
+    def __init__(self, bot, cid, message_id, markup, callback):
+        import telegram_runtime
+        self.bot, self.cid, self.markup, self.callback = bot, cid, markup, callback
+        self.message_id = message_id
+        self.module = importlib.import_module(_BUTTONS[callback][0])
+        self._count = telegram_runtime.message_content_edits
+        self._edits = self._count(cid, self.message_id)
+
+    def build(self) -> dict:
+        """Выпуск; сборка упала — то, что известно без источников."""
+        try:
+            return self.module.ensure(self.cid)
+        except Exception:
+            _log.warning("journal: %s build failed", self.callback, exc_info=True)
+            return self.module.offline(self.cid)
+
+    async def link(self, found) -> bool:
+        """Кнопка становится ссылкой; False — страницы нет."""
+        from ui import journal as journal_ui
+        if not found.get("url"):
+            return False
+        if self._count(self.cid, self.message_id) == self._edits:
+            await self.bot.edit_message_reply_markup(
+                chat_id=self.cid, message_id=self.message_id,
+                reply_markup=journal_ui.with_link(self.markup, self.callback, found["url"]))
+        return True
+
+    async def show(self, found):
+        """Страницы нет — содержание статьи на месте этого же экрана."""
+        from ui import journal as journal_ui
+        if self._count(self.cid, self.message_id) != self._edits:
+            return
+        msg = await asyncio.to_thread(self.module.message, self.cid, found, True)
+        screen = {"chat_id": self.cid, "text": msg.text, "entities": msg.entities,
+                  "reply_markup": journal_ui.back_markup(_BUTTONS[self.callback][1])}
+        try:
+            await self.bot.edit_message_text(message_id=self.message_id, **screen)
+        except Exception:  # экран с фото текстом не правится
+            _log.debug("journal: in-place contents failed, sending", exc_info=True)
+            await self.bot.send_message(**screen)
+
+
+async def link_button(bot, cid, q, callback):
+    """Нажали раньше, чем статья готова: собираем, и та же кнопка становится ссылкой — без отдельного сообщения. Не
+    уложились в лимит действия — сменится, как будет готова. Страницы так и нет — содержание статьи прямо на экране."""
     import tracking
     import util
-    from ui import journal as journal_ui
-    name, back = _BUTTONS[callback]
-    markup, message_id = q.message.reply_markup, q.message.message_id
-    edits = telegram_runtime.message_content_edits(cid, message_id)
-    build = util.background(asyncio.to_thread(importlib.import_module(name).ensure, cid), f"{name} button")
+    screen = _Screen(bot, cid, q.message.message_id, q.message.reply_markup, callback)
+    build = util.background(asyncio.to_thread(screen.build), f"{callback} button")
 
-    async def swap(found):
-        url = (found or {}).get("url")
-        if url and telegram_runtime.message_content_edits(cid, message_id) == edits:
-            await bot.edit_message_reply_markup(chat_id=cid, message_id=message_id,
-                                                reply_markup=journal_ui.with_link(markup, callback, url))
-        return bool(url)
-
-    async def later():
-        await swap(await build)
+    async def finish():
+        found = await build
+        if not await screen.link(found):
+            await screen.show(found)
 
     remaining = tracking.remaining_action_seconds()
     done, _pending = await asyncio.wait({build}, timeout=None if remaining is None else max(1.0, remaining - 1.0))
-    if not done:
-        util.background(later(), f"{name} link")
-    elif not await swap(build.result()):
-        msg = journal_ui.not_ready(back)
-        await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
+    if done:
+        await finish()
+    else:
+        util.background(finish(), f"{callback} link")
+
+
+def link_when_ready(bot, cid, message_id, markup) -> None:
+    """Раздел открыт, а его статья ещё собирается: кнопка сама станет ссылкой на этом же экране. Зовёт
+    telegram_runtime после каждой отправки и правки экрана."""
+    rows = getattr(markup, "inline_keyboard", None) or ()
+    waiting = [button.callback_data for row in rows for button in row if button.callback_data in _BUTTONS]
+    if not waiting or not message_id:
+        return
+    import util
+    screen = _Screen(bot, str(cid), message_id, markup, waiting[0])
+
+    async def swap():
+        await screen.link(await asyncio.to_thread(screen.build))
+
+    util.background(swap(), "journal link")

@@ -129,10 +129,10 @@ def theme(day=None) -> dict:
     return THEMES[_week_number(day or _today()) % len(THEMES)]
 
 
-def care_tip(day) -> tuple:
-    """(заголовок, совет) недели — по сезону, без повторов до конца круга."""
+def care_tips(day, count=1) -> list:
+    """[(заголовок, совет)] недели — по сезону, без повторов до конца круга."""
     rows = [(title, text) for months, title, text in CARE if not months or day.month in months]
-    return rows[_week_number(day) % len(rows)]
+    return [rows[(_week_number(day) * count + index) % len(rows)] for index in range(count)]
 
 
 def _load(key) -> dict:
@@ -353,8 +353,8 @@ def _result(cid, issue) -> dict:
 
 
 def ensure(cid, today=None) -> dict:
-    """Выпуск недели города: {title, url, trends, look, shops, city} или {} — нет ни трендов, ни магазинов. Какой-то
-    источник не ответил — статья выходит без него, а следующий прогрев дописывает раздел на той же странице."""
+    """Выпуск недели города: {title, url, trends, look, shops, city}. Какой-то источник не ответил — статья выходит без
+    него (все — с советами по уходу и картой), а следующий прогрев дописывает раздел на той же странице."""
     today = today or _today()
     with _LOCK:
         key, week = _key(cid), journal_events.week_of(today)
@@ -365,8 +365,7 @@ def ensure(cid, today=None) -> dict:
         found, trends_ready = trends(today)
         items, shops_ready = shops(cid, today)
         events, events_ready = journal_events.find(cid, "fashion", today)
-        if not found.get("items") and not items:
-            return {}
+        care = care_tips(today, 1 if found.get("items") or items else 3)  # источники молчат — советы и карта
         city, _cc, country = _place(cid)
         topic, monday = theme(today), today - timedelta(days=today.weekday())
         title = journal_ui.style_title(monday)
@@ -374,12 +373,15 @@ def ensure(cid, today=None) -> dict:
         map_url = ("https://www.google.com/maps/search/?api=1&query="
                    + quote_plus(f"{topic['map']} {city} {country}".strip())) if city else ""
         nodes = journal_ui.style_nodes(found.get("items") or [], found.get("look") or "", topic["title"], city, items,
-                                       events, care_tip(today), map_url, today)
+                                       events, care, map_url, today)
         digest = hashlib.sha1(json.dumps([title, nodes], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
         page = {"path": issue.get("path"), "url": issue.get("url")} if same and issue.get("url") else {}
         if not page or issue.get("hash") != digest:  # новая неделя — новая страница: старые выпуски в чате живы
-            page = (telegraph.edit_page(page["path"], title, nodes, author="Гардероб") if page
-                    else telegraph.create_page(title, nodes, author="Гардероб")) or {}
+            fresh = (telegraph.edit_page(page["path"], title, nodes, author="Гардероб") if page
+                     else telegraph.create_page(title, nodes, author="Гардероб"))
+            if page and not fresh:  # правка не прошла — прежняя страница недели всё ещё открывается
+                return _result(cid, issue)
+            page = fresh or {}
         entry = {"week": week, "title": title, "trends": found.get("items") or [], "look": found.get("look") or "",
                  "shops": items}
         if page:  # Telegraph молчит — прежняя запись цела, выпуск только в сообщении
@@ -417,5 +419,13 @@ def closet_matches(cid, found, limit=3) -> list:
     return names[:limit]
 
 
-def message(cid, issue):
-    return journal_ui.style_message(issue, closet_matches(cid, issue.get("trends") or []))
+def offline(cid) -> dict:
+    """Выпуск без источников: сборка упала — остаются советы по уходу."""
+    today = _today()
+    return _result(cid, {"title": journal_ui.style_title(today - timedelta(days=today.weekday()))})
+
+
+def message(cid, issue, full=False):
+    """full — содержание прямо на экране раздела, когда страницы нет: и советы по уходу."""
+    return journal_ui.style_message(issue, closet_matches(cid, issue.get("trends") or []),
+                                    care=care_tips(_today(), 2) if full else ())

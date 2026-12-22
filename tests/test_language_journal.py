@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 
 import ai
+import config
 import bot
 import journal
 import journal_events
@@ -104,14 +105,33 @@ def test_article_is_collected_like_the_others(page):
     issue = language_journal.ensure("42", DAY)
     assert issue["tips"][0]["name"] == "Повторяй вслух" and len(issue["tips"]) == 3  # выдуманная цитата не прошла
     assert "Выдуманный совет" not in _text(pages)
-    for part in ("Советы недели", "Что почитать", "Что послушать и посмотреть", "Выражения · ", "Частая ошибка",
-                 "Слова из новостей недели", "Задание на неделю", "Читать в blog.example", "covers.openlibrary.org"):
+    headings = [node["children"][0].split(" · ")[0] for node in pages[-1][1] if node["tag"] == "h3"]
+    assert headings == ["Советы недели", "Пять выражений", "Интересный факт", "Частая ошибка", "Слова из новостей недели",
+                        "Что почитать", "Что послушать и посмотреть", "Задание на неделю"]
+    for part in ("Дословно: ", "Пример: ", "Читать в blog.example", "covers.openlibrary.org"):
         assert part in _text(pages), part
     assert "!." not in _text(pages)
     assert "de vrijwilliger" in _text(pages) and "de vertraging" not in _text(pages)  # слова нет в заголовке
     assert not [prompt for prompt in asked if "Man dood" in prompt]
     spent = len(asked)
     assert language_journal.ensure("43", DAY)["url"] == issue["url"] and len(pages) == 1 and len(asked) == spent
+
+
+def test_issue_of_the_previous_kind_is_updated_on_its_page(page):
+    data, pages, _asked = page
+    first = language_journal.ensure("42", DAY)
+    saved = data[config.JOURNAL_KEY][language_journal._key("42")]
+    saved.update(hash="old")
+    saved.pop("v")  # так записан выпуск до объединения
+    assert language_journal.ensure("42", DAY)["url"] == first["url"] and len(pages) == 2
+
+
+def test_failed_edit_keeps_the_ready_page(page, monkeypatch):
+    data, _pages, _asked = page
+    first = language_journal.ensure("42", DAY)
+    data[config.JOURNAL_KEY][language_journal._key("42")].update(hash="old", full=False)
+    monkeypatch.setattr(telegraph, "edit_page", lambda *_a, **_k: None)
+    assert language_journal.ensure("42", DAY)["url"] == first["url"]
 
 
 def test_silent_sources_do_not_stop_the_article(page, monkeypatch):

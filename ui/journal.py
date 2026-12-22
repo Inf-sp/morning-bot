@@ -100,8 +100,7 @@ def style_nodes(trends, look, shops_title, city, shops, events, care, map_url, t
         nodes.append(_p(_link(map_url, f"{shops_title} на Google Картах")))
     if events:
         nodes += [*_section("Куда сходить"), {"tag": "ul", "children": [_event_item(event, today) for event in events]}]
-    title, text = care
-    nodes += [*_section("Служит дольше"), _p(_strong(f"{title}. "), text)]
+    nodes += [*_section("Служит дольше"), *(_p(_strong(f"{title}. "), text) for title, text in care)]
     if shops:
         osm = any("OpenStreetMap" in (shop.get("sources") or ()) for shop in shops)
         maps = any(not shop.get("sources") for shop in shops)
@@ -110,8 +109,9 @@ def style_nodes(trends, look, shops_title, city, shops, events, care, map_url, t
     return nodes
 
 
-def style_message(issue, owned=()) -> MessageSpec:
-    """Сообщение со статьёй: тренды пунктами, что из них уже есть в шкафу, образ недели, один магазин."""
+def style_message(issue, owned=(), care=()) -> MessageSpec:
+    """Сообщение со статьёй: тренды пунктами, что из них уже есть в шкафу, образ недели, один магазин; care — советы по
+    уходу, когда содержание показывается прямо на экране."""
     b = MessageBuilder()
     b.title(issue["title"])
     b.labeled_list("Тренды", [trend["name"] for trend in issue.get("trends") or []])
@@ -127,15 +127,16 @@ def style_message(issue, owned=()) -> MessageSpec:
         about = shop.get("about") or ""
         b.labeled_line("Куда зайти", _with_dot(f"{shop['name']} — {about[:1].lower()}{about[1:]}" if about else shop["name"]),
                        lowercase=False)
+    for title, text in care:
+        b.spacer()
+        b.labeled_line(title, text, lowercase=False)
     rows = [[InlineKeyboardButton("📰 Открыть статью", url=issue["url"])]] if issue.get("url") else []
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
 
-def not_ready(back) -> MessageSpec:
-    """Статью собрать не вышло (сервис статей не ответил) — вместо молчащей кнопки."""
-    b = MessageBuilder()
-    b.line("⏳ Статья сейчас не собралась. Попробуй ещё раз через несколько минут.")
-    return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row(back)]))
+def back_markup(back):
+    """Под содержанием статьи на экране раздела: «Назад | Главная»."""
+    return InlineKeyboardMarkup([nav_row(back)])
 
 
 def with_link(markup, callback, url):
@@ -160,6 +161,14 @@ def _tip_nodes(tip) -> list:
     return nodes
 
 
+def _phrase_nodes(row) -> list:
+    """Выражение: само, смысл, «Дословно», «Пример»."""
+    nodes = [{"tag": "h4", "children": [row["nl"]]}, _p(row["meaning"][:1].upper() + row["meaning"][1:])]
+    if row["literal"] not in ("—", row["meaning"]):
+        nodes.append(_p(_em(f"Дословно: {row['literal']}")))
+    return nodes + [_p(_strong("Пример: "), f"{row['example']} → {row['translation']}")]
+
+
 def _book_nodes(book) -> list:
     nodes = []
     if str(book.get("image") or "").startswith("https://"):
@@ -181,16 +190,12 @@ def _divided(blocks) -> list:
 
 
 def language_nodes(topic, tips, books, media, theme, news, events, today) -> list:
-    """Учебная статья: советы темы недели, книги, что послушать и посмотреть, выражения, частая ошибка, слова из
-    новостей, где поговорить, задание. Пустой раздел пропускается."""
+    """Учебная статья: советы темы недели, пять выражений (смысл, дословно, пример), факт, частая ошибка, слова из
+    новостей, книги, что послушать и посмотреть, где поговорить, задание. Пустой раздел пропускается."""
     nodes = [_p(_em(topic["intro"])), *_section("Советы недели"), *_divided([_tip_nodes(tip) for tip in tips]),
-             *_section("Что почитать"), *_divided([_book_nodes(book) for book in books]),
-             *_section("Что послушать и посмотреть"), *_divided([
-                 [{"tag": "h4", "children": [_link(item["url"], item["name"])]},
-                  _p(_em(f"{item['kind']} · {item['level']}")), _p(f"{item['about']} {item['tip']}")] for item in media])]
-    nodes += [*_section(f"Выражения · {theme['title']}"), {"tag": "ul", "children": [
-        {"tag": "li", "children": [_strong(row["nl"]), f" → {_with_dot(row['meaning'])} {row['example']} → {row['translation']}"]}
-        for row in theme["phrases"]]}, _p(theme["fact"])]
+             *_section(f"Пять выражений · {theme['title']}"), _p(_em(theme["intro"])),
+             *_divided([_phrase_nodes(row) for row in theme["phrases"]]),
+             *_section("Интересный факт"), _p(theme["fact"])]
     wrong, right, why = theme["trap"]
     nodes += [*_section("Частая ошибка"), _p({"tag": "s", "children": [wrong]}, " → ", _strong(right)), _p(why)]
     if news:
@@ -199,6 +204,10 @@ def language_nodes(topic, tips, books, media, theme, news, events, today) -> lis
             nodes += [_p(_strong(row["word"]), f" → {row['translation']}"),
                       _p(_link(row["url"], row["headline"]), f" → {_with_dot(row['headline_ru'])}")]
         nodes.append(_p(_em(f"Заголовки — {', '.join(dict.fromkeys(row['source'] for row in news))}.")))
+    nodes += [*_section("Что почитать"), *_divided([_book_nodes(book) for book in books]),
+              *_section("Что послушать и посмотреть"), *_divided([
+                  [{"tag": "h4", "children": [_link(item["url"], item["name"])]},
+                   _p(_em(f"{item['kind']} · {item['level']}")), _p(f"{item['about']} {item['tip']}")] for item in media])]
     if events:
         nodes += [*_section("Где поговорить и послушать"),
                   {"tag": "ul", "children": [_event_item(event, today) for event in events]}]
@@ -206,16 +215,26 @@ def language_nodes(topic, tips, books, media, theme, news, events, today) -> lis
     return nodes
 
 
-def language_message(issue, known=()) -> MessageSpec:
-    """Сообщение со статьёй: советы, книги, одно выражение, слова из своего словаря в ней."""
+def language_message(issue, known=(), full=False) -> MessageSpec:
+    """Сообщение со статьёй: советы, книги, одно выражение, слова из своего словаря в ней; full — содержание прямо на
+    экране раздела: советы с пояснением, все выражения, факт и частая ошибка."""
     b = MessageBuilder()
     b.title(issue["title"])
-    b.labeled_list("Советы", [tip["name"] for tip in issue["tips"]])
+    b.labeled_list("Советы", [f"{tip['name']} — {tip['how']}" if full and tip.get("how") else tip["name"]
+                              for tip in issue["tips"]])
     b.spacer()
     b.labeled_list("Что почитать", [f"{book['title']} — {book['author']}, {book['level']}" for book in issue["books"]])
     b.spacer()
-    phrase = issue["theme"]["phrases"][0]
-    b.labeled_line("Выражение недели", f"{phrase['nl']} → {phrase['meaning']}", lowercase=False)
+    theme = issue["theme"]
+    phrases = [f"{row['nl']} → {row['meaning']}" for row in theme["phrases"]]
+    if full:
+        b.labeled_list("Выражения", phrases)
+        b.spacer()
+        b.labeled_line("Интересный факт", theme["fact"], lowercase=False)
+        b.spacer()
+        b.labeled_line("Частая ошибка", f"{theme['trap'][0]} → {theme['trap'][1]}", lowercase=False)
+    else:
+        b.labeled_line("Выражение недели", phrases[0], lowercase=False)
     if known:
         b.spacer()
         b.labeled_list("Уже есть в твоём словаре", list(known))

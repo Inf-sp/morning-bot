@@ -188,8 +188,59 @@ def _press(monkeypatch, callback, found, slow=False):
 def test_pressed_button_becomes_the_link_without_a_message(monkeypatch, callback):
     edits, sent = _press(monkeypatch, callback, {"url": "https://telegra.ph/A"})
     assert edits[0][0][0].url == "https://telegra.ph/A" and edits[0][1][0].callback_data == "m_menu" and sent == []
-    edits, sent = _press(monkeypatch, callback, {})
-    assert edits == [] and len(sent) == 1  # не собралась — не молчим
+
+
+def test_without_a_page_the_button_shows_the_contents(city, monkeypatch):
+    """Telegraph не отдал страницу: на экране содержание статьи, а не «не собралась»."""
+    import language_journal
+    monkeypatch.setattr(telegraph, "create_page", lambda *_a, **_k: None)
+    monkeypatch.setattr(language_journal, "_known", lambda *_a: [])
+    monkeypatch.setattr(style_journal, "closet_matches", lambda *_a: [])
+    for callback, found, part in (("w_style", style_journal.ensure("42"), "Коричневая замша"),
+                                  ("learn_week", language_journal.offline("42"), "Интересный факт:")):
+        assert not found["url"]
+        edits, sent = _press(monkeypatch, callback, found)
+        assert edits == [] and len(sent) == 1 and part in sent[0]["text"] and "не собралась" not in sent[0]["text"]
+        assert [b.callback_data for b in sent[0]["reply_markup"].inline_keyboard[-1]][-1] == "m_menu"
+
+
+def test_silent_sources_still_give_an_article(city, monkeypatch):
+    _data, _calls, pages = city
+    monkeypatch.setattr(style_journal, "trends", lambda _day: ({}, False))
+    monkeypatch.setattr(style_journal, "shops", lambda *_a: ([], False))
+    issue = style_journal.ensure("42")
+    care = [node for node in pages[-1][1] if node["tag"] == "p" and isinstance(node["children"][0], dict)
+            and node["children"][0]["tag"] == "strong"]
+    assert issue["url"] and len(care) == 3 and "google.com/maps" in str(pages[-1][1])
+
+
+def test_open_screen_gets_the_link_by_itself(monkeypatch):
+    """Экран с кнопкой отправлен раньше, чем статья готова: кнопка сама становится ссылкой, без нажатия."""
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    from telegram.ext import ExtBot
+
+    import telegram_runtime
+    posts = []
+
+    async def post(_self, endpoint, data=None, **_kwargs):
+        posts.append((endpoint, data))
+        return {"message_id": 9}
+
+    monkeypatch.setattr(ExtBot, "_post", post)
+    monkeypatch.setattr(style_journal, "ensure", lambda _cid: {"url": "https://telegra.ph/A"})
+    markup = InlineKeyboardMarkup([[InlineKeyboardButton("📰 Мода и магазины", callback_data="w_style")]])
+
+    async def run():
+        bot = telegram_runtime.MenuCleanupBot("1:x")
+        await bot._post("sendMessage", {"chat_id": 42, "text": "Гардероб", "reply_markup": markup})
+        for _ in range(50):
+            await asyncio.sleep(0.01)
+            if len(posts) > 1:
+                break
+
+    asyncio.run(run())
+    assert posts[1][0] == "editMessageReplyMarkup" and posts[1][1]["message_id"] == 9
+    assert "https://telegra.ph/A" in str(posts[1][1]["reply_markup"])
 
 
 def test_slow_article_still_replaces_the_button(monkeypatch):

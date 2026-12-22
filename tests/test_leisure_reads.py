@@ -87,11 +87,13 @@ def test_reading_time_counts_paragraph_words():
     assert leisure_reads.minutes_of("<p>short</p>") is None
 
 
-def test_hub_has_no_article_block_and_reads_are_a_button():
+def test_reads_are_in_my_day_and_not_in_the_hub():
     msg = leisure_ui.leisure_today_screen([], library={"movies": 2, "artists": 1})
     assert "Прочитать" not in msg.text  # статьи — экраном «Статьи»
-    rows = [[b.callback_data for b in row] for row in leisure_ui.leisure_hub_kb().inline_keyboard]
-    assert rows[:5] == [["lz_article"], ["movie_reco"], ["tv_reco"], ["lz_concerts"], ["lz_reads"]]  # Статьи — сразу лента
+    import myday
+    hub = [b.callback_data for row in leisure_ui.leisure_hub_kb().inline_keyboard for b in row]
+    assert "lz_reads" not in hub
+    assert "lz_reads" in [b.callback_data for row in myday._day_menu_kb().inline_keyboard for b in row]
 
 
 def test_reads_are_a_circular_feed_most_interesting_first(monkeypatch):
@@ -118,7 +120,7 @@ def test_reads_are_a_circular_feed_most_interesting_first(monkeypatch):
     rows = msg.reply_markup.inline_keyboard
     # первой строкой — «Ещё статья»; ключ ссылки — именно эта статья, а не позиция
     assert [b.callback_data for b in rows[0]] == [f"lz_rdone_0_{leisure_ui.card_ref('https://q.example/bh')}"]
-    assert rows[0][0].text == "Ещё статья" and [b.callback_data for b in rows[-1]] == ["m_leisure", "m_menu"]
+    assert rows[0][0].text == "Ещё статья" and [b.callback_data for b in rows[-1]] == ["m_myday", "m_menu"]
     assert leisure_reads.top("42", date(2026, 10, 19)) == []
 
 

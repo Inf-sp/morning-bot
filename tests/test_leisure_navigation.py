@@ -44,7 +44,7 @@ def test_every_leisure_button_has_a_handler_and_no_stale_screens():
 def test_back_returns_to_the_section_the_screen_was_opened_from():
     screens = _screens()
     # Фильмы и Сериалы открывают сразу карточку подбора, Музыка — концерты: «Назад» с них — в Досуг.
-    expected = {"reads": "m_leisure", "movie_card": "m_leisure", "tv_card": "m_leisure",
+    expected = {"reads": "m_myday", "movie_card": "m_leisure", "tv_card": "m_leisure",
                 "concerts": "m_leisure", "artists_added": "lz_concerts"}
     for name, back in expected.items():
         assert _back(screens[name]) == back, name
@@ -60,7 +60,7 @@ def test_labels_follow_the_button_contract():
             assert text not in ("Настроить", "Добавить", "Меню"), (name, button.text)
             assert not text.startswith("Мои ") and not text.startswith("Моё "), (name, button.text)
     hub = [b.callback_data for b in _buttons(_screens()["hub"])]
-    assert hub[:4] == ["lz_article", "movie_reco", "tv_reco", "lz_concerts"]
+    assert hub[:4] == ["movie_reco", "tv_reco", "lz_concerts", "lz_article"]
     assert cleanup.COLLECTIONS["cinema_favorites"]["title"] == "🎚️ Моя фильмотека"
     assert cleanup.COLLECTIONS["cinema_favorites"]["add_button"][0] == "✅ Добавить в фильмотеку"
     assert cleanup.COLLECTIONS["music_favorite_artists"]["title"] == "🎚️ Моя музыка"

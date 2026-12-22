@@ -383,7 +383,18 @@ class MenuCleanupBot(ExtBot):
                 _count_edit(endpoint, data)
             raise
         _count_edit(endpoint, data)
+        if endpoint in _SEND_ENDPOINTS | _CONTENT_ENDPOINTS and data.get("reply_markup") is not None:
+            self._link_articles(data, result)
         return result
+
+    def _link_articles(self, data, result):
+        """Кнопка статьи, которая ещё собирается, сама станет ссылкой (journal.link_when_ready)."""
+        message_id = data.get("message_id") or (result.get("message_id") if isinstance(result, dict) else None)
+        try:
+            import journal
+            journal.link_when_ready(self, data.get("chat_id"), message_id, data["reply_markup"])
+        except Exception:
+            _log.debug("article link skipped", exc_info=True)
 
     async def _deliver(self, endpoint, data, **kwargs):
         if "reply_markup" in data:

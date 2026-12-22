@@ -179,6 +179,15 @@ def _no_restaurants_network(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_telegraph_waits(monkeypatch):
+    """Паузы между страницами Telegraph в тестах не ждём."""
+    import telegraph
+
+    monkeypatch.setattr(telegraph, "_sleep", lambda _seconds: None)
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_style_journal_build(monkeypatch):
     """Гардероб в тестах не собирает «Моду недели» фоном; свой тест вернёт настоящую функцию."""
     import style_journal

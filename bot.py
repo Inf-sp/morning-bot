@@ -590,7 +590,7 @@ async def job_journal(context: ContextTypes.DEFAULT_TYPE):
 
 @ai.background_job
 async def job_warm_journal(context: ContextTypes.DEFAULT_TYPE):
-    """Ночью: статьи недели собраны заранее; источник не ответил — раздел дописывает следующий прогрев."""
+    """Каждые полчаса: статьи недели собраны заранее; не вышла — следующая попытка скоро (journal.warm)."""
     import journal
     for cid in access.get_allowed_cids():
         await asyncio.to_thread(journal.warm, cid)
@@ -703,7 +703,7 @@ async def post_init(app):
         job_kwargs={"id": "normalize_favorite_collections_once", "replace_existing": True},
     )
     # Статьи недели собраны сразу после старта: кнопки разделов — готовые ссылки, а не «собирается».
-    app.job_queue.run_once(job_warm_journal, when=20, **_job_options("warm_journal_start"))
+    app.job_queue.run_repeating(job_warm_journal, interval=1800, first=20, **_job_options("warm_journal"))
     from telegram import BotCommand, BotCommandScopeChat, BotCommandScopeDefault
     common_commands = [
         BotCommand("menu", "Главное меню"),
@@ -866,8 +866,6 @@ def _build_application():
         for slot in settings.NOTIF_TIMES[kind][1]:
             jq.run_daily(job, time=_t(slot), days=_ptb_days(days), data=slot,
                          **_job_options(f"{kind}_{slot.replace(':', '')}"))
-    for slot in ("04:10", "06:20"):  # после ночного прогрева разделов и премьер
-        jq.run_daily(job_warm_journal, time=_t(slot), **_job_options(f"warm_journal_{slot.replace(':', '')}"))
     jq.run_daily(job_evening_quiz, time=_t(settings.EVENING_QUIZ_TIME), **_job_options("evening_quiz"))
     jq.run_daily(job_weather_warn_tomorrow, time=_t(settings.WARN_TOMORROW_TIME),
                  **_job_options("weather_warn_tomorrow"))
