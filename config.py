@@ -127,6 +127,9 @@ PEXELS_API_KEY = os.environ.get("PEXELS_API_KEY", "")
 UNSPLASH_ACCESS_KEY = os.environ.get("UNSPLASH_ACCESS_KEY", "")
 SERP_API_KEY = os.environ.get("SERP_API_KEY", "").strip()
 ADMIN_CHAT_ID = os.environ.get("ADMIN_CHAT_ID") or CHAT_ID
+# Сайт «DM | Daily Manager» (web/, docs/site.md): без SITE_SECRET ничего не отправляется и кнопки в Настройках нет.
+SITE_URL = os.environ.get("SITE_URL", "https://dm.inf-sp.workers.dev").strip().rstrip("/")
+SITE_SECRET = os.environ.get("SITE_SECRET", "").strip()
 # Classic Telegram messages keep the same readable text size on every client.
 # Rich Messages remain an opt-in compatibility experiment.
 TELEGRAM_RICH_MESSAGES = _env_bool("TELEGRAM_RICH_MESSAGES", False)

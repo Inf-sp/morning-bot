@@ -390,13 +390,16 @@ async def job_weather_warn(context: ContextTypes.DEFAULT_TYPE):
 
 @ai.background_job
 async def job_warm_myday(context: ContextTypes.DEFAULT_TYPE):
-    """Днём каждые 20 минут: «Мой день» со свежей погодой в кэше — открывается сразу, а не собирается по нажатию."""
+    """Днём каждые 20 минут: «Мой день» со свежей погодой в кэше — открывается сразу, а не собирается по нажатию; у кого
+    открыт сайт — изменившийся день уходит туда же."""
+    import daily_site
     import myday
     for cid in access.get_allowed_cids():
         if tracking.has_active_actions():
             return
         try:
             await myday.refresh_day_cache(cid)
+            await daily_site.sync(cid)
         except Exception:
             logging.exception("job_warm_myday failed for cid=%s", cid)
 

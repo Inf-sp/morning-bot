@@ -356,17 +356,25 @@ def _movie_rebus_of_day(day):
 _DAY_CACHE_VERSION = 35  # 35 — работы на ЖД только через станции города; 34 — воздух только очень плохой, в строке погоды; 33 — город в цифрах: темы по кругу (CBS, Eurostat, World Bank, воздух); 32 — «Работы на ЖД:», «сегодня», «без ветра»; 31 — цитата курсивом без 💭; 30 — концерт только своего артиста; 29 — каждый пункт одной строкой, без переносов; 28 — шапка снова одной строкой «Мой день · дата · город»; 27 — без подписей: значок в начале строки, шапка «☀️ Мой день», ниже «🇳🇱 Alkmaar · дата»; 26 — шапка «Мой день · Сегодня», дата второй строкой; 25 — без статьи дня (она — утренней рассылкой); 24 — короче: два жанра, заголовок статьи до 60, «облачно, до +2°», работы «до 30 ноября»; 23 — без образа и блюда; кино, статья, город в цифрах, цитата последней; 22 — блюдо по времени суток, событие недели и статья дня из других разделов
 _day_cache = {}  # cid -> {"date":..., "version":..., "text":..., "entities":..., "ts": float}
 
+_day_fields = {}  # cid -> {"date", "fields", "hourly"}: данные последней сборки сводки — из них сайт (daily_site.py)
 _day_generation = {}  # cid -> сколько раз сводку сбрасывали: сборка, начатая до сброса, кэш не пишет
 
 
 def reset_day_cache(cid):
     _day_generation[str(cid)] = _day_generation.get(str(cid), 0) + 1
     _day_cache.pop(str(cid), None)
+    _day_fields.pop(str(cid), None)
     def change(profile):
         profile.pop("myday_home_cache", None)
         return profile, None
 
     store.mutate_profile(cid, change)
+
+
+def day_fields(cid, today):
+    """Поля сегодняшней сводки до сборки текста; после рестарта, до первой пересборки, — None."""
+    saved = _day_fields.get(str(cid))
+    return saved if saved and saved["date"] == today else None
 
 
 def _weather_period():
@@ -754,6 +762,7 @@ def _build_day_text(cid):
     def on(block):
         return user_settings.myday_block_on(cid, block)
 
+    generation = _day_generation.get(str(cid), 0)
     s = store.get_settings(cid)
     try:
         if not on("weather"):
@@ -886,9 +895,9 @@ def _build_day_text(cid):
     bike = _bike_today(data, now) if on("bike") and not trip else ""
     sky_lines = _sky_tonight(cid, s, data) if on("sky") else []
     air = _air_line(s, now.date()) if on("air") else None
-    msg = myday_ui.day_summary(
-        header,
-        s.get("city", ""),
+    fields = dict(
+        header=header,
+        city=s.get("city", ""),
         country=s.get("country", ""),
         flag=(
             util.flag_from_cc(s.get("cc", ""))
@@ -913,6 +922,10 @@ def _build_day_text(cid):
         bike=bike,
         sky=sky_lines,
     )
+    if generation == _day_generation.get(str(cid), 0):  # сменили город посреди сборки — старые поля не нужны и сайту
+        _day_fields[str(cid)] = {"date": now.date().isoformat(), "fields": fields,
+                                 "hourly": (data or {}).get("hourly") or {}}
+    msg = myday_ui.day_summary(**fields)
     text = msg.text
     # weather-грейдер: предупреждение в логи, если в сводке упомянут зонт без дождя
     _, _uw = verify.grade_umbrella(

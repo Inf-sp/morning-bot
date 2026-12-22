@@ -3,6 +3,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 import config
 import store
 import dictionary_morning
+import util
 import learning_settings as learning_preferences
 from ui import settings as settings_ui
 from ui.constants import cuisine_label
@@ -195,7 +196,6 @@ async def send_pollen_allergy(bot, cid, toggle="", q=None):
 
 def location_text(data) -> str:
     """«Amsterdam, NL 🇳🇱»; старые профили без кода — страна словом."""
-    import util
     cc = str(data.get("cc") or "").upper()
     country = cc or str(data.get("country") or "").strip()
     return " ".join(part for part in (", ".join(part for part in (data.get("city"), country) if part),
@@ -434,12 +434,14 @@ def _first_visit(cid, flag) -> bool:
 
 
 async def send_home(bot, cid, q=None):
+    import daily_site
     notif = [InlineKeyboardButton("🔔 Все уведомления", callback_data="set_notif")]
     rows = [
         # Один столбец: самое важное — локация первой. Предпочтения — внутри разделов, не здесь.
         [InlineKeyboardButton("📍 Сменить локацию", callback_data="set_city")],
         notif,
         [vacation_button(cid)],
+        *daily_site.settings_row(cid),
         [InlineKeyboardButton("📤 Экспорт данных", callback_data="as_export")],
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ]
@@ -456,8 +458,10 @@ async def send_home(bot, cid, q=None):
                                         hint=_first_visit(cid, "settings_trip_hint_seen"))
     else:
         msg = settings_ui.settings_home(city, settings_summary(cid),
-                                        hint=_first_visit(cid, "settings_hint_seen"))
+                                        hint=_first_visit(cid, "settings_hint_seen"), site=daily_site.enabled())
     markup = InlineKeyboardMarkup(rows)
+    if daily_site.enabled():  # ссылка на сайт под рукой — к нажатию там свежий день
+        util.background(daily_site.sync(cid), "site sync")
     if q is not None:
         try:
             await q.message.edit_text(msg.text, entities=msg.entities, reply_markup=markup)
@@ -471,7 +475,6 @@ async def send_home(bot, cid, q=None):
 def _trip_place_line(cid, place) -> str:
     """«Кейптаун, ZA 🇿🇦 · до 4 ноября» — город и страна кодом, как в шапке «Моего дня» (домашний стиль); маршрут —
     «Maastricht → Aachen, NL, DE 🇩🇪 · до 3 ноября»."""
-    import util
     import vacation
     cc = str(place.get("cc") or "").upper()
     legs = (vacation.state(cid) or {}).get("legs") or []
@@ -1563,6 +1566,9 @@ async def handle_callback(bot, cid, data, q=None):
     elif (data == "set_learning" or data == "toggle_learning_language"
           or data.startswith("set_learning_language_") or data.startswith("set_learning_level_")):
         await learning_preferences.handle_learning_settings_callback(bot, cid, q, data)
+    elif data == "set_site":  # «Открыть сайт»: ссылка входа на 10 минут (docs/site.md)
+        import daily_site
+        await daily_site.send_screen(bot, cid, q)
     elif data == "set_vac":  # экран «✈️ Отпуск»: чемодан и режим отпуска; в отпуске — Настройки
         import vacation
         if vacation.active(cid):

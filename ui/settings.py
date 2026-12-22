@@ -130,9 +130,9 @@ def wardrobe_style(groups):
     return b.build_stripped()
 
 
-def settings_home(city="", summary="", hint=True):
+def settings_home(city="", summary="", hint=True, site=False):
     """Главный экран Настроек — по строке на каждую кнопку, в том же порядке: что выбрано и что кнопка делает.
-    «Локация:», «Уведомления:», «Отпуск:», «Экспорт данных:»; hint — пояснение курсивом (только при первом
+    «Локация:», «Уведомления:», «Отпуск:», «Сайт:» (когда он подключён), «Экспорт данных:»; hint — пояснение курсивом (только при первом
     открытии). Предпочтения — внутри разделов, не здесь."""
     b = MessageBuilder()
     b.title(ui_label("settings", "Настройки"))
@@ -140,6 +140,8 @@ def settings_home(city="", summary="", hint=True):
     b.labeled_line("Локация", f"{city or 'не выбрана'} — по ней погода, поезда и афиша", lowercase=False)
     b.labeled_line("Уведомления", summary or "все выключены")
     b.labeled_line("Отпуск", "погода, Мой день, кухня и язык переключаются на страну поездки")
+    if site:
+        b.labeled_line("Сайт", "твой день на одном экране — в браузере")
     b.labeled_line("Экспорт данных", "шкаф, продукты, словарь и любимое — в файл")
     if hint:
         b.spacer()

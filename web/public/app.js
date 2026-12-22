@@ -92,13 +92,16 @@ function lanes(spans, hours) {
   const first = hours[0].h, count = hours.length;
   const box = el("div", { cls: "lanes" });
   for (const span of spans) {
-    const from = Math.max(0, span.from - first), to = Math.min(count, span.to - first);
-    if (to <= from) continue;
+    const start = Math.max(0, span.from - first), end = Math.min(count, span.to - first);
+    if (end <= start) continue;
+    const from = Math.floor(start), to = Math.ceil(end); // колонка — целый час, минуты (15:50) — отступом внутри
     const bar = el("i"), label = el("span", { text: span.label });
     bar.style.gridColumn = `${from + 1} / ${to + 1}`;
+    bar.style.marginLeft = `${((start - from) / (to - from)) * 100}%`;
+    bar.style.marginRight = `${((to - end) / (to - from)) * 100}%`;
     const lane = el("div", { cls: `lane ${span.kind}` }, bar, label);
     lane.style.setProperty("--n", count);
-    Object.assign(lane.dataset, { from, to, count });
+    Object.assign(lane.dataset, { start, end, count });
     box.append(lane);
   }
   return box;
@@ -107,11 +110,15 @@ function lanes(spans, hours) {
 /** Подпись — с той стороны блока, где свободнее; не помещается ни там, ни там — строкой под блоком. */
 function place() {
   for (const lane of document.querySelectorAll(".lane")) {
-    const { from, to, count } = lane.dataset, label = lane.lastElementChild;
-    const sides = [["", `${+to + 1} / -1`, count - to], ["before", `1 / ${+from + 1}`, +from]].sort((a, b) => b[2] - a[2]);
-    for (const [cls, column] of [sides[0], ["under", `${+from + 1} / -1`], ["under", "1 / -1"]]) {
+    const { start, end, count } = lane.dataset, label = lane.lastElementChild;
+    const from = Math.floor(start), to = Math.ceil(end);
+    // Блок начался или кончился посреди часа — подпись придвигается к нему на ту же долю колонки.
+    const sides = [["", `${to + 1} / -1`, count - to, `0 0 0 ${((end - to) / (count - to)) * 100}%`],
+      ["before", `1 / ${from + 1}`, from, `0 ${((from - start) / from) * 100}% 0 0`]].sort((a, b) => b[2] - a[2]);
+    for (const [cls, column, , margin = "0"] of [sides[0], ["under", `${from + 1} / -1`], ["under", "1 / -1"]]) {
       label.className = cls;
       label.style.gridColumn = column;
+      label.style.margin = margin;
       if (label.scrollWidth <= label.clientWidth) break;
     }
   }
@@ -156,9 +163,15 @@ function watch(items, w) {
     icon("watch"));
 }
 
+/** Ссылка — только на названии, остальное обычным текстом. */
+function linked({ text, name, url }) {
+  const title = name && text.startsWith(name) && link(url, name);
+  return title ? [title, text.slice(name.length)] : [text];
+}
+
 function more(rows, w) {
   return block("more", w.more, el("dl", {}, ...rows.map((row) => el("div", {},
-    el("dt", { text: row.label }), el("dd", { text: row.text })))));
+    el("dt", { text: row.label }), el("dd", {}, ...linked(row))))));
 }
 
 // ---------- экран ----------
@@ -217,12 +230,13 @@ async function enter() {
 }
 
 async function start() {
-  if (!(await enter())) {
+  const entered = await enter();
+  const answer = await fetch("/api/today").catch(() => null);
+  if (answer?.status === 200) return show(await answer.json(), false); // вход ещё действует — старая ссылка не мешает
+  if (!entered) {
     $("notice").textContent = NOTES.stale;
     $("notice").hidden = false;
   }
-  const answer = await fetch("/api/today").catch(() => null);
-  if (answer?.status === 200) return show(await answer.json(), false);
   if (answer?.status === 404) return message(NOTES.waitTitle, NOTES.waitText);
   if (!answer || answer.status >= 500) return message(NOTES.downTitle, NOTES.downText);
   return show(await (await fetch("/demo.json")).json(), true);
