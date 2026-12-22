@@ -231,13 +231,15 @@ async def _first_push(cid):
 
 
 async def send_screen(bot, cid, q=None):
-    """«Открыть сайт» в первый раз: что уходит на сайт и свежая ссылка входа; день уходит на сайт фоном, кнопка сеть не ждёт."""
+    """«Открыть сайт» (первый раз из Настроек, всегда из меню команд): свежая ссылка входа, в первый раз — и что уходит на
+    сайт; данные уходят фоном, кнопка сеть не ждёт."""
     import rich_delivery
     if not enabled():  # кнопка из истории чата, сайт отключён
         import settings
         return await settings.send_home(bot, cid, q)
-    if not _agreed(cid):
+    first = not _agreed(cid)
+    if first:
         store.mutate_profile(cid, lambda profile: ({**profile, "site": {**(profile.get("site") or {}), "on": CONSENT}}, None))
     util.background(_first_push(cid), "site first push")
     rows = [[InlineKeyboardButton("Открыть сайт", url=login_url(cid))], nav_row("m_settings")]
-    await rich_delivery.show(bot, cid, site_ui.screen(), reply_markup=InlineKeyboardMarkup(rows), query=q)
+    await rich_delivery.show(bot, cid, site_ui.screen(first), reply_markup=InlineKeyboardMarkup(rows), query=q)

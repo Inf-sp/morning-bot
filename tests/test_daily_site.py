@@ -3,6 +3,7 @@ import asyncio
 import json
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import requests
@@ -315,6 +316,42 @@ def test_first_open_explains_then_settings_link_directly(profile, sent, monkeypa
 
     asyncio.run(scenario())
     assert len(sent) == 2
+
+
+def test_side_menu_has_the_site_between_menu_and_settings(profile, monkeypatch):
+    import bot
+    assert [(c.command, c.description) for c in bot._commands()] == [
+        ("menu", "Главное меню"), ("site", "Открыть сайт"), ("settings", "Настройки")]
+    assert [c.command for c in bot._commands(owner=True)] == ["menu", "site", "settings", "admin"]
+    monkeypatch.setattr(config, "SITE_SECRET", "")  # сайт не подключён — пункта нет
+    assert [c.command for c in bot._commands()] == ["menu", "settings"]
+
+
+def test_site_command_explains_once_then_only_the_link(profile, sent, monkeypatch):
+    """Пункт бокового меню: сообщение с кнопкой входа; что уходит на сайт — только в первый раз; чужим — отказ."""
+    import bot
+    messages, refused = [], []
+
+    async def reply(text):
+        refused.append(text)
+
+    def update(cid):
+        return SimpleNamespace(effective_chat=SimpleNamespace(id=cid), message=SimpleNamespace(reply_text=reply))
+
+    async def scenario():
+        context = SimpleNamespace(bot=RecordingBot(messages))
+        await bot.site_command(update(7), context)
+        assert refused and not messages and "7" not in profile
+        await bot.site_command(update(42), context)
+        await bot.site_command(update(42), context)
+        await asyncio.gather(*util._BACKGROUND_TASKS)
+
+    monkeypatch.setattr(bot.access, "is_allowed", lambda cid: str(cid) == "42")
+    asyncio.run(scenario())
+    first, second = messages
+    assert "фильмотека" in first["text"] and "10 минут" in first["text"]
+    assert second["text"].startswith("🖥 Сайт") and "фильмотека" not in second["text"] and "10 минут" in second["text"]
+    assert all(_site_button(m["reply_markup"]).url.startswith("https://dm.example/#k=") for m in messages)
 
 
 def test_no_button_and_old_callback_opens_settings_without_key(profile, monkeypatch):

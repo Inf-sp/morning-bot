@@ -328,6 +328,15 @@ async def settings_command(update, context):
     store.pending_input.pop(str(update.effective_chat.id), None)
     await settings.send_home(context.bot, update.effective_chat.id)
 
+async def site_command(update, context):
+    import daily_site
+    cid = str(update.effective_chat.id)
+    if not access.is_allowed(cid):  # ссылка входа и отправка данных — только своим
+        await update.message.reply_text("🔒 Бот приватный. Попроси владельца прислать инвайт.")
+        return
+    store.pending_input.pop(cid, None)
+    await daily_site.send_screen(context.bot, cid)
+
 async def admin_command(update, context):
     cid = update.effective_chat.id
     if not access.is_owner(cid):
@@ -671,6 +680,14 @@ from bot_maintenance import (  # noqa: E402 — after definitions bot_maintenanc
 )
 
 
+def _commands(owner=False) -> list:
+    """Боковое меню Telegram: пункт отправляет команду, открыть ссылку сам он не может — «Открыть сайт» ведёт на кнопку входа."""
+    import daily_site
+    from telegram import BotCommand
+    names = [("menu", "Главное меню")] + [("site", "Открыть сайт")] * daily_site.enabled() + [("settings", "Настройки")]
+    return [BotCommand(*name) for name in names + [("admin", "Админ")] * owner]
+
+
 async def post_init(app):
     from concurrent.futures import ThreadPoolExecutor
     # Свой пул вместо CPU + 4 потоков: фоновые разборы не держат очередь кнопок.
@@ -707,19 +724,11 @@ async def post_init(app):
     )
     # Статьи недели собраны сразу после старта: кнопки разделов — готовые ссылки, а не «собирается».
     app.job_queue.run_repeating(job_warm_journal, interval=1800, first=20, **_job_options("warm_journal"))
-    from telegram import BotCommand, BotCommandScopeChat, BotCommandScopeDefault
-    common_commands = [
-        BotCommand("menu", "Главное меню"),
-        BotCommand("settings", "Настройки"),
-    ]
-    await app.bot.set_my_commands(common_commands, scope=BotCommandScopeDefault())
+    from telegram import BotCommandScopeChat, BotCommandScopeDefault
+    await app.bot.set_my_commands(_commands(), scope=BotCommandScopeDefault())
     if config.CHAT_ID:
         admin_chat_id = int(config.CHAT_ID) if str(config.CHAT_ID).lstrip("-").isdigit() else config.CHAT_ID
-        await app.bot.set_my_commands([
-            BotCommand("menu", "Главное меню"),
-            BotCommand("settings", "Настройки"),
-            BotCommand("admin", "Админ"),
-        ], scope=BotCommandScopeChat(chat_id=admin_chat_id))
+        await app.bot.set_my_commands(_commands(owner=True), scope=BotCommandScopeChat(chat_id=admin_chat_id))
     await maybe_send_admin_deploy_notification(app.bot)
 
 
@@ -770,6 +779,7 @@ def _build_application():
     app.add_handler(MessageHandler(filters.StatusUpdate.WRITE_ACCESS_ALLOWED, write_access_handler))
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("menu", menu_command))
+    app.add_handler(CommandHandler("site", site_command))
     app.add_handler(CommandHandler("settings", settings_command))
     app.add_handler(CommandHandler("setup", settings_command))
     app.add_handler(CommandHandler("admin", admin_command))
