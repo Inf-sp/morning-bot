@@ -264,7 +264,7 @@ def test_restored_card_is_short_with_route_and_duration():
                                        cause="неисправный мост", city="Alkmaar",
                                        titles=["Amsterdam Centraal - Alkmaar", "Haarlem - Alkmaar"])
     assert message.text == ("🟢 Движение поездов NS восстановлено\n\nAmsterdam / Haarlem → Alkmaar\n\n"
-                            "Сбой длился: 08:29 - 11:47.")
+                            "Сбой длился: 08:29–11:47.")
 
 
 PRACTICAL = {

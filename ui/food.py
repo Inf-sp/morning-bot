@@ -178,7 +178,7 @@ def food_card(data, cuisine_emoji_fallback=None, show_cuisine_emoji=True):
     """Карточка рецепта. Живёт в store.last_recipe/last_answer только до рестарта;
     MessageBuilder сохраняет разметку без промежуточного HTML.
 
-    Заголовок «🇮🇹 Что приготовить • Кухня»: флаг кухни, без него — 🍳 (docs/food.md).
+    Заголовок «🇮🇹 Что приготовить · Кухня»: флаг кухни, без него — 🍳 (docs/food.md).
     cuisine_emoji_fallback — словарь {cuisine_code: emoji} для случая, когда модель не
     вернула cuisine_emoji (§7 — обязателен fallback на случай пустого/нераспознанного значения)."""
     name = str(data.get("name", "")).strip()
@@ -203,7 +203,7 @@ def food_card(data, cuisine_emoji_fallback=None, show_cuisine_emoji=True):
     header = f"{CUISINE_FLAG.get(cuisine_code, '🍳')} Что приготовить"
     if cuisine_label:
         cuisine_part = f"{cuisine_emoji} {cuisine_label}" if show_cuisine_emoji else cuisine_label
-        header = f"{header} • {cuisine_part}"
+        header = f"{header} · {cuisine_part}"
     b.section(header)
     if name:
         b.spacer()
@@ -245,11 +245,15 @@ def fridge_home(favorites):
     return b.build_stripped()
 
 
-def fridge_category(label, total, favorites):
-    """«Мясо и рыба · 5 из 15» — любимых из всех продуктов категории."""
+def fridge_category(label, total, favorites, examples=()):
+    """«Мясо и рыба · 5 из 15» — любимых из всех продуктов категории; ниже — что входит в группы: «• Белая рыба —
+    треска, судак» (в кнопку пример не помещается)."""
     b = MessageBuilder()
     b.bold(label)
-    b.text_line(f" · {favorites} из {total}")
+    b.line(f" · {favorites} из {total}")
+    if examples:
+        b.spacer()
+        b.labeled_list("Что входит", [f"{name} — {about}" for name, about in examples])
     return b.build_stripped()
 
 
@@ -281,5 +285,5 @@ def fridge_updated(added_by_cat, added, duplicates, rejected, cat_order, cat_emo
 def fridge_empty_for_recipe():
     return MessageBuilder().text_line(
         "Моих продуктов пока нет.\n\n"
-        "Отметь в «Любимых продуктах», что любишь и обычно покупаешь, и попробуй снова."
+        "Отметь в «Моих продуктах», что любишь и обычно покупаешь, и попробуй ещё раз."
     ).build()

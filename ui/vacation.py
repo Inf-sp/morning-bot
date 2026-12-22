@@ -94,7 +94,7 @@ def return_ask(home_city="") -> MessageSpec:
 def extended(until="") -> MessageSpec:
     b = MessageBuilder()
     b.title("✈️ Отпуск продлён" + (f" · {until}" if until else ""))
-    b.line("• В день возвращения сам верну домашний город.")
+    b.line("В день возвращения сам верну домашний город.")
     return b.build_stripped()
 
 

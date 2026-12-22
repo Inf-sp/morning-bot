@@ -211,7 +211,7 @@ async def send_api_check(bot, cid, q=None):
         if status is not None:
             await status.stop(delete=True)
     kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("🩺 Проверить снова", callback_data="adm_api_check")],
+        [InlineKeyboardButton("🩺 Проверить ещё раз", callback_data="adm_api_check")],
         nav_row("adm_home"),
     ])
     await _show(bot, cid, ui.api_check(results), kb, q)

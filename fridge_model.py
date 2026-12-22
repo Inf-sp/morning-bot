@@ -189,6 +189,11 @@ def group_label(gid) -> str:
     return f"{name} ({examples})" if examples else name
 
 
+def group_examples(cat) -> list:
+    """[(«Белая рыба», «треска, судак»)] — группы категории с примерами; на кнопке — только название."""
+    return [(name, examples) for _gid, name, examples, _keys in GROUPS[cat] if examples]
+
+
 def match_group(name):
     """Группа единого списка для названия продукта («куриные сердечки» → mince, «салями» → cured) или None."""
     text = " ".join(str(name or "").casefold().replace("ё", "е").split())

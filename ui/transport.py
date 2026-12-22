@@ -83,7 +83,7 @@ def ns_restored(title, *, since="", until="", cause="", city="", titles=None) ->
         b.line("Поезда снова ходят.")
     start, end = _time_label(since), _time_label(until)
     if start and end and start != end:
-        b.labeled_line("Сбой длился", f"{start} - {end}.", lowercase=False)
+        b.labeled_line("Сбой длился", f"{start}–{end}.", lowercase=False)
     return b.build_stripped()
 
 

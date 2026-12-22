@@ -107,7 +107,7 @@ def yearly_top_screen(kind, year, item):
     b = MessageBuilder()
     b.section(f"🏆 Топ-5 · {labels.get(kind, 'Лучшее')} {year}")
     if not item:
-        b.line("Пока не удалось загрузить проверенный список.")
+        b.line("Пока не получилось загрузить проверенный список.")
         return b.build_stripped()
     title = str(item.get("title") or item.get("name") or "").strip()
     url = trailer_link(item)  # трейлер на YouTube, не страница TMDb
@@ -298,7 +298,7 @@ def _detail_line(tm):
         if seasons:
             vol = f"{seasons} {ru_plural(seasons, 'сезон', 'сезона', 'сезонов')}"
             if eps:
-                vol += f" • {eps} {ru_plural(eps, 'серия', 'серии', 'серий')}"
+                vol += f" · {eps} {ru_plural(eps, 'серия', 'серии', 'серий')}"
             parts.append(vol)
         return " · ".join(parts)
     if kind == "movie":
@@ -531,11 +531,11 @@ def series_premiere_screen(item):
     meta = []
     season = int(_item_value(item, "season_number", 0) or 0)
     if season:
-        meta.append(f"{season} сезон")
+        meta.append(f"{season}-й сезон")
     else:
         meta.append("Новый сериал")
     if _item_value(item, "favorite", False):
-        meta.append("из Моего кино")
+        meta.append("из твоей фильмотеки")
     release_date = _movie_premiere_date(item)
     if release_date:
         meta.append(release_date)
@@ -556,7 +556,7 @@ def combined_premiere_screen(item):
     b.section("✨ Новая премьера")
     if not item:
         b.spacer()
-        b.line("Пока не удалось подтвердить ближайшие премьеры.")
+        b.line("Пока не получилось подтвердить ближайшие премьеры.")
         return b.build_stripped()
     kind = str(_item_value(item, "premiere_kind", "movie"))
     title = str(_item_value(item, "name", "") or _item_value(item, "title", "") or "Премьера").strip()
@@ -587,7 +587,7 @@ def concerts_list(place_label, events, empty_hint=""):
     кликабельное имя артиста, место, цена от и дата."""
     events = list(events or [])
     b = MessageBuilder()
-    b.text_line(f"{ui_label('concerts', '')} ")
+    b.text_line(ui_label('concerts', ''))
     b.bold(place_label)
     b.newline()
     if not events:

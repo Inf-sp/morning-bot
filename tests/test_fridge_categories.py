@@ -128,10 +128,11 @@ def test_category_has_five_groups_with_examples_and_toggles(monkeypatch):
     bot = _Bot()
 
     asyncio.run(fridge.send_fridge_cat(bot, "fridge-category", 1, 0))  # рыба
-    assert bot.messages[-1]["text"] == "Рыба и морепродукты · 0 из 5"
+    assert bot.messages[-1]["text"] == (
+        "Рыба и морепродукты · 0 из 5\n\nЧто входит:\n• Белая рыба — треска, судак\n"
+        "• Морепродукты — креветки, кальмары, мидии")
     assert _labels(bot.messages[-1]["reply_markup"])[:-1] == [
-        ["□ Лосось"], ["□ Тунец"], ["□ Белая рыба (треска, судак)"], ["□ Скумбрия и сельдь"],
-        ["□ Морепродукты (креветки, кальмары, мидии)"]]
+        ["□ Лосось"], ["□ Тунец"], ["□ Белая рыба"], ["□ Скумбрия и сельдь"], ["□ Морепродукты"]]
     assert all(len(groups) == 5 for groups in GROUPS.values())
 
     asyncio.run(fridge.fridge_fav(bot, "fridge-category", 1, 2))  # □ → ✅ белая рыба

@@ -617,14 +617,13 @@ def _source_home_idea(source, context) -> dict:
     card = _source_recipe_card(source)
     if not card:
         return {}
-    provider = "Spoonacular" if source.get("source_provider") == "spoonacular" else "базы рецептов"
     idea = _normalize_home_idea({
         **card,
         "minutes": card.get("time"),
         "ingredients": [
             _source_ingredient_label(item) for item in source.get("ingredients") or []
         ],
-        "reason": f"Базовый рецепт из {provider} — без AI-адаптации.",
+        "reason": "Базовый рецепт, без подстройки под тебя.",
         "tip": "",
     }, context)
     idea.update({
@@ -1456,7 +1455,7 @@ def _home_local_idea(context: dict, avoid=()) -> dict:
         "ingredients": local.get("ingredients"),
         "steps": local.get("steps"),
         "tip": local.get("chef_tip"),
-        "reason": "Простой базовый рецепт без AI-адаптации.",
+        "reason": "Простой базовый рецепт, без подстройки под тебя.",
         "code_fallback": True,
     }, context)
 

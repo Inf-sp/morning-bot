@@ -20,6 +20,8 @@ from fridge_model import (
     BASE_VERSION,
     GROUPS,
     favorite_ids,
+    GROUP_BY_ID,
+    group_examples,
     group_label,
     match_group,
     set_group,
@@ -94,8 +96,9 @@ async def send_fridge_cat(bot, cid, cat_idx: int, page: int = 0, q=None):
     cat = _CAT_ORDER[cat_idx]
     marked = set(favorite_ids(_load_products(cid)))
     groups = GROUPS[cat]
-    msg = food_ui.fridge_category(_CAT_BTN_LABEL[cat], len(groups), sum(gid in marked for gid, *_r in groups))
-    rows = [[InlineKeyboardButton(f"{'✅' if gid in marked else '□'} {group_label(gid)}",
+    msg = food_ui.fridge_category(_CAT_BTN_LABEL[cat], len(groups), sum(gid in marked for gid, *_r in groups),
+                                  group_examples(cat))
+    rows = [[InlineKeyboardButton(f"{'✅' if gid in marked else '□'} {GROUP_BY_ID[gid][1]}",
                                   callback_data=f"as_fridge_fav_{cat_idx}_{index}")]
             for index, (gid, *_rest) in enumerate(groups)]
     rows.append(nav_row("as_fridge_home"))

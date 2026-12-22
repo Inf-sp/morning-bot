@@ -9,7 +9,7 @@ def onboard_start(inviter: str = ""):
     if inviter:
         b.line(f"Приглашение от {inviter}.")
         b.spacer()
-    b.line("Давай познакомимся — это займёт меньше минуты, и бот сразу будет знать тебя.")
+    b.line("Давай познакомимся — это займёт меньше минуты, и я сразу буду тебя знать.")
     b.spacer()
     b.line("Как тебя зовут?")
     return b.build_stripped()

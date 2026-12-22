@@ -1076,7 +1076,7 @@ async def find_concerts(bot, cid, mode="home", artists_override=None, q=None):
         return
 
     if not config.TICKETMASTER_API_KEY:
-        await show(f"🎫 Концерты · {cname}\n\nПока не удалось проверить ближайшие концерты. "
+        await show(f"🎫 Концерты · {cname}\n\nПока не получилось проверить ближайшие концерты. "
                    "Попробуй поискать артиста или выбери другую страну.")
         return
 

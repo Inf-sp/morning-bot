@@ -611,7 +611,7 @@ def test_series_premiere_card_marks_favorite_season_without_rating():
     })
 
     assert "📺 Премьеры сериалов" in message.text
-    assert "3 сезон · из Моего кино · 12 сентября 2026 · драма" in message.text
+    assert "3-й сезон · из твоей фильмотеки · 12 сентября 2026 · драма" in message.text
     assert "⭐" not in message.text
     assert "драма · фантастика" in message.text
     assert any(
@@ -646,7 +646,7 @@ def test_tv_detail_line_uses_russian_plurals():
     }
     for n, (seasons, episodes) in expected.items():
         line = _detail_line({"kind": "tv", "seasons": n, "episodes": n})
-        assert line == f"{seasons} • {episodes}"
+        assert line == f"{seasons} · {episodes}"
 
 
 def test_old_genre_and_skip_buttons_lead_to_live_screens(monkeypatch):

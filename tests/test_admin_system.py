@@ -402,7 +402,7 @@ def test_api_check_screen_shows_results_and_buttons(monkeypatch):
     assert "✅ Gemini · 1,2 с" in bot.sent[0]["text"]
     markup = bot.sent[0]["reply_markup"].inline_keyboard
     assert [[(b.text, b.callback_data) for b in row] for row in markup] == [
-        [("🩺 Проверить снова", "adm_api_check")], [("⬅️ Назад", "adm_home"), ("#️⃣ Главная", "m_menu")],
+        [("🩺 Проверить ещё раз", "adm_api_check")], [("⬅️ Назад", "adm_home"), ("#️⃣ Главная", "m_menu")],
     ]
 
 
