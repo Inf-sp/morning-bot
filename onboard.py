@@ -74,6 +74,11 @@ async def handle_name(bot, cid, text: str):
 async def handle_city(bot, cid, text: str):
     import weather as _wx
     await _wx.set_city_text(bot, cid, text, show_brief=False)
+    await ask_language(bot, cid)
+
+
+async def ask_language(bot, cid):
+    """Город есть (текстом или геолокацией) — следующий вопрос знакомства."""
     _ob.setdefault(str(cid), {})["step"] = "lang"
     _save_step(cid, None)          # текстовый ввод больше не нужен
     store.pending_input.pop(str(cid), None)

@@ -3,7 +3,7 @@ import logging
 import time
 from datetime import datetime, timezone
 
-from telegram import ReplyKeyboardRemove
+from telegram import InaccessibleMessage, ReplyKeyboardRemove
 from telegram.error import Conflict
 from telegram.request import HTTPXRequest
 from telegram.ext import (Application, ApplicationHandlerStop, CommandHandler, MessageHandler, filters,
@@ -139,10 +139,27 @@ async def start(update, context):
 
 
 # ---------- Диспетчер инлайн-кнопок ----------
+async def _open_home_instead(q, bot):
+    """Кнопка под слишком старым или удалённым сообщением — главное меню новым сообщением, а не тишина."""
+    try:
+        await q.answer()
+    except Exception:
+        _log.debug("home instead: answer failed", exc_info=True)
+    cid = str(q.message.chat.id)
+    if not access.is_allowed(cid):
+        return
+    msg = menu.welcome_for(cid)
+    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=menu.main_menu_kb(),
+                           transient=True)
+
+
 async def answer_callback(update, context):
     q = update.callback_query
-    cid = str(q.message.chat_id)
     bot = context.bot
+    if isinstance(q.message, InaccessibleMessage):  # Telegram уже не отдаёт это сообщение: править нечего
+        await _open_home_instead(q, bot)
+        return
+    cid = str(q.message.chat_id)
     data = str(getattr(q, "data", "") or "")
     if not _claim_home_opening(cid, getattr(q.message, "message_id", None), data):
         await q.answer()
@@ -215,7 +232,10 @@ STALE_MESSAGE_SECONDS = 10 * 60  # сообщение, пролежавшее д
 
 async def _skip_stale_message(update, _context):
     """Перезапуск больше не выбрасывает очередь: свежие сообщения обрабатываются, а пролежавшие дольше
-    STALE_MESSAGE_SECONDS (долгий простой) — нет, чтобы бот не отвечал на старое. Нажатия кнопок — всегда."""
+    STALE_MESSAGE_SECONDS (долгий простой) — нет, чтобы бот не отвечал на старое. Нажатия кнопок — всегда.
+    Правки отправленного (и каждый шаг трансляции геопозиции) — не новые сообщения: update.message у них нет."""
+    if getattr(update, "edited_message", None) is not None:
+        raise ApplicationHandlerStop
     message = getattr(update, "message", None)
     sent = getattr(message, "date", None)
     if sent is not None and (datetime.now(timezone.utc) - sent).total_seconds() > STALE_MESSAGE_SECONDS:

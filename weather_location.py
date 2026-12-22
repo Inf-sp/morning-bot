@@ -5,6 +5,7 @@ import logging
 
 import requests
 
+import access
 import ai
 import config
 import store
@@ -340,39 +341,48 @@ async def _save_city(bot, cid, city, show_brief=True, announce=True):
         return False
 
 
-async def location_handler(update, context):
-    cid = update.effective_chat.id
-    location = update.message.location
-    city, country = "твой город", ""
+async def _city_by_point(latitude, longitude) -> dict | None:
+    """Город по координатам в формате geocode; не определился — None."""
     try:
         response = await asyncio.to_thread(
             requests.get,
             "https://api.bigdatacloud.net/data/reverse-geocode-client",
             params={
-                "latitude": location.latitude, "longitude": location.longitude,
+                "latitude": latitude, "longitude": longitude,
                 "localityLanguage": "en",  # город — оригинальным названием, как при вводе текстом
             },
             timeout=15,
         )
         payload = response.json()
-        city = (
-            payload.get("city") or payload.get("locality")
-            or payload.get("principalSubdivision") or "твой город"
-        )
-        country = payload.get("countryName", "")
-        country_code = payload.get("countryCode", "")
+        name = payload.get("city") or payload.get("locality") or payload.get("principalSubdivision")
     except Exception as error:
         _log.warning("location_handler: reverse geocode failed: %s", error)
-        country_code = ""
-    store.set_settings(
-        cid, location.latitude, location.longitude, city, country, country_code, remember_previous=True,
-    )
-    try:
-        import myday
-        myday.reset_day_cache(cid)
-    except Exception:
-        _log.debug("location_handler: ignored error", exc_info=True)
-    message_id = await _announce(context.bot, cid, city, country, country_code)  # как после ввода города
-    _build_day_later(context.bot, cid, message_id, city)
-    import city_news
-    city_news.kick_off(context.bot, cid)
+        return None
+    return {"name": name, "latitude": latitude, "longitude": longitude, "country": payload.get("countryName") or "",
+            "country_code": payload.get("countryCode") or ""} if name else None
+
+
+async def location_handler(update, context):
+    """Геолокация — как ввод города: сохраняет его и заканчивает отпуск; на знакомстве — следующий вопрос. Город не
+    определился — настройки не трогаем, просим написать его. Посторонним бот не отвечает."""
+    cid = str(update.effective_chat.id)
+    if not access.is_allowed(cid):
+        return
+    pending = store.pending_input.get(cid)
+    location = update.message.location
+    city = await _city_by_point(location.latitude, location.longitude)
+    if city is None:
+        if pending is None:
+            store.pending_input[cid] = "setcity"
+        await context.bot.send_message(
+            chat_id=cid, text="Не получилось определить город. Напиши его одним сообщением.")
+        return
+    onboarding = pending == "onboard_city"
+    if pending in ("setcity", "vacation_city"):  # город уже есть — следующий текст не город
+        store.pending_input.pop(cid, None)
+    import vacation
+    vacation.forget(cid)  # обычная смена города заканчивает отпуск: новый город — дом
+    saved = await _save_city(context.bot, cid, city, show_brief=not onboarding)
+    if saved and onboarding:
+        import onboard
+        await onboard.ask_language(context.bot, cid)
