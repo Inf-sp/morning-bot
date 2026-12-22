@@ -20,6 +20,8 @@ from datetime import datetime
 import ai
 import config
 import countries
+import food_season
+import journal_events
 import recommendation_rotation as rotation
 import research
 import secure
@@ -27,6 +29,7 @@ import store
 import telegraph
 import tracking
 import util
+from ui import journal as journal_ui
 from ui import menu as menu_ui
 
 _log = logging.getLogger(__name__)
@@ -488,6 +491,18 @@ def _result(city, topic, saved) -> dict:
             "url": saved.get("url") or ""}
 
 
+def _extras(cid, day=None) -> list:
+    """Конец статьи: местная кухня по сезону, праздники и фестивали с едой; сбой — статья без них."""
+    today = day or datetime.now(config.TZ).date()
+    try:
+        festivals, _ready = journal_events.find(cid, "food", today)
+        events = sorted([*journal_events.food_holidays(cid, today), *festivals], key=lambda event: event["start"])
+        return journal_ui.food_extras(food_season.dishes(cid, today), events, today)
+    except Exception:
+        _log.warning("restaurants: extras failed", exc_info=True)
+        return []
+
+
 def ensure(cid, day=None) -> dict:
     """{city, theme, items, pick, url} — подборка темы недели и ссылка на статью (url "" — Telegraph недоступен);
     нет города — {}; ничего не нашлось — items []. Сеть — только если кэша темы нет или он старше 30 дней."""
@@ -508,7 +523,8 @@ def ensure(cid, day=None) -> dict:
     if items:
         title = menu_ui.restaurants_title(topic["title"], city)
         nodes = menu_ui.restaurants_nodes(items, saved.get("pick") or "", topic["intro"],
-                                          (topic["map_label"], map_url(topic, city, country)))
+                                          (topic["map_label"], map_url(topic, city, country)),
+                                          _extras(cid, day))
         digest = _hash(title, nodes)
         if saved.get("hash") != digest or not saved.get("url"):
             path = saved.get("path")
@@ -570,13 +586,21 @@ def kick(cid):
     return task
 
 
-async def _deliver(bot, cid, found):
+def message(cid, found):
+    """Сообщение готовой подборки; мест нет — None."""
+    if not found.get("items"):
+        return None
     city, cc = _place(cid)[:2]
+    topic = found["theme"]
+    return menu_ui.restaurants_message(topic["title"], topic["intro"], city, cc, found["items"],
+                                       found.get("pick") or "", found.get("url") or "")
+
+
+async def _deliver(bot, cid, found):
+    city = _place(cid)[0]
     topic = found.get("theme") or theme()
-    if found.get("items"):
-        msg = menu_ui.restaurants_message(topic["title"], topic["intro"], city, cc, found["items"],
-                                          found.get("pick") or "", found.get("url") or "")
-    else:
+    msg = message(cid, found)
+    if msg is None:
         maps = map_url(topic, city, _place(cid)[3]) if city else ""
         text = ("⏳ Сейчас не получилось собрать статью. Попробуй через несколько минут." if found.get("failed")
                 else f"Не нашёл {topic['none']} в {city or 'твоём городе'}. Открой все на карте.")

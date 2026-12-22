@@ -396,9 +396,11 @@ def _page_time(value, text) -> str:
     return "–".join(times)
 
 
-def _agenda_extract(city, rows, today, end) -> list:
+def _agenda_extract(city, rows, today, end, where="", only="", max_span=_MAX_SPAN_DAYS) -> list:
     """[{name, about, start, end, url, place, section, free}] — дата подтверждена цитатой со страницы, как у
-    _extract; события «на согласовании» (заявка на разрешение, to be confirmed) отбрасываются."""
+    _extract; события «на согласовании» (заявка на разрешение, to be confirmed) отбрасываются.
+    where и only — для статей журнала: вся страна («стране Netherlands») и только события темы; max_span — выставки
+    идут дольше ярмарок."""
     pattern = _date_pattern(today, end)
     pages = [{"url": str(row.get("url") or ""), "text": _focus(" ".join(
         str(row.get(key) or "") for key in ("title", "content")), pattern, 10, 3500)} for row in rows]
@@ -406,10 +408,11 @@ def _agenda_extract(city, rows, today, end) -> list:
     if not pages:
         return []
     prompt = (
-        f"Найди в текстах ниже события в городе {city} между {today.isoformat()} и {end.isoformat()}: городские "
+        f"Найди в текстах ниже события в {where or f'городе {city}'} между {today.isoformat()} и {end.isoformat()}: городские "
         "праздники, ярмарки и маркеты, рождественские и зимние события (каток, ёлка, рождественский маркет), "
         "концерты, спектакли, выставки, фестивали, городские программы. Спорт не нужен. Бери ТОЛЬКО события, "
         "дата которых прямо написана в тексте; ничего не додумывай, без даты — не включай.\n"
+        + (f"{only} В place после названия места обязательно город.\n" if only else "") +
         "name — оригинальное название события; " + _ABOUT_RULE + " (обязательно) start и end — YYYY-MM-DD "
         "(однодневное — end = start); url — адрес страницы, где это написано; evidence — точная цитата из текста "
         "этой страницы с датой (до 80 символов); " + _PLACE_RULE + "; section — season (Рождество, зима, Синтерклас, ярмарки сезона, каток), culture "
@@ -436,7 +439,7 @@ def _agenda_extract(city, rows, today, end) -> list:
         url, evidence = str(item.get("url") or ""), _norm(item.get("evidence"))
         if (not name or not start or not finish or finish < start or url not in texts
                 or not evidence or evidence not in texts[url] or not re.search(r"\d", evidence)
-                or finish < today or start > end or (finish - start).days > _MAX_SPAN_DAYS or name.casefold() in seen
+                or finish < today or start > end or (finish - start).days > max_span or name.casefold() in seen
                 or str(item.get("status") or "").strip().casefold() == "pending"):
             continue
         seen.add(name.casefold())

@@ -978,7 +978,13 @@ def _pager(prefix, index, total) -> list:
             InlineKeyboardButton("▶️", callback_data=f"{prefix}{(index + 1) % total}")]
 
 
-def _day_kb(index, total, trip=False):
+def _journal_button(cid):
+    """«Мода и магазины» города поездки — та же кнопка, что в Гардеробе дома."""
+    import wardrobe
+    return wardrobe.journal_button(cid)
+
+
+def _day_kb(index, total, trip=False, journal=None):
     """Из чемодана — листание дней по кругу и «Назад» к нему; в Гардеробе отпуска — только «Мой чемодан»,
     «Настроить шкаф | Главная»."""
     if not trip:
@@ -986,6 +992,7 @@ def _day_kb(index, total, trip=False):
     # В Гардеробе отпуска — только образ на сегодня: без листания дней и «Другой образ» (старые кнопки
     # w_pack_trip_ / w_pack_alt_ в истории чата работают).
     return InlineKeyboardMarkup([
+        *([[journal]] if journal else []),
         [InlineKeyboardButton("🧳 Мой чемодан", callback_data="w_pack")],
         [InlineKeyboardButton("🎚️ Настроить шкаф", callback_data="w_closet"),
          InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
@@ -1014,7 +1021,7 @@ async def show_day(bot, cid, index=None, q=None, *, trip=False, status=None, loo
     head = {**view, "flag": util.flag_from_cc(saved["trip"].get("cc") or ""), "city": saved["trip"].get("city") or "",
             "items": len(_flat(saved["result"]))}  # «Твой чемодан · 12 вещей · 17 образов»
     msg = wardrobe_ui.suitcase_day_card(head, looks[index], index, len(looks), _today().isoformat())
-    await _deliver(bot, cid, msg, _day_kb(index, len(looks), trip), q, status)
+    await _deliver(bot, cid, msg, _day_kb(index, len(looks), trip, _journal_button(cid) if trip else None), q, status)
 
 
 def drop_finished(cid) -> bool:

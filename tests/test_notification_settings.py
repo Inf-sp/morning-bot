@@ -109,7 +109,7 @@ def test_old_saved_times_stay_valid():
 def test_next_notification_line(monkeypatch):
     from datetime import datetime
     saved = {"notif_evening_weather": True, "notif_daily_words": False,
-             "notif_weekend_events": True}
+             "notif_weekend_events": True, "notif_journal": False}  # журнал — в test_style_journal
     _settings(monkeypatch, saved)
     thursday_evening = datetime(2026, 10, 8, 20, 0, tzinfo=settings.config.TZ)
     thursday_noon = datetime(2026, 10, 8, 12, 0, tzinfo=settings.config.TZ)
@@ -130,10 +130,10 @@ def test_settings_summary_line(monkeypatch):
              "cuisines": ["italian", "georgian"]}
     _settings(monkeypatch, saved)
 
-    # + «Праздники и мероприятия» и «Новые сезоны» по умолчанию; праздники накануне — теперь в «Плане на завтра»
-    assert settings.settings_summary("42").startswith("4 включено · следующая — ")
+    # + «Праздники и мероприятия», «Новые сезоны» и «Журнал недели» по умолчанию; праздники накануне — теперь в «Плане на завтра»
+    assert settings.settings_summary("42").startswith("5 включено · следующая — ")
     saved["notif_week_holidays"] = False
-    assert settings.settings_summary("42").startswith("3 включено · следующая — ")
+    assert settings.settings_summary("42").startswith("4 включено · следующая — ")
 
 
 def test_myday_blocks_toggle_and_reset_day_cache(monkeypatch):

@@ -47,6 +47,11 @@ OPTIONS = {
     "week_holidays": (
         Option("free", "Какие события", "one", (("all", "все"), ("free", "только бесплатные")), "all"),
     ),
+    "journal": (
+        Option("issues", "Какие выпуски", "multi",
+               (("fashion", "мода, вт"), ("premieres", "премьеры, чт"), ("food", "куда сходить, сб")),
+               ("fashion", "premieres", "food"), "Каждый выпуск — раз в неделю, в свой день."),
+    ),
 }
 KINDS = tuple(OPTIONS)  # порядок — для коротких callback-ов по номеру
 

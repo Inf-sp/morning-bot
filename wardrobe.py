@@ -45,6 +45,14 @@ CLOSET_ZONE_ORDER = ("Верх", "Кофты", "Низ", "Верхняя оде�
 def _kb(rows):
     return InlineKeyboardMarkup([[InlineKeyboardButton(t, callback_data=c) for t, c in row] for row in rows])
 
+def journal_button(cid=None):
+    """«Мода и магазины» — статья недели: готова — ссылкой, в городе ещё не было — собирается по нажатию (w_style)."""
+    import style_journal
+    url = style_journal.article_url(cid) if cid is not None else ""
+    label = "📰 Мода и магазины"
+    return InlineKeyboardButton(label, url=url) if url else InlineKeyboardButton(label, callback_data="w_style")
+
+
 def closet_kb():
     return _kb([
         [("✅ Добавить вещь", "w_add")],
@@ -243,10 +251,11 @@ def build_wardrobe_keyboard(cid=None):
     if cid is not None and vacation.active(cid):
         # В отпуске: «Другой образ» — новый образ дня из вещей чемодана по погоде поездки; без стилей и покупок.
         # «Мой чемодан» — синяя (telegram_runtime._BLUE_RE): чемодан поездки уже есть или соберётся под неё.
-        return _kb([
-            [("✨ Другой образ", "w_look")],
-            [("🧳 Мой чемодан", "w_pack")],
-            [("🎚️ Настроить шкаф", "w_closet"), ("#️⃣ Главная", "m_menu")],
+        return InlineKeyboardMarkup([
+            [InlineKeyboardButton("✨ Другой образ", callback_data="w_look")],
+            [journal_button(cid)],
+            *_kb([[("🧳 Мой чемодан", "w_pack")],
+                  [("🎚️ Настроить шкаф", "w_closet"), ("#️⃣ Главная", "m_menu")]]).inline_keyboard,
         ])
     # Чемодан дома — в «Настройки → ✈️ Отпуск»; в Гардеробе он только в отпуске («Мой чемодан»).
     # «Новый образ» — весь образ заново (стандартного цвета). Кнопок отдельных вещей нет; старые w_sw_<n> из
@@ -256,6 +265,7 @@ def build_wardrobe_keyboard(cid=None):
     # нет; старая w_look из истории чата по-прежнему даёт новый образ.
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("Пересобрать", callback_data="w_create")],
+        [journal_button(cid)],
         *_kb([[("🎚️ Настроить шкаф", "w_closet"), ("#️⃣ Главная", "m_menu")]]).inline_keyboard,
     ])
 

@@ -18,7 +18,7 @@ import provider_runtime
 
 
 _ENGLISH_SEARCH_SCENARIOS = {
-    "concert_specific", "game_releases", "local_events", "city_news", "restaurants",
+    "concert_specific", "game_releases", "local_events", "city_news", "restaurants", "journal",
 }
 _ENGLISH_PLACE_NAMES = {
     "нидерланды": "Netherlands", "алкмар": "Alkmaar", "амстердам": "Amsterdam",
@@ -70,6 +70,7 @@ _TAVILY_SCENARIOS = {
     "local_events": {"ttl": 7 * 86400, "economy": False, "advanced": False},  # раз в неделю на город
     "city_news": {"ttl": 14 * 86400, "economy": False, "advanced": False},  # «Новое в городе»: при смене города
     "restaurants": {"ttl": 30 * 86400, "economy": True, "advanced": False},  # «Лучшие рестораны»: Michelin, раз в месяц
+    "journal": {"ttl": 7 * 86400, "economy": False, "advanced": False},  # мода и события статей: 1–3 запроса в неделю
     # Вопрос ассистенту о свежих фактах (дата выхода, премьера, новости): без поиска модель отвечает по старым знаниям.
     "fresh_facts": {"ttl": 6 * 3600, "economy": False, "advanced": False},
     # Факты о премьере недели (альбом, фильм, сериал), когда нет обзора TMDb и статьи Википедии: ~5–15 запросов в неделю.
@@ -315,17 +316,17 @@ _OVERPASS_SERVERS = ("https://overpass-api.de/api/interpreter", "https://overpas
                      "https://overpass.kumi.systems/api/interpreter")
 
 
-def osm_places(lat, lon, amenities="restaurant", cuisine="", radius=3000, limit=60) -> list:
+def osm_places(lat, lon, amenities="restaurant", cuisine="", radius=3000, limit=60, key="amenity") -> list:
     """Заведения из OpenStreetMap (Overpass API, бесплатно, без ключа) в радиусе от точки: [{name, type, cuisine,
     address, website, lat, lon}]; amenities — «restaurant|cafe», cuisine — регулярка тега cuisine («italian|pizza»).
-    Оценок в OSM нет. Сервер не ответил — запасной; оба упали — исключение (вызывающий ставит паузу)."""
+    key="shop" — магазины («clothes|boutique»). Оценок в OSM нет. Сервер не ответил — запасной; оба упали — исключение (вызывающий ставит паузу)."""
     if lat is None or lon is None:
         return []
     cuisine_filter = f'["cuisine"~"{cuisine}",i]' if cuisine else ""
     import math
     dy, dx = radius / 111000, radius / (111000 * max(0.1, math.cos(math.radians(float(lat)))))
     bbox = f"{float(lat) - dy:.5f},{float(lon) - dx:.5f},{float(lat) + dy:.5f},{float(lon) + dx:.5f}"
-    query = (f'[out:json][timeout:25][bbox:{bbox}];nwr["amenity"~"^({amenities})$"]["name"]{cuisine_filter};'
+    query = (f'[out:json][timeout:25][bbox:{bbox}];nwr["{key}"~"^({amenities})$"]["name"]{cuisine_filter};'
              f'out center tags {int(limit)};')  # bbox легче around: реже 504 у перегруженных серверов
     data = None
     for server in _OVERPASS_SERVERS:  # основной сервер часто отвечает 429/504 — тогда запасной
@@ -348,8 +349,8 @@ def osm_places(lat, lon, amenities="restaurant", cuisine="", radius=3000, limit=
         kinds = [part.strip().replace("_", " ") for part in str(tags.get("cuisine") or "").split(";") if part.strip()]
         street = " ".join(part for part in (tags.get("addr:street"), tags.get("addr:housenumber")) if part)
         rows.append({"name": str(tags["name"]), "cuisine": ", ".join(kinds),
-                     "type": f"{kinds[0].title()} {tags.get('amenity', 'restaurant')}" if kinds
-                     else str(tags.get("amenity") or "restaurant").title(),
+                     "type": f"{kinds[0].title()} {tags.get(key, 'restaurant')}" if kinds
+                     else str(tags.get(key) or "restaurant").replace("_", " ").title(),
                      "address": street, "website": str(tags.get("website") or tags.get("contact:website") or ""),
                      "lat": float(center["lat"]), "lon": float(center["lon"])})
     return rows

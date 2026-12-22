@@ -209,6 +209,7 @@ CITY_INTRO_KEY = "city_intro.json"  # {город|CC: {v, ts, about, mood, taste
 ALBUM_NOTES_KEY = "album_notes.json"  # {«артист|альбом»: {ts, value: короткое описание}} — «Новая музыка»
 PREMIERE_FACTS_KEY = "premiere_facts.json"  # {«вид|id|сезон»: {ts, text, source}} — факты о премьере для описания
 RESTAURANTS_KEY = "restaurants.json"  # {город|CC: {v, ts, items[], pick, path, url, hash}} — «Лучшие рестораны», 30 дней
+JOURNAL_KEY = "journal.json"  # {trends|, shops|город|CC|тема, events|тема|CC, issue|город|CC} — «Мода недели» и события статей
 TELEGRAPH_KEY = "telegraph.json"  # {token, pages: {cid: {week, hash, path, url}}} — статья «Премьеры»
 PREMIERE_NOTES_KEY = "premiere_notes.json"  # {«вид|id|сезон»: {ts, value: 1–2 предложения}} — лента «Премьеры»
 COUNTRY_FACTS_KEY = "country_facts.json"  # {cc: {ts, value}} — факты о стране отпуска, 30 дней

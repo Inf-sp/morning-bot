@@ -23,6 +23,7 @@ NOTIF_TYPES = [
     ("flight_deals",    "Дешёвые билеты"),
     ("week_holidays",   "Праздники и мероприятия"),
     ("seasons",         "Новые сезоны"),  # за неделю до нового сезона сериала из фильмотеки  # по понедельникам: праздники и события города на неделю
+    ("journal",         "Журнал недели"),  # вт — мода, чт — премьеры, сб — куда сходить поесть
     ("trip_day",        "План дня в отпуске"),  # только в отпуске (notification_available)
 ]
 
@@ -118,6 +119,7 @@ _ALL_PARTS = ("m", "d", "e")
 NOTIF_PARTS = {
     "weather_warn": ("m",), "daily_words": _ALL_PARTS, "evening_weather": ("e",),
     "weekend_events": _ALL_PARTS, "week_holidays": _ALL_PARTS, "seasons": _ALL_PARTS,
+    "journal": _ALL_PARTS,
     "trip_day": ("m",),  # «Мой день в отпуске» утром, по местному времени
 }
 
@@ -140,6 +142,7 @@ NOTIF_TIMES = {
     "weekend_events":  ("10:00", _slots(*NOTIF_PARTS["weekend_events"])),
     "week_holidays":   ("10:00", _slots(*NOTIF_PARTS["week_holidays"])),  # по понедельникам
     "seasons":         ("18:00", _slots(*NOTIF_PARTS["seasons"])),  # за неделю до сезона сериала из фильмотеки
+    "journal":         ("10:00", _slots(*NOTIF_PARTS["journal"])),  # вторник, четверг, суббота
     "trip_day":        ("08:00", _slots(*NOTIF_PARTS["trip_day"])),
 }
 _NOTIF_TITLES = {
@@ -148,6 +151,7 @@ _NOTIF_TITLES = {
     "weekend_events": "Концерты недели", "ns_disruptions": "Поезда NS",
     "flight_deals": "Дешёвые билеты",
     "week_holidays": "Праздники и мероприятия", "trip_day": "План дня в отпуске", "seasons": "Новые сезоны",
+    "journal": "Журнал недели",
 }
 
 
@@ -251,6 +255,11 @@ _NOTIF_DAYS = {"week_holidays": (0,)}  # понедельник; остальн�
 _NEXT_DAYS = {**_NOTIF_DAYS, "weekend_events": (4,)}
 
 
+def _journal_days(cid) -> tuple:
+    import journal
+    return journal.days(cid)
+
+
 def next_notification(cid, now=None) -> str:
     """«Следующая: Обучение языку сегодня в 11:00» или "". Погодное предупреждение
     не считается: оно приходит только при важной погоде."""
@@ -264,9 +273,10 @@ def next_notification(cid, now=None) -> str:
                 or notification_paused(cid, kind)):
             continue
         hour, minute = map(int, notif_time(cid, kind).split(":"))
+        weekdays_due = _journal_days(cid) if kind == "journal" else _NEXT_DAYS.get(kind, range(7))
         for offset in range(8):
             moment = (now + timedelta(days=offset)).replace(hour=hour, minute=minute, second=0, microsecond=0)
-            if moment > now and moment.weekday() in _NEXT_DAYS.get(kind, range(7)):
+            if moment > now and moment.weekday() in weekdays_due:
                 if best is None or moment < best[0]:
                     best = (moment, kind)
                 break
@@ -279,8 +289,10 @@ def next_notification(cid, now=None) -> str:
     return f"Следующая: {_NOTIF_TITLES[kind]} {when} в {moment:%H:%M}"
 
 
+_DAY_SHORT = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")
 # Что не помещается в подпись кнопки — строкой на экране самой рассылки.
 _NOTIF_DETAILS = {
+    "journal": "По вторникам — мода, по четвергам — премьеры, по субботам — куда сходить поесть.",
     "weather_warn": f"Приходит, только когда есть повод. О завтрашней погоде — накануне в {WARN_TOMORROW_TIME}.",
     "weekend_events": "Обзор — по пятницам. Анонсы и напоминания о твоих артистах приходят и в другие дни.",
 }
@@ -298,6 +310,8 @@ def user_notif_label(cid, kind) -> str:
         time_label = f"пт {time_label}"
     elif kind == "week_holidays":
         time_label = f"пн {time_label}"
+    elif kind == "journal":
+        time_label = f"{', '.join(_DAY_SHORT[day] for day in _journal_days(cid))} {time_label}"
     return f"{title} · {time_label}"
 
 
@@ -314,7 +328,7 @@ def notif_on(cid, kind):
     # Сохраняем это поведение для старых профилей, пока пользователь сам их
     # не отключит.
     if kind in ("weather_warn", "ns_disruptions", "trip_day", "week_holidays",
-                "seasons"):  # план дня в отпуске — тоже
+                "seasons", "journal"):  # план дня в отпуске — тоже
         # Сбои NS включены по умолчанию: без города в Нидерландах они всё равно молчат.
         return True
     for legacy_kind in _LEGACY_NOTIF_KINDS.get(kind, ()):
@@ -669,6 +683,9 @@ async def _send_scheduled_notification(bot, cid, kind):
     elif kind == "seasons":
         import leisure_movies  # «📺 Новый сезон через неделю» — сериалы из фильмотеки
         await leisure_movies.send_season_alerts(bot, cid)
+    elif kind == "journal":
+        import journal
+        await journal.send(bot, cid)
     elif kind == "trip_day" and notification_available(cid, kind):
         import myday  # утром в отпуске — сводка «Мой день в отпуске»: погода, образ, что попробовать, фраза дня
         await myday.send_plany(bot, cid, reply_markup=InlineKeyboardMarkup([notif_row()]))
@@ -741,6 +758,7 @@ _ADMIN_NOTIFICATION_META = {
     "ns_disruptions":  ("06:00–23:00, при сбое", "Поезда NS · сбои"),
     "flight_deals":    ("07:00–23:00, при публикации", "Дешёвые билеты · из Амстердама"),
     "week_holidays":   ("пн 10:00", "Праздники и мероприятия"),
+    "journal":         ("вт, чт, сб 10:00", "Журнал недели"),
     "trip_day":        ("08:00, в отпуске", "План дня в отпуске"),
 }
 

@@ -268,7 +268,8 @@ def test_cached_home_edits_once_without_loading_message(monkeypatch):
 
 def test_wardrobe_home_actions_use_one_column():
     assert _labels(wardrobe.build_wardrobe_keyboard()) == [
-        ["Пересобрать"],  # повод: в магазин, на работу…; «Пропустить» нет
+        ["Пересобрать"],
+        ["📰 Мода и магазины"],  # повод: в магазин, на работу…; «Пропустить» нет
         ["🎚️ Настроить шкаф", "#️⃣ Главная"],
     ]
     assert "📝 Выбрать предпочтения" not in sum(_labels(wardrobe.build_wardrobe_keyboard()), [])

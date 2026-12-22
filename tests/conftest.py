@@ -179,6 +179,24 @@ def _no_restaurants_network(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_style_journal_build(monkeypatch):
+    """Гардероб в тестах не собирает «Моду недели» фоном; свой тест вернёт настоящую функцию."""
+    import style_journal
+
+    monkeypatch.setattr(style_journal, "article_url", lambda _cid: "")
+    yield
+
+
+@pytest.fixture(autouse=True)
+def _no_country_events_search(monkeypatch):
+    """События страны для статей журнала в тестах не ищутся; свой тест вернёт настоящую функцию."""
+    import journal_events
+
+    monkeypatch.setattr(journal_events, "_country_events", lambda *_a: ([], True))
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_city_intro_network(monkeypatch):
     """Статья Википедии для карточки города в тестах не запрашивается; свой тест подставит текст."""
     import city_intro

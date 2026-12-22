@@ -1273,12 +1273,17 @@ def _premiere_summary(kind, item) -> tuple:
 
 
 
-def premiere_article_title(monday) -> str:
-    """«Премьеры недели · 7–13 декабря»; неделя на стыке месяцев — «29 декабря – 4 января»."""
+def week_period(monday) -> str:
+    """«7–13 декабря»; неделя на стыке месяцев — «29 декабря – 4 января»."""
     sunday = monday + timedelta(days=6)
     if monday.month == sunday.month:
-        return f"Премьеры недели · {monday.day}–{sunday.day} {_MONTHS_RU[sunday.month]}"
-    return f"Премьеры недели · {_format_date_label(monday)} – {_format_date_label(sunday)}"
+        return f"{monday.day}–{sunday.day} {_MONTHS_RU[sunday.month]}"
+    return f"{_format_date_label(monday)} – {_format_date_label(sunday)}"
+
+
+def premiere_article_title(monday) -> str:
+    """«Премьеры недели · 7–13 декабря»."""
+    return f"Премьеры недели · {week_period(monday)}"
 
 
 _LANDSCAPE_SIZE = "/w1280/"  # горизонтальный кадр TMDb (tmdb._BACKDROP) — в статью не идёт

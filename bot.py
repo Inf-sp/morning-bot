@@ -570,6 +570,27 @@ async def job_week_holidays(context: ContextTypes.DEFAULT_TYPE):
             logging.exception("job_week_holidays failed for cid=%s", cid)
 
 
+async def job_journal(context: ContextTypes.DEFAULT_TYPE):
+    """«Журнал недели»: вторник — мода, четверг — премьеры, суббота — куда сходить поесть."""
+    import journal
+    for cid in access.get_allowed_cids():
+        if (not settings.notif_on(cid, "journal") or not _slot_due(context, cid, "journal")
+                or not journal.issue(cid)):
+            continue
+        try:
+            await settings.send_scheduled_notification(context.bot, cid, "journal")
+        except Exception:
+            logging.exception("job_journal failed for cid=%s", cid)
+
+
+@ai.background_job
+async def job_warm_journal(context: ContextTypes.DEFAULT_TYPE):
+    """Ночью: статьи недели собраны заранее; источник не ответил — раздел дописывает следующий прогрев."""
+    import journal
+    for cid in access.get_allowed_cids():
+        await asyncio.to_thread(journal.warm, cid)
+
+
 async def job_seasons(context: ContextTypes.DEFAULT_TYPE):
     """«📺 Новый сезон через неделю» — сериалы из фильмотеки; нечего — ничего."""
     for cid in access.get_allowed_cids():
@@ -831,11 +852,14 @@ def _build_application():
         ("evening_weather", job_evening_weather, tuple(range(7))),
         ("week_holidays", job_week_holidays, (0,)),
         ("seasons", job_seasons, tuple(range(7))),
+        ("journal", job_journal, (1, 3, 5)),
     )
     for kind, job, days in notification_jobs:
         for slot in settings.NOTIF_TIMES[kind][1]:
             jq.run_daily(job, time=_t(slot), days=days, data=slot,
                          **_job_options(f"{kind}_{slot.replace(':', '')}"))
+    for slot in ("04:10", "06:20"):  # после ночного прогрева разделов и премьер
+        jq.run_daily(job_warm_journal, time=_t(slot), **_job_options(f"warm_journal_{slot.replace(':', '')}"))
     jq.run_daily(job_evening_quiz, time=_t(settings.EVENING_QUIZ_TIME), **_job_options("evening_quiz"))
     jq.run_daily(job_weather_warn_tomorrow, time=_t(settings.WARN_TOMORROW_TIME),
                  **_job_options("weather_warn_tomorrow"))
