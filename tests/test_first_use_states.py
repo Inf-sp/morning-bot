@@ -305,7 +305,7 @@ def test_learning_level_picker_has_two_levels_and_returns_to_language_selection(
     keyboard = learning_settings.learning_level_kb("simple", back="a_dictlang_active")
 
     assert [row[0].text for row in keyboard.inline_keyboard[:2]] == [
-        "✅ 🔽 Простой (A1 - A2)",
+        "✅ 🔽 Простой (A1–A2)",
         "□ 🔼 Сложный (B1+)",
     ]
     assert [row[0].callback_data for row in keyboard.inline_keyboard[:2]] == [
@@ -317,11 +317,11 @@ def test_learning_level_picker_has_two_levels_and_returns_to_language_selection(
 
 def test_onboarding_and_dictionary_seed_show_only_two_complexities():
     assert _labels(onboard._lvl_kb("nl")) == [
-        ["🔽 Простой (A1 - A2)"],
+        ["🔽 Простой (A1–A2)"],
         ["🔼 Сложный (B1+)"],
     ]
     assert _labels(dictionary_seed_ui.level_keyboard("nl", "hard"))[:2] == [
-        ["□ 🔽 Простой (A1 - A2)"],
+        ["□ 🔽 Простой (A1–A2)"],
         ["✅ 🔼 Сложный (B1+)"],
     ]
 

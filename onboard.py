@@ -14,7 +14,7 @@ _LANG_KB = InlineKeyboardMarkup([
 
 def _lvl_kb(code: str) -> InlineKeyboardMarkup:
     levels = [
-        ("simple", "🔽 Простой (A1 - A2)"),
+        ("simple", "🔽 Простой (A1–A2)"),
         ("hard", "🔼 Сложный (B1+)"),
     ]
     return InlineKeyboardMarkup([

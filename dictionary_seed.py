@@ -14,12 +14,12 @@ from dictionary_model import language_code as _code
 from dictionary_seed_catalog import word_catalog
 from dictionary_seed_state import SeedStateRepository
 from dictionary_seed_ui import (
-    LEVEL_LABELS,
     SEED_LEVELS as _SEED_LEVELS,
     render_keyboard as _seed_render_kb,
     render_text as _seed_render_text,
     level_keyboard as _seed_level_keyboard,
 )
+import dictionary_seed_ui as seed_ui
 from ui.navigation import back_menu_keyboard, nav_row
 import rich_delivery
 
@@ -108,17 +108,11 @@ async def offer_seed_for_level_change(bot, cid, language, level):
     items = _seed_candidates(cid, code, level, "word")
     if not items:
         return
-    level_label = LEVEL_LABELS.get(level, level)
-    text = (
-        f"📚 Уровень обновлён до «{level_label}»\n\n"
-        f"Хотите добавить стартовые слова уровня «{level_label}»?\n"
-        "Я покажу список, а вы отметите те, которые хотите добавить."
-    )
     kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton(f"✅ Добавить выбранные ({level_label})", callback_data=f"a_dictseed_start_{code}")],
+        [InlineKeyboardButton("Показать слова", callback_data=f"a_dictseed_start_{code}")],
         [InlineKeyboardButton("Позже", callback_data="a_dictseed_later")],
     ])
-    await bot.send_message(chat_id=cid, text=text, reply_markup=kb)
+    await rich_delivery.show(bot, cid, seed_ui.level_offer(level), reply_markup=kb)
 
 
 async def seed_later(bot, cid):
@@ -132,12 +126,7 @@ async def seed_start(bot, cid, lang=None, kind="word", q=None):
     code, _language, level = _seed_language(cid, lang)
     items = _seed_candidates(cid, code, level, kind)
     if not items:
-        text = (
-            "📚 Словарь уже заполнен\n\n"
-            "Для вашего уровня пока нет новых стартовых слов.\n"
-            "Можно добавить своё слово вручную."
-        )
-        await rich_delivery.show(bot, cid, text, reply_markup=back_menu_keyboard(f"a_dictlang_{code}"), query=q)
+        await rich_delivery.show(bot, cid, seed_ui.catalog_empty(), reply_markup=back_menu_keyboard(f"a_dictlang_{code}"), query=q)
         return
     st = {
         "lang": code,
@@ -188,10 +177,7 @@ async def seed_toggle(bot, cid, ref, q=None):
     st["selected"] = sorted(selected)
     _seed_state_set(cid, st)
     if q is not None:
-        try:
-            await q.message.edit_text(_seed_render_text(st), reply_markup=_seed_render_kb(st))
-        except Exception:
-            await bot.send_message(chat_id=cid, text=_seed_render_text(st), reply_markup=_seed_render_kb(st))
+        await rich_delivery.show(bot, cid, _seed_render_text(st), reply_markup=_seed_render_kb(st), query=q)
 
 
 async def seed_page(bot, cid, ref, q=None):
@@ -202,10 +188,7 @@ async def seed_page(bot, cid, ref, q=None):
     st["page"] = max(0, page)
     _seed_state_set(cid, st)
     if q is not None:
-        try:
-            await q.message.edit_text(_seed_render_text(st), reply_markup=_seed_render_kb(st))
-        except Exception:
-            await bot.send_message(chat_id=cid, text=_seed_render_text(st), reply_markup=_seed_render_kb(st))
+        await rich_delivery.show(bot, cid, _seed_render_text(st), reply_markup=_seed_render_kb(st), query=q)
 
 
 def _seed_level_kb(cid, code):
@@ -217,9 +200,8 @@ async def seed_choose_level(bot, cid, q=None):
     st = _seed_state_get(cid)
     code = st.get("lang") if st else None
     code = code or _seed_language(cid)[0]
-    text = "📶 Выбери уровень слов для добавления."
     kb = _seed_level_kb(cid, code)
-    await rich_delivery.show(bot, cid, text, reply_markup=kb, query=q)
+    await rich_delivery.show(bot, cid, seed_ui.level_question(), reply_markup=kb, query=q)
 
 
 async def seed_set_level(bot, cid, lang, level, q=None):
@@ -268,20 +250,12 @@ async def seed_add_selected(bot, cid, q=None):
     for legacy in added:
         await _refresh_dict_entry(cid, legacy)
     if added:
-        terms = ", ".join(a.get("word", "") for a in added[:10])
-        more = f" и ещё {len(added) - 10}" if len(added) > 10 else ""
-        text = f"✅ Добавлено {len(added)} слов: {terms}{more}"
+        message = seed_ui.added_words([entry.get("word") for entry in added])
         kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("🎯 Начать обучение", callback_data=f"a_train_{lang}")],
+            [InlineKeyboardButton("🎯 Запустить тренировку", callback_data=f"a_train_{lang}")],
             nav_row(f"a_dictlang_{lang}"),
         ])
     else:
-        text = "Ничего не отмечено — словарь не изменился."
+        message = "Ничего не отмечено — словарь не изменился."
         kb = back_menu_keyboard(f"a_dictlang_{lang}")
-    if q is not None:
-        try:
-            await q.message.edit_text(text, reply_markup=kb)
-        except Exception:
-            await bot.send_message(chat_id=cid, text=text, reply_markup=kb)
-    else:
-        await bot.send_message(chat_id=cid, text=text, reply_markup=kb)
+    await rich_delivery.show(bot, cid, message, reply_markup=kb, query=q)
