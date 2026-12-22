@@ -65,10 +65,13 @@ def flight_filter(title, name):
     return b.build_stripped()
 
 
-def notification_kind(label, *, has_time=True):
+def notification_kind(label, *, has_time=True, details=""):
     """Экран одной рассылки: что приходит и когда."""
     b = MessageBuilder()
     b.title(f"🔔 {label}")
+    if details:
+        b.line(details)
+        b.spacer()
     b.line("Выбери, присылать ли и в какое время." if has_time else "Приходит сразу, когда есть повод.")
     return b.build_stripped()
 

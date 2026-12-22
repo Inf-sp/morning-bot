@@ -1,11 +1,14 @@
 import asyncio
 import logging
+import time
 from datetime import datetime, timedelta
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 import config
 import store
 import sun
+import tracking
+import util
 from util import flag_from_cc, _MONTHS, _WEEKDAYS, _WEEKDAY_SHORT
 from ui import weather as weather_ui
 import weather_provider as _provider
@@ -98,12 +101,12 @@ def fog_period_label(hour) -> str:
     return "Утром" if 8 <= hour < 12 else "Днём" if 12 <= hour < 18 else "Вечером" if hour >= 18 else "Ночью"
 
 
-def mark_fog(periods, current, place, now) -> dict:
+def mark_fog(periods, current, place, now, warning=None) -> dict:
     """Туман в частях суток не только по модели: видимость сейчас меньше километра или код тумана — в текущей части,
     предупреждение KNMI — в части, когда оно действует (модель туман часто не видит: «ясно» при видимости 200 м).
     Меняет periods на месте (fog, значок тучи без осадков); возвращает {"label": часть суток, "level": «жёлтый»}
-    предупреждения KNMI или {}."""
-    alert, item = fog_warning(place, now)
+    предупреждения KNMI или {}. warning — уже полученный ответ fog_warning: тогда без сети."""
+    alert, item = fog_warning(place, now) if warning is None else warning
     current = current or {}
     labels = set()
     if periods and fog_now(current) and not current_precipitation_text(current.get("weathercode")):
@@ -682,12 +685,46 @@ def _forecast_kb():
                                  nav_row("m_myday")])
 
 
+SCREEN_WAIT_SECONDS = 1.5  # столько экран прогноза ждёт свежие данные; дольше — сохранённые, свежие доходят фоном
+_FORECAST_MAX_WAIT = 20.0
+
+
+async def _screen_result(task, deadline, default=None):
+    """Ответ фоновой задачи, если успела к deadline; нет или сбой — default (задача сама дойдёт до кэша)."""
+    done, _pending = await asyncio.wait({task}, timeout=max(0.0, deadline - time.monotonic()))
+    return task.result() if done and task.exception() is None else default
+
+
+async def _screen_forecast(task, lat, lon, deadline):
+    """Свежий прогноз; не успел — сегодняшний сохранённый. Сохранённого нет — ждём в пределах времени нажатия."""
+    done, _pending = await asyncio.wait({task}, timeout=max(0.0, deadline - time.monotonic()))
+    if not done:
+        saved = await asyncio.to_thread(_provider.saved_forecast, lat, lon)
+        if saved is not None:
+            return saved
+        remaining = tracking.remaining_action_seconds()
+        wait = _FORECAST_MAX_WAIT if remaining is None else max(0.5, min(_FORECAST_MAX_WAIT, remaining - 1))
+        done, _pending = await asyncio.wait({task}, timeout=wait)
+        if not done:
+            raise TimeoutError("forecast is still loading")
+    return task.result()
+
+
 async def send_weather(bot, cid, mode="full", status=None, reply_markup=None):
     """«Полный прогноз» (full) и «Погода на неделю» (week)."""
     s = store.get_settings(cid)
+    now = datetime.now(TZ)
+    # Прогноз, погода сейчас и предупреждение KNMI — одновременно и в фоне: по очереди экран ждал сумму трёх ответов.
+    deadline = time.monotonic() + SCREEN_WAIT_SECONDS
+    forecast = util.background(asyncio.to_thread(fetch_weather, s["lat"], s["lon"], 9), "screen forecast")
+    if mode == "full":
+        conditions = util.background(
+            asyncio.to_thread(fetch_current_conditions, s["lat"], s["lon"]), "screen current conditions")
+        fog = util.background(asyncio.to_thread(fog_warning, s, now), "screen fog warning")
+    else:  # часы недели — тоже сразу, а не после прогноза
+        hours = util.background(asyncio.to_thread(with_local_hours, {}, s["lat"], s["lon"], cid), "screen week hours")
     try:
-        # fetch_weather синхронно ходит в сеть: не блокируем event loop бота.
-        data = await asyncio.to_thread(fetch_weather, s["lat"], s["lon"], 9)
+        data = await _screen_forecast(forecast, s["lat"], s["lon"], deadline)
     except Exception as error:  # и дневной лимит: тот же экран с навигацией, без тупика
         # API погоды недоступен и свежего кэша нет: понятный текст вместо общей ошибки.
         _log.warning("send_weather: forecast unavailable mode=%s cid=%s: %r", mode, cid, error, exc_info=True)
@@ -696,7 +733,6 @@ async def send_weather(bot, cid, mode="full", status=None, reply_markup=None):
                                reply_markup=_forecast_kb())
         return
     d = data["daily"]
-    now = datetime.now(TZ)
 
     if mode == "full":
         dt = now
@@ -707,13 +743,9 @@ async def send_weather(bot, cid, mode="full", status=None, reply_markup=None):
         header = f"Полный прогноз · {_WEEKDAY_SHORT[dt.weekday()]}, {dt.day} {_MONTHS[dt.month-1]} · {place}"
         raw_periods = forecast_periods(data, dt)
         # Туман — как в «Моём дне»: и текущая видимость, и предупреждение KNMI, а не только почасовая модель.
-        try:
-            current = await asyncio.to_thread(fetch_current_conditions, s["lat"], s["lon"])
-        except Exception:
-            _log.warning("full forecast: current conditions unavailable cid=%s", cid, exc_info=True)
-            current = None
-        fog_item = await asyncio.to_thread(
-            mark_fog, raw_periods, {**(data.get("current") or {}), **(current or {})}, s, now)
+        current = await _screen_result(conditions, deadline)
+        warning = await _screen_result(fog, deadline, (None, None))
+        fog_item = mark_fog(raw_periods, {**(data.get("current") or {}), **(current or {})}, s, now, warning)
         # Часть суток — одной строкой: «❄️ Утром: -1° · ветер 5–6 м/с»; дождь — только реальный
         # («· 🌧️ дождь 70%»), с минусом ещё «· гололёд»; без дождя весь день — одной фразой внизу.
         periods = []
@@ -752,7 +784,7 @@ async def send_weather(bot, cid, mode="full", status=None, reply_markup=None):
     _SKIP = 1
     # Дневное окно 08–20 — по местному времени и на все 7 дней: часы Open-Meteo в поясе места (в отпуске — поездки).
     # У основного провайдера часы только на ~48 ч, дальше суточный итог с ночью — ночной дождь давал 🌧️ на весь день.
-    week_data = await asyncio.to_thread(with_local_hours, data, s["lat"], s["lon"], cid)
+    week_data = {**data, **await hours}
 
     # Сбор данных для 7 дней
     day_data = []

@@ -279,6 +279,13 @@ def next_notification(cid, now=None) -> str:
     return f"Следующая: {_NOTIF_TITLES[kind]} {when} в {moment:%H:%M}"
 
 
+# Что не помещается в подпись кнопки — строкой на экране самой рассылки.
+_NOTIF_DETAILS = {
+    "weather_warn": f"Приходит, только когда есть повод. О завтрашней погоде — накануне в {WARN_TOMORROW_TIME}.",
+    "weekend_events": "Обзор — по пятницам. Анонсы и напоминания о твоих артистах приходят и в другие дни.",
+}
+
+
 def user_notif_label(cid, kind) -> str:
     """«Обучение языку · 11:00» с временем, выбранным пользователем."""
     title = _NOTIF_TITLES.get(kind, kind)
@@ -287,10 +294,8 @@ def user_notif_label(cid, kind) -> str:
     if kind == "flight_deals":
         return f"{title} · из Амстердама"
     time_label = notif_time(cid, kind)
-    if kind == "weather_warn":
-        time_label += f" и накануне {WARN_TOMORROW_TIME}, если есть повод"
-    elif kind == "weekend_events":
-        time_label = f"анонсы, обзор в пт · {time_label}"
+    if kind == "weekend_events":
+        time_label = f"пт {time_label}"
     elif kind == "week_holidays":
         time_label = f"пн {time_label}"
     return f"{title} · {time_label}"
@@ -729,7 +734,7 @@ class NotificationOption:
 
 
 _ADMIN_NOTIFICATION_META = {
-    "weather_warn":    ("08:00 и накануне 19:00, если есть повод", "Погодное предупреждение"),
+    "weather_warn":    ("08:00", "Погодное предупреждение"),
     "weekend_events":  ("10:00, обзор в пт", "Концерты недели"),
     "daily_words":     ("11:00", "Обучение языку"),
     "evening_weather": (EVENING_WEATHER_TIME, "План на завтра"),
@@ -857,7 +862,8 @@ async def send_notif_kind(bot, cid, kind, q=None, part=None):
             rows.append([InlineKeyboardButton(f"{_FLIGHT_FILTER_TITLES[name]}: {_flight_filter_label(name, chosen[name])}",
                                               callback_data=f"set_fd_{name}")])
     rows.append(nav_row("set_notif"))
-    msg = settings_ui.notification_kind(user_notif_label(cid, kind), has_time=len(slots) > 1)
+    msg = settings_ui.notification_kind(user_notif_label(cid, kind), has_time=len(slots) > 1,
+                                        details=_NOTIF_DETAILS.get(kind, ""))
     await rich_delivery.show(bot, cid, msg, reply_markup=InlineKeyboardMarkup(rows), query=q)
 
 

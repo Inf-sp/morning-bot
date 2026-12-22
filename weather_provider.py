@@ -411,7 +411,7 @@ def _retry_allowed_by_limit():
     return int(usage.get("requests_total") or 0) <= config.WEATHER_HARD_DAILY_LIMIT - 2
 
 
-def _onecall_get(path, lat, lon, timeout=20, extra_params=None):
+def _onecall_get(path, lat, lon, timeout=8, extra_params=None):
     params = {
         "appid": config.WEATHER_API_KEY,
         "units": "metric",
@@ -626,6 +626,11 @@ def _fallback_weather(key, cache_key, lat, lon, error):
     _WX_CACHE[key] = (time.time(), deepcopy(data))
     _persistent_cache_save(cache_key, data)
     return data
+
+
+def saved_forecast(lat, lon):
+    """Сегодняшний сохранённый прогноз любой давности без сети — экрану, пока свежий ещё идёт; нет — None."""
+    return _weather_cache_get((round(lat, 2), round(lon, 2)), _weather_cache_key(lat, lon), max_age=_WX_STALE_TTL)
 
 
 def fetch_weather(lat, lon, days=2):

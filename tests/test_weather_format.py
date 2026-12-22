@@ -239,7 +239,7 @@ def test_weather_warning_is_a_notification_option_enabled_by_default(monkeypatch
     option = next(item for item in settings.get_notification_options() if item.key == "weather_warn")
 
     assert settings.notif_on("42", "weather_warn") is True
-    assert option.button_label == "Погодное предупреждение · 08:00 и накануне 19:00, если есть повод"
+    assert option.button_label == "Погодное предупреждение · 08:00"
 
 
 def test_weather_warning_can_be_disabled(monkeypatch):
