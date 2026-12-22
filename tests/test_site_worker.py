@@ -12,3 +12,10 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 def test_worker():
     done = subprocess.run(["node", "--test", "worker.test.mjs"], cwd=WEB, capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stdout[-3000:]
+
+
+def test_browser_night_mode_does_not_repaint_the_site():
+    """Просто «light» перекраску не запрещает: в ночном режиме Chrome фон становился чёрным (docs/site.md, «Вид»)."""
+    page, styles = ((WEB / "public" / name).read_text(encoding="utf-8") for name in ("index.html", "app.css"))
+    assert '<meta name="color-scheme" content="only light">' in page and '<meta name="darkreader-lock">' in page
+    assert "color-scheme: only light;" in styles

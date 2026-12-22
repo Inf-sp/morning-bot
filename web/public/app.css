@@ -4,6 +4,7 @@
 @font-face { font-family: Geologica; src: url(/fonts/geologica-latin.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 
 :root {
+  color-scheme: only light; /* ночной режим браузера не перекрашивает страницу */
   --pink: #F05E92; --wine: #3D0820; --grey: #F4F4F6; --soft: #6B4555; --white: #FFF;
   --slit: clamp(5px, .6vw, 9px);
   --round: clamp(44px, 6.4vw, 104px);
