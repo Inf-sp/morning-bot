@@ -356,7 +356,11 @@ def _movie_rebus_of_day(day):
 _DAY_CACHE_VERSION = 35  # 35 — работы на ЖД только через станции города; 34 — воздух только очень плохой, в строке погоды; 33 — город в цифрах: темы по кругу (CBS, Eurostat, World Bank, воздух); 32 — «Работы на ЖД:», «сегодня», «без ветра»; 31 — цитата курсивом без 💭; 30 — концерт только своего артиста; 29 — каждый пункт одной строкой, без переносов; 28 — шапка снова одной строкой «Мой день · дата · город»; 27 — без подписей: значок в начале строки, шапка «☀️ Мой день», ниже «🇳🇱 Alkmaar · дата»; 26 — шапка «Мой день · Сегодня», дата второй строкой; 25 — без статьи дня (она — утренней рассылкой); 24 — короче: два жанра, заголовок статьи до 60, «облачно, до +2°», работы «до 30 ноября»; 23 — без образа и блюда; кино, статья, город в цифрах, цитата последней; 22 — блюдо по времени суток, событие недели и статья дня из других разделов
 _day_cache = {}  # cid -> {"date":..., "version":..., "text":..., "entities":..., "ts": float}
 
+_day_generation = {}  # cid -> сколько раз сводку сбрасывали: сборка, начатая до сброса, кэш не пишет
+
+
 def reset_day_cache(cid):
+    _day_generation[str(cid)] = _day_generation.get(str(cid), 0) + 1
     _day_cache.pop(str(cid), None)
     def change(profile):
         profile.pop("myday_home_cache", None)
@@ -969,9 +973,15 @@ _REFRESH_HOURS = ((6, 30), (23, 0))  # подогрев только днём
 
 
 async def _rebuild_day_cache(cid, today, force=False):
+    """Собирает и сохраняет сводку. Сброс посреди сборки (сменили город, блоки, вещи) — собранное устарело: собираем ещё
+    раз; сбросили снова — показываем, но не сохраняем."""
     import time as _time
-    text, entities = await asyncio.to_thread(_build_day_text, cid)
-    return _save_day_cache(cid, today, text, entities, _time.time())
+    for _attempt in range(2):
+        generation = _day_generation.get(str(cid), 0)
+        text, entities = await asyncio.to_thread(_build_day_text, cid)
+        if generation == _day_generation.get(str(cid), 0):
+            return _save_day_cache(cid, today, text, entities, _time.time())
+    return {"text": text, "entities": entities}
 
 
 def _rebuild_done(task):
@@ -1008,7 +1018,6 @@ _SOURCE_WAIT = 20  # сек: источник сводки (события, го
 async def warm_day_cache(cid, bot=None, force=False):
     """Фоново собирает «Мой день» один раз и сохраняет переживающий рестарт кэш; force — «Запустить сборку» в
     админке: события, город в цифрах и текущая погода — заново, мимо кэшей."""
-    import time as _time
     today = datetime.now(TZ).strftime("%Y-%m-%d")
     try:
         import local_events
@@ -1042,6 +1051,5 @@ async def warm_day_cache(cid, bot=None, force=False):
     cached = _load_day_cache(cid, today)
     if cached is not None and not force:
         return True
-    text, entities = await asyncio.to_thread(_build_day_text, cid)
-    _save_day_cache(cid, today, text, entities, _time.time())
+    await _rebuild_day_cache(cid, today)
     return True
