@@ -25,7 +25,7 @@ export function wardrobePage({ day, data, missing, today, lang, w }) {
   const closet = data?.closet ?? [], total = closet.reduce((sum, shelf) => sum + shelf.items.length, 0);
   return [head(w.wardrobe, total && w.items(total)),
     lead(day?.look?.items?.length && outfit(day.look, "main outfit", w.look),
-      data?.forgotten?.name && block("dark", w.forgotten, "", el("p", { cls: "big", text: data.forgotten.name }),
+      data?.forgotten?.name && block("", w.forgotten, "", el("p", { cls: "big", text: data.forgotten.name }),
         el("p", { cls: "what", text: ago(new Date(Date.parse(today) - data.forgotten.days * 864e5).toISOString().slice(0, 10), today, lang) })),
       article(data?.article, w.style, w)),
     total ? shelves(closet, (item) => el("li", {}, el("span", { text: item.name }),
@@ -45,7 +45,7 @@ function recipe(dish, data, w) {
 export function kitchenPage({ day, data, missing, w }) {
   return [head(w.kitchen),
     lead(day?.dish?.name && recipe(day.dish, data, w),
-      data?.tomorrow && block("dark", w.tomorrow, "", el("p", { cls: "big", text: w.cuisine(data.tomorrow) })),
+      data?.tomorrow && block("", w.tomorrow, "", el("p", { cls: "big", text: w.cuisine(data.tomorrow) })),
       data?.fact && block("", w.fact, "", el("p", { text: data.fact })), article(data?.article, w.out, w)),
     data?.products?.length ? part(w.products, "", shelves(data.products, (text) => el("li", { text }))) : hint(HINTS[data ? "kitchen" : missing])];
 }
@@ -102,7 +102,7 @@ const when = (item, lang) => [new Intl.DateTimeFormat(lang === "en" ? "en-GB" : 
 
 const LIBRARY = 24;
 function library(items, w) {
-  const tile = (item) => el("li", {}, el("div", { cls: item.kind === "series" ? "tile light" : "tile" }, el("p", { text: item.name })),
+  const tile = (item) => el("li", {}, el("div", { cls: "tile" }, el("p", { text: item.name })),
     el("p", { text: [item.kind && w[item.kind === "series" ? "series" : "film"], item.year].filter(Boolean).join(", ") }));
   const list = el("ul", { cls: "tiles" }, ...items.slice(0, LIBRARY).map(tile));
   const next = items.length > LIBRARY && el("button", { type: "button", cls: "next", text: w.next });
@@ -113,7 +113,7 @@ function library(items, w) {
 export function leisurePage({ day, data, missing, lang, w }) {
   return [head(w.leisure),
     lead(day?.watch?.length && block("main tonight", w.tonight, "", films(day.watch, w)),
-      data?.premieres?.length && block("dark", w.premieres, "", el("ul", { cls: "premieres" }, ...data.premieres.map((item) => el("li", {},
+      data?.premieres?.length && block("", w.premieres, "", el("ul", { cls: "premieres" }, ...data.premieres.map((item) => el("li", {},
         el("h3", {}, link(item.url, item.name) ?? item.name), item.meta && el("p", { text: item.meta }))))),
       article(data?.article, w.news, w)),
     data?.concerts?.length && part(w.concerts, "", el("ul", { cls: "concerts" }, ...data.concerts.map((item) => el("li", { cls: "block" },

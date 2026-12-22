@@ -70,7 +70,7 @@ export function say(phrase, title, w, page) {
   const meaning = el("p", { cls: "meaning", text: phrase.translation, hidden: true, tabIndex: -1 });
   const reveal = el("button", { cls: "reveal", type: "button", text: w.reveal });
   reveal.addEventListener("click", () => { reveal.hidden = true; meaning.hidden = false; meaning.focus(); });
-  return block("say dark", title, page,
+  return block("say", title, page,
     el("p", { cls: "big", text: phrase.text, attrs: phrase.lang ? { lang: phrase.lang } : {} }),
     phrase.translation && reveal, phrase.translation && meaning);
 }
