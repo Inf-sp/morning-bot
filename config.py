@@ -1,3 +1,4 @@
+import logging
 import os
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -50,6 +51,8 @@ API_FREE_LIMITS = {
     "openrouter": ("day", "success", _env_int("API_LIMIT_OPENROUTER", 50)),
 }
 OPENROUTER_PAID_DAILY_LIMIT = _env_int("OPENROUTER_PAID_DAILY_LIMIT", 1000)
+# Доля дневного лимита OpenRouter для фона (прогрев, рассылки); остальное — резерв для нажатий.
+OPENROUTER_BACKGROUND_SHARE = min(100, max(0, _env_int("OPENROUTER_BACKGROUND_PERCENT", 70))) / 100
 API_LIMIT_WARN_SHARE = 0.8
 CBS_FACTS_KEY = "cbs_facts.json"  # {город: {v, ts, facts[]}} — город в цифрах из CBS, месяц
 CITY_STATS_KEY = "city_stats.json"  # {город|CC: {v, ts, facts[]}} — Eurostat, World Bank, воздух за месяц; неделя
@@ -91,12 +94,21 @@ OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip().strip("\"'
 # GitHub Models: токен GitHub с правом models:read.
 GITHUB_API_KEY = os.environ.get("GITHUB_API_KEY", "").strip()
 GITHUB_MODEL = os.environ.get("GITHUB_MODEL", "openai/gpt-4.1-mini").strip() or "openai/gpt-4.1-mini"
-OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "openrouter/free").strip() or "openrouter/free"
-OPENROUTER_MODELS = tuple(dict.fromkeys([
-    OPENROUTER_MODEL,
-    *(model.strip() for model in os.environ.get("OPENROUTER_MODELS", "").split(",")
-      if model.strip()),
-]))
+OPENROUTER_FREE_ROUTER = "openrouter/free"  # случайная бесплатная модель
+
+
+def openrouter_free_models(names) -> tuple:
+    """Только бесплатные модели: платная в этом списке списала бы деньги со счёта молча. Пусто — общий роутер."""
+    names = list(dict.fromkeys(name.strip() for name in names if name and name.strip()))
+    paid = [name for name in names if name != OPENROUTER_FREE_ROUTER and not name.endswith(":free")]
+    if paid:
+        logging.getLogger("config").warning("OpenRouter: платные модели пропущены: %s", ", ".join(paid))
+    return tuple(name for name in names if name not in paid) or (OPENROUTER_FREE_ROUTER,)
+
+
+OPENROUTER_MODELS = openrouter_free_models([
+    os.environ.get("OPENROUTER_MODEL", ""), *os.environ.get("OPENROUTER_MODELS", "").split(",")])
+OPENROUTER_MODEL = OPENROUTER_MODELS[0]
 TICKETMASTER_API_KEY = os.environ.get("TICKETMASTER_API_KEY", "")
 NS_API_KEY = os.environ.get("NS_API_KEY", "").strip()  # сбои поездов NS
 # Публикации авиадилов (ошибочные тарифы, распродажи): «Название|RSS-URL» через запятую.

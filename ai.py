@@ -1206,6 +1206,37 @@ def _looks_bad_fallback_text(text: str, response_mode: ResponseMode = "plain_tex
     return False
 
 
+# Бесплатным моделям OpenRouter — не больше 20 запросов в минуту: фон идёт через интервал, живые не ждут.
+_OPENROUTER_PACE_LOCK = threading.Lock()
+_OPENROUTER_NEXT_SLOT = [0.0]
+_OPENROUTER_BACKGROUND_GAP = 3.5
+_OPENROUTER_MAX_WAIT = 20.0  # очередь длиннее — запрос берёт следующий провайдер
+
+
+def _openrouter_pace() -> bool:
+    """Фоновый запрос занимает своё место в очереди и ждёт его; False — очередь слишком длинная."""
+    with _OPENROUTER_PACE_LOCK:
+        now = time.monotonic()
+        wait = max(0.0, _OPENROUTER_NEXT_SLOT[0] - now) if _is_background() else 0.0
+        if wait > _OPENROUTER_MAX_WAIT:
+            return False
+        _OPENROUTER_NEXT_SLOT[0] = max(_OPENROUTER_NEXT_SLOT[0], now + wait + _OPENROUTER_BACKGROUND_GAP)
+    if wait:
+        time.sleep(wait)
+    return True
+
+
+def _openrouter_first(order, policy) -> bool:
+    """Фоновый запрос без личных данных начинает с OpenRouter: никто не ждёт, а лимиты остальных остаются нажатиям.
+    Только с выбранной моделью: общий роутер берёт случайную, среди них есть и очень слабые."""
+    return bool(
+        _is_background() and policy.privacy_level == "public" and policy.openrouter_allowed
+        and "openrouter" in order and config.OPENROUTER_API_KEY
+        and config.OPENROUTER_MODELS[0] != config.OPENROUTER_FREE_ROUTER
+        and not provider_runtime.ai_breaker_kind("openrouter")
+    )
+
+
 def _openrouter_routing_payload(models_override=None) -> dict:
     """Return one model or an ordered OpenRouter model failover chain."""
     models = tuple(models_override or getattr(config, "OPENROUTER_MODELS", ()) or ())[:5]
@@ -1220,8 +1251,13 @@ def _openrouter_plain_text_fallback(prompt, max_tokens, temperature, origin_prov
                                     models_override=None):
     if not config.OPENROUTER_API_KEY:
         return None
-    if not api_usage.has_budget("openrouter"):  # дневной лимит бесплатных моделей почти исчерпан — не тратим остаток
+    # Дневной лимит бесплатных моделей почти исчерпан — не тратим остаток; фону — только его доля.
+    if not (api_usage.has_budget("openrouter", config.OPENROUTER_BACKGROUND_SHARE) if _is_background()
+            else api_usage.has_budget("openrouter")):
         _log.info("openrouter: daily free requests almost used, skipped")
+        return None
+    if not _openrouter_pace():
+        _log.info("openrouter: background queue is full, skipped")
         return None
     token_cap = 5000 if response_mode == "json" else 1500
     try:
@@ -1261,6 +1297,9 @@ def _openrouter_plain_text_fallback(prompt, max_tokens, temperature, origin_prov
                     prompt, max_tokens, temperature, origin_provider, reason,
                     response_mode=response_mode, _retry=True, models_override=models_override,
                 )
+            _mark_cooldown("openrouter", LLMProviderError(
+                "openrouter", f"HTTP {r.status_code}", status_code=r.status_code,
+                retry_after=provider_runtime._retry_after_seconds(r.headers) or None))
             return None
         text = _as_text(r.json()["choices"][0]["message"]["content"])
         if not text or _looks_bad_fallback_text(text, response_mode=response_mode):
@@ -1285,6 +1324,7 @@ def _openrouter_plain_text_fallback(prompt, max_tokens, temperature, origin_prov
                 prompt, max_tokens, temperature, origin_provider, reason,
                 response_mode=response_mode, _retry=True, models_override=models_override,
             )
+        _mark_cooldown("openrouter", LLMProviderError("openrouter", err_type, temporary=True, error_type=err_type))
         return None
 
 
@@ -1708,6 +1748,26 @@ def _llm_chain(prompt, max_tokens, temperature, order, tier, module, route, fall
         **{name: (lambda name=name: _gen_compat(name, prompt, max_tokens, temperature, response_mode))
            for name in _OPENAI_COMPATIBLE},
     }
+
+    def openrouter_answer(origin, reason, *, retry):
+        out = _openrouter_plain_text_fallback(prompt, max_tokens, temperature, origin, reason,
+                                              response_mode=policy.response_mode, _retry=not retry)
+        if out and response_validator is not None:
+            try:
+                response_validator(out)
+            except Exception:
+                _log.info("openrouter: invalid structured response")
+                return None
+        if out and _is_cacheable_response(out, response_mode):
+            _cache_set(cache_key, out)
+        return out
+
+    openrouter_tried = _openrouter_first(order, policy)
+    if openrouter_tried:  # одна попытка без повтора: остальным остаётся время
+        out = openrouter_answer("background", "background_first", retry=False)
+        if out:
+            return out
+        order = tuple(name for name in order if name != "openrouter")
     errs = []
     temporary_errs = []
     gemini_rate_limit_err = pre_gemini_unavailable
@@ -1784,7 +1844,7 @@ def _llm_chain(prompt, max_tokens, temperature, order, tier, module, route, fall
             if _monitor_name(name) == "gemini" and getattr(e, "error_type", "") == "rate_limit":
                 gemini_rate_limit_err = e
     remaining = _remaining_seconds()
-    if (policy.openrouter_allowed and (remaining is None or remaining > 0.2)
+    if (policy.openrouter_allowed and not openrouter_tried and (remaining is None or remaining > 0.2)
             and (temporary_errs or "openrouter" in order)):
         if temporary_errs:
             origin, err = temporary_errs[0]
@@ -1793,8 +1853,7 @@ def _llm_chain(prompt, max_tokens, temperature, order, tier, module, route, fall
             origin, err = "provider_chain", None
             reason = "all_providers_failed"
         _log.warning("LLM chain failed; trying OpenRouter fallback: provider=%s reason=%s", origin, reason)
-        out = _openrouter_plain_text_fallback(prompt, max_tokens, temperature, origin, reason,
-                                              response_mode=policy.response_mode)
+        out = openrouter_answer(origin, reason, retry=True)
         if out:
             if origin in calls:
                 provider_runtime.activate_fallback(
@@ -1804,8 +1863,6 @@ def _llm_chain(prompt, max_tokens, temperature, order, tier, module, route, fall
                 api_usage.record_gemini_fallback(target="openrouter", reason=reason)
                 _log_gemini_limit("gemini_rate_limit", err, fallback=True)
                 rate_limit_logged = True
-            if _is_cacheable_response(out, response_mode):
-                _cache_set(cache_key, out)
             return out
         if _monitor_name(origin) == "gemini" and getattr(err, "error_type", "") == "rate_limit":
             api_usage.record_gemini_fallback(target="local", reason="openrouter_failed")

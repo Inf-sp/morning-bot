@@ -163,10 +163,11 @@ def set_plan_limit(service: str, limit: int | None, used: int | None = None) -> 
         _log.debug("set_plan_limit: ignored error", exc_info=True)
 
 
-def has_budget(service: str) -> bool:
-    """False — израсходовано от API_LIMIT_RESERVE_SHARE лимита: дальше бот берёт резерв, а не тратит последнее."""
+def has_budget(service: str, share: float | None = None) -> bool:
+    """False — израсходовано от share лимита (по умолчанию API_LIMIT_RESERVE_SHARE): дальше бот берёт резерв, а не
+    тратит последнее."""
     state = limit_state(service)
-    return state is None or state["share"] < config.API_LIMIT_RESERVE_SHARE
+    return state is None or state["share"] < (config.API_LIMIT_RESERVE_SHARE if share is None else share)
 
 
 def limit_warning(service: str, label: str) -> str:
