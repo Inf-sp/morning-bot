@@ -34,8 +34,15 @@ FIELDS = {
     "city_fact": "в Alkmaar живёт 110 000 человек", "bike": "сухо 08:00–13:00, потом дождь",
     "sky": [("🌠", "Сегодня ночью Урсиды · до 10 метеоров в час")],
 }
-HOURLY = {"time": [f"{TODAY}T{hour:02d}:00" for hour in range(24)], "temperature_2m": [hour / 3 for hour in range(24)],
-          "precipitation_probability": [60 if hour > 12 else 10 for hour in range(24)]}
+TOMORROW = "2026-12-23"
+HOURLY = {"time": [f"{day}T{hour:02d}:00" for day in (TODAY, TOMORROW) for hour in range(24)],
+          "temperature_2m": [hour / 3 for hour in range(24)] + [-1] * 24,
+          "precipitation_probability": [70 if 12 <= hour < 18 else 10 for hour in range(24)] + [10] * 24,
+          "precipitation": [1 if 12 <= hour < 18 else 0 for hour in range(24)] + [0] * 24,
+          "windspeed_10m": [4] * 48, "cloudcover": [90] * 18 + [10] * 30}
+DAILY = {"time": [TODAY, TOMORROW], "weathercode": [61, 1]}
+BUILT = {"date": TODAY, "fields": FIELDS, "hourly": HOURLY, "daily": DAILY}
+MORNING = {"name": "Утро", "to": 12, "icon": "cloud", "t": 4, "text": "сухо"}
 
 
 class _Clock(datetime):
@@ -57,7 +64,7 @@ def profile(monkeypatch):
     monkeypatch.setattr(vacation, "active", lambda _cid: False)
     monkeypatch.setattr(daily_site, "_sent", {})
     monkeypatch.setattr(util, "_TTL_CACHE", {})
-    monkeypatch.setattr(myday, "_day_fields", {"42": {"date": TODAY, "fields": FIELDS, "hourly": HOURLY}})
+    monkeypatch.setattr(myday, "_day_fields", {"42": BUILT})
     monkeypatch.setattr(daily_site, "_look", lambda _cid: {})
     monkeypatch.setattr(daily_site, "_dish", lambda _cid: {})
     monkeypatch.setattr(daily_site, "_films", lambda _cid: [])
@@ -103,13 +110,15 @@ def test_day_is_built_from_the_summary_without_network(profile):
     day = daily_site.snapshot("42")
     assert day["date"] == TODAY and day["lang"] == "ru" and day["place"] == "Alkmaar, Нидерланды"
     assert day["weather"]["lead"] == "Дождь днём, до\u00a0+8°" and day["weather"]["note"] == "Ветер до 9 м/с."
-    assert [hour["h"] for hour in day["weather"]["hours"]] == list(range(7, 23))
-    assert day["weather"]["hours"][-1] == {"h": 22, "t": 7, "rain": 60}
-    assert day["spans"] == [
-        {"kind": "bike", "from": 8, "to": 13, "label": "Сухо для велосипеда"},
-        {"kind": "golden", "from": 15.83, "to": 16.67, "label": "Золотой час 15:50–16:40"},
-        {"kind": "event", "from": 11, "to": 16, "label": "Knus, 11:00–16:00"},
+    assert day["weather"]["hours"][10] == {"h": 10, "t": 3} and len(day["weather"]["hours"]) == 24
+    assert day["weather"]["parts"] == [
+        MORNING, {"name": "День", "to": 18, "icon": "rain", "t": 6, "text": "дождь 70%"},
+        {"name": "Вечер", "to": 24, "icon": "moon", "t": 8, "text": "сухо"},  # ясный вечер — луна, не туча
+        {"name": "Ночь", "to": 32, "icon": "moon", "t": -1, "text": "сухо"},  # мороз без снега — не снежинка
     ]
+    assert day["facts"] == [
+        {"label": "Сухо для велосипеда", "time": "08:00–13:00"}, {"label": "Knus", "time": "11:00–16:00"},
+        {"label": "Золотой час", "time": "15:50–16:40"}]
     assert day["phrase"] == {"text": "De kogel is door de kerk", "translation": "Решение принято", "lang": "nl"}
     assert day["quote"] == {"text": "Я ищу, я стремлюсь.", "author": "Винсент ван Гог"}
     rows = {row["label"]: row for row in day["more"]}
@@ -156,14 +165,34 @@ def test_one_broken_section_does_not_break_the_day(profile, monkeypatch):
     assert "look" not in day and day["watch"] == [{"name": "Зодиак"}]
 
 
-def test_past_hours_stay_on_the_ribbon(profile, monkeypatch):
+def test_past_part_of_the_day_is_remembered(profile, monkeypatch):
+    """Днём прогноз утра уже не отдаёт: на сайте остаётся утро, каким оно было; начатая часть дня прошлое не переписывает."""
+    morning = daily_site.snapshot("42")["weather"]["parts"]
+    saved = dict(profile["42"]["site"])
+    evening = {key: values[18:] for key, values in HOURLY.items()}
+    monkeypatch.setitem(myday._day_fields, "42", {**BUILT, "hourly": evening})
+    monkeypatch.setattr(_Clock, "now", classmethod(lambda cls, tz=None: cls(2026, 12, 22, 19, 30, tzinfo=tz)))
+    assert daily_site.snapshot("42")["weather"]["parts"] == morning
+    assert profile["42"]["site"] == saved  # ничего нового — профиль не переписан
+    moved = {**FIELDS, "city": "Utrecht"}  # другой город — утро прежнего не остаётся
+    monkeypatch.setitem(myday._day_fields, "42", {**BUILT, "fields": moved, "hourly": evening})
+    assert [part["name"] for part in daily_site.snapshot("42")["weather"]["parts"]] == ["Вечер", "Ночь"]
+
+
+def test_old_ribbon_hours_leave_the_profile(profile):
+    profile["42"] = {"site": {"on": True, "day": "2026-12-21 Alkmaar", "hours": [{"h": 7}]}}
     daily_site.snapshot("42")
-    evening = {key: values[18:] for key, values in HOURLY.items()}  # к вечеру прогноз отдаёт часы только с 18
-    monkeypatch.setitem(myday._day_fields, "42", {"date": TODAY, "fields": FIELDS, "hourly": evening})
-    assert [hour["h"] for hour in daily_site.snapshot("42")["weather"]["hours"]] == list(range(7, 23))
-    moved = {**FIELDS, "city": "Utrecht"}  # другой город — часы прежнего не остаются
-    monkeypatch.setitem(myday._day_fields, "42", {"date": TODAY, "fields": moved, "hourly": evening})
-    assert [hour["h"] for hour in daily_site.snapshot("42")["weather"]["hours"]] == list(range(18, 23))
+    assert set(profile["42"]["site"]) == {"on", "day", "parts"} and profile["42"]["site"]["on"] is True
+
+
+def test_part_of_the_day_names_the_weather():
+    def part(label="Днём", icon="☁️", wet=False, sky="cloudy", **more):
+        found = site_ui.part({"label": label, "icon": icon, "tmax": 1, "rain": 60, "winds": [5, 14], **more}, wet, sky)
+        return found["icon"], found["text"]
+    assert part(icon="❄️", wet=True) == ("snow", "снег 60%") and part(icon="🌩️", wet=True) == ("storm", "дождь 60%")
+    assert part(icon="💨") == ("wind", "ветер до 14 м/с") and part(fog=True) == ("fog", "туман")
+    assert part(sky="sunny") == ("sun", "сухо") and part(sky="partly") == ("partly", "сухо")
+    assert part("Вечером", sky="partly") == ("moon", "сухо") and part("Ночью") == ("cloud", "сухо")
 
 
 def test_trip_hours_are_local(profile, monkeypatch):
@@ -171,14 +200,15 @@ def test_trip_hours_are_local(profile, monkeypatch):
     monkeypatch.setattr(vacation, "local_tz", lambda _cid: ZoneInfo("Africa/Johannesburg"))  # +1 час к Амстердаму зимой
     day = daily_site.snapshot("42")
     assert day["tz"] == "Africa/Johannesburg"
-    assert day["weather"]["hours"][0] == {"h": 7, "t": 2, "rain": 10}  # 06:00 по Амстердаму
+    assert day["weather"]["hours"][0] == {"h": 1, "t": 0} and day["weather"]["hours"][6] == {"h": 7, "t": 2}
 
 
-def test_unavailable_weather_has_no_ribbon(profile, monkeypatch):
+def test_unavailable_weather_is_one_line(profile, monkeypatch):
     fields = {**FIELDS, "weather_line": "Погода сейчас недоступна — остальная сводка всё равно готова."}
-    monkeypatch.setitem(myday._day_fields, "42", {"date": TODAY, "fields": fields, "hourly": {}})
-    weather = daily_site.snapshot("42")["weather"]
-    assert weather == {"lead": "", "note": "Погода сейчас недоступна — остальная сводка всё равно готова.", "hours": []}
+    monkeypatch.setitem(myday._day_fields, "42", {"date": TODAY, "fields": fields, "hourly": {}, "daily": {}})
+    assert daily_site.snapshot("42")["weather"] == {"note": "Погода сейчас недоступна — остальная сводка всё равно готова."}
+    monkeypatch.setitem(myday._day_fields, "42", {**BUILT, "fields": {**FIELDS, "weather_line": ""}})  # блок отключён
+    assert "weather" not in daily_site.snapshot("42")
 
 
 def test_push_is_signed_and_carries_only_a_code(profile, sent):
@@ -196,7 +226,7 @@ def test_unchanged_day_is_not_sent_again_until_half_a_day(profile, sent, monkeyp
     profile["42"] = {"site": {"on": True}}
     asyncio.run(daily_site.sync("42"))
     assert asyncio.run(daily_site.sync("42")) is False and len(sent) == 1
-    monkeypatch.setitem(myday._day_fields, "42", {"date": TODAY, "fields": {**FIELDS, "city_fact": ""}, "hourly": HOURLY})
+    monkeypatch.setitem(myday._day_fields, "42", {**BUILT, "fields": {**FIELDS, "city_fact": ""}})
     asyncio.run(daily_site.sync("42"))
     assert len(sent) == 2
     digest, moment = daily_site._sent["42"]
@@ -297,8 +327,9 @@ def test_summary_text_is_built_from_the_same_fields(monkeypatch):
     assert myday.day_fields("42", today) is None
 
 
-def test_weather_heading_and_spans_are_robust():
+def test_weather_heading_and_facts_are_robust():
     assert site_ui.weather("ясно, до -3°") == {"lead": "Ясно, до\u00a0−3°", "note": ""}
-    assert site_ui.weather("")["lead"] == "" and site_ui.spans({}) == [] and site_ui.rows({}) == []
-    late = site_ui.spans({"event": {"name": "Muse", "time": "23:30"}})  # вне ленты 7–22 — без отрезка
-    assert late == []
+    assert site_ui.weather("")["lead"] == "" and site_ui.facts({}) == [] and site_ui.rows({}) == []
+    assert site_ui.facts({"event": {"name": "Muse", "time": "23:30"}, "bike": "сухо 9:00–13:00"}) == [
+        {"label": "Сухо для велосипеда", "time": "9:00–13:00"}, {"label": "Muse", "time": "23:30"}]
+    assert site_ui.facts({"event": {"name": "Muse", "time": ""}}) == []  # без времени — в «Ещё сегодня»

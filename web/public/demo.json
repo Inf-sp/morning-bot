@@ -5,21 +5,22 @@
   "now": 11,
   "place": "Utrecht",
   "weather": {
-    "lead": "Rain from 13:00, up to +8°",
-    "note": "Wind up to 9 m/s. Take the bike before lunch.",
+    "lead": "Rain from 13:00, up to +8°",
+    "note": "Wind up to 9 m/s.",
     "hours": [
-      { "h": 7, "t": 3, "rain": 5 }, { "h": 8, "t": 3, "rain": 5 }, { "h": 9, "t": 4, "rain": 10 },
-      { "h": 10, "t": 5, "rain": 10 }, { "h": 11, "t": 7, "rain": 20 }, { "h": 12, "t": 8, "rain": 35 },
-      { "h": 13, "t": 8, "rain": 70 }, { "h": 14, "t": 7, "rain": 85 }, { "h": 15, "t": 7, "rain": 80 },
-      { "h": 16, "t": 6, "rain": 60 }, { "h": 17, "t": 6, "rain": 30 }, { "h": 18, "t": 5, "rain": 15 },
-      { "h": 19, "t": 5, "rain": 10 }, { "h": 20, "t": 4, "rain": 10 }, { "h": 21, "t": 4, "rain": 5 },
-      { "h": 22, "t": 3, "rain": 5 }
+      { "h": 11, "t": 7 }
+    ],
+    "parts": [
+      { "name": "Morning", "to": 12, "icon": "partly", "t": 7, "text": "dry" },
+      { "name": "Afternoon", "to": 18, "icon": "rain", "t": 8, "text": "rain 85%" },
+      { "name": "Evening", "to": 24, "icon": "cloud", "t": 5, "text": "dry" },
+      { "name": "Night", "to": 32, "icon": "moon", "t": 2, "text": "dry" }
     ]
   },
-  "spans": [
-    { "kind": "bike", "from": 8, "to": 13, "label": "Dry for cycling" },
-    { "kind": "golden", "from": 16, "to": 17, "label": "Golden hour" },
-    { "kind": "event", "from": 20, "to": 22, "label": "Film quiz" }
+  "facts": [
+    { "time": "08:00–13:00", "label": "Dry for cycling" },
+    { "time": "15:55–16:45", "label": "Golden hour" },
+    { "time": "20:00–22:00", "label": "Film quiz" }
   ],
   "look": {
     "items": ["Dark wool coat", "Grey crew-neck jumper", "Straight black jeans", "Chunky leather boots", "Umbrella"],

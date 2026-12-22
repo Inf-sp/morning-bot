@@ -10,7 +10,7 @@ import json
 import logging
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import requests
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -56,22 +56,50 @@ def _state(cid) -> dict:
     return saved if isinstance(saved, dict) else {}
 
 
-def _hours(cid, today, city, hourly, tz) -> list:
-    """Часы ленты [{h, t, rain}] по времени места tz. Прогноз отдаёт часы только с текущего — прошедшие помним с утра
-    (профиль, поле site); другой день или город — с чистого листа."""
-    state, day = _state(cid), f"{today} {city}"
-    known = dict(state.get("hours") or {}) if state.get("day") == day else {}
-    before = dict(known)
-    temperatures, chances = hourly.get("temperature_2m") or [], hourly.get("precipitation_probability") or []
-    for stamp, temperature, chance in zip(hourly.get("time") or [], temperatures, chances):
-        moment = datetime.fromisoformat(str(stamp)).replace(tzinfo=config.TZ).astimezone(tz)  # прогноз — по Амстердаму
-        if (moment.date().isoformat() == today and site_ui.FIRST_HOUR <= moment.hour <= site_ui.LAST_HOUR
-                and temperature is not None):
-            known[str(moment.hour)] = [round(float(temperature)), round(float(chance or 0))]
-    if known != before:
-        store.mutate_profile(cid, lambda profile: (
-            {**profile, "site": {**(profile.get("site") or {}), "day": day, "hours": known}}, None))
-    return [{"h": int(hour), "t": value[0], "rain": value[1]} for hour, value in sorted(known.items(), key=lambda x: int(x[0]))]
+def _local(built, tz) -> dict:
+    """Прогноз во времени места: часы провайдера — по Амстердаму, в отпуске сутки и части дня — по поездке."""
+    hourly, today = built.get("hourly") or {}, datetime.now(tz).date()
+    times = [datetime.fromisoformat(str(stamp)).replace(tzinfo=config.TZ).astimezone(tz).strftime("%Y-%m-%dT%H:%M")
+             for stamp in hourly.get("time") or []]
+    return {"hourly": {**hourly, "time": times},
+            "daily": {**(built.get("daily") or {}), "time": [(today + timedelta(days=k)).isoformat() for k in (0, 1)]}}
+
+
+def _hours(data, tz) -> list:
+    """Температура по часам сегодня [{h, t}]: из них страница берёт «сейчас»."""
+    hourly, today = data["hourly"], datetime.now(tz).date().isoformat()
+    return [{"h": int(stamp[11:13]), "t": round(float(value))}
+            for stamp, value in zip(hourly["time"], hourly.get("temperature_2m") or [])
+            if stamp.startswith(today) and value is not None]
+
+
+def _parts(cid, city, data, tz) -> list:
+    """Утро, день, вечер и ночь — те же части дня, что в «Полном прогнозе». Прошедшее прогноз не отдаёт: часть дня помним
+    такой, какой она была до начала (профиль, поле site); другой день или город — с чистого листа."""
+    import weather
+    now = datetime.now(tz)
+    state, day = _state(cid), f"{now.date().isoformat()} {city}"
+    fresh = {period["label"]: site_ui.part(period, weather._rain_real(period["rain"], period["rain_mm"]),
+                                           weather._sky(period["clouds"], period["code"]))
+             for period in weather.forecast_periods(data, now)}
+    known = dict(state.get("parts") or {}) if state.get("day") == day else {}
+    kept = {**known, **{label: part for label, part in fresh.items()
+                        if label not in known or now.hour <= site_ui.PARTS[label][1]}}
+    if kept != known:
+        def save(profile):
+            site = {key: value for key, value in (profile.get("site") or {}).items() if key != "hours"}  # hours — прежняя лента
+            return {**profile, "site": {**site, "day": day, "parts": kept}}, None
+        store.mutate_profile(cid, save)
+    return [part for part in (fresh.get(label) or kept.get(label) for label in site_ui.PARTS) if part]
+
+
+def _weather(cid, built, tz) -> dict:
+    fields = built["fields"]
+    found = site_ui.weather(fields.get("weather_line"))
+    if not found["lead"]:  # погода отключена или недоступна — только строка сводки
+        return {"note": found["note"]} if found["note"] else {}
+    data = _local(built, tz)
+    return {**found, "hours": _hours(data, tz), "parts": _parts(cid, fields.get("city"), data, tz)}
 
 
 def _safe(name, build, empty):
@@ -121,10 +149,8 @@ def snapshot(cid) -> dict | None:
     day = {
         "lang": "ru", "tz": str(tz), "date": today,
         "place": ", ".join(part for part in (fields.get("city"), fields.get("country")) if part),
-        "weather": {**site_ui.weather(fields.get("weather_line")),
-                    "hours": _safe("hours", lambda: _hours(cid, today, fields.get("city"), built["hourly"], tz), [])
-                    if fields.get("weather_line") else []},
-        "spans": _safe("spans", lambda: site_ui.spans(fields), []),
+        "weather": _safe("weather", lambda: _weather(cid, built, tz), {}),
+        "facts": _safe("facts", lambda: site_ui.facts(fields), []),
         "look": _safe("look", lambda: _look(cid), {}),
         "dish": _safe("dish", lambda: _dish(cid), {}),
         "phrase": site_ui.phrase(fields),

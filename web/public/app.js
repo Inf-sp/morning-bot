@@ -2,15 +2,13 @@
 const WORDS = {
   en: {
     wear: "Wear", cook: "Cook", say: "Say", watch: "Watch", more: "Also today",
-    now: "Now", hours: "Weather by the hour", rain: (p) => `rain ${p}%`, dry: "dry",
-    min: (n) => `${n} min`, kcal: (n) => `${n} kcal`, how: "How to cook it", reveal: "Show translation", trailer: "Trailer",
+    now: "Now", min: (n) => `${n} min`, kcal: (n) => `${n} kcal`, how: "How to cook it", reveal: "Show translation", trailer: "Trailer",
     demo: "This is a demo with sample data.", own: "Your own day opens from the Telegram bot.",
     updated: (t) => `Updated at ${t}`, out: "Log out", reads: "Articles of the day",
   },
   ru: {
     wear: "Надеть", cook: "Приготовить", say: "Сказать", watch: "Посмотреть", more: "Ещё сегодня",
-    now: "Сейчас", hours: "Погода по часам", rain: (p) => `дождь ${p}%`, dry: "сухо",
-    min: (n) => `${n} мин`, kcal: (n) => `${n} ккал`, how: "Как готовить", reveal: "Показать перевод", trailer: "Трейлер",
+    now: "Сейчас", min: (n) => `${n} мин`, kcal: (n) => `${n} ккал`, how: "Как готовить", reveal: "Показать перевод", trailer: "Трейлер",
     updated: (t) => `Обновлено в ${t}`, out: "Выйти", reads: "Статьи дня",
   },
 };
@@ -32,135 +30,73 @@ function el(tag, props = {}, ...kids) {
   return node;
 }
 const link = (href, text) => (/^https:\/\//.test(href ?? "") ? el("a", { href, text, target: "_blank", rel: "noopener" }) : null);
-const icon = (name) => el("img", { cls: "icon", src: `/icons/${name}.svg`, alt: "" });
 const degrees = (t) => `${t > 0 ? "+" : t < 0 ? "−" : ""}${Math.abs(Math.round(t))}°`;
 const upper = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-const clock = (h) => `${String(h).padStart(2, "0")}:00`;
 const hourIn = (tz) => Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: tz }).format(new Date()));
 
-// ---------- лента дня ----------
-const WET = 50; // с такой вероятности час считается дождливым
-
-function ribbon(day, w) {
-  const hours = day.weather.hours;
-  const now = day.now ?? hourIn(day.tz); // в демо время задано вместе с датой
-  const temps = hours.map((x) => x.t);
-  const low = Math.min(...temps), spread = Math.max(1, Math.max(...temps) - low);
-  const read = el("p", { cls: "read", attrs: { "aria-live": "polite" } });
-  const bars = el("div", { cls: "bars", attrs: { role: "radiogroup", "aria-label": w.hours } });
-  bars.style.setProperty("--n", hours.length);
-  const state = (x) => (x.rain >= WET ? w.rain(x.rain) : w.dry);
-
-  const pick = (index, focus) => {
-    [...bars.children].forEach((bar, k) => {
-      bar.setAttribute("aria-checked", String(k === index));
-      bar.tabIndex = k === index ? 0 : -1;
-    });
-    const x = hours[index];
-    read.textContent = `${x.h === now ? `${w.now}, ` : ""}${clock(x.h)}: ${degrees(x.t)}, ${state(x)}`;
-    if (focus) bars.children[index].focus();
-  };
-  hours.forEach((x, k) => {
-    const bar = el("button", {
-      type: "button", cls: ["bar", x.rain >= WET && "wet", x.h < now && "gone"].filter(Boolean).join(" "),
-      attrs: { role: "radio", "aria-label": `${clock(x.h)}, ${degrees(x.t)}, ${state(x)}` },
-      onclick: () => pick(k), onpointerenter: (event) => event.pointerType === "mouse" && pick(k),
-    }, el("i"), el("b", { text: degrees(x.t) }));
-    bar.style.setProperty("--high", `${54 + ((x.t - low) / spread) * 46}%`);
-    bar.style.setProperty("--k", k);
-    bars.append(bar);
-  });
-  const start = Math.max(0, hours.findIndex((x) => x.h === now));
-  bars.addEventListener("pointerleave", () => pick(start));
-  bars.addEventListener("keydown", (event) => {
-    const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    const at = [...bars.children].findIndex((bar) => bar.tabIndex === 0);
-    pick((at + step + hours.length) % hours.length, true);
-  });
-  pick(start);
-
-  const labels = el("div", { cls: "hours", attrs: { "aria-hidden": "true" } },
-    ...hours.map((x, k) => el("span", { text: String(x.h), cls: k % 3 === 0 ? "key" : "" })));
-  labels.style.setProperty("--n", hours.length);
-  return { read, bars: [bars, labels, lanes(day.spans ?? [], hours)] };
+// ---------- погода ----------
+/** Утро, день, вечер, ночь: значок, градусы и одно слово; прошедшее — бледное. */
+function skyParts(parts, now) {
+  const list = el("ol", { cls: "parts" }, ...parts.map((part) => el("li", { cls: part.to <= now ? "part gone" : "part" },
+    el("h2", { text: part.name }), el("img", { src: `/icons/sky-${part.icon}.svg`, alt: "", width: 128, height: 128 }),
+    el("b", { text: degrees(part.t) }), el("p", { text: part.text }))));
+  list.style.setProperty("--n", parts.length);
+  return list;
 }
 
-/** Сухое окно, золотой час и событие — блоками под своими часами; подпись ставит place(). */
-function lanes(spans, hours) {
-  const first = hours[0].h, count = hours.length;
-  const box = el("div", { cls: "lanes" });
-  for (const span of spans) {
-    const start = Math.max(0, span.from - first), end = Math.min(count, span.to - first);
-    if (end <= start) continue;
-    const from = Math.floor(start), to = Math.ceil(end); // колонка — целый час, минуты (15:50) — отступом внутри
-    const bar = el("i"), label = el("span", { text: span.label });
-    bar.style.gridColumn = `${from + 1} / ${to + 1}`;
-    bar.style.marginLeft = `${((start - from) / (to - from)) * 100}%`;
-    bar.style.marginRight = `${((to - end) / (to - from)) * 100}%`;
-    const lane = el("div", { cls: `lane ${span.kind}` }, bar, label);
-    lane.style.setProperty("--n", count);
-    Object.assign(lane.dataset, { start, end, count });
-    box.append(lane);
-  }
-  return box;
-}
-
-/** Подпись — с той стороны блока, где свободнее; не помещается ни там, ни там — строкой под блоком. */
-function place() {
-  for (const lane of document.querySelectorAll(".lane")) {
-    const { start, end, count } = lane.dataset, label = lane.lastElementChild;
-    const from = Math.floor(start), to = Math.ceil(end);
-    // Блок начался или кончился посреди часа — подпись придвигается к нему на ту же долю колонки.
-    const sides = [["", `${to + 1} / -1`, count - to, `0 0 0 ${((end - to) / (count - to)) * 100}%`],
-      ["before", `1 / ${from + 1}`, from, `0 ${((from - start) / from) * 100}% 0 0`]].sort((a, b) => b[2] - a[2]);
-    for (const [cls, column, , margin = "0"] of [sides[0], ["under", `${from + 1} / -1`], ["under", "1 / -1"]]) {
-      label.className = cls;
-      label.style.gridColumn = column;
-      label.style.margin = margin;
-      if (label.scrollWidth <= label.clientWidth) break;
-    }
-  }
+function sky(day, w) {
+  const weather = day.weather ?? {}, parts = weather.parts ?? [];
+  const today = day.now !== undefined || day.date === new Intl.DateTimeFormat("en-CA", { timeZone: day.tz }).format(new Date());
+  const hour = !today ? 24 : day.now ?? hourIn(day.tz); // в демо время задано вместе с датой; вчерашний день — весь прошёл
+  const now = today && weather.hours?.find((x) => x.h === hour);
+  return el("section", { cls: parts.length ? "sky full" : "sky" },
+    el("div", { cls: "now" },
+      now && el("p", { cls: "degrees" }, el("span", { cls: "hush", text: `${w.now} ` }), degrees(now.t)),
+      el("h1", { text: weather.lead || day.place }),
+      weather.note && el("p", { cls: "note", text: weather.note }),
+      day.facts?.length && el("dl", { cls: "facts" }, ...day.facts.flatMap((fact) => [el("dt", { text: fact.time }), el("dd", { text: fact.label })]))),
+    parts.length && skyParts(parts, hour));
 }
 
 // ---------- блоки ----------
-const block = (cls, title, ...kids) => el("section", { cls: `block ${cls}` }, el("h2", { text: title }), ...kids);
+function block(cls, title, name, ...kids) {
+  const icon = name && el("span", { cls: "icon", attrs: { "aria-hidden": "true" } });
+  if (icon) icon.style.setProperty("--icon", `url(/icons/${name}.svg)`);
+  return el("section", { cls: `block ${cls}` }, el("h2", { text: title }), icon, ...kids);
+}
 
 function wear(look, w) {
-  return block("wear", w.wear,
+  return block("wear main", w.wear, "wardrobe",
     el("ul", { cls: "list big" }, ...look.items.map((text) => el("li", { text }))),
-    el("div", { cls: "foothold" }, el("p", { cls: "tip", text: look.tip ?? "" }), icon("wear")));
+    look.tip && el("p", { cls: "tip", text: look.tip }));
 }
 
 function cook(dish, w) {
   const meta = [dish.minutes && w.min(dish.minutes), dish.kcal && w.kcal(dish.kcal)].filter(Boolean).join(", ");
-  return block("cook", w.cook,
+  return block("cook", w.cook, "kitchen",
     el("p", { cls: "big", text: dish.name }),
     dish.note && el("p", { cls: "what", text: dish.note }),
     meta && el("p", { cls: "meta", text: meta }),
     dish.ingredients?.length && el("p", { cls: "what", text: `${upper(dish.ingredients.join(", "))}.` }),
-    dish.how && el("details", { open: matchMedia("(min-width: 1000px)").matches }, el("summary", { text: w.how }), el("p", { text: dish.how })),
-    icon("cook"));
+    dish.how && el("details", { open: matchMedia("(min-width: 1000px)").matches }, el("summary", { text: w.how }), el("p", { text: dish.how })));
 }
 
 function say(phrase, w) {
   const meaning = el("p", { cls: "meaning", text: phrase.translation, hidden: true, tabIndex: -1 });
   const reveal = el("button", { cls: "reveal", type: "button", text: w.reveal });
   reveal.addEventListener("click", () => { reveal.hidden = true; meaning.hidden = false; meaning.focus(); });
-  return block("say", w.say,
+  return block("say dark", w.say, "learning",
     el("p", { cls: "big", text: phrase.text, attrs: phrase.lang ? { lang: phrase.lang } : {} }),
-    phrase.translation && reveal, phrase.translation && meaning, icon("say"));
+    phrase.translation && reveal, phrase.translation && meaning);
 }
 
 function watch(items, w) {
-  return block("watch", w.watch,
+  return block("watch", w.watch, "leisure",
     el("div", { cls: "films" }, ...items.map((item) => el("article", {},
       el("h3", { text: item.name }),
       item.meta && el("p", { text: item.meta }),
       item.about && el("p", { cls: "about", text: item.about }),
-      link(item.url, w.trailer)))),
-    icon("watch"));
+      link(item.url, w.trailer)))));
 }
 
 /** Ссылка — только на названии, остальное обычным текстом. */
@@ -170,7 +106,7 @@ function linked({ text, name, url }) {
 }
 
 function more(rows, w) {
-  return block("more", w.more, el("dl", {}, ...rows.map((row) => el("div", {},
+  return block("more", w.more, "", el("dl", { cls: "rows" }, ...rows.map((row) => el("div", {},
     el("dt", { text: row.label }), el("dd", {}, ...linked(row))))));
 }
 
@@ -182,32 +118,19 @@ function show(day, demo) {
   const spell = new Intl.DateTimeFormat(day.lang === "en" ? "en-GB" : day.lang, { weekday: "long", day: "numeric", month: "long", timeZone: day.date ? "UTC" : day.tz });
   $("when").replaceChildren(upper(spell.format(date)), el("br"), el("span", { text: day.place ?? "" }));
 
-  const weather = day.weather ?? {};
-  const strip = weather.hours?.length ? ribbon(day, w) : { bars: [] };
-  const hero = el("section", { cls: "hero" },
-    el("div", { cls: "lead" },
-      el("h1", { text: weather.lead || day.place }),
-      el("div", {}, weather.note && el("p", { cls: "note", text: weather.note }), strip.read)),
-    ...strip.bars);
-  const blocks = [
-    day.look?.items?.length && wear(day.look, w), day.dish?.name && cook(day.dish, w),
-    day.phrase?.text && say(day.phrase, w), day.watch?.length && watch(day.watch, w),
-    day.more?.length && more(day.more, w),
-  ];
-  // Пустой блок не оставляет дыру: сосед по ряду занимает всю ширину.
-  for (const [a, b] of [[0, 1], [2, 3]]) if (!blocks[a] !== !blocks[b]) (blocks[a] || blocks[b]).classList.add("wide");
+  const trio = [day.look?.items?.length && wear(day.look, w), day.dish?.name && cook(day.dish, w), day.watch?.length && watch(day.watch, w)].filter(Boolean);
+  const pair = [day.phrase?.text && say(day.phrase, w), day.more?.length && more(day.more, w)].filter(Boolean);
+  // Пустой блок не оставляет дыру: соседи по ряду делят его место.
+  for (const row of [trio, pair]) if (row.length === 1) row[0].classList.add("wide");
   const quote = day.quote?.text && el("figure", { cls: "quote" },
     el("blockquote", { text: day.quote.text }), day.quote.author && el("figcaption", { text: day.quote.author }));
-  $("day").replaceChildren(...[hero, el("div", { cls: "blocks" }, ...blocks), quote].filter(Boolean));
+  $("day").replaceChildren(...[sky(day, w), el("div", { cls: trio.length === 2 ? "blocks two" : "blocks" }, ...trio, ...pair), quote].filter(Boolean));
 
   const foot = demo ? [el("span", { text: w.demo }), el("span", { text: w.own })] : [
     day.updated && el("span", { text: w.updated(new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit", timeZone: day.tz }).format(new Date(day.updated * 1000))) }),
     link(day.reads, w.reads), el("button", { type: "button", text: w.out, onclick: leave }),
   ];
   $("foot").replaceChildren(...foot.filter(Boolean));
-  place();
-  document.fonts?.ready.then(place); // свой шрифт шире запасного
-  addEventListener("resize", place);
 }
 
 function message(title, text) {

@@ -287,6 +287,34 @@ def pin():
     return drop + cut(217, 165, 168, 168, 84, 84, 84, 84)
 
 
+def cloud(y=0, fill=WHITE):
+    return block(0, y + 168, 602, 238, 119, 119, 119, 119, fill) + block(126, y, 322, 406, 161, 161, 0, 0, fill)
+
+
+def rain():
+    return cloud(0) + "".join(block(x, 434, BAR, 168, br=49, bl=49) for x in (84, 252, 420))
+
+
+def snow():
+    return cloud(0) + "".join(turned(block(x, y, 92, 92), 45, x + 46, y + 46) for x, y in ((74, 460), (255, 490), (436, 460)))
+
+
+def storm():
+    return cloud(0) + shape("M252 434H392L336 490H420L224 602L266 532H182z")
+
+
+def fog():
+    return cloud(0) + block(0, 434, 420, 70, tr=35, br=35) + block(182, 532, 420, 70, tl=35, bl=35)
+
+
+def wind():
+    return block(0, 84, 420, BAR, tr=49, br=49) + block(0, 252, 602, BAR, tr=49, br=49) + block(0, 420, 294, BAR, tr=49, br=49)
+
+
+def moon():
+    return shape("M208 15A301 301 0 1 0 587 394 262 262 0 0 1 208 15z")
+
+
 # ключ → (рисунок, высота): по ней иконка встаёт по центру обложки
 COVERS = {
     "fashion": {"boutiques": (shop, 602), "vintage": (jacket, 602), "shoes": (sneaker, 526), "repair": (spool, 602),
@@ -346,15 +374,30 @@ def svg(w, h, body) -> str:
 
 
 # ---------- сайт ----------
-SITE = {"wear": (jacket, 602), "cook": (cutlery, 602), "say": (bubble, 602), "watch": (screen, 574)}  # web/public/icons
-WINE = "#3D0820"
+WINE, GOLD = "#3D0820", "#FFC94D"
+SITE = {"today": (sun, 602), "wardrobe": (jacket, 602), "kitchen": (cutlery, 602), "learning": (bubble, 602),
+        "leisure": (screen, 574)}  # разделы: web/public/icons
+SKY = {"sun": sun, "cloud": cloud, "rain": rain, "snow": snow, "storm": storm, "fog": fog, "wind": wind, "moon": moon}
 
 
-def site_icon(draw, height, ground=WHITE) -> str:
-    """Иконка блока сайта: розовая на белом (или на тёмном) блоке, без своего фона; вырезы — цветом блока."""
-    body = draw().replace(PINK, "cut").replace(WHITE, PINK).replace("cut", ground)
-    edge = f'<style>path[fill="{ground}"]{{stroke:{ground};stroke-width:2}}</style>'
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTHS.get(draw, SIZE)} {height}">{edge}{body}</svg>')
+def site_icon(draw, height) -> str:
+    """Иконка раздела — силуэт с настоящими вырезами: цвет задаёт страница (CSS mask), она встаёт на любой фон."""
+    w = WIDTHS.get(draw, SIZE)
+    body = draw().replace(PINK, "#000")  # белое в маске видно, чёрное — вырез
+    edge = '<style>path[fill="#000"]{stroke:#000;stroke-width:2}</style>'
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {height}">{edge}<mask id="m">{body}</mask>'
+            f'<path mask="url(#m)" d="M0 0H{w}V{height}H0z"/></svg>')
+
+
+def sky_icon(name) -> str:
+    """Значок погоды: солнце жёлтое, остальное тёмное; «partly» — солнце за тучей, между ними та же прорезь."""
+    if name == "partly":
+        hide = cloud(140, "#000").replace("<path ", f'<path stroke="#000" stroke-width="{GAP * 2}" ')
+        body = (f'<mask id="m"><path fill="{WHITE}" d="M-40 -40H700V700H-40z"/>{hide}</mask>'
+                f'<g mask="url(#m)">{block(294, 0, 308, 308, 154, 154, 154, 154, GOLD)}</g>{cloud(140, WINE)}')
+    else:
+        body = (cloud(98) if name == "cloud" else SKY[name]()).replace(WHITE, GOLD if name == "sun" else WINE)
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 602 602">{body}</svg>'
 
 
 def app_icon(size, share=.56) -> str:
@@ -367,7 +410,9 @@ def app_icon(size, share=.56) -> str:
 def site(folder):
     folder.mkdir(parents=True, exist_ok=True)
     for key, icon in SITE.items():
-        (folder / f"{key}.svg").write_text(site_icon(*icon, WINE if key == "say" else WHITE), encoding="utf8")
+        (folder / f"{key}.svg").write_text(site_icon(*icon), encoding="utf8")
+    for key in (*SKY, "partly"):
+        (folder / f"sky-{key}.svg").write_text(sky_icon(key), encoding="utf8")
     (folder / "favicon.svg").write_text(app_icon(64, .74), encoding="utf8")
     for size in (180, 192, 512):
         render(folder / f"app-{size}.png", app_icon(size), size, size)

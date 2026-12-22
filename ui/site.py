@@ -1,4 +1,4 @@
-"""Тексты сайта «DM | Daily Manager» из полей «Моего дня»: строки сводки → заголовок погоды, лента, «Ещё сегодня».
+"""Тексты сайта «DM | Daily Manager» из полей «Моего дня»: строки сводки → погода, части дня, «Ещё сегодня».
 
 Только форматирование: данные собирает daily_site.py. На сайте вместо « · » — запятые, значков-эмодзи нет."""
 import re
@@ -9,7 +9,8 @@ from . import leisure as leisure_ui
 from . import myday as myday_ui
 from .builder import MessageBuilder
 
-FIRST_HOUR, LAST_HOUR = 7, 22  # часы ленты дня
+PARTS = {"Утром": ("Утро", 8, 12), "Днём": ("День", 12, 18), "Вечером": ("Вечер", 18, 24), "Ночью": ("Ночь", 24, 32)}
+_WET = {"❄️": "snow", "🌩️": "storm"}
 _TIME = re.compile(r"(\d{1,2}):(\d\d)(?:\s*[–-]\s*(\d{1,2}):(\d\d))?")
 
 
@@ -19,7 +20,7 @@ def _plain(text) -> str:
 
 def weather(line) -> dict:
     """«дождь днём, до +6° · ветер до 7 м/с · золотой час с 15:50 по 16:40» → заголовок «Дождь днём, до +6°» и строка
-    под ним «Ветер до 7 м/с.»; золотой час — на ленте."""
+    под ним «Ветер до 7 м/с.»; золотой час — строкой с временем (facts)."""
     lead, *rest = [part.strip() for part in str(line or "").split(" · ") if part.strip()] or [""]
     if lead.endswith(".") or len(lead) > 60:  # «Погода сейчас недоступна — остальная сводка всё равно готова.»
         lead, rest = "", [lead, *rest]
@@ -27,31 +28,38 @@ def weather(line) -> dict:
     return {"lead": cap_sentence(lead).replace("до +", "до\u00a0+").replace("до -", "до\u00a0−"), "note": note}
 
 
-def _span(kind, text, label, hours=0):
-    """Отрезок ленты по времени в тексте («08:00–13:00»); только начало — длиной hours."""
-    found = _TIME.search(str(text or ""))
-    if not found:
-        return None
-    start = int(found[1]) + int(found[2]) / 60
-    end = int(found[3]) + int(found[4]) / 60 if found[3] else start + hours
-    return {"kind": kind, "from": round(start, 2), "to": round(end, 2), "label": label} if end > start else None
+def part(period, wet, sky) -> dict:
+    """Часть дня из прогноза (weather.forecast_periods): значок сайта, температура и одно слово о погоде.
+    wet — осадки реальны, sky — «sunny», «partly» или «cloudy»."""
+    label, dark = period["label"], period["label"] in ("Вечером", "Ночью")
+    if wet:
+        icon = _WET.get(period["icon"], "rain")
+        text = f"{'снег' if icon == 'snow' else 'дождь'} {period['rain']:.0f}%"
+    elif period.get("fog"):
+        icon, text = "fog", "туман"
+    elif period["icon"] == "💨":
+        icon, text = "wind", f"ветер до {max(period['winds']):.0f} м/с"
+    else:
+        icon, text = "cloud" if sky == "cloudy" else "moon" if dark else "sun" if sky == "sunny" else "partly", "сухо"
+    name, _start, end = PARTS[label]
+    return {"name": name, "to": end, "icon": icon, "t": round(float(period["tmax"])), "text": text}
 
 
-def spans(fields) -> list:
-    """Под лентой: окно для велосипеда, золотой час и событие с временем."""
+def facts(fields) -> list:
+    """Под погодой — строки с временем по порядку: окно для велосипеда, золотой час и событие."""
     found = []
     bike = str(fields.get("bike") or "")
-    if bike:
-        found.append(_span("bike", bike, cap_sentence(re.split(r"\s\d", bike, maxsplit=1)[0]) + " для велосипеда"))
+    time = _TIME.search(bike)
+    if time:
+        found.append({"label": cap_sentence(re.split(r"\s\d", bike, maxsplit=1)[0]) + " для велосипеда", "time": time[0]})
     golden = re.search(r"золотой час с (\d\d:\d\d) по (\d\d:\d\d)", str(fields.get("weather_line") or ""))
     if golden:
-        time = f"{golden[1]}–{golden[2]}"
-        found.append(_span("golden", time, f"Золотой час {time}"))
+        found.append({"label": "Золотой час", "time": f"{golden[1]}–{golden[2]}"})
     events = [line for line in fields.get("holidays") or [] if isinstance(line, dict)] + [fields.get("event") or {}]
     for event in events:
-        if event.get("time") and event.get("name"):
-            found.append(_span("event", event["time"], f"{_plain(event['name'])}, {event['time']}", hours=1))
-    return [span for span in found if span and span["to"] > FIRST_HOUR and span["from"] <= LAST_HOUR]
+        if event.get("name") and _TIME.search(str(event.get("time") or "")):
+            found.append({"label": _plain(event["name"]), "time": str(event["time"])})
+    return sorted(found, key=lambda fact: int(fact["time"].partition(":")[0]))
 
 
 def _row(label, text, name="", url="") -> dict:
@@ -129,7 +137,7 @@ def screen():
     """Экран «Сайт» при первом открытии: что это, что уходит на сайт и сколько работает ссылка."""
     b = MessageBuilder()
     b.title("🖥 Сайт")
-    b.line("Твой день на одном экране: погода по часам, образ, блюдо, фраза и кино.")
+    b.line("Твой день на одном экране: погода, образ, блюдо, фраза и кино.")
     b.spacer()
     b.line("На сайт уходит только сегодняшний день, без имени и данных Telegram.")
     b.spacer()
