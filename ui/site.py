@@ -133,14 +133,39 @@ def film(pick) -> dict:
             "url": pick.get("url") or ""}
 
 
+def topic(card, lesson) -> dict:
+    """Тема дня: карточка темы (lesson), пока её нет — полный разбор."""
+    found = {"name": card["topic"], "meaning": (lesson or card).get("meaning"), "text": (lesson or card).get("explain"),
+             "examples": (lesson or {}).get("examples") or [{"text": card["more"], "translation": card["more_translation"]}]}
+    return {key: value for key, value in found.items() if value}
+
+
+def premiere(line, item) -> dict:
+    """Премьера: строка «Досуга на сегодня» (ui.leisure.today_week_premiere) — вид, название, «драма, Netflix, 26 ноября»."""
+    first = (line.get("meta") or [""])[0]
+    meta = [part for part in line.get("meta") or () if part != first or line["kind"] == "music"]
+    found = {"kind": line["kind"], "name": _plain(line["name"]), "meta": ", ".join(meta),
+             "about": line.get("about") or "", "url": line.get("url") or ""}
+    return {key: value for key, value in found.items() if value}
+
+
+def concert(item, photo="") -> dict:
+    """Концерт артиста из «Моей музыки»: дата — отдельно, её пишет страница."""
+    found = {"name": item.get("artist") or item.get("title"), "date": item.get("date"), "time": item.get("time"),
+             "place": ", ".join(part for part in (item.get("venue"), item.get("city")) if part),
+             "price": item.get("price"), "url": item.get("url"), "photo": photo}
+    return {key: value for key, value in found.items() if value}
+
+
 def screen():
     """Экран «Сайт» при первом открытии: что это, что уходит на сайт и сколько работает ссылка."""
     b = MessageBuilder()
     b.title("🖥 Сайт")
-    b.line("Твой день на одном экране: погода, образ, блюдо, фраза и кино.")
+    b.line("Твой день на одном экране и разделы: Гардероб, Кухня, Обучение, Досуг.")
     b.spacer()
-    b.line("На сайт уходит только сегодняшний день, без имени и данных Telegram.")
+    b.line("На сайт уходят сегодняшний день, шкаф, продукты, словарь, фильмотека и концерты твоих артистов — без имени и "
+           "данных Telegram. Видно их только тебе, после входа.")
     b.spacer()
-    b.italic("Ссылка работает 10 минут, вход сохранится в браузере на 90 дней. Не пересылай её: по ней откроется твой день.")
+    b.italic("Ссылка работает 10 минут, вход сохранится в браузере на 90 дней. Не пересылай её: по ней откроются твои данные.")
     b.newline()
     return b.build_stripped()

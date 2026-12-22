@@ -15,9 +15,9 @@ function site(secret = SECRET) {
   }), env);
   return { kv, ttl, call };
 }
-async function push(call, { user = USER, time = seconds(), text = '{"lang":"ru"}', secret = SECRET, signature, headers } = {}) {
-  return call("PUT", "/api/day", { text, headers: {
-    "X-DM-User": user, "X-DM-Time": String(time), "X-DM-Sign": signature ?? await sign(secret, "day", `${user}.${time}\n${text}`), ...headers,
+async function push(call, { kind = "day", user = USER, time = seconds(), text = '{"lang":"ru"}', secret = SECRET, signature, headers } = {}) {
+  return call("PUT", `/api/${kind}`, { text, headers: {
+    "X-DM-User": user, "X-DM-Time": String(time), "X-DM-Sign": signature ?? await sign(secret, kind, `${user}.${time}\n${text}`), ...headers,
   } });
 }
 async function token(purpose, user = USER, until = seconds() + 60, secret = SECRET) {
@@ -84,8 +84,23 @@ test("день принимается только с верной свежей 
 
 test("слишком большой день не принимается", async () => {
   const { call, kv } = site();
-  assert.equal((await push(call, { text: "x".repeat(64 * 1024 + 1) })).status, 413);
+  assert.equal((await push(call, { text: "x".repeat(256 * 1024 + 1) })).status, 413);
   assert.equal(kv.size, 0);
+});
+
+test("разделы лежат отдельно от дня: своя подпись, видны только после входа", async () => {
+  const { call, kv, ttl } = site();
+  const text = '{"kitchen":{}}', time = seconds();
+  const pages = (session) => call("GET", "/api/pages", { headers: session ? { Cookie: `__Host-dm=${session}` } : {} });
+  assert.equal((await push(call, { kind: "pages", text, time, signature: await sign(SECRET, "day", `${USER}.${time}\n${text}`) })).status, 403);
+  assert.equal((await push(call, { kind: "pages", text })).status, 204);
+  assert.deepEqual([...kv.keys()], [`pages:${USER}`]);
+  assert.equal(ttl.get(`pages:${USER}`), 2 * 24 * 3600);
+  assert.equal((await pages()).status, 401);
+  assert.equal((await pages(await token("session", OTHER))).status, 404);
+  const session = await token("session");
+  assert.equal(await (await pages(session)).text(), text);
+  assert.equal((await today(call, session)).status, 404); // дня ещё нет — разделы его не заменяют
 });
 
 test("ключ ещё не добавлен — только демо", async () => {

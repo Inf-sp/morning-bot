@@ -1,6 +1,7 @@
-"""Сайт «DM | Daily Manager» (web/, docs/site.md): собирает день из готовых кэшей, подписывает и отправляет на сервер сайта.
+"""Сайт «DM | Daily Manager» (web/, docs/site.md): собирает день из готовых кэшей, подписывает и отправляет на сервер сайта;
+разделы собирает site_pages.py.
 
-Без сети и ИИ при сборке: «Мой день» (`myday.day_fields`), образ дня, блюдо дня, карточки Досуга. Отправляется только день
+Без сети и ИИ при сборке: «Мой день» (`myday.day_fields`), образ дня, блюдо дня, карточки Досуга. Отправляются только данные
 того, кто сам открыл сайт из бота; вместо Telegram id — код, по которому id не восстановить. Без SITE_SECRET модуль молчит."""
 import asyncio
 import base64
@@ -26,7 +27,8 @@ _log = logging.getLogger(__name__)
 LINK_SECONDS = 600  # ссылка входа
 RESEND_SECONDS = 12 * 3600  # без изменений — всё равно раз в полдня: на сайте день живёт двое суток
 _TIMEOUT = 10
-_sent = {}  # cid -> (хеш дня, когда отправлен)
+CONSENT = 2  # что назвал экран «Сайт», когда его открыли: True — только день, 2 — ещё шкаф, продукты, словарь и Досуг
+_sent = {}  # (cid, day или pages) -> (хеш, когда отправлено)
 _locks = {}  # cid -> замок: прогрев и кнопка одновременно — одна отправка, старый день не ляжет поверх нового
 
 
@@ -54,6 +56,10 @@ def login_url(cid, now=None) -> str:
 def _state(cid) -> dict:
     saved = (store.get_profile(cid) or {}).get("site")
     return saved if isinstance(saved, dict) else {}
+
+
+def _agreed(cid) -> bool:
+    return int(_state(cid).get("on") or 0) >= CONSENT
 
 
 def _local(built, tz) -> dict:
@@ -124,7 +130,8 @@ def _dish(cid) -> dict:
     menu = day_menu.get_cached_day_menu(cid) or {}
     if "top" in menu:  # отпуск — что попробовать в стране
         return site_ui.dish(day_menu.trip_dish(menu))
-    return site_ui.dish((menu.get("dishes") or {}).get(day_menu.home_meals(settings.food_meals(cid))[0]))
+    dish = (menu.get("dishes") or {}).get(day_menu.home_meals(settings.food_meals(cid))[0]) or {}
+    return site_ui.dish({**dish, "ingredients": day_menu.dish_ingredients(menu.get("cuisine"), dish)})
 
 
 def _films(cid) -> list:
@@ -162,49 +169,54 @@ def snapshot(cid) -> dict | None:
     return {key: value for key, value in day.items() if value}
 
 
-def _push(cid) -> bool:
-    """Собирает и отправляет день; без изменений и сразу после сбоя сайта — ничего."""
-    day = snapshot(cid)
-    if not day or util.failed_recently("site", "push"):
+def _send(cid, kind, data) -> bool:
+    """Отправляет день («day») или разделы («pages»); без изменений и сразу после сбоя сайта — ничего."""
+    if not data or util.failed_recently("site", "push"):
         return False
-    digest = hashlib.sha256(json.dumps(day, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
-    now = int(time.time())
-    last_digest, last_time = _sent.get(str(cid), ("", 0))
+    digest = hashlib.sha256(json.dumps(data, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    now, key = int(time.time()), (str(cid), kind)
+    last_digest, last_time = _sent.get(key, ("", 0))
     if digest == last_digest and now - last_time < RESEND_SECONDS:
         return False
-    body = json.dumps({**day, "updated": now}, ensure_ascii=False)
+    body = json.dumps({**data, "updated": now}, ensure_ascii=False, separators=(",", ":"))
     user = user_code(cid)
     try:
-        answer = requests.put(f"{config.SITE_URL}/api/day", data=body.encode(), timeout=_TIMEOUT, headers={
+        answer = requests.put(f"{config.SITE_URL}/api/{kind}", data=body.encode(), timeout=_TIMEOUT, headers={
             "Content-Type": "application/json", "X-DM-User": user, "X-DM-Time": str(now),
-            "X-DM-Sign": sign("day", f"{user}.{now}\n{body}"),
+            "X-DM-Sign": sign(kind, f"{user}.{now}\n{body}"),
         })
         answer.raise_for_status()
     except requests.RequestException as error:
         util.mark_failed("site", "push")
-        _log.warning("site: day not sent: %s", type(error).__name__ if error.response is None else error.response.status_code)
+        _log.warning("site: %s not sent: %s", kind,
+                     type(error).__name__ if error.response is None else error.response.status_code)
         return False
-    _sent[str(cid)] = (digest, now)
+    _sent[key] = (digest, now)
     return True
 
 
 async def sync(cid) -> bool:
-    """Отправка дня на сайт — только у того, кто открыл сайт из бота."""
+    """Отправка на сайт — только у того, кто открыл сайт из бота; разделы — у кого экран «Сайт» назвал их (site.on = 2)."""
     if not enabled() or not _state(cid).get("on"):
         return False
 
     def push():
         with _locks.setdefault(str(cid), threading.Lock()):
-            return _push(cid)
+            sent = [_send(cid, "day", snapshot(cid))]
+            if _agreed(cid):
+                import site_pages
+                sent.append(_send(cid, "pages", site_pages.build(cid)))
+            return any(sent)
 
     return await asyncio.to_thread(push)
 
 
 def settings_row(cid) -> list:
-    """Строка «Открыть сайт» в Настройках: первый раз — экран с пояснением, дальше — сразу ссылка входа. Нет ключа — []."""
+    """Строка «Открыть сайт» в Настройках: первый раз (и когда на сайт стало уходить больше) — экран с пояснением, дальше —
+    сразу ссылка входа. Нет ключа — []."""
     if not enabled():
         return []
-    if _state(cid).get("on"):
+    if _agreed(cid):
         return [[InlineKeyboardButton("🖥 Открыть сайт", url=login_url(cid))]]
     return [[InlineKeyboardButton("🖥 Открыть сайт", callback_data="set_site")]]
 
@@ -224,8 +236,8 @@ async def send_screen(bot, cid, q=None):
     if not enabled():  # кнопка из истории чата, сайт отключён
         import settings
         return await settings.send_home(bot, cid, q)
-    if not _state(cid).get("on"):
-        store.mutate_profile(cid, lambda profile: ({**profile, "site": {**(profile.get("site") or {}), "on": True}}, None))
+    if not _agreed(cid):
+        store.mutate_profile(cid, lambda profile: ({**profile, "site": {**(profile.get("site") or {}), "on": CONSENT}}, None))
     util.background(_first_push(cid), "site first push")
     rows = [[InlineKeyboardButton("Открыть сайт", url=login_url(cid))], nav_row("m_settings")]
     await rich_delivery.show(bot, cid, site_ui.screen(), reply_markup=InlineKeyboardMarkup(rows), query=q)

@@ -11,6 +11,7 @@ import config
 import daily_site
 import myday
 import settings
+import site_pages
 import util
 import vacation
 from fakes import RecordingBot
@@ -69,6 +70,7 @@ def profile(monkeypatch):
     monkeypatch.setattr(daily_site, "_dish", lambda _cid: {})
     monkeypatch.setattr(daily_site, "_films", lambda _cid: [])
     monkeypatch.setattr(daily_site, "_reads", lambda _cid: "")
+    monkeypatch.setattr(site_pages, "build", lambda _cid: {"kitchen": {"tomorrow": "Японская"}})
     monkeypatch.setattr(requests, "put", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("сеть")))
     return saved
 
@@ -229,10 +231,27 @@ def test_unchanged_day_is_not_sent_again_until_half_a_day(profile, sent, monkeyp
     monkeypatch.setitem(myday._day_fields, "42", {**BUILT, "fields": {**FIELDS, "city_fact": ""}})
     asyncio.run(daily_site.sync("42"))
     assert len(sent) == 2
-    digest, moment = daily_site._sent["42"]
-    daily_site._sent["42"] = (digest, moment - daily_site.RESEND_SECONDS)  # на сайте день стирается через двое суток
+    digest, moment = daily_site._sent["42", "day"]
+    daily_site._sent["42", "day"] = (digest, moment - daily_site.RESEND_SECONDS)  # на сайте день стирается через двое суток
     asyncio.run(daily_site.sync("42"))
     assert len(sent) == 3
+
+
+def test_pages_go_only_after_the_screen_named_them(profile, sent, monkeypatch):
+    """Прежнее согласие — только на день: шкаф и словарь уходят, когда экран «Сайт» назвал их; без изменений — не уходят."""
+    profile["42"] = {"site": {"on": True}}
+    asyncio.run(daily_site.sync("42"))
+    assert [call["url"] for call in sent] == ["https://dm.example/api/day"]
+    assert daily_site.settings_row("42")[0][0].callback_data == "set_site"  # кнопка снова ведёт на экран с пояснением
+    profile["42"] = {"site": {"on": daily_site.CONSENT}}
+    assert asyncio.run(daily_site.sync("42")) is True and asyncio.run(daily_site.sync("42")) is False
+    (pages,) = sent[1:]
+    headers, body = pages["headers"], pages["data"].decode()
+    assert pages["url"] == "https://dm.example/api/pages" and json.loads(body)["kitchen"] == {"tomorrow": "Японская"}
+    assert headers["X-DM-Sign"] == daily_site.sign("pages", f"{headers['X-DM-User']}.{headers['X-DM-Time']}\n{body}")
+    monkeypatch.setattr(site_pages, "build", lambda _cid: {"kitchen": {"tomorrow": "Тайская"}})
+    asyncio.run(daily_site.sync("42"))
+    assert [call["url"] for call in sent[2:]] == ["https://dm.example/api/pages"]  # день прежний — ушли только разделы
 
 
 def test_simultaneous_pushes_send_the_day_once(profile, sent, monkeypatch):
@@ -286,15 +305,16 @@ def test_first_open_explains_then_settings_link_directly(profile, sent, monkeypa
         assert _site_button(messages[-1]["reply_markup"]).callback_data == "set_site" and sent == []
         await settings.handle_callback(bot, "42", "set_site")
         await asyncio.gather(*util._BACKGROUND_TASKS)
-        assert "без имени и данных Telegram" in messages[-1]["text"]
+        for part in ("шкаф", "продукты", "словарь", "фильмотека", "концерты", "без имени и данных Telegram"):
+            assert part in messages[-1]["text"]
         assert _site_button(messages[-1]["reply_markup"]).url.startswith("https://dm.example/#k=")
-        assert len(sent) == 1  # день ушёл сразу
+        assert [call["url"].rsplit("/", 1)[-1] for call in sent] == ["day", "pages"]  # ушли сразу
         await settings.send_home(bot, "42")
         assert _site_button(messages[-1]["reply_markup"]).url.startswith("https://dm.example/#k=")
         await asyncio.gather(*util._BACKGROUND_TASKS)
 
     asyncio.run(scenario())
-    assert len(sent) == 1
+    assert len(sent) == 2
 
 
 def test_no_button_and_old_callback_opens_settings_without_key(profile, monkeypatch):

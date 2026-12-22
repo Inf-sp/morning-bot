@@ -1,48 +1,198 @@
 {
   "lang": "en",
-  "tz": "Europe/Amsterdam",
-  "date": "2026-11-12",
-  "now": 11,
-  "place": "Utrecht",
-  "weather": {
-    "lead": "Rain from 13:00, up to +8°",
-    "note": "Wind up to 9 m/s.",
-    "hours": [
-      { "h": 11, "t": 7 }
+  "day": {
+    "tz": "Europe/Amsterdam",
+    "date": "2026-11-12",
+    "now": 11,
+    "place": "Utrecht",
+    "weather": {
+      "lead": "Rain from 13:00, up to +8°",
+      "note": "Wind up to 9 m/s.",
+      "hours": [
+        { "h": 11, "t": 7 }
+      ],
+      "parts": [
+        { "name": "Morning", "to": 12, "icon": "partly", "t": 7, "text": "dry" },
+        { "name": "Afternoon", "to": 18, "icon": "rain", "t": 8, "text": "rain 85%" },
+        { "name": "Evening", "to": 24, "icon": "cloud", "t": 5, "text": "dry" },
+        { "name": "Night", "to": 32, "icon": "moon", "t": 2, "text": "dry" }
+      ]
+    },
+    "facts": [
+      { "time": "08:00–13:00", "label": "Dry for cycling" },
+      { "time": "15:55–16:45", "label": "Golden hour" },
+      { "time": "20:00–22:00", "label": "Film quiz" }
     ],
-    "parts": [
-      { "name": "Morning", "to": 12, "icon": "partly", "t": 7, "text": "dry" },
-      { "name": "Afternoon", "to": 18, "icon": "rain", "t": 8, "text": "rain 85%" },
-      { "name": "Evening", "to": 24, "icon": "cloud", "t": 5, "text": "dry" },
-      { "name": "Night", "to": 32, "icon": "moon", "t": 2, "text": "dry" }
-    ]
+    "look": {
+      "items": ["Dark wool coat", "Grey crew-neck jumper", "Straight black jeans", "Chunky leather boots", "Umbrella"],
+      "tip": "Let the grey collar show above the coat. The rest stays dark."
+    },
+    "dish": {
+      "name": "Oyakodon",
+      "note": "Japanese chicken and egg over rice",
+      "minutes": 25,
+      "kcal": 560,
+      "ingredients": ["chicken thigh", "eggs", "onion", "dashi", "soy sauce", "mirin", "rice"],
+      "how": "Simmer the onion and chicken in dashi, soy sauce and mirin for 8 minutes. Pour in the beaten eggs, cover for a minute and slide everything over hot rice."
+    },
+    "phrase": { "text": "Doe maar rustig aan", "translation": "Take it easy", "lang": "nl" },
+    "watch": [
+      {
+        "kind": "movie",
+        "name": "The General",
+        "meta": "1926, comedy, 1 h 18 min",
+        "about": "A train driver chases his stolen locomotive and wins a war by accident."
+      },
+      { "kind": "series", "name": "Twin Peaks", "meta": "1990, mystery", "about": "An FBI agent arrives in a small logging town to solve a murder." }
+    ],
+    "more": [
+      { "label": "Trains", "text": "Utrecht to Amsterdam: fewer trains this week" },
+      { "label": "In the city", "text": "Evening market near the station, until 20:00" },
+      { "label": "Tonight", "text": "Clear sky after 22:00, good for long exposures" }
+    ],
+    "quote": { "text": "There is no charm equal to tenderness of heart.", "author": "Jane Austen" }
   },
-  "facts": [
-    { "time": "08:00–13:00", "label": "Dry for cycling" },
-    { "time": "15:55–16:45", "label": "Golden hour" },
-    { "time": "20:00–22:00", "label": "Film quiz" }
-  ],
-  "look": {
-    "items": ["Dark wool coat", "Grey crew-neck jumper", "Straight black jeans", "Chunky leather boots", "Umbrella"],
-    "tip": "Let the grey collar show above the coat. The rest stays dark."
-  },
-  "dish": {
-    "name": "Oyakodon",
-    "note": "Japanese chicken and egg over rice",
-    "minutes": 25,
-    "kcal": 560,
-    "ingredients": ["chicken thigh", "eggs", "onion", "dashi", "soy sauce", "mirin", "rice"],
-    "how": "Simmer the onion and chicken in dashi, soy sauce and mirin for 8 minutes. Pour in the beaten eggs, cover for a minute and slide everything over hot rice."
-  },
-  "phrase": { "text": "Doe maar rustig aan", "translation": "Take it easy", "lang": "nl" },
-  "watch": [
-    { "kind": "movie", "name": "The General", "meta": "1926, comedy, 1 h 18 min", "about": "A train driver chases his stolen locomotive and wins a war by accident." },
-    { "kind": "series", "name": "Twin Peaks", "meta": "1990, mystery", "about": "An FBI agent arrives in a small logging town to solve a murder." }
-  ],
-  "more": [
-    { "label": "Trains", "text": "Utrecht to Amsterdam: fewer trains this week" },
-    { "label": "In the city", "text": "Evening market near the station, until 20:00" },
-    { "label": "Tonight", "text": "Clear sky after 22:00, good for long exposures" }
-  ],
-  "quote": { "text": "There is no charm equal to tenderness of heart.", "author": "Jane Austen" }
+  "pages": {
+    "wardrobe": {
+      "closet": [
+        {
+          "name": "T-shirts and shirts",
+          "items": [
+            { "name": "White heavyweight tee", "last": "2026-11-11" },
+            { "name": "Black mock-neck tee", "last": "2026-11-09" },
+            { "name": "Grey crew-neck tee", "last": "2026-11-03" },
+            { "name": "Blue oxford shirt", "last": "2026-10-28" },
+            { "name": "Linen shirt", "last": "2026-08-30" }
+          ]
+        },
+        {
+          "name": "Jumpers",
+          "items": [
+            { "name": "Grey crew-neck jumper", "last": "2026-11-12" },
+            { "name": "Navy cardigan", "last": "2026-11-07" },
+            { "name": "Black hoodie", "last": "2026-11-05" }
+          ]
+        },
+        {
+          "name": "Trousers and shorts",
+          "items": [
+            { "name": "Straight black jeans", "last": "2026-11-12" },
+            { "name": "Raw denim jeans", "last": "2026-11-10" },
+            { "name": "Olive chinos", "last": "2026-10-02" }
+          ]
+        },
+        {
+          "name": "Jackets",
+          "items": [
+            { "name": "Dark wool coat", "last": "2026-11-12" },
+            { "name": "Rain shell", "last": "2026-11-08" },
+            { "name": "Denim jacket", "last": "" }
+          ]
+        },
+        {
+          "name": "Shoes",
+          "items": [
+            { "name": "Chunky leather boots", "last": "2026-11-12" },
+            { "name": "White canvas trainers", "last": "2026-10-19" }
+          ]
+        }
+      ],
+      "forgotten": { "name": "Olive chinos", "days": 41 }
+    },
+    "kitchen": {
+      "cuisine": "Japanese",
+      "tomorrow": "Italian",
+      "fact": "The name means parent and child: the chicken and the egg share one bowl.",
+      "products": [
+        {
+          "name": "Meat and poultry",
+          "items": ["Chicken", "Mince"]
+        },
+        {
+          "name": "Fish and seafood",
+          "items": ["Salmon", "Prawns"]
+        },
+        {
+          "name": "Vegetables and herbs",
+          "items": ["Tomatoes", "Onion and garlic", "Spinach", "Mushrooms"]
+        },
+        {
+          "name": "Dairy and eggs",
+          "items": ["Eggs", "Parmesan", "Yoghurt"]
+        },
+        {
+          "name": "Grains and bread",
+          "items": ["Rice", "Pasta", "Sourdough"]
+        },
+        {
+          "name": "Sauces and spices",
+          "items": ["Soy sauce", "Miso", "Chilli flakes"]
+        }
+      ]
+    },
+    "learning": {
+      "lang": "nl",
+      "topic": {
+        "name": "Er is, er zijn",
+        "meaning": "There is, there are",
+        "text": "Use er when you introduce something new without a fixed place. One thing takes is, several things take zijn.",
+        "examples": [
+          { "text": "Er is nog koffie.", "translation": "There is some coffee left." },
+          { "text": "Er zijn twee treinen per uur.", "translation": "There are two trains an hour." }
+        ]
+      },
+      "words": [
+        ["Het gevolg", "Consequence", "Nouns", 1],
+        ["De afspraak", "Appointment", "Nouns", 0],
+        ["De fiets", "Bicycle", "Nouns", 0],
+        ["Het gesprek", "Conversation", "Nouns", 1],
+        ["De mening", "Opinion", "Nouns", 0],
+        ["De buurt", "Neighbourhood", "Nouns", 0],
+        ["Het verschil", "Difference", "Nouns", 0],
+        ["De ervaring", "Experience", "Nouns", 0],
+        ["Wachten", "To wait", "Verbs", 1],
+        ["Vragen", "To ask", "Verbs", 0],
+        ["Proberen", "To try", "Verbs", 0],
+        ["Vergeten", "To forget", "Verbs", 1],
+        ["Kiezen", "To choose", "Verbs", 0],
+        ["Beginnen", "To begin", "Verbs", 0],
+        ["Ontwerpen", "To design", "Verbs", 0],
+        ["Gezellig", "Cosy, sociable", "Adjectives", 0],
+        ["Druk", "Busy", "Adjectives", 1],
+        ["Rustig", "Calm", "Adjectives", 0],
+        ["Duidelijk", "Clear", "Adjectives", 0],
+        ["Eigenlijk", "Actually", "Adverbs", 0],
+        ["Misschien", "Maybe", "Adverbs", 0],
+        ["Meteen", "Right away", "Adverbs", 0],
+        ["Omdat", "Because", "Conjunctions", 0],
+        ["Hoewel", "Although", "Conjunctions", 1]
+      ]
+    },
+    "leisure": {
+      "premieres": [
+        { "kind": "movie", "name": "Harbour Lights", "meta": "drama, 19 November" },
+        { "kind": "series", "name": "North Line, season 2", "meta": "crime, 26 November" },
+        { "kind": "music", "name": "The Paper Boats: Low Tide", "meta": "album, 4 December" }
+      ],
+      "concerts": [
+        { "name": "The Paper Boats", "date": "2026-11-28", "time": "20:00", "place": "City Hall, Utrecht", "price": "from 28 EUR" },
+        { "name": "Mira Vale", "date": "2026-12-05", "time": "19:30", "place": "Canal Stage, Amsterdam" },
+        { "name": "Slow Trains", "date": "2027-01-16", "time": "20:30", "place": "Old Depot, Haarlem", "price": "from 22 EUR" }
+      ],
+      "library": [
+        { "name": "The General", "kind": "movie", "year": "1926" },
+        { "name": "Metropolis", "kind": "movie", "year": "1927" },
+        { "name": "Nosferatu", "kind": "movie", "year": "1922" },
+        { "name": "Twin Peaks", "kind": "series", "year": "1990" },
+        { "name": "Sherlock Jr.", "kind": "movie", "year": "1924" },
+        { "name": "The Kid", "kind": "movie", "year": "1921" },
+        { "name": "Safety Last!", "kind": "movie", "year": "1923" },
+        { "name": "City Lights", "kind": "movie", "year": "1931" },
+        { "name": "The Prisoner", "kind": "series", "year": "1967" },
+        { "name": "Man with a Movie Camera", "kind": "movie", "year": "1929" },
+        { "name": "Sunrise", "kind": "movie", "year": "1927" },
+        { "name": "Battleship Potemkin", "kind": "movie", "year": "1925" }
+      ]
+    }
+  }
 }

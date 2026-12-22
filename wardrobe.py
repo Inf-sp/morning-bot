@@ -1017,6 +1017,12 @@ def toggle_oversize(cid, item_id) -> bool:
     return ok
 
 
+def last_look_date(item, history) -> str:
+    """Когда вещь последний раз была в образе («2026-12-19») — по истории образов и last_used; не была — ""."""
+    dates = [str(entry.get("date") or "") for entry in history if item.get("id") in (entry.get("item_ids") or ())]
+    return max([*dates, str(item.get("last_used") or "")], default="")[:10]
+
+
 def item_rating(cid, item, today=None) -> dict:
     """Для карточки вещи: для какой погоды (wardrobe_rules.weather_status), сколько раз её советовали в образе дня за
     ROTATION_DAYS и сколько дней назад последний раз (по истории образов и last_used)."""
@@ -1026,10 +1032,9 @@ def item_rating(cid, item, today=None) -> dict:
     since = (today - _timedelta(days=wardrobe_outfit.ROTATION_DAYS)).isoformat()
     history = store.get_wardrobe_history(cid)
     shown = wardrobe_outfit.recommendation_counts(history, since).get(item.get("id"), 0)
-    dates = [str(entry.get("date") or "") for entry in history if item.get("id") in (entry.get("item_ids") or ())]
-    last = max([*dates, str(item.get("last_used") or "")], default="")
+    last = last_look_date(item, history)
     try:
-        last_days = (today - _date.fromisoformat(last[:10])).days if last else None
+        last_days = (today - _date.fromisoformat(last)).days if last else None
     except ValueError:
         last_days = None
     return {"weather": wardrobe_rules.weather_status(item), "shown": shown, "last_days": last_days,
