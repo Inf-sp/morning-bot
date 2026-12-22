@@ -201,15 +201,18 @@ def _cover(book) -> str:
     """Обложка книги из Open Library (без ключа); нет или сбой — ""."""
     if util.failed_recently(_FAIL, "covers"):
         return ""
-    try:
-        response = requests.get("https://openlibrary.org/search.json", timeout=8, headers=_HEADERS, params={
-            "title": book["title"].rstrip("?"), "author": book["author"], "fields": "cover_i,language", "limit": 10})
-        response.raise_for_status()
-        rows = [row for row in response.json().get("docs") or [] if row.get("cover_i")]
+    title = book["title"].rstrip("?")
+    try:  # часть изданий записана без автора — тогда по точному названию
+        for query in ({"title": title, "author": book["author"]}, {"title": title}):
+            response = requests.get("https://openlibrary.org/search.json", timeout=8, headers=_HEADERS,
+                                    params={**query, "fields": "title,cover_i", "limit": 10})
+            response.raise_for_status()
+            for row in response.json().get("docs") or []:
+                if row.get("cover_i") and ("author" in query or str(row.get("title")).casefold() == title.casefold()):
+                    return f"https://covers.openlibrary.org/b/id/{int(row['cover_i'])}-L.jpg"
     except (requests.RequestException, ValueError):
         util.mark_failed(_FAIL, "covers")
-        return ""
-    return f"https://covers.openlibrary.org/b/id/{int(rows[0]['cover_i'])}-L.jpg" if rows else ""
+    return ""
 
 
 def _week(day) -> int:

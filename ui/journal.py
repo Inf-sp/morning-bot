@@ -189,7 +189,7 @@ def language_nodes(topic, tips, books, media, theme, news, events, today) -> lis
                  [{"tag": "h4", "children": [_link(item["url"], item["name"])]},
                   _p(_em(f"{item['kind']} · {item['level']}")), _p(f"{item['about']} {item['tip']}")] for item in media])]
     nodes += [*_section(f"Выражения · {theme['title']}"), {"tag": "ul", "children": [
-        {"tag": "li", "children": [_strong(row["nl"]), f" → {row['meaning']}. {row['example']} → {row['translation']}"]}
+        {"tag": "li", "children": [_strong(row["nl"]), f" → {_with_dot(row['meaning'])} {row['example']} → {row['translation']}"]}
         for row in theme["phrases"]]}, _p(theme["fact"])]
     wrong, right, why = theme["trap"]
     nodes += [*_section("Частая ошибка"), _p({"tag": "s", "children": [wrong]}, " → ", _strong(right)), _p(why)]

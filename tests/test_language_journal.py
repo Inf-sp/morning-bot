@@ -18,6 +18,7 @@ import telegraph
 import util
 from ui import menu as menu_ui
 
+_COVER = language_journal._cover
 _ARTICLE_URL = language_journal.article_url  # до заглушки conftest
 DAY = date(2027, 2, 3)
 _TITLES = ("Gemeente zoekt vrijwilligers voor de markt", "Man dood gevonden in Utrecht", "Treinen rijden weer volgens dienstregeling")
@@ -106,6 +107,7 @@ def test_article_is_collected_like_the_others(page):
     for part in ("Советы недели", "Что почитать", "Что послушать и посмотреть", "Выражения · ", "Частая ошибка",
                  "Слова из новостей недели", "Задание на неделю", "Читать в blog.example", "covers.openlibrary.org"):
         assert part in _text(pages), part
+    assert "!." not in _text(pages)
     assert "de vrijwilliger" in _text(pages) and "de vertraging" not in _text(pages)  # слова нет в заголовке
     assert not [prompt for prompt in asked if "Man dood" in prompt]
     spent = len(asked)
@@ -125,6 +127,24 @@ def test_silent_sources_do_not_stop_the_article(page, monkeypatch):
     second = language_journal.ensure("42", DAY)
     assert second["tips"][0]["name"] == "Повторяй вслух" and "de vrijwilliger" in _text(pages)
     assert second["url"] == first["url"] and len(pages) == 2  # та же страница дописана
+
+
+def test_cover_falls_back_to_the_exact_title(monkeypatch):
+    monkeypatch.setattr(util, "_TTL_CACHE", {})
+
+    class Response:
+        def __init__(self, docs):
+            self.docs = docs
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"docs": self.docs}
+
+    monkeypatch.setattr(language_journal.requests, "get", lambda _url, params, **_k: Response(
+        [{"title": "Pluk"}] if "author" in params else [{"title": "Pluk en ik", "cover_i": 1}, {"title": "Pluk", "cover_i": 2}]))
+    assert _COVER({"title": "Pluk", "author": "A"}).endswith("/2-L.jpg")
 
 
 def test_button_only_for_dutch(page, monkeypatch):
