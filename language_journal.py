@@ -34,7 +34,7 @@ _STUDY_FILE = _FILE.with_name("language_study.json")
 _MATERIAL = "language|nl"
 _HEADERS = {"User-Agent": "morning-bot/1.0 (personal Telegram bot)"}
 _FAIL = "language_journal"
-_VERSION = 5  # новые картинки статьи: выпуск этой недели правится на той же странице
+_VERSION = 6  # советы без фото: выпуск этой недели правится на той же странице
 _NEWS, _TIPS, _HEADLINES = 3, 3, 30
 _LOCK = threading.Lock()
 _HOLIDAYS = "feestdagen"  # тема последних двух недель года, в общий круг не входит
@@ -193,7 +193,6 @@ def _tips(topic) -> tuple:
         _log.warning("language journal: tips failed", exc_info=True)
         util.mark_failed(_FAIL, "tips")
         return own, False
-    found = [{**tip, "image": leisure_reads._image(tip["url"])} for tip in found]
     return (found + own)[:_TIPS], True
 
 

@@ -1,19 +1,22 @@
 """Telegram transport adapters shared by the application bootstrap."""
 
 import asyncio
+import functools
 import logging
 import re
 from urllib.parse import urlparse
 
-from telegram import InlineKeyboardMarkup, Message
+from telegram import InlineKeyboardMarkup, LinkPreviewOptions, Message
 from telegram.error import BadRequest, TimedOut
 from telegram.request import HTTPXRequest
 from telegram.ext import ExtBot
 
 import store
 import util
+from ui import headers
 
 _log = logging.getLogger(__name__)
+_PREVIEW_ERROR_RE = re.compile(r"web ?page|preview|url", re.IGNORECASE)
 
 class RetryingHTTPXRequest(HTTPXRequest):
     """Отдельный пул Telegram API с одним безопасным повтором ConnectTimeout.
@@ -422,13 +425,30 @@ class MenuCleanupBot(ExtBot):
         return await super()._post(endpoint, data, **kwargs)
 
     @staticmethod
-    def _without_link_preview(kwargs):
+    def _without_link_preview(kwargs, text=None):
         """Глобальный UI-контракт: бот не прикрепляет превью ссылок (фото артиста — обычным фото с подписью; статьи —
-        кнопкой «Открыть статью»)."""
+        кнопкой «Открыть статью»). Единственное превью — своя картинка-шапка экрана по его заголовку (ui/headers.py)."""
         kwargs = dict(kwargs)
         kwargs.pop("link_preview_options", None)
-        kwargs["disable_web_page_preview"] = True
+        kwargs.pop("disable_web_page_preview", None)
+        picture = headers.picture(kwargs.get("text") if text is None else text)
+        if picture:
+            kwargs["link_preview_options"] = LinkPreviewOptions(
+                url=picture, prefer_large_media=True, show_above_text=True)
+        else:
+            kwargs["disable_web_page_preview"] = True
         return kwargs
+
+    async def _with_header(self, call, args, kwargs):
+        """Отправка или правка экрана с шапкой; Telegram не принял картинку — тот же экран без неё."""
+        text = kwargs["text"] if "text" in kwargs else (args[0] if args else "")
+        try:
+            return await call(*args, **self._without_link_preview(kwargs, text))
+        except BadRequest as error:
+            if not headers.picture(text) or not _PREVIEW_ERROR_RE.search(str(error)):
+                raise
+            _log.warning("screen header rejected: %s", error)
+            return await call(*args, **self._without_link_preview(kwargs, ""))
 
     def mark_transient_message(self, chat_id, message_id):
         """Compatibility hook: temporary screens now remain available in chat."""
@@ -467,8 +487,7 @@ class MenuCleanupBot(ExtBot):
         transient = kwargs.pop("transient", False)
         preserve_previous_inline = kwargs.pop("preserve_previous_inline", False)
         persistent_inline = kwargs.pop("persistent_inline", False)
-        kwargs = self._without_link_preview(kwargs)
-        send = asyncio.create_task(super().send_message(chat_id, *args, **kwargs))
+        send = asyncio.create_task(self._with_header(functools.partial(super().send_message, chat_id), args, kwargs))
         if preserve_previous_inline:
             msg = await send
         else:
@@ -507,10 +526,8 @@ class MenuCleanupBot(ExtBot):
         return await self._send_message_once(chat_id, *args, **kwargs)
 
     async def edit_message_text(self, *args, **kwargs):
-        """Отключает превью и при обновлении уже отправленной карточки."""
-        return await super().edit_message_text(
-            *args, **self._without_link_preview(kwargs),
-        )
+        """Превью ссылок выключены и при обновлении карточки; шапка меняется вместе с экраном."""
+        return await self._with_header(super().edit_message_text, args, kwargs)
 
     async def _send_rich_message_once(self, chat_id, rich_message, **kwargs):
         """Send a Bot API Rich Message while preserving normal send semantics.

@@ -119,9 +119,10 @@ def language_title(theme) -> str:
 
 
 def _tip_nodes(tip) -> list:
-    source = link(tip["url"], f"Читать в {tip['source']}") if tip.get("url") else ""
-    return card(tip.get("image"), tip["name"], "", source, _with_dot(tip["about"]),
-                *([quote(strong("Попробуй: "), _with_dot(tip["how"]))] if tip.get("how") else []))
+    """Совет — без фото (чужие картинки не всегда открываются), источник — короткой ссылкой в конце строки."""
+    source = [" ", link(tip["url"], tip["source"])] if tip.get("url") else []
+    return [h4(tip["name"]), p(_with_dot(tip["about"]), *source),
+            *([quote(strong("Попробуй: "), _with_dot(tip["how"]))] if tip.get("how") else [])]
 
 
 def _phrase_nodes(row) -> list:

@@ -38,7 +38,6 @@ def page(monkeypatch):
 
     monkeypatch.setattr(store, "get_settings", lambda _cid: {"city": "Alkmaar", "cc": "NL"})
     monkeypatch.setattr(journal_events, "find", lambda *_a: ([], True))
-    monkeypatch.setattr(leisure_reads, "_image", lambda *_a: "")
     monkeypatch.setattr(language_journal, "_cover", lambda _book: "https://covers.openlibrary.org/b/id/1-L.jpg")
     monkeypatch.setattr(research, "web_search", lambda *_a, **_k: [
         {"title": "Learn", "url": f"https://blog.example/{index}", "content": "Repeat every sentence out loud."}
@@ -108,13 +107,27 @@ def test_article_is_collected_like_the_others(page):
     headings = [node["children"][0].split(" · ")[0] for node in pages[-1][1] if node["tag"] == "h3"]
     assert headings == ["Советы недели", "Пять выражений", "Интересный факт", "Частая ошибка", "Слова из новостей недели",
                         "Что почитать", "Что послушать и посмотреть", "Проверь себя", "Задание на неделю"]
-    for part in ("Дословно: ", "Пример: ", "Читать в blog.example", "covers.openlibrary.org"):
+    for part in ("Дословно: ", "Пример: ", "covers.openlibrary.org"):
         assert part in _text(pages), part
     assert "!." not in _text(pages)
     assert "de vrijwilliger" in _text(pages) and "de vertraging" not in _text(pages)  # слова нет в заголовке
     assert not [prompt for prompt in asked if "Man dood" in prompt]
     spent = len(asked)
     assert language_journal.ensure("43", DAY)["url"] == issue["url"] and len(pages) == 1 and len(asked) == spent
+
+
+def test_tips_have_no_photo_and_a_short_source_link(page, monkeypatch):
+    def visit(*_a):
+        raise AssertionError("за фото совета на сайт не ходим")
+
+    monkeypatch.setattr(leisure_reads, "_image", visit)
+    issue = language_journal.ensure("42", DAY)
+    nodes = page[1][-1][1]
+    start = next(i for i, node in enumerate(nodes) if node.get("children") == ["Советы недели"])
+    tip = nodes[start + 1:start + 4]
+    assert [node["tag"] for node in tip] == ["h4", "p", "blockquote"]
+    assert tip[1]["children"][-1] == {"tag": "a", "attrs": {"href": issue["tips"][0]["url"]}, "children": ["blog.example"]}
+    assert "Читать в" not in str(nodes) and not any("image" in item for item in issue["tips"])
 
 
 def test_issue_of_the_previous_kind_is_updated_on_its_page(page):

@@ -1,9 +1,9 @@
-"""Обложки статей в стиле логотипа: розовый фон, одна белая иконка на тему.
+"""Обложки статей и шапки экранов в стиле логотипа: розовый фон, одна белая иконка на тему.
 
 Правила иконки — из самого логотипа «dm»: только сплошные белые блоки и вертикальные бруски, детали — прорези одной
 ширины, углы прямые, скруглён один-два и крупно; контуров, теней и второго цвета нет. Сетка — брусок 98, прорезь 28, пять
 брусков в ширину (602). Запуск: python tools/covers.py [куда]; рисует Chromium (CHROMIUM или /opt/pw-browsers/chromium).
-Готовые файлы — assets/articles, бот отдаёт на них ссылки (config.COVERS_URL, ui/article.cover); новая картинка — новое имя:
+Готовые файлы — assets/articles, бот отдаёт на них ссылки (config.COVERS_URL, ui/article.cover, ui/headers.picture); новая картинка — новое имя:
 Telegram помнит старую по ссылке."""
 import os
 import subprocess
@@ -255,6 +255,38 @@ def open_book():
     return left + f'<g transform="translate({SIZE} 0) scale(-1 1)">{left}</g>'
 
 
+# ---------- шапки экранов ----------
+def sliders():
+    knobs = "".join(cut(x - 42, y - GAP, 182, 154) + block(x - 42, y, 182, BAR, tr=49 if n == 2 else 0)
+                    for n, (x, y) in enumerate(((42, 112), (252, 378), (462, 196))))
+    return "".join(block(x, 0, BAR, SIZE, tr=ROUND if x == 462 else 0) for x in (42, 252, 462)) + knobs
+
+
+def bell():
+    return (block(252, 0, BAR, 56, tl=28, tr=28) + block(84, 84, 434, 294, tl=217, tr=217) + block(0, 406, 602, BAR, tr=ROUND)
+            + block(203, 532, 196, 70, br=70, bl=70))
+
+
+def sun():
+    return block(175, 175, 252, 252, 126, 126, 126, 126) + "".join(turned(block(252, 0, BAR, 126), k * 45, 301, 301) for k in range(8))
+
+
+def fridge():
+    return (block(98, 0, 406, 196, tl=ROUND, tr=ROUND) + cut(168, 84, GAP, 70) + block(98, 224, 406, 322) + cut(168, 280, GAP, 154)
+            + block(140, 560, BAR, 42) + block(364, 560, BAR, 42))
+
+
+def suitcase():
+    handle = block(182, 0, 238, 126, tl=56, tr=56) + cut(252, 56, BAR, 70)
+    return (handle + block(0, 126, 602, 420, tr=ROUND, bl=ROUND) + cut(BAR, 126, GAP, 420) + cut(476, 126, GAP, 420)
+            + block(126, 560, BAR, 42) + block(378, 560, BAR, 42))
+
+
+def pin():
+    drop = turned(block(52, 0, 498, 498, tl=249, tr=249, bl=249), 45, 301, 249)
+    return drop + cut(217, 165, 168, 168, 84, 84, 84, 84)
+
+
 # ключ → (рисунок, высота): по ней иконка встаёт по центру обложки
 COVERS = {
     "fashion": {"boutiques": (shop, 602), "vintage": (jacket, 602), "shoes": (sneaker, 526), "repair": (spool, 602),
@@ -268,6 +300,30 @@ COVERS = {
     "reads": {"1": (spines, 602), "2": (newspaper, 602), "3": (glasses, 392), "4": (open_book, 560)},
 }
 WIDTHS = {cutlery: 546, question: 420, watch: 602}
+
+
+MENU = {
+    "settings": (sliders, 602), "bell": (bell, 602), "day": (sun, 602), "fridge": (fridge, 602), "trip": (suitcase, 602), "city": (pin, 602),
+    "pollen": COVERS["food"]["vegetarian"], "reads": COVERS["reads"]["2"], "wardrobe": COVERS["fashion"]["vintage"],
+    "words": COVERS["language"]["words"], "grammar": COVERS["language"]["reading"], "leisure": COVERS["premieres"]["4"],
+    "movies": COVERS["premieres"]["3"], "music": COVERS["language"]["listening"],
+}
+MENU_H = 600  # шапка экрана ниже обложки: под ней сразу текст и кнопки
+
+
+def header(draw, height) -> str:
+    """Шапка экрана: та же иконка поменьше и знак «dm» слева внизу."""
+    k = .62
+    x, y = (W - WIDTHS.get(draw, SIZE) * k) / 2, (MENU_H - height * k) / 2
+    edge = f'<style>path[fill="{PINK}"]{{stroke:{PINK};stroke-width:2}}</style>'  # вырез чуть шире: по краю не остаётся белый волосок
+    return svg(W, MENU_H, f'{edge}<g transform="translate({x} {y}) scale({k})">{draw()}</g>'
+                          f'<g transform="translate(70 {MENU_H - 70 - 100})">{logo(100)}</g>')
+
+
+def home() -> str:
+    """Шапка «Главной» — сам знак «dm»."""
+    height = 290
+    return svg(W, MENU_H, f'<g transform="translate({(W - height * 2532.64 / 1489.62) / 2:.1f} {(MENU_H - height) / 2})">{logo(height)}</g>')
 
 
 def cover(draw, height) -> str:
@@ -305,7 +361,8 @@ def main():
     folder = Path(sys.argv[1] if len(sys.argv) > 1 else "assets/articles").resolve()
     folder.mkdir(parents=True, exist_ok=True)
     jobs = [(folder / f"{kind}-{key}.png", cover(*icon), W, H) for kind, icons in COVERS.items() for key, icon in icons.items()]
-    jobs.append((folder / "line.png", strip(), W, LINE))
+    jobs += [(folder / f"menu-{key}.png", header(*icon), W, MENU_H) for key, icon in MENU.items()]
+    jobs += [(folder / "menu-home.png", home(), W, MENU_H), (folder / "line.png", strip(), W, LINE)]
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(lambda job: render(*job), jobs))
     print(f"{len(jobs)} → {folder}")

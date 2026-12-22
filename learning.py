@@ -123,7 +123,7 @@ def select_daily_material(cid):
 def build_learning_home(cid):
     """Данные для главного экрана раздела 'Обучение': материал дня + короткий
     фокус тренировки. UI (ui/menu.py) только рендерит эти поля, не читает
-    store и не выбирает материал сам — см. §8 CLAUDE.md."""
+    store и не выбирает материал сам — см. AGENTS.md."""
     import vacation
     trip = vacation.learning_home(cid)
     if trip:

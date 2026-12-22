@@ -3,7 +3,6 @@ import os
 import re
 
 os.environ.setdefault("TELEGRAM_TOKEN", "test-token")
-os.environ.setdefault("ANTHROPIC_API_KEY", "test-key")
 
 import cleanup  # noqa: E402
 import leisure_movies  # noqa: E402
