@@ -1379,7 +1379,7 @@ WARM_PARTS = {
     "prem_series": ("series", "details", "premiere_notes"),
     "prem_music": ("new_music", "favorite_releases", "album_notes", "details", "premiere_notes"),
     "concerts": ("concerts",),
-    "events": ("city_events", "agenda", "event_images"),
+    "events": ("trip_afisha", "city_events", "agenda", "event_images"),
 }
 
 

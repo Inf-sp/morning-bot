@@ -153,9 +153,10 @@ _ABOUT_RULE = ("about — чем интересно, по-русски: одна
                "рождественская ярмарка» нельзя); без названия события и города, без «является», «привносит», "
                "«представляет собой», "
                "без часов работы и времени открытия; только по тексту страницы, без выдуманных цен и времени;")
-# Висящий хвост после обрезки: «… шатры с», «… и», «… для».
-_DANGLING_RE = re.compile(r"(?:[,;:]|\s+(?:\w{1,2}|для|без|под|над|при|про|или|что|как|from|with|and|the))$",
-                          re.IGNORECASE)
+# Висящий хвост после обрезки: «… шатры с», «… и», «… для». Только служебные слова: «от 4 до 12», «5 км», «DJ» — смысл.
+_DANGLING_RE = re.compile(
+    r"(?:[,;:]|\s+(?:а|в|во|и|к|ко|на|не|ни|но|о|об|от|до|за|из|по|с|со|у|для|без|под|над|при|про|или|что|как|"
+    r"a|an|at|by|in|of|on|or|to|de|en|het|van|from|with|and|the))$", re.IGNORECASE)
 
 
 def _clip_about(text, limit=_ABOUT_MAX) -> str:
@@ -166,6 +167,7 @@ def _clip_about(text, limit=_ABOUT_MAX) -> str:
         cut = cut[:limit]
         comma = max(cut.rfind(", "), cut.rfind("; "))
         cut = cut[:comma] if comma >= limit - 40 else cut.rsplit(" ", 1)[0]
+        cut = re.sub(r"\s+\d+$", "", cut)  # «… длиной 5» — число без своего слова
     while _DANGLING_RE.search(cut):
         cut = _DANGLING_RE.sub("", cut)
     return cut.strip(" ,;:")
@@ -229,12 +231,13 @@ def expire(cid):
     """«Обновить → События» в админке: кэши событий и афиши города устарели — следующая сборка ищет заново;
     прежние события остаются запасом, если поиск не ответит."""
     _city_name, _cc, key = _place(cid)
-    for name in (key, f"agenda|{key}"):
+    names = (key, f"agenda|{key}", f"afisha|{key}")  # afisha — город поездки
+    for name in names:
         _FAILED.pop(name, None)  # ручная сборка — сразу, без паузы после прошлого сбоя
 
     def mutate(data):
         data = data if isinstance(data, dict) else {}
-        for name in (key, f"agenda|{key}"):
+        for name in names:
             if isinstance(data.get(name), dict):
                 data[name] = {**data[name], "ts": 0}
         return data, None

@@ -379,7 +379,9 @@ def daytime_outfit_weather(data, day_str, tmax, wind_ms, rain_prob_day, rain_mm_
     wind = wind_win if wind_win is not None else wind_ms
 
     rain_daytime = _rain_real(rain_prob, rain_mm)
-    heavy_rain = bool(
+    # Суточные миллиметры и код погоды — и про ночь: днём сухо по часам — ливня для образа нет.
+    dry_day = (prob_win is not None or mm_win is not None) and not rain_daytime
+    heavy_rain = not dry_day and bool(
         (rain_mm_day is not None and rain_mm_day >= HEAVY_RAIN_MM_DAY)
         or (mm_win is not None and mm_win >= HEAVY_RAIN_MM_HOUR)
         or (weathercode in (65, 80, 81, 82, 95, 96, 99))
