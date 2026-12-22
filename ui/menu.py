@@ -266,11 +266,11 @@ def _grammar_row(code):
 
 
 def _language_row(home):
-    """«Интересное о языке» — статья недели: готова — ссылкой, ещё не было — сообщением (learn_week)."""
+    """«Книги и советы» — статья недели: готова — ссылкой, ещё не было — сообщением (learn_week)."""
     url = home.get("article_url")
     if url is None:  # другой язык
         return []
-    label = "📰 Интересное о языке"
+    label = "📰 Книги и советы"
     return [[InlineKeyboardButton(label, url=url) if url else InlineKeyboardButton(label, callback_data="learn_week")]]
 
 

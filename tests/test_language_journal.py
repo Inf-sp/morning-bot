@@ -1,5 +1,4 @@
 """Обучение → «Интересное о языке»: статья недели о нидерландском и её место в «Журнале недели»."""
-import asyncio
 import re
 from datetime import date
 
@@ -8,14 +7,15 @@ import pytest
 import ai
 import bot
 import journal
+import journal_events
 import language_journal
 import leisure_reads
 import notif_options
+import research
 import settings
 import store
 import telegraph
 import util
-from fakes import RecordingBot
 from ui import menu as menu_ui
 
 _ARTICLE_URL = language_journal.article_url  # до заглушки conftest
@@ -34,8 +34,21 @@ def page(monkeypatch):
         {"title": title, "link": f"https://nos.nl/{index}", "summary": "", "date": ""}
         for index, title in enumerate(_TITLES)] if source == "NOS" else [])
 
+    monkeypatch.setattr(store, "get_settings", lambda _cid: {"city": "Alkmaar", "cc": "NL"})
+    monkeypatch.setattr(journal_events, "find", lambda *_a: ([], True))
+    monkeypatch.setattr(leisure_reads, "_image", lambda *_a: "")
+    monkeypatch.setattr(language_journal, "_cover", lambda _book: "https://covers.openlibrary.org/b/id/1-L.jpg")
+    monkeypatch.setattr(research, "web_search", lambda *_a, **_k: [
+        {"title": "Learn", "url": f"https://blog.example/{index}", "content": "Repeat every sentence out loud."}
+        for index in range(2)])
+
     def llm(prompt, *_a, **_k):
         asked.append(prompt)
+        if '"tips"' in prompt:
+            return {"tips": [{"id": 0, "name": "Повторяй вслух", "about": "Речь закрепляет", "how": "Прочитай фразу",
+                              "evidence": "Repeat every sentence out loud"},
+                             {"id": 1, "name": "Выдуманный совет", "about": "Нет в статье", "how": "Никак",
+                              "evidence": "this is not in the article"}]}
         return {"words": [
             {"id": 0, "form": "vrijwilligers", "word": "de vrijwilliger", "translation": "волонтёр",
              "headline_ru": "Город ищет волонтёров для рынка"},
@@ -50,6 +63,10 @@ def page(monkeypatch):
     return data, pages, asked
 
 
+def _text(pages, index=-1):
+    return str(pages[index][1])
+
+
 def test_every_theme_is_complete():
     assert len(language_journal.themes()) >= 17
     for item in language_journal.themes():
@@ -57,6 +74,19 @@ def test_every_theme_is_complete():
         for row in item["phrases"]:
             assert re.search(r"[а-яё]", row["meaning"], re.I) and re.search(r"[а-яё]", row["translation"], re.I)
             assert not re.search(r"[а-яё]", row["nl"] + row["example"], re.I), row["nl"]
+
+
+def test_study_material_is_complete_and_rotates():
+    data = language_journal.study()
+    for topic in data["topics"]:
+        assert len(topic["tips"]) == 3 and topic["query"].isascii() and topic["intro"]
+        assert all(tip["name"] and tip["about"] and tip["how"] for tip in topic["tips"])
+    assert all(book["level"] in ("A2", "B1", "B2") and book["about"] and book["tip"] for book in data["books"])
+    assert all(item["url"].startswith("https://") for item in data["media"])
+    days = [date.fromordinal(DAY.toordinal() + 7 * n) for n in range(8)]
+    assert len({language_journal.study_topic(day)["key"] for day in days}) == 8
+    assert len({book["title"] for day in days for book in language_journal.books(day)}) == 16
+    assert [book["level"] == "B2" for book in language_journal.books(DAY)] == [False, True]
 
 
 def test_theme_changes_weekly_and_holidays_come_in_season():
@@ -68,36 +98,41 @@ def test_theme_changes_weekly_and_holidays_come_in_season():
     assert language_journal.theme(date(2027, 1, 4))["key"] != "feestdagen"
 
 
-def test_article_takes_only_words_that_are_in_the_headline(page):
+def test_article_is_collected_like_the_others(page):
     _data, pages, asked = page
-    issue = language_journal.ensure(DAY)
-    assert [row["word"] for row in issue["news"]] == ["de vrijwilliger"]  # vertraging в заголовке нет
-    assert "dood" not in asked[0]  # тяжёлые новости в урок не идут
-    text = str(pages[0][1])
-    for part in ("Пять выражений", "Частая ошибка", "Слова из новостей недели", "Задание на неделю"):
-        assert part in text
-    language_journal.ensure(DAY)
-    assert len(pages) == 1 and len(asked) == 1
+    issue = language_journal.ensure("42", DAY)
+    assert issue["tips"][0]["name"] == "Повторяй вслух" and len(issue["tips"]) == 3  # выдуманная цитата не прошла
+    assert "Выдуманный совет" not in _text(pages)
+    for part in ("Советы недели", "Что почитать", "Что послушать и посмотреть", "Выражения · ", "Частая ошибка",
+                 "Слова из новостей недели", "Задание на неделю", "Читать в blog.example", "covers.openlibrary.org"):
+        assert part in _text(pages), part
+    assert "de vrijwilliger" in _text(pages) and "de vertraging" not in _text(pages)  # слова нет в заголовке
+    assert not [prompt for prompt in asked if "Man dood" in prompt]
+    spent = len(asked)
+    assert language_journal.ensure("43", DAY)["url"] == issue["url"] and len(pages) == 1 and len(asked) == spent
 
 
-def test_article_comes_out_without_news_and_gets_them_later(page, monkeypatch):
+def test_silent_sources_do_not_stop_the_article(page, monkeypatch):
     _data, pages, _asked = page
-    feed = leisure_reads._feed
+    feed, search = leisure_reads._feed, research.web_search
     monkeypatch.setattr(leisure_reads, "_feed", lambda *_a: [])
-    first = language_journal.ensure(DAY)
-    assert first["url"] and first["news"] == []
+    monkeypatch.setattr(research, "web_search", lambda *_a, **_k: [])
+    first = language_journal.ensure("42", DAY)
+    assert first["url"] and first["tips"] == language_journal.study_topic(DAY)["tips"]
     monkeypatch.setattr(leisure_reads, "_feed", feed)
+    monkeypatch.setattr(research, "web_search", search)
     util._TTL_CACHE.clear()
-    second = language_journal.ensure(DAY)
-    assert second["news"] and second["url"] == first["url"] and len(pages) == 2
+    second = language_journal.ensure("42", DAY)
+    assert second["tips"][0]["name"] == "Повторяй вслух" and "de vrijwilliger" in _text(pages)
+    assert second["url"] == first["url"] and len(pages) == 2  # та же страница дописана
 
 
 def test_button_only_for_dutch(page, monkeypatch):
     built = []
     monkeypatch.setattr(util, "build_off_loop", lambda key, *_a: built.append(key))
-    assert _ARTICLE_URL() == "" and built
-    language_journal.ensure(DAY)
-    ready = _ARTICLE_URL()
+    assert _ARTICLE_URL("42") == "" and built
+    language_journal.ensure("42", DAY)
+    ready = _ARTICLE_URL("42")
 
     def buttons(home):
         return [b for row in menu_ui.learning_menu(home).reply_markup.inline_keyboard for b in row]
@@ -105,24 +140,18 @@ def test_button_only_for_dutch(page, monkeypatch):
     for has_material in (True, False):
         home = {"has_material": has_material, "lang_code": "nl"}
         assert "learn_week" in [b.callback_data for b in buttons({**home, "article_url": ""})]
-        assert ready in [b.url for b in buttons({**home, "article_url": ready})]
-        assert not [b for b in buttons({**home, "lang_code": "en"}) if "языке" in b.text]
+        assert ready and ready in [b.url for b in buttons({**home, "article_url": ready})]
+        assert not [b for b in buttons({**home, "lang_code": "en"}) if "Книги" in b.text]
 
 
-def test_message_answers_at_once_and_knows_own_words(page, monkeypatch):
-    class Repository:
-        def __init__(self, _cid):
-            pass
-
-        def all(self):
-            return [{"term": "de jas", "language": "nl"}]
-
-    import dictionary_repository
-    monkeypatch.setattr(dictionary_repository, "DictionaryRepository", Repository)
-    monkeypatch.setattr(util, "build_off_loop", lambda *_a: None)
-    recorder = RecordingBot()
-    asyncio.run(language_journal.send(recorder, "42"))
-    assert recorder.sent[0]["text"].startswith("Язык недели · ") and "Частая ошибка:" in recorder.sent[0]["text"]
+def test_journal_message_has_tips_books_and_own_words_only_in_chat(page, monkeypatch):
+    _data, pages, _asked = page
+    word = "zzwoord"
+    monkeypatch.setattr(language_journal, "_known", lambda *_a: [word])
+    msg = language_journal.message("42", language_journal.ensure("42", DAY))
+    for part in ("Язык недели · ", "Советы:", "Что почитать:", "Выражение недели:", f"Уже есть в твоём словаре: {word}"):
+        assert part in msg.text
+    assert word not in _text(pages) and msg.reply_markup.inline_keyboard[0][0].url
 
 
 def test_sunday_issue_only_for_those_who_learn_dutch(monkeypatch):

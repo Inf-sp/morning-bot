@@ -5,7 +5,6 @@
 магазины — один запрос Google Maps на город и тему, кэш 50 дней (восемь тем по кругу), нет оценок — OpenStreetMap;
 события — городская афиша из кэша и один поиск в неделю на страну. Тренд берётся только из статьи: цитата сверяется с
 текстом кодом. Страница публична: вещей и данных пользователя в ней нет — они только в сообщении в чате."""
-import asyncio
 import hashlib
 import json
 import logging
@@ -24,7 +23,6 @@ import restaurants
 import secure
 import store
 import telegraph
-import tracking
 import util
 from ui import journal as journal_ui
 
@@ -37,7 +35,6 @@ _PER_SOURCE, _ARTICLES = 4, 18
 _SEEN_MAX = 60  # тренды и статьи прошлых недель, которые не повторяем
 _FAIL = "style_journal"
 _LOCK = threading.Lock()  # два пользователя одного города не собирают одну статью дважды
-_RUNNING = {}
 
 FEEDS = (("Vogue", "https://www.vogue.com/feed/rss"), ("GQ", "https://www.gq.com/feed/rss"),
          ("The Guardian Fashion", "https://www.theguardian.com/fashion/rss"),
@@ -355,13 +352,6 @@ def _result(cid, issue) -> dict:
             "look": issue.get("look") or "", "shops": issue.get("shops") or [], "city": _place(cid)[0]}
 
 
-def cached(cid, today=None) -> dict:
-    """Готовый выпуск этой недели без сети или {}."""
-    issue = _load(_key(cid))
-    ready = issue.get("week") == journal_events.week_of(today or _today()) and issue.get("url")
-    return _result(cid, issue) if ready else {}
-
-
 def ensure(cid, today=None) -> dict:
     """Выпуск недели города: {title, url, trends, look, shops, city} или {} — нет ни трендов, ни магазинов. Какой-то
     источник не ответил — статья выходит без него, а следующий прогрев дописывает раздел на той же странице."""
@@ -427,37 +417,5 @@ def closet_matches(cid, found, limit=3) -> list:
     return names[:limit]
 
 
-def message(cid, issue, back=True):
-    return journal_ui.style_message(issue, closet_matches(cid, issue.get("trends") or []), back=back)
-
-
-async def _deliver(bot, cid, issue):
-    if issue:
-        msg = await asyncio.to_thread(message, cid, issue)
-    else:
-        msg = journal_ui.style_note("⏳ Сейчас не получилось собрать статью о моде. Попробуй через несколько минут.")
-    await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup)
-
-
-async def send(bot, cid):
-    """«Мода и магазины», пока в городе нет ни одного выпуска: сборка в лимите действия, не уложилась — позже."""
-    ready = await asyncio.to_thread(cached, cid)
-    if ready:
-        await _deliver(bot, cid, ready)
-        return
-    key = _key(cid)
-    task = _RUNNING.get(key)
-    if task is None or task.done():
-        task = _RUNNING[key] = util.background(asyncio.to_thread(ensure, cid), "style journal")
-    remaining = tracking.remaining_action_seconds()
-    done, _pending = await asyncio.wait({task}, timeout=None if remaining is None else max(1.0, remaining - 1.0))
-    if done:
-        await _deliver(bot, cid, task.result())
-        return
-    note = journal_ui.style_note("⏳ Собираю статью о моде — пришлю, как будет готова.")
-    await bot.send_message(chat_id=cid, text=note.text, entities=note.entities, reply_markup=note.reply_markup)
-
-    async def finish():
-        await _deliver(bot, cid, await task)
-
-    util.background(finish(), "style journal later")
+def message(cid, issue):
+    return journal_ui.style_message(issue, closet_matches(cid, issue.get("trends") or []))

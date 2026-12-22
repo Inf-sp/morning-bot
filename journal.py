@@ -46,10 +46,10 @@ def _build(cid, key):
     if key == "fashion":
         import style_journal
         found = style_journal.ensure(cid)
-        return style_journal.message(cid, found, back=False) if found else None
+        return style_journal.message(cid, found) if found else None
     if key == "language":
         import language_journal
-        return language_journal.message(cid, language_journal.ensure(), back=False)
+        return language_journal.message(cid, language_journal.ensure(cid))
     if key == "premieres":
         import leisure_article
         from ui import leisure as leisure_ui
@@ -80,8 +80,45 @@ def warm(cid):
     import style_journal
     for name, build in (("fashion", style_journal.ensure), ("food", restaurants.ensure),
                         ("premieres", leisure_article.ensure_article),
-                        ("language", lambda user: language_journal.active(user) and language_journal.ensure())):
+                        ("language", lambda user: language_journal.active(user) and language_journal.ensure(user))):
         try:
             build(cid)
         except Exception:
             _log.warning("journal warm: %s failed", name, exc_info=True)
+
+
+# Кнопка раздела, пока статьи в городе ещё не было: callback → (модуль, куда «Назад», если не собралась).
+_BUTTONS = {"w_style": ("style_journal", "m_wardrobe"), "learn_week": ("language_journal", "m_learn")}
+
+
+async def link_button(bot, cid, q, callback):
+    """Статья собирается по нажатию, и та же кнопка становится ссылкой — без отдельного сообщения. Не уложились в
+    лимит действия — кнопка сменится, когда статья будет готова, если экран не менялся."""
+    import importlib
+
+    import telegram_runtime
+    import tracking
+    import util
+    from ui import journal as journal_ui
+    name, back = _BUTTONS[callback]
+    markup, message_id = q.message.reply_markup, q.message.message_id
+    edits = telegram_runtime.message_content_edits(cid, message_id)
+    build = util.background(asyncio.to_thread(importlib.import_module(name).ensure, cid), f"{name} button")
+
+    async def swap(found):
+        url = (found or {}).get("url")
+        if url and telegram_runtime.message_content_edits(cid, message_id) == edits:
+            await bot.edit_message_reply_markup(chat_id=cid, message_id=message_id,
+                                                reply_markup=journal_ui.with_link(markup, callback, url))
+        return bool(url)
+
+    async def later():
+        await swap(await build)
+
+    remaining = tracking.remaining_action_seconds()
+    done, _pending = await asyncio.wait({build}, timeout=None if remaining is None else max(1.0, remaining - 1.0))
+    if not done:
+        util.background(later(), f"{name} link")
+    elif not await swap(build.result()):
+        msg = journal_ui.not_ready(back)
+        await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=msg.reply_markup)

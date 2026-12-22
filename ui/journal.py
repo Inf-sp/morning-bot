@@ -1,5 +1,6 @@
 """Журнал недели: статья «Мода недели», блоки «Местная кухня» и «Праздники и фестивали с едой», сообщения в чате."""
 from datetime import date
+from urllib.parse import quote_plus
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -109,7 +110,7 @@ def style_nodes(trends, look, shops_title, city, shops, events, care, map_url, t
     return nodes
 
 
-def style_message(issue, owned=(), back=True) -> MessageSpec:
+def style_message(issue, owned=()) -> MessageSpec:
     """Сообщение со статьёй: тренды пунктами, что из них уже есть в шкафу, образ недели, один магазин."""
     b = MessageBuilder()
     b.title(issue["title"])
@@ -127,31 +128,69 @@ def style_message(issue, owned=(), back=True) -> MessageSpec:
         b.labeled_line("Куда зайти", _with_dot(f"{shop['name']} — {about[:1].lower()}{about[1:]}" if about else shop["name"]),
                        lowercase=False)
     rows = [[InlineKeyboardButton("📰 Открыть статью", url=issue["url"])]] if issue.get("url") else []
-    return b.build_stripped(reply_markup=InlineKeyboardMarkup([*rows, *([nav_row("m_wardrobe")] if back else [])]))
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
 
 
-def style_note(text) -> MessageSpec:
+def not_ready(back) -> MessageSpec:
+    """Статью собрать не вышло (сервис статей не ответил) — вместо молчащей кнопки."""
     b = MessageBuilder()
-    b.line(text)
-    return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("m_wardrobe")]))
+    b.line("⏳ Статья сейчас не собралась. Попробуй ещё раз через несколько минут.")
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row(back)]))
+
+
+def with_link(markup, callback, url):
+    """Та же клавиатура, где кнопка callback стала ссылкой на статью."""
+    return InlineKeyboardMarkup([[InlineKeyboardButton(button.text, url=url) if button.callback_data == callback else button
+                                  for button in row] for row in markup.inline_keyboard])
 
 
 def language_title(theme) -> str:
     return f"Язык недели · {theme}"
 
 
-def language_nodes(theme, news) -> list:
-    """Статья: вступление, пять выражений (дословно, смысл, пример), факт, частая ошибка, слова из новостей, задание."""
-    nodes = [_p(_em(theme["intro"])), *_section("Пять выражений")]
-    for index, row in enumerate(theme["phrases"]):
-        if index:
-            nodes.append({"tag": "hr"})
-        nodes.append({"tag": "h4", "children": [row["nl"]]})
-        nodes.append(_p(row["meaning"][:1].upper() + row["meaning"][1:]))
-        if row["literal"] not in ("—", row["meaning"]):
-            nodes.append(_p(_em(f"Дословно: {row['literal']}")))
-        nodes.append(_p(_strong("Пример: "), f"{row['example']} → {row['translation']}"))
-    nodes += [*_section("Интересный факт"), _p(theme["fact"])]
+def _tip_nodes(tip) -> list:
+    nodes = []
+    if str(tip.get("image") or "").startswith("https://"):
+        nodes.append({"tag": "figure", "children": [{"tag": "img", "attrs": {"src": tip["image"]}}]})
+    nodes += [{"tag": "h4", "children": [tip["name"]]}, _p(_with_dot(tip["about"]))]
+    if tip.get("how"):
+        nodes.append(_p(_strong("Попробуй: "), _with_dot(tip["how"])))
+    if tip.get("url"):
+        nodes.append(_p(_link(tip["url"], f"Читать в {tip['source']}")))
+    return nodes
+
+
+def _book_nodes(book) -> list:
+    nodes = []
+    if str(book.get("image") or "").startswith("https://"):
+        nodes.append({"tag": "figure", "children": [{"tag": "img", "attrs": {"src": book["image"]}}]})
+    query = quote_plus(f"{book['title'].rstrip('?')} {book['author']}")
+    return nodes + [{"tag": "h4", "children": [book["title"]]},
+                    _p(_em(f"{book['author']} · уровень {book['level']}")), _p(book["about"]),
+                    _p(_strong("Как читать: "), book["tip"]),
+                    _p(_link(f"https://www.google.com/search?tbm=bks&q={query}", "Google Книги"), " · ",
+                       _link(f"https://www.google.com/search?q={query}+bibliotheek", "Найти в библиотеке"))]
+
+
+def _divided(blocks) -> list:
+    """Блоки раздела через линию."""
+    nodes = []
+    for index, block in enumerate(blocks):
+        nodes += ([{"tag": "hr"}] if index else []) + block
+    return nodes
+
+
+def language_nodes(topic, tips, books, media, theme, news, events, today) -> list:
+    """Учебная статья: советы темы недели, книги, что послушать и посмотреть, выражения, частая ошибка, слова из
+    новостей, где поговорить, задание. Пустой раздел пропускается."""
+    nodes = [_p(_em(topic["intro"])), *_section("Советы недели"), *_divided([_tip_nodes(tip) for tip in tips]),
+             *_section("Что почитать"), *_divided([_book_nodes(book) for book in books]),
+             *_section("Что послушать и посмотреть"), *_divided([
+                 [{"tag": "h4", "children": [_link(item["url"], item["name"])]},
+                  _p(_em(f"{item['kind']} · {item['level']}")), _p(f"{item['about']} {item['tip']}")] for item in media])]
+    nodes += [*_section(f"Выражения · {theme['title']}"), {"tag": "ul", "children": [
+        {"tag": "li", "children": [_strong(row["nl"]), f" → {row['meaning']}. {row['example']} → {row['translation']}"]}
+        for row in theme["phrases"]]}, _p(theme["fact"])]
     wrong, right, why = theme["trap"]
     nodes += [*_section("Частая ошибка"), _p({"tag": "s", "children": [wrong]}, " → ", _strong(right)), _p(why)]
     if news:
@@ -160,23 +199,25 @@ def language_nodes(theme, news) -> list:
             nodes += [_p(_strong(row["word"]), f" → {row['translation']}"),
                       _p(_link(row["url"], row["headline"]), f" → {_with_dot(row['headline_ru'])}")]
         nodes.append(_p(_em(f"Заголовки — {', '.join(dict.fromkeys(row['source'] for row in news))}.")))
+    if events:
+        nodes += [*_section("Где поговорить и послушать"),
+                  {"tag": "ul", "children": [_event_item(event, today) for event in events]}]
     nodes += [*_section("Задание на неделю"), _p(theme["task"])]
     return nodes
 
 
-def language_message(issue, known=(), back=True) -> MessageSpec:
-    """Сообщение со статьёй: три выражения темы, слова из своего словаря в ней, частая ошибка, как добавить слово."""
-    theme = issue["theme"]
+def language_message(issue, known=()) -> MessageSpec:
+    """Сообщение со статьёй: советы, книги, одно выражение, слова из своего словаря в ней."""
     b = MessageBuilder()
     b.title(issue["title"])
-    b.labeled_list("Выражения", [f"{row['nl']} → {row['meaning']}" for row in theme["phrases"][:3]])
+    b.labeled_list("Советы", [tip["name"] for tip in issue["tips"]])
+    b.spacer()
+    b.labeled_list("Что почитать", [f"{book['title']} — {book['author']}, {book['level']}" for book in issue["books"]])
+    b.spacer()
+    phrase = issue["theme"]["phrases"][0]
+    b.labeled_line("Выражение недели", f"{phrase['nl']} → {phrase['meaning']}", lowercase=False)
     if known:
         b.spacer()
         b.labeled_list("Уже есть в твоём словаре", list(known))
-    b.spacer()
-    b.labeled_line("Частая ошибка", f"{theme['trap'][0]} → {theme['trap'][1]}", lowercase=False)
-    b.spacer()
-    b.italic("Понравилось слово — напиши «добавь в словарь» и само слово.")
-    b.newline()
     rows = [[InlineKeyboardButton("📰 Открыть статью", url=issue["url"])]] if issue.get("url") else []
-    return b.build_stripped(reply_markup=InlineKeyboardMarkup([*rows, *([nav_row("m_learn")] if back else [])]))
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))

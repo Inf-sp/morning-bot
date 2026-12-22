@@ -702,6 +702,8 @@ async def post_init(app):
         name="normalize_favorite_collections_once",
         job_kwargs={"id": "normalize_favorite_collections_once", "replace_existing": True},
     )
+    # Статьи недели собраны сразу после старта: кнопки разделов — готовые ссылки, а не «собирается».
+    app.job_queue.run_once(job_warm_journal, when=20, **_job_options("warm_journal_start"))
     from telegram import BotCommand, BotCommandScopeChat, BotCommandScopeDefault
     common_commands = [
         BotCommand("menu", "Главное меню"),

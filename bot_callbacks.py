@@ -38,8 +38,7 @@ import trainer
 import util
 import vacation
 import verify
-import language_journal
-import style_journal
+import journal
 import wardrobe
 import wardrobe_suitcase
 import weather
@@ -77,6 +76,8 @@ def _status_stages(data):
         return progress("⏳ Ищу рецепт...", "🥕 Сверяю продукты...", "🍳 Готовлю рецепт...", "📝 Пишу шаги...")
     if data in ("m_wardrobe", "w_look") or data.startswith(("w_lookst_", "w_with_")):
         return progress("👕 Открываю шкаф...", "🌦️ Смотрю на погоду...", "🎨 Подбираю цвета...", "🧩 Собираю образ...")
+    if data == "learn_week":
+        return progress("📰 Собираю статью...", "💡 Выбираю советы...", "📚 Подбираю книги...", "📝 Верстаю статью...")
     if data == "w_style":
         return progress("📰 Листаю модные журналы...", "🧵 Выбираю тренды...", "🛍️ Ищу магазины города...",
                         "📝 Верстаю статью...")
@@ -572,8 +573,6 @@ _KEEP = ("m_close", "a_recipe_*", "food_go_*", "food_mine_*", "as_recipe*", "as_
          "a_cards_nl", "a_cards_en",  # старая «Карточки» — тоже тренировка новым сообщением
          "game_opt_*", "game_reveal",  # разгадка — под загадкой, загадка остаётся
          "lz_article",  # статья «Премьеры» — новым сообщением, хаб остаётся
-         "learn_week",  # статья о языке — новым сообщением, Обучение остаётся
-         "w_style",  # статья «Мода недели» — новым сообщением, Гардероб остаётся
          "food_rest",  # статья «Лучшие рестораны» — новым сообщением, Кухня остаётся
          "gr_a_*")  # слово из справочника «Грамматика» — карточкой словаря, тема остаётся
 
@@ -613,7 +612,7 @@ ROUTES = (
     R("w_look", _replaced(lambda c: c.status(
         lambda status: wardrobe.handle_callback(c.bot, c.cid, c.q, c.data, status=status))), sub="wardrobe"),
     # «Новый образ»: выбор направления под образом, затем новый образ в этом стиле.
-    R("w_style", lambda c: style_journal.send(c.bot, c.cid)),  # «Мода и магазины»: статья недели (Telegraph)
+    R("w_style", lambda c: journal.link_button(c.bot, c.cid, c.q, c.data)),  # «Мода и магазины»: кнопка станет ссылкой
     R("w_pick", _swap_kb(lambda c: wardrobe.style_picker_kb())),
     # «Назад» из выбора стиля или повода: образ дня целиком на месте экрана.
     R("w_card", lambda c: c.status(
@@ -676,7 +675,7 @@ ROUTES = (
     R("a_*", _safe(_action), sub="actions"),
     # «Добавить в тренировку» под темой справочника: слово — в словарь, карточка темы остаётся (_KEEP).
     R("gr_a_*", lambda c: grammar_reference.add_to_training(c.bot, c.cid, c.data)),
-    R("learn_week", lambda c: language_journal.send(c.bot, c.cid)),  # «Интересное о языке»: статья недели
+    R("learn_week", lambda c: journal.link_button(c.bot, c.cid, c.q, c.data)),  # «Книги и советы» — так же
     R("gr_*", lambda c: grammar_reference.send(c.bot, c.cid, c.data)),  # справочник «Грамматика»
     R("ex_*", lambda c: learning_router.handle_callback(c.bot, c.cid, c.data, c.status, q=c.q),
       sub="learning_router"),

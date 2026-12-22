@@ -142,7 +142,7 @@ def build_learning_home(cid):
     if card:
         phrase = {**phrase, "card": card}
     import language_journal
-    article = {"article_url": language_journal.article_url()} if lang_code == "nl" else {}
+    article = {"article_url": language_journal.article_url(cid)} if lang_code == "nl" else {}
     if not entry:
         return {
             "has_material": False,

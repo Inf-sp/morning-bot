@@ -1,5 +1,6 @@
 """Гардероб → «Мода и магазины», «Журнал недели» и конец статьи «Куда сходить» (местная кухня, фестивали)."""
 import asyncio
+import time
 from datetime import date, datetime
 
 import pytest
@@ -149,11 +150,51 @@ def test_wardrobe_button_opens_the_ready_issue_and_builds_the_new_one(city, monk
     assert wardrobe.journal_button("42").url == "https://telegra.ph/Moda-1" and built  # пока новый не готов
 
 
-def test_button_without_sources_is_not_a_dead_end(city, monkeypatch):
-    monkeypatch.setattr(style_journal, "ensure", lambda _cid: {})
-    bot = RecordingBot()
-    asyncio.run(style_journal.send(bot, "42"))
-    assert len(bot.sent) == 1
+def _press(monkeypatch, callback, found, slow=False):
+    """Нажатие кнопки раздела, пока статьи нет: (новые кнопки экрана, отправленные сообщения)."""
+    from types import SimpleNamespace
+
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    import language_journal
+    import tracking
+    module = {"w_style": style_journal, "learn_week": language_journal}[callback]
+
+    def ensure(_cid):
+        if slow:
+            time.sleep(1.2)
+        return found
+
+    monkeypatch.setattr(module, "ensure", ensure)
+    monkeypatch.setattr(tracking, "remaining_action_seconds", lambda: 1.0 if slow else None)
+    markup = InlineKeyboardMarkup([[InlineKeyboardButton("📰 Статья", callback_data=callback)],
+                                   [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")]])
+    edits, bot = [], RecordingBot()
+
+    async def edit(**kwargs):
+        edits.append(kwargs["reply_markup"].inline_keyboard)
+
+    bot.edit_message_reply_markup = edit
+
+    async def run():
+        q = SimpleNamespace(message=SimpleNamespace(reply_markup=markup, message_id=7))
+        await journal.link_button(bot, "42", q, callback)
+        await asyncio.sleep(0.6 if slow else 0)
+
+    asyncio.run(run())
+    return edits, bot.sent
+
+
+@pytest.mark.parametrize("callback", ["w_style", "learn_week"])
+def test_pressed_button_becomes_the_link_without_a_message(monkeypatch, callback):
+    edits, sent = _press(monkeypatch, callback, {"url": "https://telegra.ph/A"})
+    assert edits[0][0][0].url == "https://telegra.ph/A" and edits[0][1][0].callback_data == "m_menu" and sent == []
+    edits, sent = _press(monkeypatch, callback, {})
+    assert edits == [] and len(sent) == 1  # не собралась — не молчим
+
+
+def test_slow_article_still_replaces_the_button(monkeypatch):
+    edits, sent = _press(monkeypatch, "w_style", {"url": "https://telegra.ph/A"}, slow=True)
+    assert edits[0][0][0].url == "https://telegra.ph/A" and sent == []
 
 
 def test_journal_days_and_choice(monkeypatch):
