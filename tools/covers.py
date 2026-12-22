@@ -1,10 +1,10 @@
-"""Обложки и полосы статей: сетка 8×5, где одна клетка не такая, как все, — «выбор для тебя».
+"""Обложки статей в стиле логотипа: розовый фон, одна белая иконка на тему.
 
-У раздела своя палитра и свой предмет: мода — ткани, еда — тарелки сверху, премьеры — кинозал, язык — дельфтская
-плитка, чтение — страницы. У темы недели — свой модуль. Запуск: python tools/covers.py [куда] [шрифт Unbounded .ttf];
-рисует Chromium (CHROMIUM или /opt/pw-browsers/chromium). Готовые файлы — assets/covers, бот отдаёт на них ссылки
-(config.COVERS_URL, ui/article.cover); новая картинка — новое имя: Telegram помнит старую по ссылке."""
-import base64
+Правила иконки — из самого логотипа «dm»: только сплошные белые блоки и вертикальные бруски, детали — прорези одной
+ширины, углы прямые, скруглён один-два и крупно; контуров, теней и второго цвета нет. Сетка — брусок 98, прорезь 28, пять
+брусков в ширину (602). Запуск: python tools/covers.py [куда]; рисует Chromium (CHROMIUM или /opt/pw-browsers/chromium).
+Готовые файлы — assets/articles, бот отдаёт на них ссылки (config.COVERS_URL, ui/article.cover); новая картинка — новое имя:
+Telegram помнит старую по ссылке."""
 import os
 import subprocess
 import sys
@@ -12,305 +12,277 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-W, H, S = 1600, 1000, 200
-# фон, основной, светлый, акцент
-PALETTE = {
-    "fashion": ("#FFB1CE", "#6A0D2E", "#FFF1F6", "#00A37A"),
-    "food": ("#FFC928", "#123F31", "#FFFFFF", "#F0432F"),
-    "premieres": ("#2C0F4A", "#8A5CFF", "#E7DBFF", "#FFE04A"),
-    "language": ("#E3ECFF", "#1D3FA6", "#FFFFFF", "#FF6B0A"),
-    "reads": ("#00805C", "#00382A", "#E6F6DE", "#FF93BC"),
-}
+W, H = 1600, 1000
+PINK, WHITE = "#F05E92", "#FFFFFF"
+BAR, GAP, SIZE = 98, 28, 602
+ROUND = 86  # скругление «d» логотипа: чуть меньше толщины бруска
 
 
-def rect(x, y, w, h, fill, rx=0, extra=""):
-    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill}" {extra}/>'
+def block(x, y, w, h, tl=0, tr=0, br=0, bl=0, fill=WHITE) -> str:
+    """Прямоугольник со своим скруглением каждого угла."""
+    return (f'<path fill="{fill}" d="M{x + tl} {y}H{x + w - tr}a{tr} {tr} 0 0 1 {tr} {tr}V{y + h - br}'
+            f'a{br} {br} 0 0 1 {-br} {br}H{x + bl}a{bl} {bl} 0 0 1 {-bl} {-bl}V{y + tl}a{tl} {tl} 0 0 1 {tl} {-tl}z"/>')
 
 
-def circ(x, y, r, fill, extra=""):
-    return f'<circle cx="{x}" cy="{y}" r="{r}" fill="{fill}" {extra}/>'
+def cut(x, y, w, h, tl=0, tr=0, br=0, bl=0) -> str:
+    """Прорезь — тот же блок цветом фона."""
+    return block(x, y, w, h, tl, tr, br, bl, PINK)
 
 
-def path(d, fill="none", stroke="none", width=0, extra=""):
-    return f'<path d="{d}" fill="{fill}" stroke="{stroke}" stroke-width="{width}" {extra}/>'
+def shape(d, fill=WHITE) -> str:
+    return f'<path fill="{fill}" d="{d}"/>'
 
 
-def turn(body, angle):
-    return f'<g transform="rotate({angle} 100 100)">{body}</g>'
+def slit(d, width=GAP) -> str:
+    """Прорезь по линии — где нужна диагональ."""
+    return f'<path fill="none" stroke="{PINK}" stroke-width="{width}" d="{d}"/>'
 
 
-def text(value, fill, size=150, y=0):
-    return (f'<text x="100" y="{y or 100 + size * .36:.0f}" text-anchor="middle" font-family="Unbounded" '
-            f'font-weight="800" font-size="{size}" fill="{fill}">{value}</text>')
+_D = ("M926.85 1754.95H840.09V2238.39H1321.87V1055.19H1628.28V2544.81H802.47C654.02 2544.81 533.68 2424.47 533.68 2276.02"
+      "V1449.08H1233.27V2149.59H926.85z")
+_M = ("M2684.22 1055.19H2728.35C2862.29 1055.19 2952.11 1079.48 2997.79 1128.02 3043.48 1176.55 3066.32 1272.86 3066.32 1416.93"
+      "V2044.58H2684.22zM2575.32 2044.58H2193.22V1055.19H2575.32zM2088.01 2044.58H1704.07V1055.19H2088.01z")
 
 
-# ---------- мода: ткани ----------
-def houndstooth(c, r, on, g, i, light, a):
-    f = a if on else i
-    twill = path("M0 0h50L0 50zM100 0v50L50 100H0z", f)  # саржевые полосы — «зубцы» между клетками
-    return (rect(0, 0, 100, 100, f) + f'<g transform="translate(100 0)">{twill}</g>'
-            + f'<g transform="translate(0 100)">{twill}</g>')
+def logo(height, d=_D + _M) -> str:
+    """Знак «dm» — контуры из файла логотипа; без «m» — одна буква «d»."""
+    return f'<path fill="{WHITE}" transform="scale({height / 1489.62:.5f}) translate(-533.68 -1055.19)" d="{d}"/>'
 
 
-def argyle(c, r, on, g, i, light, a):
-    f = a if on else (i if (c + r) % 2 else light)
-    return (path("M100 0l100 100-100 100L0 100z", f)
-            + path("M0 0l200 200M200 0L0 200", stroke=g if on else (light if (c + r) % 2 else i), width=5,
-                   extra='stroke-dasharray="16 12"'))
+def col(n) -> int:
+    """Левый край n-го бруска сетки."""
+    return n * (BAR + GAP)
 
 
-def lacing(c, r, on, g, i, light, a):
-    f = a if on else light
-    return (path("M20 180L180 20", stroke=i, width=34, extra='stroke-linecap="round"')
-            + path("M20 20l160 160", stroke=g, width=54) + path("M20 20l160 160", stroke=f, width=34,
-                                                                extra='stroke-linecap="round"')
-            + "".join(circ(x, y, 9, g if f != light else i) for x, y in ((20, 20), (180, 180))))
+def turned(body, angle, x, y) -> str:
+    return f'<g transform="rotate({angle} {x} {y})">{body}</g>'
 
 
-def stitches(c, r, on, g, i, light, a):
-    f = a if on else i
-    body = "".join(rect(16, 14 + n * 36, 72, 18, f, 9) + rect(112, 14 + n * 36, 72, 18, f, 9) for n in range(5))
-    return (rect(0, 0, 200, 200, light) if on else "") + turn(body, 90 if (c + r) % 2 else 0)
+# ---------- мода ----------
+def shop():
+    awning = "".join(block(col(n), 0, BAR, 210, br=49, bl=49) for n in range(5))
+    return awning + block(GAP, 238, 546, 364) + cut(340, 322, 140, 280, tr=70) + cut(112, 322, 144, 144)
 
 
-def blocks(c, r, on, g, i, light, a):
-    k = (c * 3 + r * 5) % 4
-    f = a if on else (i if k % 2 else light)
-    shape = (path("M0 200A200 200 0 0 1 200 0V200z", f), circ(100, 100, 100, f),
-             path("M0 0h200L0 200z", f), path("M0 100a100 100 0 0 1 200 0zM0 200a100 100 0 0 1 200 0z", f))[k]
-    return turn(shape, ((c + r * 2) % 4) * 90)
+def jacket():
+    fronts = block(126, 0, 161, 602) + block(315, 0, 161, 602, br=ROUND)
+    return (block(0, 40, BAR, 460, tl=BAR) + fronts + block(504, 40, BAR, 460, tr=BAR)
+            + shape("M196 0H406L301 230z", PINK) + cut(154, 400, 84, GAP) + cut(364, 400, 84, GAP))
 
 
-def rings(c, r, on, g, i, light, a):
-    f = a if on else (i if (c + r) % 2 else light)
-    return circ(100, 100, 92, "none", f'stroke="{f}" stroke-width="34"') + (circ(100, 100, 34, f) if on else "")
+def sneaker():
+    upper = shape("M0 60H216L350 236H462a140 140 0 0 1 140 140V400H0z")
+    return upper + slit("M236 176L312 118M290 246L366 188") + cut(0, 290, 120, GAP) + block(0, 428, 602, BAR, br=ROUND)
 
 
-def ripstop(c, r, on, g, i, light, a):
-    f = a if on else i
-    return "".join(path(f"M0 {y + 50}l50-50 50 50 50-50 50 50v22l-50-50-50 50-50-50-50 50z", f if n % 2 == 0 else light)
-                   for n, y in enumerate((10, 60, 110)))
+def spool():
+    threads = "".join(block(42, col(n), 294, BAR, tr=49, br=49) for n in (1, 2, 3))
+    needle = shape("M462 70a70 70 0 0 1 140 0V400L532 602 462 400z") + cut(518, 84, GAP, 154)
+    return block(0, 0, 378, BAR) + threads + block(0, 504, 378, BAR) + needle
 
 
-def gems(c, r, on, g, i, light, a):
-    f, line = (a, light) if on else ((i, g) if (c + r) % 2 else (light, i))
-    return (path("M60 14h80l46 46v80l-46 46H60l-46-46V60z", f)
-            + path("M70 60h60l10 10v60l-10 10H70l-10-10V70zM60 14l10 46M140 14l-10 46M186 60l-46 10M186 140l-46-10"
-                   "M140 186l-10-46M60 186l10-46M14 140l46-10M14 60l46 10", stroke=line, width=6))
+def lamp():
+    shade = shape("M154 0H448L602 294H0z") + slit("M232 0L188 294M370 0L414 294")
+    return shade + block(252, 322, BAR, 154) + block(126, 504, 350, BAR, tl=ROUND, tr=ROUND)
 
 
-# ---------- еда: стол сверху ----------
-def plates(c, r, on, g, i, light, a):
-    f = a if on else light
-    cutlery = rect(4, 40, 9, 120, i, 4) + rect(187, 40, 9, 120, i, 4)
-    return cutlery + circ(100, 100, 78, f) + circ(100, 100, 52, "none", f'stroke="{light if on else g}" stroke-width="7"')
+def bag():
+    handle = block(140, 0, 322, 230, tl=161, tr=161) + cut(224, 84, 154, 150, tl=77, tr=77)
+    body = block(0, 210, 602, 392, br=ROUND, bl=ROUND) + cut(0, 378, 602, GAP) + block(238, 330, 126, 140)
+    return handle + body + cut(210, 330, GAP, 168) + cut(364, 330, GAP, 168) + cut(210, 470, 182, GAP)
 
 
-def cups(c, r, on, g, i, light, a):
-    handle = turn(rect(150, 86, 44, 28, a if on else light, 14), (c * 90 + r * 45) % 360)
-    top = path("M100 134c-46-28-42-62-20-62 12 0 20 12 20 12s8-12 20-12c22 0 26 34-20 62z", light) if on else ""
-    return handle + circ(100, 100, 74, a if on else light) + circ(100, 100, 56, i) + top
+def umbrella():
+    dome = shape("M0 301a301 301 0 0 1 602 0z") + cut(168, 0, GAP, 301) + cut(406, 0, GAP, 301)
+    return dome + shape("M259 329h84V518a84 84 0 0 1-84 84H217a84 84 0 0 1-84-84V462h84V518H259z")
 
 
-def maki(c, r, on, g, i, light, a):
-    fill = (rect(68, 68, 64, 64, i, 14) if on else rect(76, 76, 48, 48, a if (c + r) % 3 == 0 else "#FF9C7A", 12))
-    return circ(100, 100, 84, a if on else i) + circ(100, 100, 66, light) + fill
+def watch():
+    straps = block(182, 0, 238, BAR) + block(182, 504, 238, BAR)
+    return straps + block(126, 126, 350, 350, tr=ROUND, bl=ROUND) + cut(287, 196, GAP, 133) + cut(287, 301, 119, GAP) \
+        + block(504, 252, 56, BAR)
 
 
-def eggs(c, r, on, g, i, light, a):
-    blob = "M104 14c40-4 70 24 78 58s-4 50-14 76-44 42-78 34-66-24-72-62 8-46 26-70 34-34 60-36z"
-    return turn(path(blob, i if on else light), (c * 70 + r * 130) % 360) + circ(100, 104, 36, a if on else "#FF9D0A") \
-        + circ(88, 92, 9, light)
+# ---------- еда ----------
+def cutlery():
+    fork = "".join(block(n * 98, 0, 70, 240) for n in range(3)) + block(0, 212, 266, 112, br=ROUND, bl=ROUND)
+    return fork + block(84, 300, BAR, 302) + block(378, 0, 168, 350, tr=168) + block(378, 378, BAR, 224)
 
 
-def pizza(c, r, on, g, i, light, a):
-    base = path("M8 8h184A184 184 0 0 1 8 192z", i if on else a) + path("M8 8h152A152 152 0 0 1 8 160z",
-                                                                       light if on else "#FFE9A8")
-    dots = "".join(circ(x, y, 15, a) for x, y in ((48, 50), (108, 42), (46, 112), (100, 92)))
-    return turn(base + dots, ((c % 2) * 90 + (r % 2) * (270 if c % 2 == 0 else 90)) % 360)
+def cup():
+    steam = block(77, 40, 70, 128) + block(175, 0, 70, 168) + block(273, 40, 70, 128, tr=70)
+    handle = block(392, 224, 210, 210, tr=ROUND, br=ROUND) + cut(420, 294, 112, 70)
+    return steam + handle + block(0, 196, 420, 308, br=154, bl=154) + block(0, 532, 420, 70)
 
 
-def citrus(c, r, on, g, i, light, a):
-    rind = a if on else ("#FF9D0A" if (c + r) % 2 else i)
-    seg = "".join(turn(path("M100 92L78 38a58 58 0 0 1 44 0z", rind), k * 45) for k in range(8))
-    return circ(100, 100, 88, rind) + circ(100, 100, 74, light) + seg
+def ramen():
+    sticks = block(0, 0, 602, 56) + block(0, 84, 602, 56)
+    noodles = "".join(block(168 + n * 98, 168, 70, 154) for n in range(3))
+    return sticks + noodles + block(0, 350, 602, 196, br=196, bl=196) + block(182, 560, 238, 42)
 
 
-def burgers(c, r, on, g, i, light, a):
-    bun = light if on else "#E07A12"
-    return (path("M22 82a78 62 0 0 1 156 0z", bun) + rect(14, 90, 172, 18, "#2E9E5B" if not on else i, 9)
-            + rect(22, 114, 156, 26, i if not on else a, 13) + path("M22 148h156v10a22 22 0 0 1-22 22H44a22 22 0 0 1-22-22z", bun)
-            + "".join(circ(x, y, 5, light if not on else a) for x, y in ((70, 56), (100, 44), (130, 56), (100, 66))))
+def toaster():
+    slices = block(98, 0, 189, 168, tl=56, tr=56) + block(315, 0, 189, 168, tl=56, tr=56)
+    return slices + block(0, 196, 602, 322, tl=ROUND, tr=ROUND) + cut(476, 280, GAP, 154) + block(446, 330, 88, 42) \
+        + block(56, 546, BAR, 56) + block(448, 546, BAR, 56)
 
 
-def fish(c, r, on, g, i, light, a):
-    f = a if on else (i if r % 2 else light)
-    eye = light if f != light else i
-    body = (path("M12 100C44 48 104 44 140 100 104 156 44 152 12 100z", f) + path("M126 100l62-46v92z", f)
-            + circ(48, 92, 9, eye) + path("M78 72q22 28 0 56M100 74q20 26 0 52", stroke=eye, width=6))
-    return f'<g transform="translate({"200 -30) scale(-1 1.3" if on else "0 -30) scale(1 1.3"})">{body}</g>'
+def pizza():
+    topping = "".join(cut(x, y, 98, 98, tl=49, tr=49, br=49, bl=49) for x, y in ((154, 182), (336, 196), (238, 336)))
+    return block(0, 0, 602, BAR, tl=ROUND, tr=ROUND) + shape("M22 126H580L301 602z") + topping
 
 
-def leaves(c, r, on, g, i, light, a):
-    f = a if on else (i if (c + r) % 2 else "#2E9E5B")
-    body = path("M14 186V100A86 86 0 0 1 100 14h86v86a86 86 0 0 1-86 86z", f) + path(
-        "M14 186L142 58M66 134V84M66 134h50M102 98V60M102 98h38", stroke=g, width=8)
-    return turn(body, 90 if (c + r) % 2 else 0)
+def citrus():
+    half = shape("M0 0H602a301 301 0 0 1-602 0z")
+    return half + slit("M70 0a231 231 0 0 0 462 0") + slit("M301 0V231M301 0L138 163M301 0L464 163") + cut(56, -1, 490, 1)
 
 
-# ---------- премьеры: кинозал ----------
-def seats(c, r, on, g, i, light, a):
-    f = a if on else i
-    return (rect(24, 20, 152, 104, f, 30) + rect(12, 76, 34, 92, f, 17) + rect(154, 76, 34, 92, f, 17)
-            + rect(52, 112, 96, 64, g, 16) + rect(56, 116, 88, 56, f, 14))
+def burger():
+    seeds = "".join(cut(x, y, 56, 28, tl=14, tr=14, br=14, bl=14) for x, y in ((168, 98), (273, 56), (378, 98)))
+    salad = "".join(block(col(n), 224, BAR, 84, br=42, bl=42) for n in range(5))
+    return (block(0, 0, 602, 196, tl=196, tr=196) + seeds + salad + block(0, 336, 602, BAR, tl=49, tr=49, br=49, bl=49)
+            + block(0, 462, 602, 140, br=ROUND, bl=ROUND))
 
 
-def tickets(c, r, on, g, i, light, a):
-    f = a if on else (i if (c + r) % 2 else light)
-    body = path("M10 50h180v30a20 20 0 0 0 0 40v30H10v-30a20 20 0 0 0 0-40z", f) + path(
-        "M136 56v88", stroke=g, width=6, extra='stroke-dasharray="9 9"') + rect(34, 78, 74, 12, g) + rect(34, 104, 48, 12, g)
-    return turn(body, -14 if on else 0)
+def fish():
+    body = block(0, 0, 182, 378, tl=182, bl=182) + block(210, 0, BAR, 378) + block(336, 0, 112, 378, tr=112, br=112)
+    return body + shape("M434 189L602 28V350z") + cut(84, 126, 56, 56, tl=28, bl=28, tr=28, br=28)
 
 
-def reels(c, r, on, g, i, light, a):
-    f = a if on else (i if (c + r) % 2 else light)
-    holes = "".join(turn(circ(100, 48, 22, g), k * 72) for k in range(5))
-    return circ(100, 100, 90, f) + holes + circ(100, 100, 12, g)
+def leaf():
+    stem = f'<path fill="none" stroke="{WHITE}" stroke-width="56" d="M64 538L20 582"/>'
+    return (block(84, 0, 518, 518, tl=259, br=259) + slit("M74 528L440 162") + slit("M236 366V210M236 366H392M342 260V140M342 260H462")
+            + stem)
 
 
-def play(c, r, on, g, i, light, a):
-    f = a if on else (i if (c + r) % 2 else light)
-    return turn(path("M22 18l166 82-166 82z", f, f, 14, 'stroke-linejoin="round"'), 0 if on else 180 if (c + r) % 2 else 90)
+# ---------- премьеры ----------
+def seat():
+    arms = block(0, 224, BAR, 378, tl=ROUND) + block(504, 224, BAR, 378, tr=ROUND)
+    return arms + block(126, 0, 350, 322, tl=ROUND, tr=ROUND) + block(126, 350, 350, 112) + block(126, 490, 350, 112)
 
 
-# ---------- язык: дельфтская плитка ----------
-_CORNER = "M5 5h34q-2 14-14 20-6 12-20 14z"  # уголок плитки: вместе четыре складываются в цветок
+def ticket():
+    notch = "".join(cut(364, y, 84, 84, tl=42, tr=42, br=42, bl=42) for y in (-42, 308))
+    holes = "".join(cut(392, y, GAP, 42) for y in (84, 154, 224))
+    return block(0, 0, 602, 350, tr=ROUND, bl=ROUND) + notch + holes + "".join(cut(98 + n * 70, 98, GAP, 154) for n in range(3))
 
 
-def tile(c, r, on, g, i, light, a, value, size):
-    ground, ink = (a, light) if on else (light, i)
-    corner = path(_CORNER, ink)
-    return (rect(5, 5, 190, 190, ground, 6) + "".join(turn(corner, k * 90) for k in range(4)) + text(value, ink, size))
+def clapper():
+    def stick(y):
+        return block(0, y, 602, BAR) + slit(f"M126 {y + 108}L196 {y - 10}M280 {y + 108}L350 {y - 10}M434 {y + 108}L504 {y - 10}")
+    return turned(stick(98), -10, 0, 196) + stick(224) + block(0, 350, 602, 252, br=ROUND) + cut(84, 434, 238, GAP) \
+        + cut(84, 504, 126, GAP)
 
 
-def letters(*values, size=96):
-    def draw(c, r, on, g, i, light, a):
-        return tile(c, r, on, g, i, light, a, values[(c + r * 8) % len(values)], size)
-    return draw
+def screen():
+    return block(0, 0, 602, 406, tr=ROUND, bl=ROUND) + shape("M224 98L406 203 224 308z", PINK) \
+        + block(252, 434, BAR, 70) + block(126, 504, 350, 70)
 
 
-def dehet(c, r, on, g, i, light, a):
-    return tile(c, r, on, g, i, light, a, "het" if on else "de", 62 if on else 84)
+# ---------- язык ----------
+def letter_d(x, y, height):
+    return f'<g transform="translate({x} {y})">{logo(height, _D)}</g>'
 
 
-def shape(make):
-    """Плитка с рисунком вместо букв."""
-    def draw(c, r, on, g, i, light, a):
-        ground, ink = (a, light) if on else (light, i)
-        corner = path(_CORNER, ink)
-        return rect(5, 5, 190, 190, ground, 6) + "".join(turn(corner, k * 90) for k in range(4)) + make(c, r, on, ink, ground)
-    return draw
+def letter_e(x, y):
+    return block(x, y, 213, 213, bl=52) + cut(x + 60, y + 58, 93, 17) + cut(x + 60, y + 134, 153, 17)
 
 
-def _bubble(c, r, on, ink, ground):
-    body = path("M56 62h88a18 18 0 0 1 18 18v34a18 18 0 0 1-18 18H96l-26 24v-24H56a18 18 0 0 1-18-18V80a18 18 0 0 1 18-18z", ink)
-    return body + "".join(circ(x, 97, 8, ground) for x in ((70, 100, 130) if on else ()))
+def words():
+    a = block(0, 238, 182, 364, tr=ROUND) + cut(0, 322, 98, GAP) + cut(70, 448, GAP, 84)
+    b = block(210, 0, 182, 602, br=ROUND) + cut(280, 0, 112, 238) + cut(280, 336, GAP, 168)
+    c = block(420, 238, 182, 364, bl=ROUND) + cut(490, 336, 112, 168)
+    return a + b + c
 
 
-def _waves(c, r, on, ink, ground):
-    heights = (26, 58, 92, 58, 26) if not on else (92, 40, 74, 40, 92)
-    return "".join(rect(48 + n * 23, 100 - h / 2, 13, h, ink, 6) for n, h in enumerate(heights))
+def bubble():
+    bars = "".join(cut(161 + n * 98, 126, 84 - GAP, 168, tr=42 if n == 2 else 0) for n in range(3))
+    return block(0, 0, 602, 434, tr=ROUND, br=ROUND) + shape("M0 420H252L70 602H0z") + bars
 
 
-def _mill(c, r, on, ink, ground):
-    """Мельница: каждый день чуть повернулась."""
-    blade = path("M94 96V34h28v50z", ink)
-    return turn("".join(turn(blade, k * 90) for k in range(4)) + circ(100, 100, 11, ink), (c + r * 8) * 11 % 90)
+def closed_book():
+    return (block(56, 0, 490, 602, tl=ROUND) + cut(154, 0, GAP, 462) + cut(56, 462, 490, GAP) + cut(126, 532, 420, GAP)
+            + shape("M364 0H462V238L413 196 364 238z", PINK))
 
 
-# ---------- чтение: страницы ----------
-def books(c, r, on, g, i, light, a):
-    f, line = (a, i) if on else (light, g)
-    left = path("M96 44C70 26 40 26 12 36v128c28-10 58-10 84 8z", f)
-    lines = path("M28 66c18-5 34-5 50 2M28 94c18-5 34-5 50 2M28 122c18-5 34-5 50 2", stroke=line, width=8)
-    half = left + lines
-    return half + f'<g transform="translate(200 0) scale(-1 1)">{half}</g>'
+def headphones():
+    arch = block(GAP, 0, 546, 322, tl=273, tr=273) + cut(126, 98, 350, 224, tl=175, tr=175)
+    return arch + block(0, 350, 168, 252, bl=ROUND) + block(434, 350, 168, 252, br=ROUND)
 
 
-def papers(c, r, on, g, i, light, a):
-    f, ink = (a, i) if on else (light, g)
-    body = rect(24, 12, 152, 176, f) + rect(38, 28, 124, 22, ink) + rect(38, 62, 58, 50, ink) + "".join(
-        rect(108, 62 + n * 18, 54, 9, ink) for n in range(3)) + "".join(rect(38, 126 + n * 18, 124, 9, ink) for n in range(3))
-    return turn(body, 9 if on else 0)
+def question():
+    return (block(0, 0, 420, 112, tr=112) + block(0, 0, 112, 196) + block(308, 100, 112, 236, br=ROUND) + block(154, 224, 180, 112)
+            + block(154, 224, 112, 238) + block(154, 490, 112, 112, br=56))
 
 
-def glasses(c, r, on, g, i, light, a):
-    f = a if on else (i if r % 2 else light)
-    ring = f'stroke="{f}" stroke-width="18"'
-    return (circ(56, 104, 32, f if on else "none", ring) + circ(144, 104, 32, f if on else "none", ring)
-            + path("M88 98q12-14 24 0", stroke=f, width=14))
+def de_het():
+    y = 326
+    h = block(0, y, 60, 290) + block(0, y + 77, 213, 213, tr=60) + cut(98, y + 154, 17, 136)
+    t = block(466, y, 60, 231) + block(466, y + 77, 136, 60) + block(466, y + 230, 136, 60, bl=52)
+    return letter_d(0, 0, 290) + letter_e(233, 77) + h + letter_e(233, y + 77) + t
 
 
-def spines(c, r, on, g, i, light, a):
-    sizes = ((44, 160), (34, 186), (52, 140), (30, 172)) if (c + r) % 2 else ((36, 180), (50, 150), (30, 190), (44, 166))
-    out, x = "", 14
-    for n, (w, h) in enumerate(sizes):
-        f = a if on and n == 1 else (i if (n + c + r) % 3 == 0 else light)
-        lift = 26 if on and n == 1 else 0
-        out += rect(x, 192 - h - lift * 0, w - 4, h, f, 3) + rect(x, 192 - h + 22, w - 4, 8, g)
-        x += w + 1
-    return out + rect(0, 192, 200, 8, i)
+def calendar():
+    days = "".join(cut(70 + (n % 4) * 126, 280 + (n // 4) * 112, 84, 84, tr=42) for n in range(9))
+    return (block(0, 56, 602, 140, tl=ROUND, tr=ROUND) + "".join(cut(x, 0, 126, 126) + block(x + GAP, 0, 70, BAR) for x in (112, 364))
+            + block(0, 224, 602, 420, br=ROUND) + days)
 
 
+def waves():
+    return "".join(block(col(n), (SIZE - h) / 2, BAR, h, tr=BAR) for n, h in enumerate((210, 420, 602, 350, 168)))
+
+
+# ---------- чтение ----------
+def spines():
+    leaning = turned(block(466, 102, 112, 500, tr=ROUND), -10, 466, 602) + turned(cut(466, 462, 112, GAP), -10, 466, 602)
+    return (block(0, 98, BAR, 504) + cut(0, 182, BAR, GAP) + block(126, 0, 112, 602, tr=ROUND) + cut(126, 462, 112, GAP)
+            + block(266, 182, BAR, 420) + cut(266, 266, BAR, GAP) + leaning)
+
+
+def newspaper():
+    lines = "".join(cut(266, 224 + n * 70, 140, GAP) for n in range(3)) + "".join(cut(70, 434 + n * 70, 336, GAP) for n in range(2))
+    return block(0, 0, 476, 602, bl=ROUND) + cut(70, 84, 336, 70) + cut(70, 224, 140, 168) + lines + block(504, 126, BAR, 476, br=ROUND)
+
+
+def glasses():
+    lens = "".join(block(x, 126, 266, 266, bl=133, br=133) for x in (0, 336))
+    return block(0, 0, 70, 154) + block(532, 0, 70, 154, tr=70) + lens + block(238, 126, 126, 70) + slit("M84 294L182 196M420 294L518 196")
+
+
+def open_book():
+    left = shape("M0 0L287 84V560L0 476z") + slit("M70 126L217 169M70 224L217 267M70 322L147 345")
+    return left + f'<g transform="translate({SIZE} 0) scale(-1 1)">{left}</g>'
+
+
+# ключ → (рисунок, высота): по ней иконка встаёт по центру обложки
 COVERS = {
-    "fashion": {"boutiques": houndstooth, "vintage": argyle, "shoes": lacing, "repair": stitches, "design": blocks,
-                "accessories": rings, "outdoor": ripstop, "jewelry": gems},
-    "food": {"best": plates, "cafes": cups, "asian": maki, "breakfast": eggs, "italian": pizza,
-             "mediterranean": citrus, "burgers": burgers, "seafood": fish, "vegetarian": leaves},
-    "premieres": {"1": seats, "2": tickets, "3": reels, "4": play},
-    "language": {"words": letters("w", "o", "o", "r", "d", size=104), "speaking": shape(_bubble),
-                 "reading": letters("a", "a", "a", size=112), "listening": shape(_waves),
-                 "grammar": letters("?", "!", ";", ":", size=104), "articles": dehet, "habit": shape(_mill),
-                 "sounds": letters("ui", "eu", "ij", "oe", size=76)},
-    "reads": {"1": books, "2": papers, "3": glasses, "4": spines},
+    "fashion": {"boutiques": (shop, 602), "vintage": (jacket, 602), "shoes": (sneaker, 526), "repair": (spool, 602),
+                "design": (lamp, 602), "accessories": (bag, 602), "outdoor": (umbrella, 602), "jewelry": (watch, 602)},
+    "food": {"best": (cutlery, 602), "cafes": (cup, 602), "asian": (ramen, 602), "breakfast": (toaster, 602),
+             "italian": (pizza, 602), "mediterranean": (citrus, 301), "burgers": (burger, 602), "seafood": (fish, 378),
+             "vegetarian": (leaf, 602)},
+    "premieres": {"1": (seat, 602), "2": (ticket, 350), "3": (clapper, 602), "4": (screen, 574)},
+    "language": {"words": (words, 602), "speaking": (bubble, 602), "reading": (closed_book, 602), "listening": (headphones, 602),
+                 "grammar": (question, 602), "articles": (de_het, 616), "habit": (calendar, 644), "sounds": (waves, 602)},
+    "reads": {"1": (spines, 602), "2": (newspaper, 602), "3": (glasses, 392), "4": (open_book, 560)},
 }
-# Клетка «не такая»: у каждой обложки своя, ближе к золотому сечению, не в углу.
-SPOTS = ((5, 1), (2, 3), (5, 3), (2, 1), (4, 2), (6, 2), (1, 2), (3, 3), (5, 2))
+WIDTHS = {cutlery: 546, question: 420, watch: 602}
 
 
-def cover(kind, draw, spot) -> str:
-    ground, *_ = colors = PALETTE[kind]
-    cells = "".join(f'<g transform="translate({c * S} {r * S})">{draw(c, r, (c, r) == spot, *colors)}</g>'
-                    for r in range(H // S) for c in range(W // S))
-    return svg(W, H, rect(0, 0, W, H, ground) + cells)
+def cover(draw, height) -> str:
+    x, y = (W - WIDTHS.get(draw, SIZE)) / 2, (H - height) / 2
+    return svg(W, H, f'<g transform="translate({x} {y})">{draw()}</g><g transform="translate(80 {H - 80 - 126})">{logo(126)}</g>')
 
 
-def strip(kind) -> str:
-    """Полоса между разделами статьи — тот же мотив одной строкой, одна клетка не такая."""
-    ground, ink, light, accent = PALETTE[kind]
-    n, size = 20, 80
-    cells = ""
-    for k in range(n):
-        on, x = k == 13, k * size
-        f = accent if on else ink
-        cells += f'<g transform="translate({x} 0)">' + {
-            "fashion": path("M0 80L40 0l40 80z", f),
-            "food": circ(40, 40, 30, accent if on else light) + circ(40, 40, 17, ground),
-            "premieres": rect(14, 18, 52, 44, accent if on else ink, 12),
-            "language": rect(3, 3, 74, 74, accent if on else light, 3) + path("M40 14l26 26-26 26-26-26z", light if on else ink),
-            "reads": rect(8, 16, 64 if k % 3 else 34, 12, accent if on else light) + rect(8, 40, 34 if k % 4 == 1 else 64, 12,
-                                                                                         accent if on else light),
-        }[kind] + "</g>"
-    return svg(n * size, size, rect(0, 0, n * size, size, ground) + cells)
-
-
-FONT = ""
+def strip() -> str:
+    """Полоса между разделами статьи: бруски «m» из логотипа."""
+    group = "".join(block(n * 33, 0, 26, 44, tr=26 if n == 2 else 0) for n in range(3))
+    return svg(1600, 80, "".join(f'<g transform="translate({28 + k * 121} 18)">{group}</g>' for k in range(13)))
 
 
 def svg(w, h, body) -> str:
-    font = (f'<style>@font-face{{font-family:Unbounded;font-weight:800;src:url(data:font/ttf;base64,{FONT})}}</style>'
-            if FONT and "<text" in body else "")
-    return f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">{font}{body}</svg>'
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
+            f'<rect width="{w}" height="{h}" fill="{PINK}"/>{body}</svg>')
 
 
 def render(target, source, w, h):
@@ -318,22 +290,17 @@ def render(target, source, w, h):
         page = Path(folder) / "page.html"
         page.write_text(f"<style>*{{margin:0}}svg{{display:block}}</style>{source}", encoding="utf8")
         subprocess.run([os.getenv("CHROMIUM", "/opt/pw-browsers/chromium"), "--headless", "--no-sandbox", "--disable-gpu",
-                        "--hide-scrollbars", f"--user-data-dir={folder}/profile", "--virtual-time-budget=3000",
-                        f"--window-size={w},{h}", f"--screenshot={target}", page.as_uri()],
-                       check=True, capture_output=True, timeout=60)
-    from PIL import Image  # плоские цвета: палитра вместо полного цвета — файл втрое легче
-    Image.open(target).convert("RGB").quantize(48, dither=Image.Dither.NONE).save(target, optimize=True)
+                        "--hide-scrollbars", f"--user-data-dir={folder}/profile", f"--window-size={w},{h}",
+                        f"--screenshot={target}", page.as_uri()], check=True, capture_output=True, timeout=60)
+    from PIL import Image  # два цвета и сглаживание: палитра вместо полного цвета — файл втрое легче
+    Image.open(target).convert("RGB").quantize(16, dither=Image.Dither.NONE).save(target, optimize=True)
 
 
 def main():
-    global FONT
-    folder = Path(sys.argv[1] if len(sys.argv) > 1 else "assets/covers").resolve()
+    folder = Path(sys.argv[1] if len(sys.argv) > 1 else "assets/articles").resolve()
     folder.mkdir(parents=True, exist_ok=True)
-    if len(sys.argv) > 2:
-        FONT = base64.b64encode(Path(sys.argv[2]).read_bytes()).decode()
-    jobs = [(folder / f"{kind}-{key}.png", cover(kind, draw, SPOTS[index % len(SPOTS)]), W, H)
-            for kind, themes in COVERS.items() for index, (key, draw) in enumerate(themes.items())]
-    jobs += [(folder / f"{kind}-strip.png", strip(kind), 1600, 80) for kind in PALETTE]
+    jobs = [(folder / f"{kind}-{key}.png", cover(*icon), W, H) for kind, icons in COVERS.items() for key, icon in icons.items()]
+    jobs.append((folder / "strip.png", strip(), 1600, 80))
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(lambda job: render(*job), jobs))
     print(f"{len(jobs)} → {folder}")

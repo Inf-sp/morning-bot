@@ -775,14 +775,14 @@ def restaurants_nodes(items, pick="", intro="Лучшие по качеству 
     фестивали с едой» (`ui/journal.food_extras`) перед ссылкой на карту."""
     if not items:
         return []
-    nodes = [*article.section("food", "Мой выбор №1"), *place_nodes(items[0])]
+    nodes = [*article.section("Мой выбор №1"), *place_nodes(items[0])]
     if pick:
         nodes.append(article.quote(article.strong("Почему он: "), _with_dot(pick)))
     if items[1:]:
-        nodes += [*article.section("food", "Топ ресторанов"), *article.divided(place_nodes(item) for item in items[1:])]
+        nodes += [*article.section("Топ ресторанов"), *article.divided(place_nodes(item) for item in items[1:])]
     wants = [(item["want"], item["name"]) for item in items if item.get("want")]
     if len(wants) >= 2:  # «Если хочется…» — шпаргалка выбора: «Неаполитанской пиццы — Pizza Beppe»
-        nodes += [*article.section("food", "Если хочется…"), article.bullets(
+        nodes += [*article.section("Если хочется…"), article.bullets(
             [f"{want[:1].upper()}{want[1:]} — ", article.strong(name)] for want, name in wants)]
     nodes += list(extras)
     if map_link:  # «Все итальянские рестораны на Google Картах» — поиск темы на карте

@@ -1280,7 +1280,7 @@ def premiere_article_nodes(sections, cover="1") -> list:
         for item in items:
             name, url, suffix, values, about = _premiere_summary(kind, item)
             blocks.append(article.card(_article_image(kind, item), f"{name} {suffix}".strip(), url, " · ".join(values), about))
-        nodes += [*article.section("premieres", _WEEK_TABS[kind][1]), *article.divided(blocks)]
+        nodes += [*article.section(_WEEK_TABS[kind][1]), *article.divided(blocks)]
     return article.opening("premieres", cover, _ARTICLE_INTRO, nodes)
 
 

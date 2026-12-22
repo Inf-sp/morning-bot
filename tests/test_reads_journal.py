@@ -159,14 +159,14 @@ def test_themes_screen_returns_to_day_settings():
 
 
 def test_every_article_has_its_cover_in_the_repo():
-    folder = Path(__file__).parents[1] / "assets/covers"
+    folder = Path(__file__).parents[1] / "assets/articles"
     names = {f"fashion-{theme['key']}" for theme in style_journal.THEMES}
     names |= {f"food-{theme['key']}" for theme in restaurants.THEMES}
     names |= {f"language-{topic['key']}" for topic in language_journal.study()["topics"]}
     names |= {f"{kind}-{article_ui.turn(n)}" for kind in ("premieres", "reads") for n in range(4)}
-    names |= {f"{kind}-strip" for kind in ("fashion", "food", "language", "premieres", "reads")}
+    names.add("strip")  # полоса между разделами — одна на все статьи
     assert names == {path.stem for path in folder.glob("*.png")}
-    assert config.COVERS_URL.endswith("/assets/covers")
+    assert config.COVERS_URL.endswith("/assets/articles")
 
 
 def test_article_opens_with_cover_and_lead_and_says_what_is_next():

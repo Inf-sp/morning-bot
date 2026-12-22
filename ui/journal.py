@@ -36,10 +36,10 @@ def food_extras(dishes, events, today) -> list:
     """Конец статьи «Куда сходить»: «Местная кухня» — что попробовать сейчас, и праздники и фестивали с едой."""
     nodes = []
     if dishes:
-        nodes += [*section("food", "Местная кухня"), bullets(
+        nodes += [*section("Местная кухня"), bullets(
             [strong(dish["name"]), f" — {dish['about']}" if dish.get("about") else ""] for dish in dishes)]
     if events:
-        nodes += [*section("food", "Праздники и фестивали с едой"), bullets(_event_item(event, today) for event in events)]
+        nodes += [*section("Праздники и фестивали с едой"), bullets(_event_item(event, today) for event in events)]
     return nodes
 
 
@@ -53,23 +53,23 @@ def style_nodes(trends, look, theme, city, shops, events, care, map_url, today, 
     раздел пропускается."""
     nodes = []
     if trends:
-        nodes += [*section("fashion", "Тренды"), *divided(
+        nodes += [*section("Тренды"), *divided(
             card(trend.get("image"), trend["name"], "", link(trend["url"], f"Читать в {trend['source']}"),
                  _with_dot(trend["about"]),
                  *([quote(strong("Как носить: "), _with_dot(trend["how"]))] if trend.get("how") else [])) for trend in trends)]
     if look:
-        nodes += [*section("fashion", "Образ недели"), pull(_with_dot(look))]
+        nodes += [*section("Образ недели"), pull(_with_dot(look))]
     if shops:
-        nodes += [*section("fashion", f"{theme['title']} · {city}"), *divided(place_nodes(shop, "Сайт") for shop in shops)]
+        nodes += [*section(f"{theme['title']} · {city}"), *divided(place_nodes(shop, "Сайт") for shop in shops)]
         wants = [(shop["want"], shop["name"]) for shop in shops if shop.get("want")]
         if len(wants) >= 2:
-            nodes += [*section("fashion", "Если хочется…"), bullets(
+            nodes += [*section("Если хочется…"), bullets(
                 [f"{want[:1].upper()}{want[1:]} — ", strong(name)] for want, name in wants)]
     if map_url:
         nodes.append(p(link(map_url, f"{theme['title']} на Google Картах")))
     if events:
-        nodes += [*section("fashion", "Куда сходить"), bullets(_event_item(event, today) for event in events)]
-    nodes += [*section("fashion", "Служит дольше"), *divided([h4(title), p(text)] for title, text in care)]
+        nodes += [*section("Куда сходить"), bullets(_event_item(event, today) for event in events)]
+    nodes += [*section("Служит дольше"), *divided([h4(title), p(text)] for title, text in care)]
     if shops:
         osm = any("OpenStreetMap" in (shop.get("sources") or ()) for shop in shops)
         maps = any(not shop.get("sources") for shop in shops)
@@ -144,26 +144,26 @@ def language_nodes(topic, tips, books, media, theme, news, events, today, next_t
     слова из новостей, книги, что послушать и посмотреть, где поговорить, «Проверь себя», задание, тема следующей
     недели. Пустой раздел пропускается."""
     wrong, right, why = theme["trap"]
-    nodes = [*section("language", "Советы недели"), *divided(_tip_nodes(tip) for tip in tips),
-             *section("language", f"Пять выражений · {theme['title']}"), p(em(theme["intro"])),
+    nodes = [*section("Советы недели"), *divided(_tip_nodes(tip) for tip in tips),
+             *section(f"Пять выражений · {theme['title']}"), p(em(theme["intro"])),
              *divided(_phrase_nodes(row) for row in theme["phrases"]),
-             *section("language", "Интересный факт"), pull(theme["fact"]),
-             *section("language", "Частая ошибка"), p({"tag": "s", "children": [wrong]}, " → ", strong(right)), p(why)]
+             *section("Интересный факт"), pull(theme["fact"]),
+             *section("Частая ошибка"), p({"tag": "s", "children": [wrong]}, " → ", strong(right)), p(why)]
     if news:
-        nodes += section("language", "Слова из новостей недели")
+        nodes += section("Слова из новостей недели")
         for row in news:
             nodes += [p(strong(row["word"]), f" → {row['translation']}"),
                       quote(link(row["url"], row["headline"]), f" → {_with_dot(row['headline_ru'])}")]
         nodes.append(p(em(f"Заголовки — {', '.join(dict.fromkeys(row['source'] for row in news))}.")))
-    nodes += [*section("language", "Что почитать"), *divided(_book_nodes(book) for book in books),
-              *section("language", "Что послушать и посмотреть"), *divided(
+    nodes += [*section("Что почитать"), *divided(_book_nodes(book) for book in books),
+              *section("Что послушать и посмотреть"), *divided(
                   card("", item["name"], item["url"], f"{item['kind']} · {item['level']}", f"{item['about']} {item['tip']}")
                   for item in media)]
     if events:
-        nodes += [*section("language", "Где поговорить и послушать"), bullets(_event_item(event, today) for event in events)]
-    nodes += [*section("language", "Проверь себя"), p("Скажи вслух по-нидерландски, не подглядывая в выражения:"),
+        nodes += [*section("Где поговорить и послушать"), bullets(_event_item(event, today) for event in events)]
+    nodes += [*section("Проверь себя"), p("Скажи вслух по-нидерландски, не подглядывая в выражения:"),
               bullets((row["meaning"][:1].upper() + row["meaning"][1:] for row in theme["phrases"]), ordered=True),
-              *section("language", "Задание на неделю"), quote(theme["task"])]
+              *section("Задание на неделю"), quote(theme["task"])]
     return opening("language", topic["key"], topic["intro"], nodes + coming(next_title))
 
 
@@ -195,14 +195,14 @@ def reads_nodes(items, week_articles, today) -> list:
             first.append(item)
     ordered = [*first, *(item for item in rest if item not in first)]
     full, more = ordered[:_READS_FULL - 1], ordered[_READS_FULL - 1:]
-    nodes = [*section("reads", "Главная история"), *story(head)]
+    nodes = [*section("Главная история"), *story(head)]
     if full:
-        nodes += [*section("reads", "Стоит времени"), *divided(story(item) for item in full)]
+        nodes += [*section("Стоит времени"), *divided(story(item) for item in full)]
     if more:
-        nodes += [*section("reads", "Ещё почитать"), bullets(
+        nodes += [*section("Ещё почитать"), bullets(
             [link(item["link"], strong(item["title"])), f" — {_read_meta(item)}"] for item in more)]
     if week_articles:
-        nodes += [*section("reads", "Журнал недели"), bullets([link(url, title)] for title, url in week_articles)]
+        nodes += [*section("Журнал недели"), bullets([link(url, title)] for title, url in week_articles)]
     return opening("reads", turn(today.toordinal()),
                    "Пересказ по-русски, оригинал — по ссылке в заголовке. Начни с того, что зацепило.", nodes)
 

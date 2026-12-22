@@ -1,8 +1,8 @@
-"""Оформление статей Telegraph — одна система на все разделы: обложка темы, полоса своего раздела перед каждым
+"""Оформление статей Telegraph — одна система на все разделы: обложка темы, полоса с брусками логотипа перед каждым
 заголовком, подпись под фото вместо строки метаданных, цитата для совета, крупная строка по центру — для главного.
 
-Telegraph не даёт ни цвета, ни шрифтов, поэтому характер держат картинки (`tools/covers.py`, assets/covers): сетка, где
-одна клетка не такая, как все. Адрес — config.COVERS_URL."""
+Telegraph не даёт ни цвета, ни шрифтов, поэтому характер держат картинки (`tools/covers.py`, assets/articles): белая иконка
+темы на розовом, нарисованная по правилам логотипа «dm». Адрес — config.COVERS_URL."""
 import config
 
 
@@ -57,15 +57,19 @@ def cover(kind, key) -> list:
     return figure(f"{config.COVERS_URL}/{kind}-{key}.png")
 
 
-def section(kind, title) -> list:
-    """Полоса раздела и заголовок."""
-    return [*figure(f"{config.COVERS_URL}/{kind}-strip.png"), {"tag": "h3", "children": [title]}]
+def strip() -> list:
+    """Полоса между разделами — одна на все статьи."""
+    return figure(f"{config.COVERS_URL}/strip.png")
+
+
+def section(title) -> list:
+    """Полоса и заголовок раздела."""
+    return [*strip(), {"tag": "h3", "children": [title]}]
 
 
 def opening(kind, key, lead, sections) -> list:
     """Начало статьи и её разделы: обложка темы, вступление курсивом; первый раздел — без полосы, его открывает обложка."""
-    strip = figure(f"{config.COVERS_URL}/{kind}-strip.png")
-    return [*cover(kind, key), p(em(lead)), *(sections[1:] if sections[:1] == strip else sections)]
+    return [*cover(kind, key), p(em(lead)), *(sections[1:] if sections[:1] == strip() else sections)]
 
 
 def divided(blocks) -> list:

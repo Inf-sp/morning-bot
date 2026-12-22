@@ -79,13 +79,13 @@ def test_nodes_have_up_to_five_per_kind_with_image_name_and_link(monkeypatch):
     assert [len(items) for _kind, items in sections] == [5, 1, 1]
     nodes = leisure_ui.premiere_article_nodes(sections + [("music", [])])
     text = json.dumps(nodes, ensure_ascii=False)
-    # Разделы: заголовок h3 без числа; первый открывает обложка выпуска, остальные — полоса раздела.
+    # Разделы: заголовок h3 без числа; первый открывает обложка выпуска, остальные — полоса.
     assert [n["children"][0] for n in nodes if n["tag"] == "h3"] == ["Фильмы", "Сериалы", "Музыка"]
-    assert nodes[2] == {"tag": "h3", "children": ["Фильмы"]} and text.count("premieres-strip.png") == 2
+    assert nodes[2] == {"tag": "h3", "children": ["Фильмы"]} and text.count("/strip.png") == 2
     assert not [n for n in nodes if n["tag"] == "h3" and "·" in n["children"][0]]  # без чисел
     assert "В выпуске" not in text  # оглавления нет
     assert text.count('"img"') == 7 + 3 and text.count('"href"') == 7 and "None" not in text
-    assert nodes[0]["children"][0]["attrs"]["src"].endswith("/covers/premieres-1.png")
+    assert nodes[0]["children"][0]["attrs"]["src"].endswith("/articles/premieres-1.png")
     assert nodes[1] == {"tag": "p", "children": [{"tag": "em", "children": [
         "Свежие фильмы, сериалы и альбомы — подобрал под твой вкус."]}]}  # первым абзацем — что подборка личная
     assert leisure_ui.premiere_article_nodes([("movie", []), ("music", [])]) == []
@@ -215,7 +215,7 @@ def test_article_uses_vertical_posters_not_landscape_frames():
                    {"title": "Старый кэш", "poster": landscape}]),
         ("music", [_ALBUM])])
     images = [node["children"][0]["attrs"]["src"] for node in nodes if node["tag"] == "figure"
-              and "/covers/" not in node["children"][0]["attrs"]["src"]]
+              and "/articles/" not in node["children"][0]["attrs"]["src"]]
     assert images == [vertical, _ALBUM["cover"]]  # кадр w1280 — не в статью, обложка альбома — как была
 
 
