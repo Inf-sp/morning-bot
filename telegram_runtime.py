@@ -1,12 +1,11 @@
 """Telegram transport adapters shared by the application bootstrap."""
 
 import asyncio
-import functools
 import logging
 import re
 from urllib.parse import urlparse
 
-from telegram import InlineKeyboardMarkup, LinkPreviewOptions, Message
+from telegram import InlineKeyboardMarkup, InputMediaPhoto, Message
 from telegram.error import BadRequest, TimedOut
 from telegram.request import HTTPXRequest
 from telegram.ext import ExtBot
@@ -16,7 +15,7 @@ import util
 from ui import headers
 
 _log = logging.getLogger(__name__)
-_PREVIEW_ERROR_RE = re.compile(r"web ?page|preview|url", re.IGNORECASE)
+_CAPTION_MAX = 1024  # подпись к фото; длиннее — экран текстом, без шапки
 
 class RetryingHTTPXRequest(HTTPXRequest):
     """Отдельный пул Telegram API с одним безопасным повтором ConnectTimeout.
@@ -352,6 +351,41 @@ def _count_edit(endpoint, data):
             _content_edits[key] = _content_edits.get(key, 0) + 1
 
 
+# Экраны с картинкой-шапкой (ui/headers.py): (чат, сообщение) → ключ картинки; file_id — чтобы Telegram не качал её заново.
+_headers: dict = {}
+_header_files: dict = {}
+
+
+def _header_file(key):
+    return _header_files.get(key) or headers.url(key)
+
+
+def _note_header(chat_id, sent, key, message_id=None):
+    message_id = getattr(sent, "message_id", None) or message_id
+    if message_id is None:
+        return
+    if len(_headers) > _MESSAGE_EDITS_MAX:
+        _headers.clear()  # ключ нажатого экрана роутер восстановит по подписи (is_header)
+    _headers[(str(chat_id), int(message_id))] = key
+    photo = getattr(sent, "photo", None)
+    if photo:
+        _header_files[key] = photo[-1].file_id
+
+
+def _header_of(chat_id, message_id) -> str:
+    return _headers.get((str(chat_id), int(message_id or 0)), "")
+
+
+def is_header(message) -> bool:
+    """Нажатое сообщение — экран с шапкой, а не карточка с фото. После перезапуска бота ключ берётся из подписи."""
+    if message is None or not getattr(message, "photo", None) or getattr(message, "message_id", None) is None:
+        return False
+    key = _header_of(message.chat_id, message.message_id) or headers.key(getattr(message, "caption", None))
+    if key:
+        _headers[(str(message.chat_id), int(message.message_id))] = key
+    return bool(key)
+
+
 # «Настроить продукты / шкаф / библиотеку» — свои данные дома; в отпуске эти кнопки не показываются.
 _HOME_DATA_CALLBACKS = {"as_fridge_home", "w_closet", "lz_lib", "lz_settings"}
 
@@ -425,30 +459,43 @@ class MenuCleanupBot(ExtBot):
         return await super()._post(endpoint, data, **kwargs)
 
     @staticmethod
-    def _without_link_preview(kwargs, text=None):
-        """Глобальный UI-контракт: бот не прикрепляет превью ссылок (фото артиста — обычным фото с подписью; статьи —
-        кнопкой «Открыть статью»). Единственное превью — своя картинка-шапка экрана по его заголовку (ui/headers.py)."""
+    def _without_link_preview(kwargs):
+        """Глобальный UI-контракт: бот не прикрепляет превью ссылок (фото — обычным фото с подписью, статьи — кнопкой)."""
         kwargs = dict(kwargs)
         kwargs.pop("link_preview_options", None)
-        kwargs.pop("disable_web_page_preview", None)
-        picture = headers.picture(kwargs.get("text") if text is None else text)
-        if picture:
-            kwargs["link_preview_options"] = LinkPreviewOptions(
-                url=picture, prefer_large_media=True, show_above_text=True)
-        else:
-            kwargs["disable_web_page_preview"] = True
+        kwargs["disable_web_page_preview"] = True
         return kwargs
 
-    async def _with_header(self, call, args, kwargs):
-        """Отправка или правка экрана с шапкой; Telegram не принял картинку — тот же экран без неё."""
+    @staticmethod
+    def _header_caption(args, kwargs):
+        """(ключ картинки, подпись к фото) экрана с шапкой; без шапки или текст длиннее подписи — ("", {})."""
         text = kwargs["text"] if "text" in kwargs else (args[0] if args else "")
-        try:
-            return await call(*args, **self._without_link_preview(kwargs, text))
-        except BadRequest as error:
-            if not headers.picture(text) or not _PREVIEW_ERROR_RE.search(str(error)):
-                raise
-            _log.warning("screen header rejected: %s", error)
-            return await call(*args, **self._without_link_preview(kwargs, ""))
+        key = headers.key(text) if len(args) <= 1 else ""
+        if not key or len(str(text).encode("utf-16-le")) // 2 > _CAPTION_MAX:
+            return "", {}
+        caption = {name: value for name, value in kwargs.items()
+                   if name not in ("text", "entities", "link_preview_options", "disable_web_page_preview")}
+        return key, {**caption, "caption": text, "caption_entities": kwargs.get("entities")}
+
+    @staticmethod
+    def _header_failed(key, error):
+        """Картинка не ушла: экран важнее шапки. «Not modified» — экран уже такой, это решает вызвавший."""
+        if util.not_modified(error):
+            raise error
+        _header_files.pop(key, None)
+        _log.warning("screen header rejected: %s", error)
+
+    async def _send_screen(self, chat_id, args, kwargs):
+        """Экран с шапкой — фото с подписью; остальное — текст. Telegram не принял картинку — тот же экран текстом."""
+        key, caption = self._header_caption(args, kwargs)
+        if key:
+            try:
+                sent = await super().send_photo(chat_id, photo=_header_file(key), **caption)
+                _note_header(chat_id, sent, key)
+                return sent
+            except BadRequest as error:
+                self._header_failed(key, error)
+        return await super().send_message(chat_id, *args, **self._without_link_preview(kwargs))
 
     def mark_transient_message(self, chat_id, message_id):
         """Compatibility hook: temporary screens now remain available in chat."""
@@ -487,7 +534,7 @@ class MenuCleanupBot(ExtBot):
         transient = kwargs.pop("transient", False)
         preserve_previous_inline = kwargs.pop("preserve_previous_inline", False)
         persistent_inline = kwargs.pop("persistent_inline", False)
-        send = asyncio.create_task(self._with_header(functools.partial(super().send_message, chat_id), args, kwargs))
+        send = asyncio.create_task(self._send_screen(chat_id, args, kwargs))
         if preserve_previous_inline:
             msg = await send
         else:
@@ -526,8 +573,38 @@ class MenuCleanupBot(ExtBot):
         return await self._send_message_once(chat_id, *args, **kwargs)
 
     async def edit_message_text(self, *args, **kwargs):
-        """Превью ссылок выключены и при обновлении карточки; шапка меняется вместе с экраном."""
-        return await self._with_header(super().edit_message_text, args, kwargs)
+        """Следующий экран на месте прежнего. С шапкой: та же картинка — меняется подпись, другая (или был текст) —
+        фото с подписью. Без шапки поверх шапки: фото текстом не станет — новое сообщение, прежнее удаляется."""
+        key, caption = self._header_caption(args, kwargs)
+        chat_id, message_id = kwargs.get("chat_id"), kwargs.get("message_id")
+        shown = _header_of(chat_id, message_id)
+        if key and message_id is not None:
+            try:
+                if shown == key:
+                    return await super().edit_message_caption(**caption)
+                media = InputMediaPhoto(_header_file(key), **{
+                    name: caption.pop(name) for name in ("caption", "caption_entities", "parse_mode") if name in caption})
+                sent = await super().edit_message_media(media=media, **caption)
+                _note_header(chat_id, sent, key, message_id)
+                return sent
+            except BadRequest as error:
+                self._header_failed(key, error)
+        if not shown:
+            return await super().edit_message_text(*args, **self._without_link_preview(kwargs))
+        text = kwargs["text"] if "text" in kwargs else args[0]
+        fresh = {name: kwargs[name] for name in ("entities", "parse_mode", "reply_markup") if name in kwargs}
+        sent = await self.send_message(chat_id, text=text, **fresh)
+        _headers.pop((str(chat_id), int(message_id)), None)
+        try:
+            await self.delete_message(chat_id=chat_id, message_id=message_id)
+        except Exception:
+            _log.debug("old header screen not deleted", exc_info=True)
+        return sent
+
+    async def edit_message_media(self, *args, **kwargs):
+        """Карточка с фото (фильм, артист) встала на место экрана с шапкой — это больше не шапка."""
+        _headers.pop((str(kwargs.get("chat_id")), int(kwargs.get("message_id") or 0)), None)
+        return await super().edit_message_media(*args, **kwargs)
 
     async def _send_rich_message_once(self, chat_id, rich_message, **kwargs):
         """Send a Bot API Rich Message while preserving normal send semantics.

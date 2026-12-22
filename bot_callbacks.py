@@ -523,6 +523,12 @@ def _replaced(handler, screens_only=False):
 
 _picked = _replaced  # выбор жанра/кухни/стиля — та же замена карточки
 
+def _editable(message) -> bool:
+    """На месте этого сообщения можно показать следующий экран: текст или экран с картинкой-шапкой (не карточка с фото)."""
+    import telegram_runtime
+    return bool(getattr(message, "text", None)) or telegram_runtime.is_header(message)
+
+
 class _InPlaceBot:
     """Бот для кнопки внутри раздела: первый экран с инлайн-кнопками, который обработчик «присылает», встаёт на место
     нажатого сообщения (правка текста) — раздел остаётся одним сообщением, «Назад» работает в нём же. Правка не удалась
@@ -547,7 +553,7 @@ class _InPlaceBot:
         # api_kwargs — эфемерная подсказка (ack.notice): она не экран и не заменяет карточку.
         if (not self._used and len(args) <= 2 and isinstance(markup, InlineKeyboardMarkup) and message is not None
                 and not kwargs.get("api_kwargs")
-                and str(chat_id) == str(getattr(message, "chat_id", "")) and getattr(message, "text", None)
+                and str(chat_id) == str(getattr(message, "chat_id", "")) and _editable(message)
                 and getattr(message, "message_id", None) is not None and text):
             self._used = True
             edit = {key: kwargs[key] for key in ("entities", "parse_mode", "link_preview_options") if key in kwargs}
@@ -920,6 +926,7 @@ async def handle(update, context, remove_reply_keyboard):
         keep = fresh or _matches(_KEEP, data)
         handler = route.handler if keep else _replaced(route.handler, screens_only=True)
         screen_bot = bot if keep else _InPlaceBot(bot, getattr(q, "message", None))
+        _editable(getattr(q, "message", None))  # после перезапуска бот узнаёт экран с шапкой по подписи
         base = _edits_of(q)
         marks = util.status_marks.set(status_used)  # свой StatusManager обработчика — плашка роутера не нужна
         try:

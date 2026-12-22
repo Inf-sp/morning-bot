@@ -302,8 +302,9 @@ class StatusManager:
     async def replace(self, text, **kwargs):
         await self._cancel()
         if self.mode == "inline":
-            photo = self.message is not None and getattr(self.message, "text", None) is None and bool(
-                getattr(self.message, "photo", None))
+            import telegram_runtime  # экран с шапкой правится на месте, как текст
+            photo = (self.message is not None and getattr(self.message, "text", None) is None
+                     and bool(getattr(self.message, "photo", None)) and not telegram_runtime.is_header(self.message))
             if photo and not self.preserve_message and self.bot is not None and self.cid is not None:
                 # Экран с фото текстом не правится — новый экран отдельным сообщением. Прежние кнопки фото-карточке
                 # возвращает stop() (плашка не застревает), а если карточку убирает роутер — не возвращает.

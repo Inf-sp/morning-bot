@@ -145,9 +145,9 @@ async def _announce(bot, cid, city_name, country, country_code):
     msg = weather_ui.city_changed(city_name, country, country_code, waiting=_CARD_STAGES[0].format(city=city_name))
     if message_id is not None:
         try:
-            await bot.edit_message_text(chat_id=cid, message_id=message_id, text=msg.text,
-                                        reply_markup=msg.reply_markup)
-            return message_id
+            edited = await bot.edit_message_text(chat_id=cid, message_id=message_id, text=msg.text,
+                                                 reply_markup=msg.reply_markup)
+            return getattr(edited, "message_id", None) or message_id  # под шапкой — новое сообщение вместо прежнего
         except Exception:
             _log.debug("city prompt edit failed", exc_info=True)
     sent = await getattr(bot, "raw_bot", bot).send_message(chat_id=cid, text=msg.text, reply_markup=msg.reply_markup)
