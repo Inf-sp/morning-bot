@@ -370,7 +370,8 @@ def weekly_music(cid, cc, day, fetch=True) -> list[dict]:
     saved = (store.get_profile(cid) or {}).get("hub_music") or {}
     kept = [item for item in saved.get("items") or [] if apple_music.is_fresh_album(item)]
     if kept and len(kept) == len(saved["items"]) and all(saved.get(name) == value for name, value in key.items()):
-        return kept  # выпуск с отсеянным альбомом (детский, переиздание…) собирается заново
+        # Релизы любимых — первыми и в готовом выпуске. Выпуск с отсеянным альбомом (детский, переиздание…) — заново.
+        return _with_favorites(cid, kept, day)
     if not fetch:
         util.build_off_loop(("hub_music", str(cid), friday.isoformat()), weekly_music, cid, cc, day, True)
         return _with_favorites(cid, kept, day)
@@ -467,7 +468,7 @@ _AIRING_FRESH_DAYS = 30  # идущий сезон — премьера неде
 
 
 def this_week(items, today, movie=False, minimum=None) -> list:
-    """Премьеры текущей недели (понедельник — воскресенье) с датой выхода в этом году; у фильма — только новый фильм,
+    """Премьеры текущей недели (понедельник — воскресенье), в том числе через Новый год; у фильма — только новый фильм,
     а не повторный прокат (is_new_release). Меньше minimum (по умолчанию _FEED_MIN) — добираются ближайшие по дате,
     но только до двух недель назад и неделю вперёд: премьеры прошлых месяцев не добираются, лучше меньше."""
     monday = _week_start(today)
@@ -481,7 +482,7 @@ def this_week(items, today, movie=False, minimum=None) -> list:
 
     fitting = [(item, released(item)) for item in items or []]
     fitting = [(item, day) for item, day in fitting
-               if day and day.year == today.year and (not movie or is_new_release(item))]
+               if day and (not movie or is_new_release(item))]  # старое отсекают окна дат, а не год: неделя бывает через Новый год
     # Сериал идёт на стриминге на этой неделе (airing: сезон этого года, новые серии сейчас) — премьера недели.
     # Сезон, начавшийся месяцы назад, — уже не премьера, хоть серии и идут.
     def this(item, day):
