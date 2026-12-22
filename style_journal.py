@@ -28,6 +28,7 @@ from ui import journal as journal_ui
 
 _log = logging.getLogger(__name__)
 _VERSION = 1
+_DESIGN = 2  # новая вёрстка: выпуск этой недели правится на той же странице, тренды и магазины не собираются заново
 _TRENDS, _SHOPS, _MIN_SHOPS = 3, 4, 2
 _SHOPS_TTL = 50 * 86400  # тема возвращается через 8 недель — магазины тогда ищутся заново
 _FRESH_DAYS = 21
@@ -360,7 +361,7 @@ def ensure(cid, today=None) -> dict:
         key, week = _key(cid), journal_events.week_of(today)
         issue = _load(key)
         same = issue.get("week") == week
-        if same and issue.get("url") and issue.get("full"):
+        if same and issue.get("url") and issue.get("full") and issue.get("design") == _DESIGN:
             return _result(cid, issue)
         found, trends_ready = trends(today)
         items, shops_ready = shops(cid, today)
@@ -372,8 +373,8 @@ def ensure(cid, today=None) -> dict:
         from urllib.parse import quote_plus
         map_url = ("https://www.google.com/maps/search/?api=1&query="
                    + quote_plus(f"{topic['map']} {city} {country}".strip())) if city else ""
-        nodes = journal_ui.style_nodes(found.get("items") or [], found.get("look") or "", topic["title"], city, items,
-                                       events, care, map_url, today)
+        nodes = journal_ui.style_nodes(found.get("items") or [], found.get("look") or "", topic, city, items,
+                                       events, care, map_url, today, theme(today + timedelta(days=7))["title"])
         digest = hashlib.sha1(json.dumps([title, nodes], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
         page = {"path": issue.get("path"), "url": issue.get("url")} if same and issue.get("url") else {}
         if not page or issue.get("hash") != digest:  # новая неделя — новая страница: старые выпуски в чате живы
@@ -385,7 +386,8 @@ def ensure(cid, today=None) -> dict:
         entry = {"week": week, "title": title, "trends": found.get("items") or [], "look": found.get("look") or "",
                  "shops": items}
         if page:  # Telegraph молчит — прежняя запись цела, выпуск только в сообщении
-            _save(key, {**entry, **page, "hash": digest, "full": trends_ready and shops_ready and events_ready})
+            _save(key, {**entry, **page, "hash": digest, "design": _DESIGN,
+                         "full": trends_ready and shops_ready and events_ready})
         _log.info("style journal: %s trends=%s shops=%s events=%s page=%s", city, len(entry["trends"]), len(items),
                   len(events), "yes" if page else "no")
         return _result(cid, {**entry, **page})

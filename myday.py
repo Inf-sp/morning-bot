@@ -460,11 +460,18 @@ def _save_day_cache(cid, today, text, entities, ts):
     return cached
 
 
+def _reads_button(cid):
+    """«Статьи» — дайджест дня в Telegraph: готов — ссылкой, выпусков ещё не было — собирается по нажатию (lz_reads)."""
+    import reads_journal
+    url = reads_journal.article_url(cid) if cid is not None else ""
+    return InlineKeyboardButton("📰 Статьи", url=url) if url else InlineKeyboardButton("📰 Статьи", callback_data="lz_reads")
+
+
 def _day_menu_kb(cid=None):
     import vacation
     away = cid is not None and vacation.active(cid)
     trip = [[InlineKeyboardButton("🏠 Вернуться из отпуска", callback_data="set_vachome")]] if away else []
-    reads = [] if away else [[InlineKeyboardButton("📰 Статьи", callback_data="lz_reads")]]  # лента статей дня
+    reads = [] if away else [[_reads_button(cid)]]
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🗓️ Полный прогноз на сегодня", callback_data="a_w_full")],
         [InlineKeyboardButton("🗓️ Погода на неделю", callback_data="a_w_week")],

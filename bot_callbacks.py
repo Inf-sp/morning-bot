@@ -96,11 +96,9 @@ def _status_stages(data):
     if data == "lz_ev":
         return progress("🎫 Проверяю афиши...", "🎪 Ищу фестивали и выставки...", "🎉 Смотрю праздники...",
                         "🎬 Собираю премьеры...")
-    if data in ("lz_reads", "lz_read_next"):
+    if data == "lz_reads":
         return progress("📰 Листаю журналы...", "🔭 Ищу интересное о науке...", "🎨 Смотрю дизайн и фото...",
                         "📝 Пишу анонсы...")
-    if data.startswith(("lz_reads_", "lz_rdone_")):  # «Ещё статья»
-        return progress("📰 Загружаю статью...", "🖼️ Загружаю обложку...", "📝 Готовлю анонс...", "✨ Почти готово...")
     if data == "lz_concerts" or data.startswith(("a_concerts", "concerts_")):
         return progress("🎫 Проверяю афиши...", "🎸 Ищу твоих артистов...", "🏟️ Смотрю площадки рядом...",
                         "📝 Собираю концерты...")
@@ -720,12 +718,8 @@ ROUTES = (
     R("city_check", lambda c: plan.send(c.bot, c.cid, reply_markup=_tomorrow_kb(), q=c.q)),
     R("lz_ev", lambda c: leisure_events.send_events(c.bot, c.cid, q=c.q)),  # старая «События» из истории чата
     R("lz_ev_*", lambda c: leisure_events.send_events(c.bot, c.cid, c.data.removeprefix("lz_ev_"), q=c.q)),
-    R("lz_reads", lambda c: leisure_hub.send_reads(c.bot, c.cid, q=c.q)),  # «Статьи» в «Моём дне» — первая карточка
-    R("lz_reads_*", lambda c: leisure_hub.send_reads(c.bot, c.cid, c.data.removeprefix("lz_reads_"), q=c.q)),
-    R("lz_rskip_*", lambda c: leisure_hub.send_reads(c.bot, c.cid, c.data.removeprefix("lz_rskip_"), q=c.q)),  # старая «Отметить»
+    R("lz_reads", lambda c: journal.link_button(c.bot, c.cid, c.q, c.data)),  # «Статьи» в «Моём дне»: станет ссылкой
     R("lz_cskip_*", _swap_kb(lambda c: leisure_ui.concert_skip_kb(c.data.removeprefix("lz_cskip_")))),
-    R("lz_rdone_*", lambda c: leisure_hub.read_done(c.bot, c.cid, c.data.removeprefix("lz_rdone_"), q=c.q)),  # «Ещё статья»
-    R("lz_read_next", lambda c: leisure_hub.send_reads(c.bot, c.cid, q=c.q)),  # старая «Другая статья»
     R("lz_concerts", lambda c: leisure_hub.send_concerts(c.bot, c.cid, q=c.q)),
     R("lz_conc_*", lambda c: leisure_hub.send_concerts(c.bot, c.cid, c.data.removeprefix("lz_conc_"), q=c.q)),
     R("lz_holidays", lambda c: leisure_hub.send_holidays(c.bot, c.cid, q=c.q)),  # «Праздники» в хабе
@@ -838,6 +832,8 @@ LEGACY_ALIASES = (
       "leisure_prefs_books*", "as_loveadd_books", "ls_loveadd_books", "lv_books", "lvls_books", "hid_books", "yt:book:*",
       "a_read*"), "m_leisure"),
     ("m_food_gen", "m_food"),  # прежняя кнопка «🍳 Что приготовить»
+    # Ленты карточек статей больше нет (дайджест дня — в Telegraph): её кнопки открывают «Мой день», где он и живёт.
+    (("lz_reads_*", "lz_rdone_*", "lz_rskip_*", "lz_read_next"), "m_myday"),
     # Ленты премьер больше нет (премьеры — статья «Премьеры», lz_article): старые кнопки листания, «Отметить» и
     # разделов ведут на экраны хаба — Фильмы → подбор фильма, Сериалы → подбор сериала, Музыка → концерты.
     (("lz_prem_series", "lz_prem_s_*", "lz_prem_x_s_*", "lz_prem_skip_s_*", "lz_prem_love_s_*", "lz_prem_seen_s_*"),
@@ -853,7 +849,7 @@ LEGACY_ALIASES = (
 
 
 # В отпуске у Досуга один экран — досуг страны: старые кнопки премьер, рекомендаций и концертов ведут в него.
-TRIP_LEISURE_KEYS = ("lz_article", "movie_reco", "tv_reco", "lz_concerts", "lz_conc_*", "lz_reads*", "lz_rdone*", "lz_read_next", "lz_ev*",
+TRIP_LEISURE_KEYS = ("lz_article", "movie_reco", "tv_reco", "lz_concerts", "lz_conc_*", "lz_reads", "lz_ev*",
                      "lz_lib", "lz_settings")
 
 

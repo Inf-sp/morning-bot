@@ -197,6 +197,15 @@ def _no_style_journal_build(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_reads_journal_build(monkeypatch):
+    """«Мой день» в тестах не собирает дайджест «Статьи» фоном; свой тест вернёт настоящую функцию."""
+    import reads_journal
+
+    monkeypatch.setattr(reads_journal, "article_url", lambda _cid: "")
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_language_journal_build(monkeypatch):
     """Обучение в тестах не собирает статью о языке фоном; свой тест вернёт настоящую функцию."""
     import language_journal

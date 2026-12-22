@@ -34,7 +34,7 @@ _STUDY_FILE = _FILE.with_name("language_study.json")
 _MATERIAL = "language|nl"
 _HEADERS = {"User-Agent": "morning-bot/1.0 (personal Telegram bot)"}
 _FAIL = "language_journal"
-_VERSION = 2  # новый состав статьи: выпуск этой недели правится на той же странице
+_VERSION = 3  # новая вёрстка статьи: выпуск этой недели правится на той же странице
 _NEWS, _TIPS, _HEADLINES = 3, 3, 30
 _LOCK = threading.Lock()
 _HOLIDAYS = "feestdagen"  # тема последних двух недель года, в общий круг не входит
@@ -282,7 +282,7 @@ def ensure(cid, today=None) -> dict:
         chosen = [{**book, "image": found["covers"].get(book["title"]) or ""} for book in books(today)]
         title = journal_ui.language_title(topic["title"])
         nodes = journal_ui.language_nodes(topic, found["tips"], chosen, media(today), theme(today), found["news"],
-                                          events, today)
+                                          events, today, study_topic(today + timedelta(days=7))["title"])
         digest = hashlib.sha1(json.dumps([title, nodes], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
         page = {"path": issue.get("path"), "url": issue.get("url")} if same else {}
         if not page or issue.get("hash") != digest:

@@ -203,19 +203,17 @@ def test_waiting_indicator_stops_when_handler_shows_new_screen(monkeypatch):
     assert edits == ["Раз..."]  # новый экран не затёрт ни следующей фразой, ни старыми кнопками
 
 
-def test_next_article_waiting_says_loading_article():
-    assert bot_callbacks._status_stages("lz_reads_1")[0][1] == "📰 Загружаю статью..."
-    assert bot_callbacks._status_stages("lz_rdone_1")[0][1] == "📰 Загружаю статью..."
+def test_reads_digest_waiting_names_the_section():
     assert bot_callbacks._status_stages("lz_reads")[0][1] == "📰 Листаю журналы..."
 
 
 def test_late_waiting_plaque_does_not_hide_handler_buttons(monkeypatch):
-    """Плашка ожидания ушла до правки обработчика, а дошла после: кнопки обработчика (листание статьи) ставятся
+    """Плашка ожидания ушла до правки обработчика, а дошла после: кнопки обработчика (листание концертов) ставятся
     ещё раз, а не остаются затёртыми плашкой."""
     import telegram_runtime
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-    arrows = InlineKeyboardMarkup([[InlineKeyboardButton("◀️", callback_data="lz_reads_0"),
-                                    InlineKeyboardButton("▶️", callback_data="lz_reads_2")]])
+    arrows = InlineKeyboardMarkup([[InlineKeyboardButton("◀️", callback_data="lz_conc_0"),
+                                    InlineKeyboardButton("▶️", callback_data="lz_conc_2")]])
     shown = []
 
     class Message:
@@ -239,7 +237,7 @@ def test_late_waiting_plaque_does_not_hide_handler_buttons(monkeypatch):
         shown.append(arrows)
 
     async def run():
-        await bot_callbacks._run_with_waiting(Query(), "lz_reads_1", asyncio.ensure_future(handler_shows_card()),
+        await bot_callbacks._run_with_waiting(Query(), "lz_conc_1", asyncio.ensure_future(handler_shows_card()),
                                               lambda: False)
 
     asyncio.run(run())

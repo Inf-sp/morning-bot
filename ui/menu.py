@@ -3,6 +3,7 @@ import re
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
+from . import article
 from .builder import MessageBuilder, MessageSpec
 from .constants import CUISINE_FLAG, LANGUAGE_EMOJI, ui_label
 from .food import CUISINE_RU, ingredient_items, recipe_sentence, recipe_tip
@@ -750,57 +751,46 @@ def _with_dot(text) -> str:
 
 
 def place_nodes(item, site="Сайт и меню") -> list:
-    """Место в статье: фото, имя ссылкой на Google Maps, метаданные, описание, строка ссылок — рестораны и магазины."""
-    nodes = []
-    if str(item.get("thumbnail") or "").startswith("https://"):
-        nodes.append({"tag": "figure", "children": [{"tag": "img", "attrs": {"src": item["thumbnail"]}}]})
-    nodes.append({"tag": "h4", "children": [{"tag": "a", "attrs": {"href": _maps_url(item)},
-                                             "children": [item["name"]]}]})
-    nodes.append({"tag": "p", "children": [{"tag": "em", "children": [restaurant_meta(item)]}]})
-    if item.get("about"):
-        nodes.append({"tag": "p", "children": [_with_dot(item["about"][:1].upper() + item["about"][1:])]})
+    """Место в статье: фото с подписью (оценка, кухня, адрес), имя ссылкой на Google Maps, описание, строка ссылок —
+    рестораны и магазины."""
     links = [("Google Карты", _maps_url(item)), (site, str(item.get("website") or "")),
              *((f"Обзор {label}", url) for label, url in item.get("reviews_urls") or ())]
     children = []
     for label, url in links:
         if str(url).startswith(("https://", "http://")):
             children += [" · "] if children else []
-            children.append({"tag": "a", "attrs": {"href": url}, "children": [label]})
-    nodes.append({"tag": "p", "children": children})  # «Google Карты · Сайт и меню · Обзор TheFork»
-    return nodes
+            children.append(article.link(url, label))
+    about = item.get("about") or ""
+    return article.card(item.get("thumbnail"), item["name"], _maps_url(item), restaurant_meta(item),
+                        _with_dot(about[:1].upper() + about[1:]) if about else "",
+                        article.p(*children))  # «Google Карты · Сайт и меню · Обзор TheFork»
 
 
-def restaurants_nodes(items, pick="", intro="Лучшие по качеству кухни, а не по популярности.", map_link=None, extras=()) -> list:
-    """Статья: вступление курсивом; «• • •» и «Мой выбор №1» — фото, имя (ссылка на Google Maps), метаданные курсивом,
-    описание и почему он; «• • •» и «Топ ресторанов» — остальные через линию; «• • •» и «Если хочется…» — что в каком
-    месте лучше («Неаполитанской пиццы — Pizza Beppe»); ссылка «Все … на Google Картах» (map_link); внизу — источники
-    курсивом. Под каждым местом — строка ссылок «Google Карты · Сайт и меню · Обзор TheFork» (что есть). extras —
-    готовые ноды «Местная кухня» и «Праздники и фестивали с едой» (`ui/journal.food_extras`) перед ссылкой на карту."""
+def restaurants_nodes(items, pick="", intro="Лучшие по качеству кухни, а не по популярности.", map_link=None, extras=(),
+                      theme="best", coming="") -> list:
+    """Статья: обложка темы, вступление; «Мой выбор №1» — фото, имя (ссылка на Google Maps), описание и «Почему он»
+    цитатой; «Топ ресторанов» — остальные через линию; «Если хочется…» — что в каком месте лучше («Неаполитанской пиццы —
+    Pizza Beppe»); ссылка «Все … на Google Картах» (map_link); внизу — источники. Под каждым местом — строка ссылок
+    «Google Карты · Сайт и меню · Обзор TheFork» (что есть). extras — готовые ноды «Местная кухня» и «Праздники и
+    фестивали с едой» (`ui/journal.food_extras`) перед ссылкой на карту."""
     if not items:
         return []
-
-    nodes = [{"tag": "p", "children": [{"tag": "em", "children": [intro]}]},
-             {"tag": "aside", "children": ["• • •"]}, {"tag": "h3", "children": ["Мой выбор №1"]}, *place_nodes(items[0])]
+    nodes = [*article.section("food", "Мой выбор №1"), *place_nodes(items[0])]
     if pick:
-        nodes.append({"tag": "p", "children": [{"tag": "strong", "children": ["Почему он: "]}, _with_dot(pick)]})
+        nodes.append(article.quote(article.strong("Почему он: "), _with_dot(pick)))
     if items[1:]:
-        nodes += [{"tag": "aside", "children": ["• • •"]}, {"tag": "h3", "children": ["Топ ресторанов"]}]
-        for index, item in enumerate(items[1:]):
-            if index:
-                nodes.append({"tag": "hr"})
-            nodes += place_nodes(item)
+        nodes += [*article.section("food", "Топ ресторанов"), *article.divided(place_nodes(item) for item in items[1:])]
     wants = [(item["want"], item["name"]) for item in items if item.get("want")]
     if len(wants) >= 2:  # «Если хочется…» — шпаргалка выбора: «Неаполитанской пиццы — Pizza Beppe»
-        nodes += [{"tag": "aside", "children": ["• • •"]}, {"tag": "h3", "children": ["Если хочется…"]},
-                  {"tag": "ul", "children": [{"tag": "li", "children": [f"{want[:1].upper()}{want[1:]} — {name}"]}
-                                             for want, name in wants]}]
+        nodes += [*article.section("food", "Если хочется…"), article.bullets(
+            [f"{want[:1].upper()}{want[1:]} — ", article.strong(name)] for want, name in wants)]
     nodes += list(extras)
     if map_link:  # «Все итальянские рестораны на Google Картах» — поиск темы на карте
         label, url = map_link
-        nodes.append({"tag": "p", "children": [{"tag": "a", "attrs": {"href": url}, "children": [label]}]})
-    nodes.append({"tag": "p", "children": [{"tag": "em", "children": [
-        f"По данным {restaurants_sources(items)}. Оценки и цены на разных платформах могут отличаться."]}]})
-    return nodes
+        nodes.append(article.p(article.link(url, label)))
+    nodes.append(article.p(article.em(
+        f"По данным {restaurants_sources(items)}. Оценки и цены на разных платформах могут отличаться.")))
+    return article.opening("food", theme, intro, [*nodes, *article.coming(coming)])
 
 
 def restaurants_sources(items) -> str:

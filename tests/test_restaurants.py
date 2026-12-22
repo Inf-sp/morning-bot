@@ -347,8 +347,9 @@ def test_article_has_if_you_want_cheatsheet():
     nodes = menu_ui.restaurants_nodes(items, "")
     lists = [node for node in nodes if node["tag"] == "ul"]
     assert {"tag": "h3", "children": ["Если хочется…"]} in nodes
-    assert [li["children"][0] for li in lists[0]["children"]] == ["Настоящей домашней пасты — Il Colosseo",
-                                                                  "Неаполитанской пиццы — Pizza Beppe Mient"]
+    assert [li["children"] for li in lists[0]["children"]] == [
+        ["Настоящей домашней пасты — ", {"tag": "strong", "children": ["Il Colosseo"]}],
+        ["Неаполитанской пиццы — ", {"tag": "strong", "children": ["Pizza Beppe Mient"]}]]
 
 
 _OSM = [

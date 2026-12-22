@@ -846,21 +846,17 @@ def today_lineup(data, options, today=None) -> dict:
             "sections": {kind: picks for kind, picks in (options.get("sections") or {}).items() if picks}}
 
 
-def today_data(cid, day=None) -> dict:
-    """Досуг: персональные карточки дня (фильм, сериал) из кэшей и статистика библиотеки; статью,
+def today_data(cid) -> dict:
+    """Досуг: персональные карточки дня (фильм, сериал) из кэшей и статистика библиотеки;
     премьеру и концерт для ротации добавляет today_options. Без AI и сети."""
-    today = day or _today_and_cc(cid)[0]
     picks = []
     for kind in _TODAY_KINDS:
         cached = leisure_movies._cached_movie(cid, kind, stale=True)
         pick = _movie_pick(kind, cached) if cached else None
         if pick and pick["name"]:
             picks.append(pick)
-    import leisure_reads
     return {
         "picks": picks, "city": store.get_settings(cid).get("city") or "", "country": _home_country(cid),
-        # Статья дня — первая из «Статей» (самая интересная набора дня); набора нет — None.
-        "read": next(iter(leisure_reads.top(cid, today)), None),
         "library": {"movies": len(store.get_list(config.FAVORITE_MOVIES_KEY, cid) or []),
                     "artists": len(store.get_list(config.FAVORITE_ARTISTS_KEY, cid) or [])},
     }
@@ -956,9 +952,6 @@ async def _hub_screen(cid):
     data = await asyncio.to_thread(today_data, cid)
     if len(data["picks"]) < len(_TODAY_KINDS):  # карточки «Фильм / Сериал» стёрты — фоном, к их кнопкам
         refresh_cards(cid)
-    if not (data.get("read") or {}).get("about"):  # статьи или её анонса ещё нет — фоном, к следующему открытию
-        import leisure_reads  # (не чаще раза в 10 минут: build_off_loop)
-        util.build_off_loop(("hub_reads", str(cid)), leisure_reads.build, cid)
     today = _today_and_cc(cid)[0]
     _refresh_favorite_releases(cid)  # релизы любимых артистов сегодня не проверялись — фоном, к следующему открытию
     options = await asyncio.to_thread(today_options, cid, today)
@@ -1016,57 +1009,6 @@ async def _warm_today_sections(cid, kinds):
                                               return_exceptions=True), _TODAY_WAIT)
     except Exception:
         _log.warning("leisure today: sections not ready cid=%s kinds=%s", cid, kinds, exc_info=True)
-
-
-_READS_ABOUT_WAIT = 12  # краткого содержания у карточки нет — ждём AI не дольше; не успел — карточка без него
-_READS_EMPTY_PAUSE = 30 * 60  # набор статей не собрался — следующая сборка с экрана не раньше
-_READS_EMPTY = {}  # чат → время пустой сборки
-_READS_WAIT = 25  # набора статей ещё нет — ждём его сборку не дольше; не успел — честное «ещё собираются»
-
-
-async def send_reads(bot, cid, arg="", q=None):
-    """«📰 Статьи» в «Моём дне»: лента набора дня с картинкой-превью, самые интересные первыми, ← n/N → по кругу
-    (lz_reads_<n>), как «Премьеры»; набора нет — собираем сейчас, а не ждём ночи. Старая кнопка «Другая статья»
-    (lz_read_next) из истории чата открывает первую карточку."""
-    import leisure_reads
-    items = await asyncio.to_thread(leisure_reads.ranked, cid)
-    if not items and await asyncio.to_thread(leisure_reads.all_read, cid):  # всё прочитано — набор не пересобираем
-        await _show_card(bot, cid, leisure_ui.reads_card([], done=True), "", q)
-        return
-    if not items and time.time() - _READS_EMPTY.get(str(cid), 0) >= _READS_EMPTY_PAUSE:
-        try:
-            await asyncio.wait_for(asyncio.to_thread(leisure_reads.build, cid), _READS_WAIT)
-        except Exception:
-            _log.warning("reads screen: build failed cid=%s", cid, exc_info=True)
-        items = await asyncio.to_thread(leisure_reads.ranked, cid)
-        if not items:  # ленты не ответили — не перечитываем все RSS на каждом открытии
-            _READS_EMPTY[str(cid)] = time.time()
-    index = int(arg) % len(items) if items and str(arg).isdigit() else 0
-    if items and not items[index].get("about"):  # краткого содержания нет (AI не ответил ночью) — дописываем сейчас
-        try:
-            await asyncio.wait_for(asyncio.to_thread(leisure_reads.build, cid), _READS_ABOUT_WAIT)
-            items = await asyncio.to_thread(leisure_reads.ranked, cid) or items
-        except Exception:
-            _log.info("reads screen: summaries not ready cid=%s", cid)
-    image = str(items[index].get("image") or "") if items else ""
-    await _show_card(bot, cid, leisure_ui.reads_card(items, index), image if image.startswith("https://") else "", q)
-
-
-async def read_done(bot, cid, arg="", q=None):
-    """«Ещё статья» (lz_rdone_<n>_<ключ>): статья по ключу ссылки прочитана и уходит из ленты, на её месте —
-    следующая. Лента сменилась и статьи нет (или старая кнопка без ключа) — ничего не отмечаем: подсказка и лента."""
-    import leisure_reads
-    position, ref = leisure_ui.split_ref(arg)
-    items = await asyncio.to_thread(leisure_reads.ranked, cid)
-    index = next((i for i, item in enumerate(items or ()) if ref and leisure_ui.card_ref(item.get("link")) == ref),
-                 None)
-    if index is None:
-        import ack
-        await ack.notice(bot, cid, "Лента статей обновилась — вот актуальная.")
-        await send_reads(bot, cid, position if position.isdigit() else "", q)
-        return
-    await asyncio.to_thread(leisure_reads.mark_read, cid, items[index].get("link"))
-    await send_reads(bot, cid, str(index), q)  # та же позиция — теперь там следующая статья
 
 
 _CARDS_TASKS = {}  # сборка карточек чата уже идёт
@@ -1472,8 +1414,14 @@ async def warm_hub_cache(cid, only=None, *, kinds=None, progress=None, force=Fal
 
 
 def _reads_build(cid, force=False):
+    """Набор статей дня и страница дайджеста: утром кнопка «Статьи» — уже ссылка."""
     import leisure_reads
-    return leisure_reads.build(cid, force=force)
+    import reads_journal
+    import vacation
+    found = leisure_reads.build(cid, force=force)
+    if not vacation.active(cid):  # в отпуске кнопки «Статьи» нет
+        reads_journal.ensure(cid, built=True)
+    return found
 
 
 async def _warm_premiere_notes(cid, kinds=None, force=False):

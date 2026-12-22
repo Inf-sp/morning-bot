@@ -15,6 +15,7 @@ import telegraph
 import tmdb
 import tracking
 import util
+from ui import article as article_ui
 from ui import leisure as leisure_ui
 
 _log = logging.getLogger(__name__)
@@ -91,7 +92,8 @@ def _fresh(cid, sections, posters=None):
     title = leisure_ui.premiere_article_title(_week(cid))
     saved = _saved(cid)
     posters = (saved.get("posters") or {}) if posters is None else posters
-    nodes = leisure_ui.premiere_article_nodes(_with_posters(sections, posters))
+    nodes = leisure_ui.premiere_article_nodes(_with_posters(sections, posters),
+                                              article_ui.turn(_week(cid).toordinal() // 7))
     digest = _hash(title, nodes)
     # Страница без английских постеров ("posters" нет — собрана до них) пересобирается.
     ready = (saved if saved.get("week") == _week(cid).isoformat() and saved.get("hash") == digest

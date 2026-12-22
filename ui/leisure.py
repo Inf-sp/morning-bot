@@ -7,6 +7,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from util import local_today
 
+from . import article
 from .builder import MessageBuilder, MessageSpec, u16_len
 from .constants import ui_label
 from .navigation import nav_row
@@ -986,40 +987,6 @@ def split_ref(tail) -> tuple:
     return str(tail), ""
 
 
-def reads_card(items, index=0, done=False) -> MessageSpec:
-    """«📰 Статьи» лентой, как «Премьеры»: «📰 **Заголовок**» ссылкой на статью, «Quanta · 21 ноября · EN · 8 мин»
-    (дата публикации, год — если не текущий), краткое содержание по-русски;
-    «Ещё статья» (lz_rdone_<n>_<ключ>) — текущая прочитана, на её месте следующая; всё прочитано (done) — так и пишем; «Назад» — в «Мой день». Картинку-превью прикладывает обработчик."""
-    b = MessageBuilder()
-    items = [item for item in items or () if str(item.get("title") or "").strip()
-             and str(item.get("link") or "").startswith("http")]
-    if not items:
-        b.title("📰 Статьи")
-        b.line("Все статьи на сегодня прочитаны — новые появятся завтра." if done
-               else "Статьи на сегодня ещё собираются — загляни чуть позже.")
-        return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("m_myday")]))
-    index %= len(items)
-    item = items[index]
-    b.text_line("📰 ")
-    b.bold_link(" ".join(str(item["title"]).split()), str(item["link"]))
-    b.newline()
-    minutes = int(item.get("minutes") or 0)
-    meta = [str(item.get("source") or "").strip(), _event_date_label(item.get("published")),
-            str(item.get("lang") or "").strip(), f"{minutes} мин" if minutes else ""]
-    if any(meta):
-        b.line(" · ".join(value for value in meta if value))
-    about = str(item.get("about") or "").strip()
-    if about:
-        b.spacer()
-        b.line(_finish_sentence(about))
-    rows = []
-    rows.append([InlineKeyboardButton("Ещё статья",  # текущая — прочитана; ключ — именно эта статья
-                                      callback_data=f"lz_rdone_{index}_{card_ref(item['link'])}")])
-    rows.append([InlineKeyboardButton("🎚️ Настроить статьи", callback_data="lz_rt")])  # темы статей
-    rows.append(nav_row("m_myday"))
-    return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))
-
-
 def leisure_hub_kb(article_url=""):
     """Фильмы | Сериалы | Концерты | Премьеры в один столбец: Фильмы и Сериалы — сразу подбор (movie_reco, tv_reco),
     Концерты — концерты, «Премьеры» — статья недели (Telegraph; готова — кнопка-ссылка сразу её открывает, нет —
@@ -1300,36 +1267,23 @@ def _article_image(kind, item) -> str:
     return image if image.startswith("http") else ""
 
 
-def premiere_article_nodes(sections) -> list:
-    """Статья Telegraph из [(вид, [пункты])]: у каждой премьеры обложка, имя (ссылка на трейлер или YouTube Music),
-    метаданные через «·», описание. Сверху — вступление (без оглавления); каждый раздел, первый тоже, открывают
-    «• • •» по центру (aside) и заголовок h3 «Фильмы» без эмодзи; позиции — через линию hr.
-    Чисел в статье нет. Пустой раздел пропускается."""
+def premiere_article_nodes(sections, cover="1") -> list:
+    """Статья Telegraph из [(вид, [пункты])]: обложка выпуска, вступление (без оглавления); у каждой премьеры постер с
+    подписью-метаданными через «·», имя (ссылка на трейлер или YouTube Music), описание. Раздел открывают полоса и
+    заголовок «Фильмы» без эмодзи; позиции — через линию. Чисел в статье нет. Пустой раздел пропускается."""
     filled = [(kind, items) for kind, items in sections if items]
     if not filled:
         return []
-    nodes = [{"tag": "p", "children": [{"tag": "em", "children": [_ARTICLE_INTRO]}]}]
+    nodes = []
     for kind, items in filled:
-        # Перед каждым разделом — три точки по центру: сильнее линии между позициями.
-        nodes.append({"tag": "aside", "children": [_SECTION_BREAK]})
-        nodes.append({"tag": "h3", "children": [_WEEK_TABS[kind][1]]})
-        for index, item in enumerate(items):
-            if index:  # между позициями — линия: видно, где кончилась одна и началась другая
-                nodes.append({"tag": "hr"})
+        blocks = []
+        for item in items:
             name, url, suffix, values, about = _premiere_summary(kind, item)
-            image = _article_image(kind, item)
-            if image:
-                nodes.append({"tag": "figure", "children": [{"tag": "img", "attrs": {"src": image}}]})
-            label = f"{name} {suffix}".strip()
-            nodes.append({"tag": "h4", "children": [{"tag": "a", "attrs": {"href": url}, "children": [label]}
-                                                    if url else label]})
-            nodes.append({"tag": "p", "children": [{"tag": "em", "children": [" · ".join(values)]}]})
-            if about:
-                nodes.append({"tag": "p", "children": [about]})
-    return nodes
+            blocks.append(article.card(_article_image(kind, item), f"{name} {suffix}".strip(), url, " · ".join(values), about))
+        nodes += [*article.section("premieres", _WEEK_TABS[kind][1]), *article.divided(blocks)]
+    return article.opening("premieres", cover, _ARTICLE_INTRO, nodes)
 
 
-_SECTION_BREAK = "• • •"
 _ARTICLE_INTRO = "Свежие фильмы, сериалы и альбомы — подобрал под твой вкус."
 _ARTICLE_COUNTS = {"movie": ("фильм", "фильма", "фильмов"), "series": ("сериал", "сериала", "сериалов"),
                    "music": ("альбом", "альбома", "альбомов")}
@@ -1364,17 +1318,15 @@ def leisure_library_menu(back="m_leisure") -> MessageSpec:
     b.spacer()
     b.labeled_line("Моя фильмотека", "любимые фильмы и сериалы, жанры — по ним подбираю кино и премьеры")
     b.labeled_line("Моя музыка", "любимые артисты и стили — по ним релизы, артист дня и концерты рядом")
-    b.labeled_line("Темы статей", "из чего собираю статьи дня")
     return b.build_stripped(reply_markup=InlineKeyboardMarkup([*_column_kb((
         ("🎬 Моя фильмотека", "movie_favorites"),
         ("🎧 Моя музыка", "artist_favorites"),
-        ("📰 Темы статей", "lz_rt"),
     )).inline_keyboard, nav_row(back)]))
 
 
 def read_themes_screen(labels, chosen, sources=None) -> MessageSpec:
     """«📰 Темы статей»: источники выбранных тем строками «**Тема:** источник · источник», переключатели тем
-    (✅ выбрано / □ нет) в два столбца; ниже «Назад» — в ленту «Статьи»."""
+    (✅ выбрано / □ нет) в два столбца; ниже «Назад» — в «Настроить день»."""
     b = MessageBuilder()
     b.title("📰 Темы статей")
     b.line("Из этих тем собираю статьи дня — на русском, с источником и языком оригинала.")
@@ -1386,5 +1338,5 @@ def read_themes_screen(labels, chosen, sources=None) -> MessageSpec:
     buttons = [InlineKeyboardButton(("✅ " if key in chosen else "□ ") + label, callback_data=f"lz_rt_{key}")
                for key, label in labels]
     rows = [buttons[index:index + 2] for index in range(0, len(buttons), 2)]
-    rows.append(nav_row("lz_reads"))
+    rows.append(nav_row("set_myday"))
     return b.build_stripped(reply_markup=InlineKeyboardMarkup(rows))

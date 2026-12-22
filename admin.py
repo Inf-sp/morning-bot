@@ -405,8 +405,8 @@ async def _refresh_card_cache(cid, key, bot=None, progress=None):
         leisure_concerts.invalidate_user_concerts_cache(cid)
         leisure_hub.retire_day_cards(cid)  # фильм и сериал дня — по-настоящему новые, не те же
         await _step(progress, "премьеры кино", lambda: leisure_movies.warm_movie_premieres_cache(cid))
-        import leisure_reads  # статьи дня — заново (набор без переводов иначе стоял бы до завтра)
-        await _step(progress, "статьи дня", lambda: asyncio.to_thread(leisure_reads.build, cid, None, True))
+        # Статьи дня — заново (набор без переводов иначе стоял бы до завтра), вместе со страницей дайджеста.
+        await _step(progress, "статьи дня", lambda: asyncio.to_thread(leisure_hub._reads_build, cid, True))
         for part in ("premieres", "events"):  # сериалы, релизы любимых и афиша города — тоже заново
             leisure_hub.expire_part(cid, part)
         await _step(progress, "концерты", lambda: leisure_concerts.refresh_concerts_cache(cid, force=True))

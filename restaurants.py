@@ -15,7 +15,7 @@ import json
 import logging
 import re
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import ai
 import config
@@ -503,6 +503,11 @@ def _extras(cid, day=None) -> list:
         return []
 
 
+def _next_title(day=None) -> str:
+    """Тема следующей недели — последней строкой статьи."""
+    return theme((day or datetime.now(config.TZ).date()) + timedelta(days=7))["title"]
+
+
 def ensure(cid, day=None) -> dict:
     """{city, theme, items, pick, url} — подборка темы недели и ссылка на статью (url "" — Telegraph недоступен);
     нет города — {}; ничего не нашлось — items []. Сеть — только если кэша темы нет или он старше 30 дней."""
@@ -524,7 +529,7 @@ def ensure(cid, day=None) -> dict:
         title = menu_ui.restaurants_title(topic["title"], city)
         nodes = menu_ui.restaurants_nodes(items, saved.get("pick") or "", topic["intro"],
                                           (topic["map_label"], map_url(topic, city, country)),
-                                          _extras(cid, day))
+                                          _extras(cid, day), topic["key"], _next_title(day))
         digest = _hash(title, nodes)
         if saved.get("hash") != digest or not saved.get("url"):
             path = saved.get("path")

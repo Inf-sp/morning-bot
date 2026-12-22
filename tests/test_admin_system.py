@@ -625,7 +625,8 @@ def test_admin_title_counts_problems():
 def test_admin_refreshes_one_leisure_part_like_reads(monkeypatch):
     import leisure_hub
     import leisure_reads
-    ran, forced = [], []
+    import reads_journal
+    ran, forced, pages = [], [], []
 
     async def fake(name):
         ran.append(name)
@@ -633,11 +634,13 @@ def test_admin_refreshes_one_leisure_part_like_reads(monkeypatch):
     monkeypatch.setattr(leisure_hub, "_warm_concerts", lambda _cid: fake("concerts"))
     monkeypatch.setattr(leisure_reads, "build", lambda cid, now=None, force=False: forced.append(force) or {})
     monkeypatch.setattr(leisure_reads, "ranked", lambda _cid: [{"title": "Статья"}])  # набор собрался
+    monkeypatch.setattr(reads_journal, "ensure", lambda cid, built=False: pages.append((cid, built)))
     bot = RecordingBot()
 
     asyncio.run(admin.refresh_card(bot, "42", "lz_reads"))
 
     assert forced == [True] and ran == []  # только статьи, заново; концерты не трогаем
+    assert pages == [("42", True)]  # и страница дайджеста — сразу, а не при следующем открытии
     assert "✅ 🍿 Статьи — собрано." in bot.sent[0]["text"]
     callbacks = [b.callback_data for row in bot.sent[0]["reply_markup"].inline_keyboard for b in row]
     assert callbacks[:3] == ["adm_refresh_card_leisure", "adm_refresh_card_lz_hub", "adm_refresh_card_lz_premieres"]

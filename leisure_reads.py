@@ -1,9 +1,9 @@
-"""«Прочитать» в хабе Досуга: одна статья в день из RSS — наука и дизайн по очереди.
+"""Набор статей дня из RSS для дайджеста «Статьи» в «Моём дне» (`reads_journal`).
 
 Ночной прогрев (`build`) читает ленты темы дня и второй темы, берёт свежее за неделю, порядок — по ключевым словам
 интересов (без AI), время чтения — по тексту страницы. Одно предложение по-русски — один дешёвый AI-запрос на набор;
-без ответа — без предложения. Набор дня (до 6 статей, тема дня первой) хранится в профиле: хаб и экран «Статьи»
-(три самые интересные) читают его без сети. Показанные статьи не возвращаются 30 дней.
+без ответа — без предложения. Набор дня (до 15 статей, тема дня первой) хранится в профиле: дайджест и «События»
+читают его без сети. Показанные статьи не возвращаются 30 дней.
 """
 import html
 import json
@@ -109,7 +109,7 @@ _INTERESTS = {
     "nature": ("wildlife", "animal", "species", "forest", "ocean", "bird", "rainforest", "conservation", "climate",
                "biodivers", "whale", "coral", "insect", "nature", "ecolog"),
 }
-PROFILE_KEY = "hub_reads"  # {date, items[{title, link, source, lang, minutes, about, image, published}], index, seen}
+PROFILE_KEY = "hub_reads"  # {date, items[{title, link, source, lang, minutes, about, image, published, theme}], seen}
 _FRESH_DAYS, _SEEN_DAYS = 7, 30
 _PER_THEME = 5  # статей каждой темы в наборе дня — тема дня первой (с запасом: без картинки или перевода не показываем)
 _PER_DAY = 15  # всего статей в наборе: много тем — меньше статей каждой (страницы и перевод — не на 45 статей)
@@ -123,7 +123,7 @@ _HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; morning-bot/1.0; personal re
 
 
 def themes(cid) -> tuple:
-    """Темы статей из «Настроить библиотеку → Статьи»; ничего не выбрано или старый профиль — все."""
+    """Темы статей из «Настроить день → Темы статей»; ничего не выбрано или старый профиль — все."""
     import settings as user_settings
     saved = user_settings.get(cid, THEMES_KEY, None) if cid is not None else None
     chosen = tuple(theme for theme in _THEMES if theme in (saved or ()))
@@ -441,9 +441,7 @@ def build(cid, now=None, force=False) -> dict:
               "theme": item["theme"]}
              for item in picked]
     _PAGES.clear()
-    entry = {"v": _VERSION, "date": now.date().isoformat(), "themes": list(chosen), "items": items, "index": 0,
-             # «Прочитано» сегодня — и после пересборки набора (админка, смена тем) не возвращается.
-             "read": list(saved.get("read") or []) if saved.get("date") == now.date().isoformat() else [],
+    entry = {"v": _VERSION, "date": now.date().isoformat(), "themes": list(chosen), "items": items,
              "seen": {**seen, **{item["link"]: now.date().isoformat() for item in items}}}
     store.mutate_profile(cid, lambda profile: ({**profile, PROFILE_KEY: entry}, None))
     return entry
@@ -518,57 +516,14 @@ def _with_teasers(cid, saved) -> dict:
     return entry
 
 
-def current(cid, today=None) -> dict | None:
-    """Статья, которую показывает хаб сегодня, без сети; набора на сегодня нет — None."""
-    today = today or datetime.now(config.TZ).date()
-    saved = (store.get_profile(cid) or {}).get(PROFILE_KEY) or {}
-    items = saved.get("items") or []
-    if saved.get("date") != today.isoformat() or not items or saved.get("v") != _VERSION:
-        return None  # набор старого вида — хаб запустит пересборку фоном
-    return dict(items[int(saved.get("index") or 0) % len(items)])
-
-
-_TOP = 3  # «Статья дня» хаба — первая из трёх самых интересных
-
-
 def ranked(cid, today=None) -> list:
-    """«Статьи»: весь набор дня — самые интересные первыми (лента листается по кругу); без сети; нет набора — []."""
-    return top(cid, today, limit=None)
-
-
-def top(cid, today=None, limit=_TOP) -> list:
-    """Самые интересные статьи набора дня (по ключевым словам интересов, при равенстве — порядок набора), без
-    сети; набора на сегодня нет — []."""
-    today = today or datetime.now(config.TZ).date()
-    saved = (store.get_profile(cid) or {}).get(PROFILE_KEY) or {}
-    items = saved.get("items") or []
-    if (saved.get("date") != today.isoformat() or saved.get("v") != _VERSION
-            or tuple(saved.get("themes") or _DEFAULT_THEMES) != themes(cid)):
-        return []  # набора нет, старого вида или темы сменились — экран «Статьи» соберёт новый
-    done = set(saved.get("read") or [])  # «Прочитано» — из ленты
-    items = [item for item in items if ready(item) and item.get("link") not in done]  # без картинки или перевода — нет
-    ranked = sorted(enumerate(items), key=lambda pair: (-max(_score(pair[1], theme) for theme in _THEMES), pair[0]))
-    return [dict(item) for _, item in ranked[:limit]]
-
-
-def mark_read(cid, link) -> None:
-    """«Ещё статья»: прочитанная уходит из ленты дня и не вернётся (она уже в «показанных» на 30 дней)."""
-    def mutate(profile):
-        entry = dict(profile.get(PROFILE_KEY) or {})
-        entry["read"] = [*(entry.get("read") or []), link][-50:]
-        return {**profile, PROFILE_KEY: entry}, None
-    if link:
-        store.mutate_profile(cid, mutate)
-
-
-def all_read(cid, today=None) -> bool:
-    """Набор дня есть, и все его готовые статьи прочитаны — экран не пересобирает набор, а говорит «всё прочитано»."""
+    """Готовые статьи набора дня, самые интересные первыми (по ключевым словам интересов, при равенстве — порядок
+    набора), без сети; набора на сегодня нет, он старого вида или темы сменились — []."""
     today = today or datetime.now(config.TZ).date()
     saved = (store.get_profile(cid) or {}).get(PROFILE_KEY) or {}
     if (saved.get("date") != today.isoformat() or saved.get("v") != _VERSION
             or tuple(saved.get("themes") or _DEFAULT_THEMES) != themes(cid)):
-        return False
-    links = [item.get("link") for item in saved.get("items") or [] if ready(item)]
-    return bool(links) and set(links) <= set(saved.get("read") or [])
-
-
+        return []
+    items = [item for item in saved.get("items") or [] if ready(item)]  # без картинки или перевода — нет
+    ordered = sorted(enumerate(items), key=lambda pair: (-max(_score(pair[1], theme) for theme in _THEMES), pair[0]))
+    return [dict(item) for _, item in ordered]

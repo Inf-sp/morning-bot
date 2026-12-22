@@ -78,14 +78,17 @@ async def send(bot, cid):
 
 
 def warm(cid):
-    """Фоном: все статьи недели собраны и обновлены; готовые — без сети."""
+    """Фоном: все статьи недели и дайджест дня собраны и обновлены; готовые — без сети."""
     import language_journal
     import leisure_article
+    import reads_journal
     import restaurants
     import style_journal
+    import vacation
     for name, build in (("fashion", style_journal.ensure), ("food", restaurants.ensure),
                         ("premieres", leisure_article.ensure_article),
-                        ("language", lambda user: language_journal.active(user) and language_journal.ensure(user))):
+                        ("language", lambda user: language_journal.active(user) and language_journal.ensure(user)),
+                        ("reads", lambda user: not vacation.active(user) and reads_journal.ensure(user))):
         if time.monotonic() < _NEXT.get((name, str(cid)), 0.0):
             continue
         found = None
@@ -93,12 +96,13 @@ def warm(cid):
             found = build(cid)
         except Exception:
             _log.warning("journal warm: %s failed", name, exc_info=True)
-        ready = isinstance(found, dict) and found.get("url")
+        ready = isinstance(found, dict) and found.get("url") and found.get("ready", True)  # прошлый дайджест — не готово
         _NEXT[(name, str(cid))] = time.monotonic() + (_REFRESH_SECONDS if ready else _RETRY_SECONDS)
 
 
 # Кнопка раздела, пока статьи в городе ещё не было: callback → (модуль, куда «Назад» с её содержания).
-_BUTTONS = {"w_style": ("style_journal", "m_wardrobe"), "learn_week": ("language_journal", "m_learn")}
+_BUTTONS = {"w_style": ("style_journal", "m_wardrobe"), "learn_week": ("language_journal", "m_learn"),
+            "lz_reads": ("reads_journal", "m_myday")}
 
 
 class _Screen:

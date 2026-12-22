@@ -107,7 +107,7 @@ def test_article_is_collected_like_the_others(page):
     assert "Выдуманный совет" not in _text(pages)
     headings = [node["children"][0].split(" · ")[0] for node in pages[-1][1] if node["tag"] == "h3"]
     assert headings == ["Советы недели", "Пять выражений", "Интересный факт", "Частая ошибка", "Слова из новостей недели",
-                        "Что почитать", "Что послушать и посмотреть", "Задание на неделю"]
+                        "Что почитать", "Что послушать и посмотреть", "Проверь себя", "Задание на неделю"]
     for part in ("Дословно: ", "Пример: ", "Читать в blog.example", "covers.openlibrary.org"):
         assert part in _text(pages), part
     assert "!." not in _text(pages)

@@ -76,9 +76,7 @@ def test_day_set_puts_todays_theme_first_by_interests_and_fresh_only(monkeypatch
     assert first_theme == theme  # тема дня — первой
     if theme == "science":
         assert links[0] == "https://q.example/bh"  # по интересам (космос) — выше
-    current = leisure_reads.current("42", now.date())
-    assert current == entry["items"][0] and profile["hub_reads"]["seen"]
-    assert leisure_reads.current("42", date(2026, 10, 19)) is None  # набор — только на свой день
+    assert profile["hub_reads"]["items"] == entry["items"] and profile["hub_reads"]["seen"]
 
 
 def test_reading_time_counts_paragraph_words():
@@ -96,7 +94,7 @@ def test_reads_are_in_my_day_and_not_in_the_hub():
     assert "lz_reads" in [b.callback_data for row in myday._day_menu_kb().inline_keyboard for b in row]
 
 
-def test_reads_are_a_circular_feed_most_interesting_first(monkeypatch):
+def test_ready_articles_go_most_interesting_first_and_only_on_their_day(monkeypatch):
     profile = _profile(monkeypatch)
     now = datetime(2026, 10, 18, 9, tzinfo=config.TZ)
     items = [{"title": f"Обычная история {n}", "original_title": f"Plain story {n}", "link": f"https://x.example/{n}",
@@ -109,19 +107,9 @@ def test_reads_are_a_circular_feed_most_interesting_first(monkeypatch):
     items.append({**items[0], "link": "https://x.example/noimg", "image": ""})
     items.append({**items[0], "link": "https://x.example/en", "title": "Plain story", "about": ""})
     profile["hub_reads"] = {"v": leisure_reads._VERSION, "date": "2026-10-18", "index": 0, "items": items}
-    top = leisure_reads.top("42", now.date())
-    assert [item["link"] for item in top] == ["https://q.example/bh", "https://x.example/0", "https://x.example/1"]
     feed = leisure_reads.ranked("42", now.date())
-    assert len(feed) == 4 and feed[0]["link"] == "https://q.example/bh"  # лента — весь набор, интересные первыми
-    msg = leisure_ui.reads_card(feed, 0)
-    assert msg.text == ("📰 Чёрная дыра у квантовой галактики\n\nQuanta · ENG · 6 мин\n\n"
-                        "Чёрная дыра растёт быстрее моделей.")
-    assert [e.url for e in msg.entities if e.type == "text_link"][0] == "https://q.example/bh"
-    rows = msg.reply_markup.inline_keyboard
-    # первой строкой — «Ещё статья»; ключ ссылки — именно эта статья, а не позиция
-    assert [b.callback_data for b in rows[0]] == [f"lz_rdone_0_{leisure_ui.card_ref('https://q.example/bh')}"]
-    assert rows[0][0].text == "Ещё статья" and [b.callback_data for b in rows[-1]] == ["m_myday", "m_menu"]
-    assert leisure_reads.top("42", date(2026, 10, 19)) == []
+    assert [item["link"] for item in feed] == ["https://q.example/bh", *(f"https://x.example/{n}" for n in range(3))]
+    assert leisure_reads.ranked("42", date(2026, 10, 19)) == []
 
 
 def test_old_day_set_is_rebuilt_with_a_teaser_and_the_same_articles(monkeypatch):
@@ -138,7 +126,7 @@ def test_old_day_set_is_rebuilt_with_a_teaser_and_the_same_articles(monkeypatch)
     monkeypatch.setattr(leisure_reads.ai, "llm_json", lambda prompt, *_a, **_k: prompts.append(prompt) or {
         "items": [{"id": 0, "title": "Как растут чёрные дыры", "about": teaser}]})
 
-    assert leisure_reads.current("42", now.date()) is None  # старый вид не показывается — хаб пересоберёт фоном
+    assert leisure_reads.ranked("42", now.date()) == []  # старый вид не показывается — соберётся заново
     entry = leisure_reads.build("42", now)
 
     assert "краткое содержание" in prompts[0] and "два-три коротких предложения" in prompts[0]
@@ -192,29 +180,7 @@ def test_article_preview_image_comes_from_og_image_or_feed_picture():
     assert leisure_reads.image_of('<meta property="og:image" content="http://insecure/a.jpg">') == ""
 
 
-def test_reads_card_is_sent_as_photo_and_flips_in_place(monkeypatch):
-    import asyncio
-    import leisure_hub
-    items = [{"title": f"Story {n}", "link": f"https://x.example/{n}", "source": "Colossal", "lang": "EN",
-              "about": "История", "image": f"https://img.example/{n}.jpg"} for n in range(3)]
-    monkeypatch.setattr(leisure_reads, "ranked", lambda _cid: items)
-    shown = []
-
-    async def show_card(_bot, _cid, msg, image, q=None):
-        shown.append((msg.text, image))
-
-    monkeypatch.setattr(leisure_hub, "_show_card", show_card)
-    asyncio.run(leisure_hub.send_reads(None, "42", "4"))
-    assert shown == [("📰 Story 1\n\nColossal · EN\n\nИстория.", "https://img.example/1.jpg")]  # 4 % 3
-
-
-def test_reads_card_shows_publication_date_and_summary_from_article_text(monkeypatch):
-    item = {"title": "The Incredible, Elegant DNA Repair System", "link": "https://q.example/dna", "source": "Quanta",
-            "lang": "EN", "minutes": 8, "published": "2026-11-21",
-            "about": "Клетки чинят разрывы ДНК сами. На этом и держится редактирование генов"}
-    monkeypatch.setattr(leisure_ui, "local_today", lambda: date(2026, 11, 23))
-    text = leisure_ui.reads_card([item]).text
-    assert "Quanta · 21 ноября · EN · 8 мин" in text and text.endswith("редактирование генов.")
+def test_summary_is_written_from_article_text(monkeypatch):
     assert "клетки" in leisure_reads.excerpt_of("<p>Cells repair broken DNA.</p><p>клетки</p>")
     prompts = []
     monkeypatch.setattr(leisure_reads.ai, "llm_json", lambda prompt, *_a, **_k: prompts.append(prompt) or {})
@@ -238,9 +204,7 @@ def test_titles_are_russian_with_source_language_and_themes_are_chosen(monkeypat
         "Квир-история Амстердама", "Queer history of Amsterdam", "NL")
     assert leisure_reads.lang_label("It's Nice That") == "ENG"
     chosen["themes"] = ("science",)  # сменил темы — набор дня собирается заново
-    assert leisure_reads.top("42", now.date()) == []
-    card = leisure_ui.reads_card([{**article, "published": "2026-10-17"}]).text
-    assert card.startswith("📰 Квир-история Амстердама\n\nExpreszo · 17 октября · NL")
+    assert leisure_reads.ranked("42", now.date()) == []
 
 
 def test_translations_go_in_small_batches_so_a_long_answer_is_not_cut(monkeypatch):
@@ -270,7 +234,7 @@ def test_themes_screen_lists_sources_of_chosen_themes_and_old_profiles_keep_thre
     assert len(rows[0]) == 2 and rows[0][0].callback_data == "lz_rt_science"
 
 
-def test_announcements_are_not_shown_and_read_articles_leave_the_feed(monkeypatch):
+def test_announcements_are_not_shown(monkeypatch):
     profile = _profile(monkeypatch)
     today = datetime.now(config.TZ).date()
     base = {"image": "https://img/x.jpg", "about": "Краткое содержание.", "source": "Quanta"}
@@ -283,12 +247,6 @@ def test_announcements_are_not_shown_and_read_articles_leave_the_feed(monkeypatc
     profile["hub_reads"] = {"v": leisure_reads._VERSION, "date": today.isoformat(),
                             "themes": list(leisure_reads.themes("42")), "items": items}
     assert [item["link"] for item in leisure_reads.ranked("42")] == ["https://a", "https://d"]  # без объявлений
-    leisure_reads.mark_read("42", "https://a")
-    assert [item["link"] for item in leisure_reads.ranked("42")] == ["https://d"]
-    assert not leisure_reads.all_read("42")
-    leisure_reads.mark_read("42", "https://d")
-    assert leisure_reads.ranked("42") == [] and leisure_reads.all_read("42")
-    assert "прочитаны" in leisure_ui.reads_card([], done=True).text
 
 
 def test_recipes_are_not_articles_and_discoveries_rank_higher():
@@ -383,39 +341,6 @@ def test_decide_posts_one_request_and_pauses_after_404(monkeypatch):
     assert sent[0][0].endswith("/v1beta/decisions") and sent[0][1]["model"] == "gemini-decision-1"
     assert _REAL_DECIDE("text", questions) is None  # 404 — схема не та
     assert _REAL_DECIDE("text", questions) is None and len(sent) == 2  # сутки без запросов
-
-
-def test_next_article_marks_current_read_and_says_when_all_are_read(monkeypatch):
-    import asyncio
-    import leisure_hub
-    profile = _profile(monkeypatch)
-    today = datetime.now(config.TZ).date()
-    base = {"image": "https://img/x.jpg", "about": "Краткое содержание.", "source": "Quanta"}
-    items = [{**base, "title": "Первая", "original_title": "First", "link": "https://a"},
-             {**base, "title": "Вторая", "original_title": "Second", "link": "https://b"}]
-    profile["hub_reads"] = {"v": leisure_reads._VERSION, "date": today.isoformat(),
-                            "themes": list(leisure_reads.themes("42")), "items": items}
-    shown = []
-
-    async def show(_bot, _cid, msg, _image, _q=None):
-        shown.append(msg.text)
-
-    monkeypatch.setattr(leisure_hub, "_show_card", show)
-    monkeypatch.setattr(leisure_reads, "build", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("no build")))
-    from ui import leisure as leisure_ui
-    notices = []
-
-    async def notice(_bot, _cid, text, **_k):
-        notices.append(text)
-    import ack
-    monkeypatch.setattr(ack, "notice", notice)
-    first, second = (item["link"] for item in leisure_reads.ranked("42"))
-    asyncio.run(leisure_hub.read_done(None, "42", "0"))  # старая кнопка без ключа — ничего не отмечаем
-    assert notices and "read" not in profile["hub_reads"]
-    asyncio.run(leisure_hub.read_done(None, "42", f"1_{leisure_ui.card_ref(first)}"))  # позиция сдвинулась
-    assert first in profile["hub_reads"]["read"] and len(leisure_reads.ranked("42")) == 1
-    asyncio.run(leisure_hub.read_done(None, "42", f"0_{leisure_ui.card_ref(second)}"))
-    assert "Все статьи на сегодня прочитаны" in shown[-1]
 
 
 def test_translation_is_shared_between_users_and_skips_articles_without_image(monkeypatch):

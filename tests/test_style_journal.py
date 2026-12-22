@@ -209,8 +209,7 @@ def test_silent_sources_still_give_an_article(city, monkeypatch):
     monkeypatch.setattr(style_journal, "trends", lambda _day: ({}, False))
     monkeypatch.setattr(style_journal, "shops", lambda *_a: ([], False))
     issue = style_journal.ensure("42")
-    care = [node for node in pages[-1][1] if node["tag"] == "p" and isinstance(node["children"][0], dict)
-            and node["children"][0]["tag"] == "strong"]
+    care = [node for node in pages[-1][1] if node["tag"] == "h4"]
     assert issue["url"] and len(care) == 3 and "google.com/maps" in str(pages[-1][1])
 
 

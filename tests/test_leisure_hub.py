@@ -285,9 +285,9 @@ def test_premieres_and_library_submenus():
     library = leisure_ui.leisure_library_menu()
 
     assert _labels(library.reply_markup) == [
-        ["🎬 Моя фильмотека"], ["🎧 Моя музыка"], ["📰 Темы статей"], ["⬅️ Назад", "#️⃣ Главная"],
+        ["🎬 Моя фильмотека"], ["🎧 Моя музыка"], ["⬅️ Назад", "#️⃣ Главная"],
     ]
-    assert _callbacks(library.reply_markup) == ["movie_favorites", "artist_favorites", "lz_rt", "m_leisure", "m_menu"]
+    assert _callbacks(library.reply_markup) == ["movie_favorites", "artist_favorites", "m_leisure", "m_menu"]
     assert library.text.startswith("🎚️ Настроить досуг\n\nМоя фильмотека: любимые фильмы и сериалы")
     # Настройки — в своих разделах: «Назад» из Моего кино и Моих артистов — в Кино и Музыку.
     assert cleanup.COLLECTIONS["cinema_favorites"]["back"] == "movie_reco"
@@ -503,7 +503,7 @@ def _today_picks(monkeypatch):
     monkeypatch.setattr(leisure_hub.movie_recommendation, "runtime_limit", lambda _kind, day=None: 130)
     import countries
     monkeypatch.setattr(countries, "_table", lambda: {"NL": ["Нидерланды", "europe"]})  # заголовок — страна дома
-    return leisure_hub.today_data("42", day=date(2026, 10, 13))
+    return leisure_hub.today_data("42")
 
 
 def test_today_screen_has_fact_premieres_and_library(monkeypatch):
@@ -918,8 +918,7 @@ def test_hub_collects_a_missing_section_instead_of_showing_it_empty(monkeypatch)
     import vacation
     warmed, shown = [], []
     monkeypatch.setattr(vacation, "active", lambda _cid: False)
-    monkeypatch.setattr(leisure_hub, "today_data", lambda _cid: {"picks": [1, 2, 3], "city": "", "library": {},
-                                                                 "read": {"about": "x"}})
+    monkeypatch.setattr(leisure_hub, "today_data", lambda _cid: {"picks": [1, 2, 3], "city": "", "library": {}})
     pick = {"name": "Дюна", "meta": ["фильм"], "about": "Пустыня."}
     full = {"sections": {"movie": [pick], "series": [{**pick, "name": "Сёгун"}], "music": [{**pick, "name": "SWIM"}]}}
     monkeypatch.setattr(leisure_hub, "today_options",
@@ -1189,8 +1188,7 @@ def test_hub_does_not_wait_again_right_after_a_failed_collect(monkeypatch):
     import vacation
     calls = []
     monkeypatch.setattr(vacation, "active", lambda _cid: False)
-    monkeypatch.setattr(leisure_hub, "today_data", lambda _cid: {"picks": [1, 2, 3], "city": "", "library": {},
-                                                                 "read": {"about": "x"}})
+    monkeypatch.setattr(leisure_hub, "today_data", lambda _cid: {"picks": [1, 2, 3], "city": "", "library": {}})
     monkeypatch.setattr(leisure_hub, "today_options", lambda _cid, _today: {"sections": {}})
 
     async def warm(cid, kinds):

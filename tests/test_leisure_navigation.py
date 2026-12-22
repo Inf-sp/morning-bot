@@ -29,7 +29,6 @@ def _screens():
         "concerts": leisure_ui.event_card([{"kind": "concert", "name": "U2", "date": "2027-06-05"}] * 2, 0,
                                           prefix="lz_conc_", skip=True, back="m_leisure",
                                           extra=[("🎚️ Настроить афишу", "a_concerts_find")]).reply_markup,
-        "reads": leisure_ui.reads_card([{"title": "T", "link": "https://x"}] * 2, 0).reply_markup,
     }
 
 
@@ -44,7 +43,7 @@ def test_every_leisure_button_has_a_handler_and_no_stale_screens():
 def test_back_returns_to_the_section_the_screen_was_opened_from():
     screens = _screens()
     # Фильмы и Сериалы открывают сразу карточку подбора, Музыка — концерты: «Назад» с них — в Досуг.
-    expected = {"reads": "m_myday", "movie_card": "m_leisure", "tv_card": "m_leisure",
+    expected = {"movie_card": "m_leisure", "tv_card": "m_leisure",
                 "concerts": "m_leisure", "artists_added": "lz_concerts"}
     for name, back in expected.items():
         assert _back(screens[name]) == back, name
