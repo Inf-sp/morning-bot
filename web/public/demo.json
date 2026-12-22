@@ -1,0 +1,47 @@
+{
+  "lang": "en",
+  "tz": "Europe/Amsterdam",
+  "date": "2026-11-12",
+  "now": 11,
+  "place": "Utrecht",
+  "weather": {
+    "lead": "Rain from 13:00, up to +8°",
+    "note": "Wind up to 9 m/s. Take the bike before lunch.",
+    "hours": [
+      { "h": 7, "t": 3, "rain": 5 }, { "h": 8, "t": 3, "rain": 5 }, { "h": 9, "t": 4, "rain": 10 },
+      { "h": 10, "t": 5, "rain": 10 }, { "h": 11, "t": 7, "rain": 20 }, { "h": 12, "t": 8, "rain": 35 },
+      { "h": 13, "t": 8, "rain": 70 }, { "h": 14, "t": 7, "rain": 85 }, { "h": 15, "t": 7, "rain": 80 },
+      { "h": 16, "t": 6, "rain": 60 }, { "h": 17, "t": 6, "rain": 30 }, { "h": 18, "t": 5, "rain": 15 },
+      { "h": 19, "t": 5, "rain": 10 }, { "h": 20, "t": 4, "rain": 10 }, { "h": 21, "t": 4, "rain": 5 },
+      { "h": 22, "t": 3, "rain": 5 }
+    ]
+  },
+  "spans": [
+    { "kind": "bike", "from": 8, "to": 13, "label": "Dry for cycling" },
+    { "kind": "golden", "from": 16, "to": 17, "label": "Golden hour" },
+    { "kind": "event", "from": 20, "to": 22, "label": "Film quiz" }
+  ],
+  "look": {
+    "items": ["Dark wool coat", "Grey crew-neck jumper", "Straight black jeans", "Chunky leather boots", "Umbrella"],
+    "tip": "Let the grey collar show above the coat. The rest stays dark."
+  },
+  "dish": {
+    "name": "Oyakodon",
+    "note": "Japanese chicken and egg over rice",
+    "minutes": 25,
+    "kcal": 560,
+    "ingredients": ["chicken thigh", "eggs", "onion", "dashi", "soy sauce", "mirin", "rice"],
+    "how": "Simmer the onion and chicken in dashi, soy sauce and mirin for 8 minutes. Pour in the beaten eggs, cover for a minute and slide everything over hot rice."
+  },
+  "phrase": { "text": "Doe maar rustig aan", "translation": "Take it easy", "lang": "nl" },
+  "watch": [
+    { "kind": "movie", "name": "The General", "meta": "1926, comedy, 1 h 18 min", "about": "A train driver chases his stolen locomotive and wins a war by accident." },
+    { "kind": "series", "name": "Twin Peaks", "meta": "1990, mystery", "about": "An FBI agent arrives in a small logging town to solve a murder." }
+  ],
+  "more": [
+    { "label": "Trains", "text": "Utrecht to Amsterdam: fewer trains this week" },
+    { "label": "In the city", "text": "Evening market near the station, until 20:00" },
+    { "label": "Tonight", "text": "Clear sky after 22:00, good for long exposures" }
+  ],
+  "quote": { "text": "There is no charm equal to tenderness of heart.", "author": "Jane Austen" }
+}

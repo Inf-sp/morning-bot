@@ -2,7 +2,7 @@
 
 Правила иконки — из самого логотипа «dm»: только сплошные белые блоки и вертикальные бруски, детали — прорези одной
 ширины, углы прямые, скруглён один-два и крупно; контуров, теней и второго цвета нет. Сетка — брусок 98, прорезь 28, пять
-брусков в ширину (602). Запуск: python tools/covers.py [куда]; рисует Chromium (CHROMIUM или /opt/pw-browsers/chromium).
+брусков в ширину (602). Запуск: python tools/covers.py [куда], иконки сайта — python tools/covers.py site; рисует Chromium (CHROMIUM или /opt/pw-browsers/chromium).
 Готовые файлы — assets/articles, бот отдаёт на них ссылки (config.COVERS_URL, ui/article.cover, ui/headers.picture); новая картинка — новое имя:
 Telegram помнит старую по ссылке."""
 import os
@@ -345,6 +345,34 @@ def svg(w, h, body) -> str:
             f'<rect width="{w}" height="{h}" fill="{PINK}"/>{body}</svg>')
 
 
+# ---------- сайт ----------
+SITE = {"wear": (jacket, 602), "cook": (cutlery, 602), "say": (bubble, 602), "watch": (screen, 574)}  # web/public/icons
+WINE = "#3D0820"
+
+
+def site_icon(draw, height, ground=WHITE) -> str:
+    """Иконка блока сайта: розовая на белом (или на тёмном) блоке, без своего фона; вырезы — цветом блока."""
+    body = draw().replace(PINK, "cut").replace(WHITE, PINK).replace("cut", ground)
+    edge = f'<style>path[fill="{ground}"]{{stroke:{ground};stroke-width:2}}</style>'
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTHS.get(draw, SIZE)} {height}">{edge}{body}</svg>')
+
+
+def app_icon(size, share=.56) -> str:
+    """Значок сайта на экране телефона: белый «dm» на розовом; поля — чтобы круглая маска не срезала знак."""
+    width = size * share
+    height = width * 1489.62 / 2532.64
+    return svg(size, size, f'<g transform="translate({(size - width) / 2:.2f} {(size - height) / 2:.2f})">{logo(height)}</g>')
+
+
+def site(folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    for key, icon in SITE.items():
+        (folder / f"{key}.svg").write_text(site_icon(*icon, WINE if key == "say" else WHITE), encoding="utf8")
+    (folder / "favicon.svg").write_text(app_icon(64, .74), encoding="utf8")
+    for size in (180, 192, 512):
+        render(folder / f"app-{size}.png", app_icon(size), size, size)
+
+
 def render(target, source, w, h):
     with tempfile.TemporaryDirectory() as folder:
         page = Path(folder) / "page.html"
@@ -358,6 +386,8 @@ def render(target, source, w, h):
 
 
 def main():
+    if sys.argv[1:2] == ["site"]:  # python tools/covers.py site — иконки сайта
+        return site(Path("web/public/icons").resolve())
     folder = Path(sys.argv[1] if len(sys.argv) > 1 else "assets/articles").resolve()
     folder.mkdir(parents=True, exist_ok=True)
     jobs = [(folder / f"{kind}-{key}.png", cover(*icon), W, H) for kind, icons in COVERS.items() for key, icon in icons.items()]
