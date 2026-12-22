@@ -1,0 +1,835 @@
+[
+ {
+  "key": "weer",
+  "title": "Погода",
+  "intro": "О погоде в Нидерландах говорят со всеми: с соседом, кассиром, коллегой. Это самый простой способ начать разговор.",
+  "phrases": [
+   {
+    "nl": "Het regent pijpenstelen",
+    "literal": "дождь идёт чубуками от трубок",
+    "meaning": "льёт как из ведра",
+    "example": "Neem een jas mee, het regent pijpenstelen.",
+    "translation": "Возьми куртку, льёт как из ведра."
+   },
+   {
+    "nl": "Een frisse neus halen",
+    "literal": "принести свежий нос",
+    "meaning": "выйти подышать воздухом",
+    "example": "Zullen we even een frisse neus halen?",
+    "translation": "Выйдем подышать воздухом?"
+   },
+   {
+    "nl": "Uitwaaien",
+    "literal": "«выветриться»",
+    "meaning": "прогуляться на ветру и проветрить голову",
+    "example": "We gaan zondag uitwaaien op het strand.",
+    "translation": "В воскресенье поедем на пляж проветриться."
+   },
+   {
+    "nl": "Hondenweer",
+    "literal": "собачья погода",
+    "meaning": "мерзкая погода",
+    "example": "Wat een hondenweer vandaag!",
+    "translation": "Ну и погода сегодня!"
+   },
+   {
+    "nl": "Na regen komt zonneschijn",
+    "literal": "после дождя приходит солнце",
+    "meaning": "всё наладится",
+    "example": "Houd vol, na regen komt zonneschijn.",
+    "translation": "Держись, всё наладится."
+   }
+  ],
+  "fact": "Для прогулки на ветру есть отдельный глагол — uitwaaien. По-русски нужна целая фраза: «съездить к морю, чтобы ветер выдул мысли из головы».",
+  "trap": [
+   "Ik ben koud",
+   "Ik heb het koud",
+   "Мне холодно — через hebben: «у меня это холодно». Ik ben koud говорят о теле, которое холодное на ощупь."
+  ],
+  "task": "Скажи сегодня кому-нибудь одну фразу о погоде: Lekker weer, hè? или Wat een weer!"
+ },
+ {
+  "key": "fiets",
+  "title": "Велосипед",
+  "intro": "Велосипедов в стране больше, чем жителей. Поэтому и язык на них ездит.",
+  "phrases": [
+   {
+    "nl": "Op die fiets",
+    "literal": "на том велосипеде",
+    "meaning": "а, вот ты о чём; в этом смысле",
+    "example": "O, op die fiets! Nu snap ik het.",
+    "translation": "А, вот ты о чём! Теперь понял."
+   },
+   {
+    "nl": "Spring maar achterop",
+    "literal": "прыгай сзади",
+    "meaning": "садись ко мне на багажник",
+    "example": "Is je fiets kapot? Spring maar achterop.",
+    "translation": "Велосипед сломан? Садись ко мне на багажник."
+   },
+   {
+    "nl": "Een lekke band",
+    "literal": "текущая шина",
+    "meaning": "проколотое колесо",
+    "example": "Ik ben te laat, ik had een lekke band.",
+    "translation": "Я опоздал, у меня было пробито колесо."
+   },
+   {
+    "nl": "Wind mee, wind tegen",
+    "literal": "ветер с тобой, ветер против",
+    "meaning": "попутный и встречный ветер",
+    "example": "Heen had ik wind tegen, terug wind mee.",
+    "translation": "Туда ехал против ветра, обратно — по ветру."
+   },
+   {
+    "nl": "Wat heb ik nou aan mijn fiets hangen?",
+    "literal": "что это висит на моём велосипеде?",
+    "meaning": "это ещё что такое?",
+    "example": "Een boete? Wat heb ik nou aan mijn fiets hangen?",
+    "translation": "Штраф? Это ещё что такое?"
+   }
+  ],
+  "fact": "Omafiets — «бабушкин велосипед»: высокий руль, прямая посадка, часто одна скорость. Ездят на нём не только бабушки.",
+  "trap": [
+   "Ik heb naar Alkmaar gefietst",
+   "Ik ben naar Alkmaar gefietst",
+   "Есть направление — нужен zijn. Просто катался, без цели — hebben: Ik heb gisteren gefietst."
+  ],
+  "task": "По дороге назови про себя пять частей велосипеда: het stuur — руль, de bel — звонок, het zadel — седло, de band — шина, het slot — замок."
+ },
+ {
+  "key": "verjaardag",
+  "title": "День рождения",
+  "intro": "Стулья по кругу, кусок торта и поздравления для всех, даже для зятя именинника.",
+  "phrases": [
+   {
+    "nl": "Gefeliciteerd met je zus!",
+    "literal": "поздравляю с твоей сестрой!",
+    "meaning": "с днём рождения твоей сестры",
+    "example": "Gefeliciteerd met je zus! Hoe oud is ze geworden?",
+    "translation": "С днём рождения сестры! Сколько ей исполнилось?"
+   },
+   {
+    "nl": "Ik ben jarig",
+    "literal": "—",
+    "meaning": "у меня день рождения",
+    "example": "Ik ben morgen jarig.",
+    "translation": "У меня завтра день рождения."
+   },
+   {
+    "nl": "Ik trakteer",
+    "literal": "я угощаю",
+    "meaning": "плачу за всех; коллег угощает сам именинник",
+    "example": "Er is taart, ik trakteer!",
+    "translation": "Есть торт, я угощаю!"
+   },
+   {
+    "nl": "Van harte",
+    "literal": "от сердца",
+    "meaning": "от всей души; короткое поздравление",
+    "example": "Van harte gefeliciteerd!",
+    "translation": "Поздравляю от всей души!"
+   },
+   {
+    "nl": "Lang zal hij leven",
+    "literal": "долго он будет жить",
+    "meaning": "первая строка песни для именинника",
+    "example": "We zingen “Lang zal ze leven” voor oma.",
+    "translation": "Мы поём бабушке «Lang zal ze leven»."
+   }
+  ],
+  "fact": "Поздравляют не только именинника, но и всю его семью. Обойти круг и сказать каждому gefeliciteerd — нормально. Многие вешают календарь дней рождения в туалете: там его точно увидят.",
+  "trap": [
+   "Ik heb verjaardag",
+   "Ik ben jarig",
+   "Jarig — прилагательное: «я именинный». Verjaardag — сам праздник: Ik vier mijn verjaardag."
+  ],
+  "task": "Найди в календаре ближайший день рождения и напиши поздравление по-нидерландски."
+ },
+ {
+  "key": "eten",
+  "title": "Еда в разговоре",
+  "intro": "Сыр, пирог и яблоко живут не только на кухне, но и в поговорках.",
+  "phrases": [
+   {
+    "nl": "Daar heb ik geen kaas van gegeten",
+    "literal": "этого сыра я не ел",
+    "meaning": "я в этом ничего не понимаю",
+    "example": "Belastingen? Daar heb ik geen kaas van gegeten.",
+    "translation": "Налоги? Я в этом ничего не понимаю."
+   },
+   {
+    "nl": "Dat is andere koek",
+    "literal": "это другой пирог",
+    "meaning": "это совсем другое дело",
+    "example": "B1 ging goed, maar B2 is andere koek.",
+    "translation": "B1 дался легко, но B2 — совсем другое дело."
+   },
+   {
+    "nl": "Een appeltje voor de dorst",
+    "literal": "яблочко на случай жажды",
+    "meaning": "сбережения на чёрный день",
+    "example": "We hebben een appeltje voor de dorst.",
+    "translation": "У нас есть сбережения на чёрный день."
+   },
+   {
+    "nl": "Het is koek en ei",
+    "literal": "пирог и яйцо",
+    "meaning": "живут душа в душу",
+    "example": "Tussen hen is het weer koek en ei.",
+    "translation": "У них снова полное согласие."
+   },
+   {
+    "nl": "De kaas van het brood laten eten",
+    "literal": "дать съесть сыр со своего хлеба",
+    "meaning": "позволить себя обойти; чаще с отрицанием",
+    "example": "Laat je de kaas niet van het brood eten!",
+    "translation": "Не дай себя обойти!"
+   }
+  ],
+  "fact": "Обед часто холодный: бутерброды с сыром или шоколадной крошкой hagelslag, «градом». Горячая еда — вечером, часто уже в шесть.",
+  "trap": [
+   "Ik ben honger",
+   "Ik heb honger",
+   "Голод и жажду «имеют»: Ik heb honger, ik heb dorst. То же со сном: Ik heb slaap."
+  ],
+  "task": "В магазине прочитай три этикетки целиком. Незнакомое слово сначала угадай по картинке."
+ },
+ {
+  "key": "water",
+  "title": "Вода",
+  "intro": "Страна, которая живёт рядом с морем и часто ниже него, говорит водой о работе, спорах и характере.",
+  "phrases": [
+   {
+    "nl": "Water bij de wijn doen",
+    "literal": "добавлять воду в вино",
+    "meaning": "пойти на уступки",
+    "example": "We moeten allebei water bij de wijn doen.",
+    "translation": "Нам обоим нужно уступить."
+   },
+   {
+    "nl": "Het hoofd boven water houden",
+    "literal": "держать голову над водой",
+    "meaning": "держаться на плаву",
+    "example": "Het bedrijf houdt net het hoofd boven water.",
+    "translation": "Компания еле держится на плаву."
+   },
+   {
+    "nl": "Een storm in een glas water",
+    "literal": "шторм в стакане воды",
+    "meaning": "буря в стакане",
+    "example": "De ruzie was een storm in een glas water.",
+    "translation": "Ссора оказалась бурей в стакане."
+   },
+   {
+    "nl": "Als een vis in het water",
+    "literal": "как рыба в воде",
+    "meaning": "в своей стихии",
+    "example": "In dit team voel ik me als een vis in het water.",
+    "translation": "В этой команде я как рыба в воде."
+   },
+   {
+    "nl": "Met de stroom meegaan",
+    "literal": "идти вместе с течением",
+    "meaning": "плыть по течению",
+    "example": "Zij gaat niet altijd met de stroom mee.",
+    "translation": "Она не всегда плывёт по течению."
+   }
+  ],
+  "fact": "Около четверти страны лежит ниже уровня моря. Осушенная земля называется polder, а отсюда глагол polderen — договариваться, пока решение не устроит всех.",
+  "trap": [
+   "De meer",
+   "Het meer",
+   "Zee — море, meer — озеро. В немецком почти наоборот: das Meer — море, der See — озеро. А ещё meer значит «больше»."
+  ],
+  "task": "Посмотри на карте три названия с -dam, -dijk или -meer рядом с домом и переведи их: дамба, дайк, озеро."
+ },
+ {
+  "key": "dieren",
+  "title": "Животные",
+  "intro": "Кошка на дереве, обезьяна в рукаве и слон из комара.",
+  "phrases": [
+   {
+    "nl": "De kat uit de boom kijken",
+    "literal": "высматривать кошку с дерева",
+    "meaning": "сначала присмотреться",
+    "example": "Op een feestje kijkt hij eerst de kat uit de boom.",
+    "translation": "На вечеринке он сначала присматривается."
+   },
+   {
+    "nl": "Een kat in de zak kopen",
+    "literal": "купить кошку в мешке",
+    "meaning": "купить кота в мешке",
+    "example": "Bekijk het huis goed, koop geen kat in de zak.",
+    "translation": "Осмотри дом как следует, не покупай кота в мешке."
+   },
+   {
+    "nl": "Van een mug een olifant maken",
+    "literal": "делать из комара слона",
+    "meaning": "делать из мухи слона",
+    "example": "Je maakt van een mug een olifant.",
+    "translation": "Ты делаешь из мухи слона."
+   },
+   {
+    "nl": "De aap komt uit de mouw",
+    "literal": "обезьяна вылезает из рукава",
+    "meaning": "правда вышла наружу",
+    "example": "Nu komt de aap uit de mouw!",
+    "translation": "Вот теперь всё стало ясно!"
+   },
+   {
+    "nl": "Beren op de weg zien",
+    "literal": "видеть медведей на дороге",
+    "meaning": "везде видеть проблемы",
+    "example": "Begin gewoon, je ziet te veel beren op de weg.",
+    "translation": "Просто начни, ты видишь слишком много проблем."
+   }
+  ],
+  "fact": "Символ @ называется apenstaartje — «обезьяний хвостик». Так его и диктуют в адресе почты.",
+  "trap": [
+   "De paard",
+   "Het paard",
+   "De kat и de hond, но het paard и het konijn. Уменьшительные — всегда het: het katje, het hondje."
+  ],
+  "task": "Продиктуй вслух свою почту по-нидерландски: @ — apenstaartje, точка — punt, дефис — streepje."
+ },
+ {
+  "key": "werk",
+  "title": "Работа",
+  "intro": "Совещание, кофе, ещё совещание. Эти фразы услышишь в любом офисе.",
+  "phrases": [
+   {
+    "nl": "Aan de slag!",
+    "literal": "—",
+    "meaning": "за работу!",
+    "example": "Alles is duidelijk, aan de slag!",
+    "translation": "Всё ясно, за работу!"
+   },
+   {
+    "nl": "Met de deur in huis vallen",
+    "literal": "ввалиться в дом вместе с дверью",
+    "meaning": "сразу перейти к сути",
+    "example": "Ik val met de deur in huis: we hebben een probleem.",
+    "translation": "Скажу сразу: у нас проблема."
+   },
+   {
+    "nl": "De knoop doorhakken",
+    "literal": "разрубить узел",
+    "meaning": "наконец принять решение",
+    "example": "Vandaag hakken we de knoop door.",
+    "translation": "Сегодня мы принимаем решение."
+   },
+   {
+    "nl": "Goed bezig!",
+    "literal": "хорошо занят!",
+    "meaning": "так держать",
+    "example": "Al tien zinnen geschreven? Goed bezig!",
+    "translation": "Уже десять предложений? Так держать!"
+   },
+   {
+    "nl": "Het komt goed",
+    "literal": "это придёт к хорошему",
+    "meaning": "всё будет в порядке",
+    "example": "Geen stress, het komt goed.",
+    "translation": "Без паники, всё будет в порядке."
+   }
+  ],
+  "fact": "Vrijmibo — сокращение от vrijdagmiddagborrel: пятничные напитки с коллегами. Там чаще говорят о жизни, чем о работе.",
+  "trap": [
+   "Ik solliciteer voor een vacature",
+   "Ik solliciteer op een vacature",
+   "Предлог зависит от слова: op een vacature — на вакансию, naar een baan — на работу, bij een bedrijf — в компанию."
+  ],
+  "task": "Скажи одно рабочее сообщение вслух по-нидерландски, прежде чем написать его по-английски."
+ },
+ {
+  "key": "gezellig",
+  "title": "Слова без перевода",
+  "intro": "Gezellig знают все. Но есть и другие слова, которым в русском нужна целая фраза.",
+  "phrases": [
+   {
+    "nl": "Gezellig",
+    "literal": "—",
+    "meaning": "уютно, душевно, в хорошей компании",
+    "example": "Blijf nog even, het is zo gezellig!",
+    "translation": "Побудь ещё, так хорошо сидим!"
+   },
+   {
+    "nl": "Uitbuiken",
+    "literal": "«распустить живот»",
+    "meaning": "отдыхать после сытной еды",
+    "example": "Eerst even uitbuiken, dan afwassen.",
+    "translation": "Сначала посидим после еды, потом посуда."
+   },
+   {
+    "nl": "Natafelen",
+    "literal": "«послезастольничать»",
+    "meaning": "сидеть за столом и болтать, когда всё съели",
+    "example": "We hebben nog uren nagetafeld.",
+    "translation": "Мы ещё несколько часов просидели за столом."
+   },
+   {
+    "nl": "Voorpret",
+    "literal": "«предудовольствие»",
+    "meaning": "радость от ожидания",
+    "example": "De voorpret voor de vakantie is begonnen.",
+    "translation": "Радость в предвкушении отпуска уже началась."
+   },
+   {
+    "nl": "Lekker",
+    "literal": "вкусно",
+    "meaning": "вкусно, приятно, с удовольствием",
+    "example": "Ik heb lekker geslapen.",
+    "translation": "Я отлично выспался."
+   }
+  ],
+  "fact": "Lekker подходит почти ко всему приятному: lekker weer — хорошая погода, lekker rustig — приятно тихо, lekker bezig — молодец.",
+  "trap": [
+   "Een lekkere film",
+   "Een leuke film",
+   "Фильм, книга и человек — leuk. Lekker о человеке звучит как «сексуальный», так что с коллегами осторожнее."
+  ],
+  "task": "Замени сегодня три раза goed на lekker или gezellig, где это подходит."
+ },
+ {
+  "key": "direct",
+  "title": "Прямота и вежливость",
+  "intro": "Нидерландская прямота не грубость: сказать как есть — это уважение. Но смягчать просьбу всё равно умеют.",
+  "phrases": [
+   {
+    "nl": "Doe maar gewoon, dan doe je al gek genoeg",
+    "literal": "веди себя обычно, это уже достаточно странно",
+    "meaning": "не выделывайся",
+    "example": "Een limousine? Doe maar gewoon!",
+    "translation": "Лимузин? Давай без выпендрёжа!"
+   },
+   {
+    "nl": "Eerlijk gezegd",
+    "literal": "честно сказано",
+    "meaning": "честно говоря",
+    "example": "Eerlijk gezegd vind ik het geen goed idee.",
+    "translation": "Честно говоря, идея мне не нравится."
+   },
+   {
+    "nl": "Zou je me kunnen helpen?",
+    "literal": "мог бы ты мне помочь?",
+    "meaning": "вежливая просьба",
+    "example": "Zou je me even kunnen helpen?",
+    "translation": "Не мог бы ты мне помочь?"
+   },
+   {
+    "nl": "Mag ik iets vragen?",
+    "literal": "можно мне что-то спросить?",
+    "meaning": "можно вопрос?",
+    "example": "Mag ik u iets vragen?",
+    "translation": "Можно задать вам вопрос?"
+   },
+   {
+    "nl": "Ik ben het er niet mee eens",
+    "literal": "—",
+    "meaning": "я с этим не согласен",
+    "example": "Ik ben het er niet mee eens, en dit is waarom.",
+    "translation": "Я не согласен, и вот почему."
+   }
+  ],
+  "fact": "На «ты», je, переходят быстро, часто с первой встречи и даже с начальником. U оставляют для незнакомых пожилых людей и официальных писем.",
+  "trap": [
+   "Ik ben niet eens",
+   "Ik ben het er niet mee eens",
+   "Het er … mee нужны все. Niet eens без них значит «даже не»: Hij belde niet eens — он даже не позвонил."
+  ],
+  "task": "Попроси сегодня о чём-нибудь через Zou je … kunnen вместо повелительного."
+ },
+ {
+  "key": "woordjes",
+  "title": "Маленькие слова",
+  "intro": "Maar, even, hoor, toch, eens. Их пропускают в учебниках, а без них речь звучит как приказ.",
+  "phrases": [
+   {
+    "nl": "Even",
+    "literal": "ровно, чуть-чуть",
+    "meaning": "на минутку; смягчает просьбу",
+    "example": "Wacht even, ik kom eraan.",
+    "translation": "Подожди минутку, я иду."
+   },
+   {
+    "nl": "Maar",
+    "literal": "но",
+    "meaning": "разрешает и приглашает",
+    "example": "Kom maar binnen!",
+    "translation": "Заходи, не стесняйся!"
+   },
+   {
+    "nl": "Hoor",
+    "literal": "слышь",
+    "meaning": "успокаивает и подтверждает",
+    "example": "Geeft niks, hoor.",
+    "translation": "Да ничего страшного."
+   },
+   {
+    "nl": "Toch",
+    "literal": "всё-таки",
+    "meaning": "ведь, правда же",
+    "example": "Je komt morgen toch?",
+    "translation": "Ты ведь придёшь завтра?"
+   },
+   {
+    "nl": "Eens",
+    "literal": "однажды",
+    "meaning": "-ка",
+    "example": "Kijk eens!",
+    "translation": "Посмотри-ка!"
+   }
+  ],
+  "fact": "Эти слова складывают в цепочки: Doe het raam maar even dicht — «прикрой-ка окно». Убери maar even, и просьба станет приказом.",
+  "trap": [
+   "Kom binnen maar",
+   "Kom maar binnen",
+   "Частица стоит сразу после глагола, а отделяемая приставка — в самом конце."
+  ],
+  "task": "Добавь even в одну просьбу и hoor в один ответ."
+ },
+ {
+  "key": "verkleinwoorden",
+  "title": "Уменьшительные слова",
+  "intro": "Пиво — biertje, прогулка — ommetje, сон — dutje. Уменьшительное тут не про размер, а про настроение.",
+  "phrases": [
+   {
+    "nl": "Een terrasje pakken",
+    "literal": "взять террасочку",
+    "meaning": "посидеть на веранде кафе",
+    "example": "De zon schijnt, we pakken een terrasje!",
+    "translation": "Солнце, идём на веранду!"
+   },
+   {
+    "nl": "Een ommetje maken",
+    "literal": "сделать кружочек",
+    "meaning": "немного прогуляться",
+    "example": "Na het eten maak ik een ommetje.",
+    "translation": "После ужина я немного гуляю."
+   },
+   {
+    "nl": "Een dutje doen",
+    "literal": "сделать сончик",
+    "meaning": "вздремнуть",
+    "example": "Opa doet even een dutje.",
+    "translation": "Дедушка решил вздремнуть."
+   },
+   {
+    "nl": "Een biertje doen",
+    "literal": "сделать пивко",
+    "meaning": "выпить по пиву",
+    "example": "Zullen we vrijdag een biertje doen?",
+    "translation": "Выпьем в пятницу по пиву?"
+   },
+   {
+    "nl": "Met een korreltje zout nemen",
+    "literal": "брать с крупинкой соли",
+    "meaning": "не принимать всерьёз",
+    "example": "Neem zijn verhaal met een korreltje zout.",
+    "translation": "Не принимай его рассказ всерьёз."
+   }
+  ],
+  "fact": "Слово meisje, «девочка», бывает только уменьшительным. А другие меняют смысл: ijs — и лёд, и мороженое, а ijsje — только порция мороженого.",
+  "trap": [
+   "De meisje",
+   "Het meisje",
+   "Всё на -je — всегда het, во множественном — de: het meisje, de meisjes. Не знаешь артикль — уменьшительное спасёт."
+  ],
+  "task": "Возьми пять предметов на столе и сделай из них уменьшительные: kop — kopje, boek — boekje."
+ },
+ {
+  "key": "scheidbaar",
+  "title": "Глаголы, которые распадаются",
+  "intro": "Приставка уезжает в конец фразы, и смысл узнаёшь только на последнем слове.",
+  "phrases": [
+   {
+    "nl": "Opstaan",
+    "literal": "встать вверх",
+    "meaning": "вставать",
+    "example": "Ik sta om zeven uur op.",
+    "translation": "Я встаю в семь."
+   },
+   {
+    "nl": "Meenemen",
+    "literal": "брать с собой",
+    "meaning": "взять с собой",
+    "example": "Neem je een paraplu mee?",
+    "translation": "Возьмёшь зонт?"
+   },
+   {
+    "nl": "Afspreken",
+    "literal": "—",
+    "meaning": "договориться о встрече",
+    "example": "Zullen we zaterdag afspreken?",
+    "translation": "Встретимся в субботу?"
+   },
+   {
+    "nl": "Uitzoeken",
+    "literal": "«выискать»",
+    "meaning": "выяснить; выбрать",
+    "example": "Ik zoek het voor je uit.",
+    "translation": "Я это для тебя выясню."
+   },
+   {
+    "nl": "Opruimen",
+    "literal": "—",
+    "meaning": "убраться, навести порядок",
+    "example": "Ruim je kamer even op.",
+    "translation": "Приберись в комнате."
+   }
+  ],
+  "fact": "Одна приставка меняет всё: geven — давать, opgeven — сдаваться, toegeven — признавать, uitgeven — тратить.",
+  "trap": [
+   "Ik weet dat hij staat vroeg op",
+   "Ik weet dat hij vroeg opstaat",
+   "В придаточном глагол уходит в конец и снова собирается в одно слово."
+  ],
+  "task": "Расскажи своё утро пятью фразами: opstaan, aankleden, meenemen, instappen, aankomen."
+ },
+ {
+  "key": "tijd",
+  "title": "Время",
+  "intro": "Опаздывать не принято, а время считают от половины часа.",
+  "phrases": [
+   {
+    "nl": "Half drie",
+    "literal": "половина три",
+    "meaning": "половина третьего, 2:30",
+    "example": "We spreken om half drie af.",
+    "translation": "Встречаемся в половине третьего."
+   },
+   {
+    "nl": "Vijf voor half drie",
+    "literal": "пять до половины третьего",
+    "meaning": "2:25, двадцать пять минут третьего",
+    "example": "De trein gaat om vijf voor half drie.",
+    "translation": "Поезд отходит в 2:25."
+   },
+   {
+    "nl": "Over een kwartier",
+    "literal": "через четверть",
+    "meaning": "через 15 минут",
+    "example": "Ik ben er over een kwartier.",
+    "translation": "Буду через 15 минут."
+   },
+   {
+    "nl": "Overmorgen",
+    "literal": "«через завтра»",
+    "meaning": "послезавтра",
+    "example": "Overmorgen heb ik vrij.",
+    "translation": "Послезавтра у меня выходной."
+   },
+   {
+    "nl": "De tijd vliegt",
+    "literal": "время летит",
+    "meaning": "время летит",
+    "example": "Is het al december? De tijd vliegt!",
+    "translation": "Уже декабрь? Время летит!"
+   }
+  ],
+  "fact": "Half drie — это 2:30, как русское «половина третьего». А вот английское half three — 3:30, и на этом часто ошибаются те, кто переключается между языками.",
+  "trap": [
+   "In een kwartier ben ik daar",
+   "Over een kwartier ben ik daar",
+   "Over — через сколько начнётся. In — за сколько сделаешь: Ik doe het in een kwartier."
+  ],
+  "task": "До вечера называй время по-нидерландски каждый раз, когда смотришь на часы."
+ },
+ {
+  "key": "vrienden",
+  "title": "Ложные друзья",
+  "intro": "Слово выглядит знакомо, а значит совсем другое.",
+  "phrases": [
+   {
+    "nl": "Magazijn",
+    "literal": "не магазин",
+    "meaning": "склад",
+    "example": "Dit model ligt nog in het magazijn.",
+    "translation": "Эта модель ещё есть на складе."
+   },
+   {
+    "nl": "Familie",
+    "literal": "не фамилия",
+    "meaning": "родственники",
+    "example": "Mijn familie woont ver weg.",
+    "translation": "Мои родственники живут далеко."
+   },
+   {
+    "nl": "Brutaal",
+    "literal": "не брутальный",
+    "meaning": "наглый, дерзкий",
+    "example": "Wat een brutaal antwoord!",
+    "translation": "Какой наглый ответ!"
+   },
+   {
+    "nl": "Kabinet",
+    "literal": "не кабинет",
+    "meaning": "правительство",
+    "example": "Het kabinet is gevallen.",
+    "translation": "Правительство ушло в отставку."
+   },
+   {
+    "nl": "Slim",
+    "literal": "не «стройный», как в английском",
+    "meaning": "умный",
+    "example": "Dat is een slimme oplossing.",
+    "translation": "Это умное решение."
+   }
+  ],
+  "fact": "Магазин и magazijn — родня: оба слова пришли из арабского, где значили «хранилище». В нидерландском осталось «склад», в русском — «магазин».",
+  "trap": [
+   "Mijn familie is Ivanov",
+   "Mijn achternaam is Ivanov",
+   "Фамилия — achternaam, «заднее имя». Имя — voornaam, «переднее»."
+  ],
+  "task": "Выпиши три слова, которые тебя уже подвели, и придумай с каждым фразу."
+ },
+ {
+  "key": "russisch",
+  "title": "Голландские слова в русском",
+  "intro": "Пётр I учился строить корабли в Голландии. Вместе с кораблями приехали слова.",
+  "phrases": [
+   {
+    "nl": "Matroos",
+    "literal": "—",
+    "meaning": "матрос",
+    "example": "De matroos staat op het dek.",
+    "translation": "Матрос стоит на палубе."
+   },
+   {
+    "nl": "Stuurman",
+    "literal": "человек руля",
+    "meaning": "штурман",
+    "example": "De stuurman kent de route.",
+    "translation": "Штурман знает маршрут."
+   },
+   {
+    "nl": "Sinaasappel",
+    "literal": "яблоко из Китая",
+    "meaning": "апельсин; русское слово — от appelsien",
+    "example": "Ik neem elke dag een sinaasappel mee.",
+    "translation": "Я каждый день беру с собой апельсин."
+   },
+   {
+    "nl": "Broek",
+    "literal": "штаны",
+    "meaning": "брюки — от этого слова",
+    "example": "Deze broek is te lang.",
+    "translation": "Эти брюки слишком длинные."
+   },
+   {
+    "nl": "Vlag",
+    "literal": "—",
+    "meaning": "флаг",
+    "example": "Op Koningsdag hangt overal de vlag.",
+    "translation": "На День короля везде висит флаг."
+   }
+  ],
+  "fact": "Слово «зонтик» пришло от zonnedek — навеса от солнца на палубе. По-русски «-ик» приняли за уменьшительное и сделали большой «зонт». Сам зонт от дождя по-нидерландски — paraplu.",
+  "trap": [
+   "Ik heb een nieuwe broeken",
+   "Ik heb een nieuwe broek",
+   "Брюки — в единственном числе. Два предмета — уже twee broeken. Так же bril — очки и schaar — ножницы."
+  ],
+  "task": "Найди дома три вещи, чьи названия по-русски и по-нидерландски похожи."
+ },
+ {
+  "key": "geld",
+  "title": "Деньги",
+  "intro": "Счёт пополам, скидка — повод для гордости, а долг за кофе придёт ссылкой.",
+  "phrases": [
+   {
+    "nl": "Voor een appel en een ei",
+    "literal": "за яблоко и яйцо",
+    "meaning": "за бесценок",
+    "example": "Ik heb deze fiets voor een appel en een ei gekocht.",
+    "translation": "Я купил этот велосипед за бесценок."
+   },
+   {
+    "nl": "Dat kost een rib uit mijn lijf",
+    "literal": "это стоит ребра из моего тела",
+    "meaning": "это безумно дорого",
+    "example": "Die reparatie kost een rib uit mijn lijf.",
+    "translation": "Этот ремонт стоит безумных денег."
+   },
+   {
+    "nl": "Op de kleintjes letten",
+    "literal": "следить за маленькими",
+    "meaning": "экономить на мелочах",
+    "example": "Deze maand moeten we op de kleintjes letten.",
+    "translation": "В этом месяце надо экономить."
+   },
+   {
+    "nl": "Wie het kleine niet eert, is het grote niet weerd",
+    "literal": "кто не чтит малое, не достоин большого",
+    "meaning": "копейка рубль бережёт",
+    "example": "Vijf cent? Wie het kleine niet eert…",
+    "translation": "Пять центов? Копейка рубль бережёт…"
+   },
+   {
+    "nl": "Geld over de balk gooien",
+    "literal": "бросать деньги через балку",
+    "meaning": "сорить деньгами",
+    "example": "Zonde! Je gooit geld over de balk.",
+    "translation": "Жалко! Ты соришь деньгами."
+   }
+  ],
+  "fact": "Приложение Tikkie стало словом: Stuur je me een Tikkie? — «пришлёшь ссылку на оплату?». Прислать её за пару евро — нормально.",
+  "trap": [
+   "Het kost tien euro’s",
+   "Het kost tien euro",
+   "Цена — в единственном: tien euro, vijftig cent. Euro’s — это монеты в руке."
+  ],
+  "task": "Прочитай вслух пять цен в магазине: € 3,49 — drie negenenveertig."
+ },
+ {
+  "key": "feestdagen",
+  "title": "Праздники и Новый год",
+  "intro": "Конец декабря: два дня Рождества, пончики и фейерверки. И короткие фразы, которые скажут тебе на каждой кассе.",
+  "phrases": [
+   {
+    "nl": "Fijne feestdagen!",
+    "literal": "приятных праздничных дней!",
+    "meaning": "с праздниками!",
+    "example": "Fijne feestdagen en tot volgend jaar!",
+    "translation": "С праздниками и до следующего года!"
+   },
+   {
+    "nl": "Oud en nieuw",
+    "literal": "старое и новое",
+    "meaning": "новогодняя ночь",
+    "example": "Wat doe je met oud en nieuw?",
+    "translation": "Что делаешь на Новый год?"
+   },
+   {
+    "nl": "De beste wensen",
+    "literal": "лучшие пожелания",
+    "meaning": "с Новым годом; говорят в январе",
+    "example": "De beste wensen voor het nieuwe jaar!",
+    "translation": "Всего наилучшего в новом году!"
+   },
+   {
+    "nl": "Een goed voornemen",
+    "literal": "хорошее намерение",
+    "meaning": "обещание себе на новый год",
+    "example": "Mijn goede voornemen: elke dag Nederlands spreken.",
+    "translation": "Моё обещание: каждый день говорить по-нидерландски."
+   },
+   {
+    "nl": "Alvast",
+    "literal": "—",
+    "meaning": "уже сейчас, заранее",
+    "example": "Alvast een fijne jaarwisseling!",
+    "translation": "С наступающим!"
+   }
+  ],
+  "fact": "Рождество длится два дня: eerste kerstdag — 25 декабря, tweede kerstdag — 26-е. На новогоднюю ночь едят oliebollen.",
+  "trap": [
+   "In Kerst ga ik naar huis",
+   "Met Kerst ga ik naar huis",
+   "Праздник в целом — с met: met Kerst, met Pasen. Конкретный день — с op: op eerste kerstdag."
+  ],
+  "task": "Скажи кассиру Fijne feestdagen первым. Услышишь в ответ: Jij ook! или Hetzelfde!"
+ }
+]

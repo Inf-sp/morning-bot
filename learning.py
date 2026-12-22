@@ -141,10 +141,13 @@ def build_learning_home(cid):
             util.build_off_loop(("grammar_card", topic["id"]), live_language.build_lesson_card, topic)
     if card:
         phrase = {**phrase, "card": card}
+    import language_journal
+    article = {"article_url": language_journal.article_url()} if lang_code == "nl" else {}
     if not entry:
         return {
             "has_material": False,
             "lang_code": lang_code,
+            **article,
             "live_language": phrase,
         }
     kind = daily_material_type(entry)
@@ -159,6 +162,7 @@ def build_learning_home(cid):
     return {
         "has_material": True,
         "lang_code": lang_code,
+        **article,
         "kind": kind,  # "word" | "phrase" | "construction" | "rule"
         "term": display_term,
         "translation": entry_translation(entry).replace(";", ","),

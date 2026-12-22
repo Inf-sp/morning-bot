@@ -10,7 +10,9 @@ from .navigation import nav_row
 from .text import ru_plural
 
 def ikb(rows):
-    return InlineKeyboardMarkup([[InlineKeyboardButton(t, callback_data=c) for t, c in row] for row in rows])
+    """Ряды пар (подпись, callback); готовая кнопка (ссылка) проходит как есть."""
+    return InlineKeyboardMarkup([[item if isinstance(item, InlineKeyboardButton)
+                                  else InlineKeyboardButton(item[0], callback_data=item[1]) for item in row] for row in rows])
 
 
 def main_menu_rows():
@@ -231,6 +233,7 @@ def learning_menu(home: dict):
             [("✅ Добавить слова", f"a_dictadd_smart_{code}")],
             [("✨ Сгенерировать набор слов", f"a_dictseed_start_{code}")],
             *_grammar_row(code),
+            *_language_row(home),
             [("#️⃣ Главная", "m_menu")],
         ]))
 
@@ -252,6 +255,7 @@ def learning_menu(home: dict):
     return b.build_stripped(reply_markup=ikb([
         *(_grammar_row(code) or [[("🎯 Запустить тренировку", f"a_train_{code}")]]),
         [(ui_label("game", "Угадай слово"), "a_game")],
+        *_language_row(home),
         [("🎚️ Настроить словарь", f"a_dictlang_{code}_from_menu"), ("#️⃣ Главная", "m_menu")],
     ]))
 
@@ -259,6 +263,15 @@ def learning_menu(home: dict):
 def _grammar_row(code):
     """«📚 Грамматика» — справочник тем как в учебнике; база есть только для нидерландского."""
     return [[("📚 Грамматика", "gr_home")]] if code == "nl" else []
+
+
+def _language_row(home):
+    """«Интересное о языке» — статья недели: готова — ссылкой, ещё не было — сообщением (learn_week)."""
+    url = home.get("article_url")
+    if url is None:  # другой язык
+        return []
+    label = "📰 Интересное о языке"
+    return [[InlineKeyboardButton(label, url=url) if url else InlineKeyboardButton(label, callback_data="learn_week")]]
 
 
 def _grammar_block(b, live):

@@ -134,3 +134,49 @@ def style_note(text) -> MessageSpec:
     b = MessageBuilder()
     b.line(text)
     return b.build_stripped(reply_markup=InlineKeyboardMarkup([nav_row("m_wardrobe")]))
+
+
+def language_title(theme) -> str:
+    return f"Язык недели · {theme}"
+
+
+def language_nodes(theme, news) -> list:
+    """Статья: вступление, пять выражений (дословно, смысл, пример), факт, частая ошибка, слова из новостей, задание."""
+    nodes = [_p(_em(theme["intro"])), *_section("Пять выражений")]
+    for index, row in enumerate(theme["phrases"]):
+        if index:
+            nodes.append({"tag": "hr"})
+        nodes.append({"tag": "h4", "children": [row["nl"]]})
+        nodes.append(_p(row["meaning"][:1].upper() + row["meaning"][1:]))
+        if row["literal"] not in ("—", row["meaning"]):
+            nodes.append(_p(_em(f"Дословно: {row['literal']}")))
+        nodes.append(_p(_strong("Пример: "), f"{row['example']} → {row['translation']}"))
+    nodes += [*_section("Интересный факт"), _p(theme["fact"])]
+    wrong, right, why = theme["trap"]
+    nodes += [*_section("Частая ошибка"), _p({"tag": "s", "children": [wrong]}, " → ", _strong(right)), _p(why)]
+    if news:
+        nodes += _section("Слова из новостей недели")
+        for row in news:
+            nodes += [_p(_strong(row["word"]), f" → {row['translation']}"),
+                      _p(_link(row["url"], row["headline"]), f" → {_with_dot(row['headline_ru'])}")]
+        nodes.append(_p(_em(f"Заголовки — {', '.join(dict.fromkeys(row['source'] for row in news))}.")))
+    nodes += [*_section("Задание на неделю"), _p(theme["task"])]
+    return nodes
+
+
+def language_message(issue, known=(), back=True) -> MessageSpec:
+    """Сообщение со статьёй: три выражения темы, слова из своего словаря в ней, частая ошибка, как добавить слово."""
+    theme = issue["theme"]
+    b = MessageBuilder()
+    b.title(issue["title"])
+    b.labeled_list("Выражения", [f"{row['nl']} → {row['meaning']}" for row in theme["phrases"][:3]])
+    if known:
+        b.spacer()
+        b.labeled_list("Уже есть в твоём словаре", list(known))
+    b.spacer()
+    b.labeled_line("Частая ошибка", f"{theme['trap'][0]} → {theme['trap'][1]}", lowercase=False)
+    b.spacer()
+    b.italic("Понравилось слово — напиши «добавь в словарь» и само слово.")
+    b.newline()
+    rows = [[InlineKeyboardButton("📰 Открыть статью", url=issue["url"])]] if issue.get("url") else []
+    return b.build_stripped(reply_markup=InlineKeyboardMarkup([*rows, *([nav_row("m_learn")] if back else [])]))

@@ -38,6 +38,7 @@ import trainer
 import util
 import vacation
 import verify
+import language_journal
 import style_journal
 import wardrobe
 import wardrobe_suitcase
@@ -571,6 +572,7 @@ _KEEP = ("m_close", "a_recipe_*", "food_go_*", "food_mine_*", "as_recipe*", "as_
          "a_cards_nl", "a_cards_en",  # старая «Карточки» — тоже тренировка новым сообщением
          "game_opt_*", "game_reveal",  # разгадка — под загадкой, загадка остаётся
          "lz_article",  # статья «Премьеры» — новым сообщением, хаб остаётся
+         "learn_week",  # статья о языке — новым сообщением, Обучение остаётся
          "w_style",  # статья «Мода недели» — новым сообщением, Гардероб остаётся
          "food_rest",  # статья «Лучшие рестораны» — новым сообщением, Кухня остаётся
          "gr_a_*")  # слово из справочника «Грамматика» — карточкой словаря, тема остаётся
@@ -674,6 +676,7 @@ ROUTES = (
     R("a_*", _safe(_action), sub="actions"),
     # «Добавить в тренировку» под темой справочника: слово — в словарь, карточка темы остаётся (_KEEP).
     R("gr_a_*", lambda c: grammar_reference.add_to_training(c.bot, c.cid, c.data)),
+    R("learn_week", lambda c: language_journal.send(c.bot, c.cid)),  # «Интересное о языке»: статья недели
     R("gr_*", lambda c: grammar_reference.send(c.bot, c.cid, c.data)),  # справочник «Грамматика»
     R("ex_*", lambda c: learning_router.handle_callback(c.bot, c.cid, c.data, c.status, q=c.q),
       sub="learning_router"),

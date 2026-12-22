@@ -188,6 +188,15 @@ def _no_style_journal_build(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_language_journal_build(monkeypatch):
+    """Обучение в тестах не собирает статью о языке фоном; свой тест вернёт настоящую функцию."""
+    import language_journal
+
+    monkeypatch.setattr(language_journal, "article_url", lambda: "")
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_country_events_search(monkeypatch):
     """События страны для статей журнала в тестах не ищутся; свой тест вернёт настоящую функцию."""
     import journal_events

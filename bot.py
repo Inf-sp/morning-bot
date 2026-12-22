@@ -368,6 +368,11 @@ async def admin_logs_command(update, context):
 
 
 # ---------- Расписание ----------
+def _ptb_days(weekdays) -> tuple:
+    """Дни недели Python (0 — понедельник) → дни JobQueue.run_daily (0 — воскресенье)."""
+    return tuple((day + 1) % 7 for day in weekdays)
+
+
 def _slot_due(context, cid, kind):
     """Рассылка запускается во все свои варианты времени; пользователю — только в выбранное."""
     return settings.notif_due(cid, kind, getattr(getattr(context, "job", None), "data", None))
@@ -571,7 +576,7 @@ async def job_week_holidays(context: ContextTypes.DEFAULT_TYPE):
 
 
 async def job_journal(context: ContextTypes.DEFAULT_TYPE):
-    """«Журнал недели»: вторник — мода, четверг — премьеры, суббота — куда сходить поесть."""
+    """«Журнал недели»: вторник — мода, четверг — премьеры, суббота — куда сходить поесть, воскресенье — язык."""
     import journal
     for cid in access.get_allowed_cids():
         if (not settings.notif_on(cid, "journal") or not _slot_due(context, cid, "journal")
@@ -844,7 +849,8 @@ def _build_application():
         job_refresh_concerts_cache, time=_t("08:30"), days=tuple(range(7)),  # анонсы — каждый день
         **_job_options("concerts_cache_weekly"),
     )
-    # Каждая рассылка — во все свои варианты времени; job.data — слот «HH:MM».
+    # Каждая рассылка — во все свои варианты времени; job.data — слот «HH:MM». Дни здесь как в datetime.weekday()
+    # (0 — понедельник), а run_daily считает с воскресенья — переводит _ptb_days.
     notification_jobs = (
         ("weather_warn", job_weather_warn, tuple(range(7))),
         ("weekend_events", job_weekend_events, tuple(range(7))),  # анонсы — ежедневно, обзор — в пт
@@ -852,11 +858,11 @@ def _build_application():
         ("evening_weather", job_evening_weather, tuple(range(7))),
         ("week_holidays", job_week_holidays, (0,)),
         ("seasons", job_seasons, tuple(range(7))),
-        ("journal", job_journal, (1, 3, 5)),
+        ("journal", job_journal, (1, 3, 5, 6)),
     )
     for kind, job, days in notification_jobs:
         for slot in settings.NOTIF_TIMES[kind][1]:
-            jq.run_daily(job, time=_t(slot), days=days, data=slot,
+            jq.run_daily(job, time=_t(slot), days=_ptb_days(days), data=slot,
                          **_job_options(f"{kind}_{slot.replace(':', '')}"))
     for slot in ("04:10", "06:20"):  # после ночного прогрева разделов и премьер
         jq.run_daily(job_warm_journal, time=_t(slot), **_job_options(f"warm_journal_{slot.replace(':', '')}"))

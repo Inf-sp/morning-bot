@@ -161,6 +161,7 @@ def test_journal_days_and_choice(monkeypatch):
     monkeypatch.setattr(notif_options, "get", lambda _cid, _kind, key: chosen[key])
     monkeypatch.setattr(settings, "get", lambda _cid, _key, default=None: default)
     week = {day: journal.issue("42", date(2026, 12, day)) for day in range(21, 28)}
+    # воскресный выпуск о языке — test_language_journal
     assert week == {21: "", 22: "fashion", 23: "", 24: "premieres", 25: "", 26: "food", 27: ""}
     assert settings.user_notif_label("42", "journal") == "Журнал недели · вт, чт, сб 10:00"
     assert settings.notif_on("42", "journal")  # приходит без настройки

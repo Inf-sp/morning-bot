@@ -373,6 +373,7 @@ def test_decide_posts_one_request_and_pauses_after_404(monkeypatch):
 
     replies = [Response(200, {"answers": {"x": {"choice": "no", "confidence": 0.9}}}), Response(404, {})]
     monkeypatch.setattr(ai.requests, "post", lambda url, headers, json, timeout: sent.append((url, json)) or replies.pop(0))
+    monkeypatch.setattr(ai.config, "GEMINI_API_KEY", "test-key")  # не полагаемся на окружение других тестов
     monkeypatch.setattr(ai.config, "GEMINI_DECISION_MODEL", "gemini-decision-1")
     monkeypatch.setattr(ai, "_DECISIONS_OFF_UNTIL", {"ts": 0.0})
     questions = {"x": {"type": "noul", "instructions": "Is it?"}}

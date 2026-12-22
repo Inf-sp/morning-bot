@@ -1,4 +1,5 @@
-"""«Журнал недели»: три статьи по очереди в чат — вторник мода, четверг премьеры, суббота куда сходить поесть.
+"""«Журнал недели»: статьи по очереди в чат — вторник мода, четверг премьеры, суббота куда сходить поесть,
+воскресенье — нидерландский язык (кто его учит).
 
 Статьи собирает ночной прогрев (`warm`), рассылка только отдаёт готовое; какие выпуски присылать — в настройках
 рассылки (`notif_options`)."""
@@ -12,7 +13,7 @@ import config
 import notif_options
 
 _log = logging.getLogger(__name__)
-DAYS = {1: "fashion", 3: "premieres", 5: "food"}  # понедельник и пятница заняты праздниками и концертами
+DAYS = {1: "fashion", 3: "premieres", 5: "food", 6: "language"}  # понедельник и пятница заняты праздниками и концертами
 
 
 def _today():
@@ -21,8 +22,10 @@ def _today():
 
 def days(cid) -> tuple:
     """Дни недели, когда пользователю приходит выпуск."""
+    import language_journal
     chosen = notif_options.get(cid, "journal", "issues")
-    return tuple(day for day, key in DAYS.items() if key in chosen)
+    return tuple(day for day, key in DAYS.items()
+                 if key in chosen and (key != "language" or language_journal.active(cid)))
 
 
 def issue(cid, day=None) -> str:
@@ -32,9 +35,10 @@ def issue(cid, day=None) -> str:
 
 
 def _next(cid) -> str:
-    """Ближайший выпуск — для проверки рассылки в другой день."""
+    """Ближайший выпуск — для проверки рассылки в другой день; "" — ни одного."""
     today = _today().weekday()
-    return DAYS[min(days(cid), key=lambda day: (day - today) % 7)]
+    found = sorted(days(cid), key=lambda day: (day - today) % 7)
+    return DAYS[found[0]] if found else ""
 
 
 def _build(cid, key):
@@ -43,6 +47,9 @@ def _build(cid, key):
         import style_journal
         found = style_journal.ensure(cid)
         return style_journal.message(cid, found, back=False) if found else None
+    if key == "language":
+        import language_journal
+        return language_journal.message(cid, language_journal.ensure(), back=False)
     if key == "premieres":
         import leisure_article
         from ui import leisure as leisure_ui
@@ -56,7 +63,7 @@ async def send(bot, cid):
     """Выпуск дня в чат; под статьёй — «Настроить уведомления | Главная». Статьи нет — ничего."""
     import settings
     key = issue(cid) or _next(cid)
-    msg = await asyncio.to_thread(_build, cid, key)
+    msg = await asyncio.to_thread(_build, cid, key) if key else None
     if msg is None:
         _log.warning("journal: %s is not ready cid=%s", key, cid)
         return
@@ -66,12 +73,14 @@ async def send(bot, cid):
 
 
 def warm(cid):
-    """Ночью: все три статьи недели собраны и обновлены; готовые — без сети."""
+    """Ночью: все статьи недели собраны и обновлены; готовые — без сети."""
+    import language_journal
     import leisure_article
     import restaurants
     import style_journal
     for name, build in (("fashion", style_journal.ensure), ("food", restaurants.ensure),
-                        ("premieres", leisure_article.ensure_article)):
+                        ("premieres", leisure_article.ensure_article),
+                        ("language", lambda user: language_journal.active(user) and language_journal.ensure())):
         try:
             build(cid)
         except Exception:

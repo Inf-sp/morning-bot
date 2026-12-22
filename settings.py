@@ -292,7 +292,8 @@ def next_notification(cid, now=None) -> str:
 _DAY_SHORT = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")
 # Что не помещается в подпись кнопки — строкой на экране самой рассылки.
 _NOTIF_DETAILS = {
-    "journal": "По вторникам — мода, по четвергам — премьеры, по субботам — куда сходить поесть.",
+    "journal": "По вторникам — мода, по четвергам — премьеры, по субботам — куда сходить поесть, "
+               "по воскресеньям — нидерландский язык, если ты его учишь.",
     "weather_warn": f"Приходит, только когда есть повод. О завтрашней погоде — накануне в {WARN_TOMORROW_TIME}.",
     "weekend_events": "Обзор — по пятницам. Анонсы и напоминания о твоих артистах приходят и в другие дни.",
 }
@@ -311,7 +312,8 @@ def user_notif_label(cid, kind) -> str:
     elif kind == "week_holidays":
         time_label = f"пн {time_label}"
     elif kind == "journal":
-        time_label = f"{', '.join(_DAY_SHORT[day] for day in _journal_days(cid))} {time_label}"
+        names = [_DAY_SHORT[day] for day in _journal_days(cid)]  # четыре дня с запятыми телефон обрежет
+        time_label = f"{(', ' if len(names) < 4 else ' ').join(names)} {time_label}".strip()
     return f"{title} · {time_label}"
 
 
@@ -758,7 +760,7 @@ _ADMIN_NOTIFICATION_META = {
     "ns_disruptions":  ("06:00–23:00, при сбое", "Поезда NS · сбои"),
     "flight_deals":    ("07:00–23:00, при публикации", "Дешёвые билеты · из Амстердама"),
     "week_holidays":   ("пн 10:00", "Праздники и мероприятия"),
-    "journal":         ("вт, чт, сб 10:00", "Журнал недели"),
+    "journal":         ("вт, чт, сб, вс 10:00", "Журнал недели"),
     "trip_day":        ("08:00, в отпуске", "План дня в отпуске"),
 }
 
