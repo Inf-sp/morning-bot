@@ -43,7 +43,7 @@ python -m pytest -q path::test    # только целевые тесты
 `/var/backups/morning-bot/`. Код обновляется сам: таймер `morning-bot-update.timer`
 раз в 5 минут запускает `deploy/gce/update.sh` (установлен копией в
 `/usr/local/sbin/morning-bot-update`): fetch → pip при изменении `requirements.txt` →
-fast-forward → restart. Обновить сразу: `sudo systemctl start morning-bot-update`,
+fast-forward → restart → 30 секунд проверки; бот упал — возврат к прошлой версии и сообщение владельцу. Обновить сразу: `sudo systemctl start morning-bot-update`,
 лог: `journalctl -u morning-bot-update`. После изменения `deploy/gce/*` переустанови:
 
 ```bash
