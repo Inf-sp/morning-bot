@@ -3,6 +3,7 @@ import os
 import pytest
 
 os.environ.setdefault("TELEGRAM_TOKEN", "test-token")
+os.environ.pop("INVOCATION_ID", None)  # раннер GitHub сам запущен из systemd: бот принял бы его за прод без базы
 
 
 @pytest.fixture(autouse=True)
