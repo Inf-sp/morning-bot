@@ -28,9 +28,9 @@ export function todayCopy() {
 }
 
 /** Ключ из ссылки бота лежит после «#» — на сервер с адресом он не уходит. Сервер ответил — ключ пропадает из адреса; не
-    ответил — остаётся, и следующая попытка войдёт. */
+    ответил — остаётся, и следующая попытка войдёт. В своём окне Telegram дописывает за ключом данные о себе: сайту они не нужны. */
 async function enter() {
-  const key = location.hash.match(/^#k=([\w.-]+)$/)?.[1];
+  const key = location.hash.match(/^#k=([\w.-]+)(?:[&?]|$)/)?.[1];
   if (!key) return true;
   const answer = await ask("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
   if (answer.status >= 500) throw new Error("login");

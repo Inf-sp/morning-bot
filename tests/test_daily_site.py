@@ -15,6 +15,7 @@ import daily_site
 import myday
 import settings
 import site_pages
+import telegram_runtime
 import util
 import vacation
 from fakes import RecordingBot
@@ -328,11 +329,29 @@ def test_site_opens_from_the_command_menu_not_from_settings(profile, sent, monke
 
     asyncio.run(scenario())
     markup = messages[-1]["reply_markup"]
-    assert _site_button(markup).url.startswith("https://dm.example/#k=")
+    assert _site_button(markup).web_app.url.startswith("https://dm.example/#k=")
     assert [b.callback_data for b in markup.inline_keyboard[-1]] == ["m_menu"]  # «Назад» вела бы в Настройки, где сайта нет
     assert [call["url"].rsplit("/", 1)[-1] for call in sent] == ["day", "pages"]
     hints = (Path(site_pages.__file__).parent / "web/public/ui.js").read_text(encoding="utf-8")
     assert "Настройки, «Открыть сайт»" not in hints and "«Меню» слева от поля ввода, «Открыть сайт»" in hints
+
+
+def test_site_opens_inside_telegram_or_in_the_browser(profile, sent):
+    """Окно Telegram и браузер — с одним ключом входа; после обработки кнопок окно остаётся окном, порядок — как написан."""
+    messages = []
+
+    async def scenario():
+        await daily_site.send_screen(RecordingBot(messages), "42")
+        await asyncio.gather(*util._BACKGROUND_TASKS)
+
+    asyncio.run(scenario())
+    markup = messages[-1]["reply_markup"]
+    rows = telegram_runtime._enhance_markup(markup)["inline_keyboard"]
+    assert [[button["text"] for button in row] for row in rows] == [
+        ["Открыть сайт"], ["Открыть в браузере"], ["Отключить сайт"], ["Главная"]]
+    window, browser = rows[0][0], rows[1][0]
+    assert window["web_app"]["url"] == browser["url"] and browser["url"].startswith("https://dm.example/#k=")
+    assert "url" not in window and "web_app" not in browser
 
 
 def _callbacks(message):
@@ -446,7 +465,7 @@ def test_site_command_explains_once_then_only_the_link(profile, sent, monkeypatc
     for part in ("шкаф", "продукты", "словарь", "фильмотека", "концерты", "без имени и данных Telegram", "10 минут"):
         assert part in first["text"]
     assert second["text"].startswith("🖥 Сайт") and "фильмотека" not in second["text"] and "10 минут" in second["text"]
-    assert all(_site_button(m["reply_markup"]).url.startswith("https://dm.example/#k=") for m in messages)
+    assert all(_site_button(m["reply_markup"]).web_app.url.startswith("https://dm.example/#k=") for m in messages)
 
 
 def test_no_button_and_old_callback_opens_settings_without_key(profile, monkeypatch):

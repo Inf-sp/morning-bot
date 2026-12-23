@@ -14,7 +14,7 @@ import time
 from datetime import datetime, timedelta
 
 import requests
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 
 import config
 import store
@@ -270,7 +270,9 @@ async def send_screen(bot, cid, q=None):
     if first:
         store.mutate_profile(cid, lambda profile: ({**profile, "site": {**(profile.get("site") or {}), "on": CONSENT}}, None))
     util.background(_first_push(cid), "site first push")
-    rows = [[InlineKeyboardButton("Открыть сайт", url=login_url(cid))], _OFF_ROW, _HOME_ROW]
+    url = login_url(cid)
+    rows = [[InlineKeyboardButton("Открыть сайт", web_app=WebAppInfo(url))],  # окном внутри Telegram
+            [InlineKeyboardButton("Открыть в браузере", url=url)], _OFF_ROW, _HOME_ROW]
     await rich_delivery.show(bot, cid, site_ui.screen(first), reply_markup=InlineKeyboardMarkup(rows), query=q)
 
 

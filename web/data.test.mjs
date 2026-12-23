@@ -74,6 +74,15 @@ test("вход по ссылке: ключ уходит в теле запрос
   assert.deepEqual([asked[0], sent.method, JSON.parse(sent.body), location.hash], ["/api/login", "POST", { key: "user.1800000000.sign-_" }, ""]);
 });
 
+test("окно Telegram: ключ находится, даже когда Telegram дописал в адрес своё, и всё лишнее из адреса уходит", async () => {
+  for (const tail of ["&tgWebAppData=user%3D%7B%22id%22%3A1%7D&tgWebAppVersion=9.1", "?tgWebAppData=x&tgWebAppPlatform=android"]) {
+    let sent;
+    page({ ...ONLINE, "/api/login": (options) => { sent = JSON.parse(options.body); return new Response(null, { status: 204 }); } }, `#k=user.1800000000.sign-_${tail}`);
+    assert.equal((await load()).day.place, "Alkmaar");
+    assert.deepEqual([sent, location.hash], [{ key: "user.1800000000.sign-_" }, ""]);
+  }
+});
+
 test("ссылка устарела: без входа — демо и подсказка, со входом — свой день", async () => {
   page({ "/api/login": code(403), "/api/today": code(401), "/api/pages": code(401), "/demo.json": json(DEMO) }, "#k=a.1.b");
   assert.deepEqual(await load(), { ...DEMO, demo: true, stale: true });

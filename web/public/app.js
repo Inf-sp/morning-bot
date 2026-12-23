@@ -109,6 +109,17 @@ function refresh(event) {
   if (!document.hidden && Date.now() - asked >= due && !document.activeElement?.matches("input")) renew(true);
 }
 
+/** Окно внутри Telegram: на всю высоту, шапка белая, прокрутка не сворачивает его. Без библиотеки Telegram: чужих скриптов на
+    странице нет. В браузере TelegramWebviewProxy нет. */
+function inTelegram() {
+  const tell = (event, data = {}) => window.TelegramWebviewProxy?.postEvent(event, JSON.stringify(data));
+  tell("web_app_ready");
+  tell("web_app_expand");
+  tell("web_app_setup_swipe_behavior", { allow_vertical_swipe: false });
+  for (const part of ["header", "background", "bottom_bar"]) tell(`web_app_set_${part}_color`, { color: "#ffffff" });
+}
+
+inTelegram();
 document.addEventListener("click", go);
 addEventListener("popstate", () => state.lang && draw());
 addEventListener("hashchange", () => { if (location.hash) renew(); }); // ссылка из бота открылась в уже открытой вкладке
