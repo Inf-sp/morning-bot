@@ -53,7 +53,21 @@ python verify.py                                 # компиляция + ruff (
 
 После изменения callback-ов дополнительно запускай `python routing.py`. Номер
 версии при необходимости меняется напрямую в файле `VERSION`.
-# Язык внешнего поиска
+
+## Обновить пакеты
+
+В `requirements.txt` закреплены и сами пакеты бота (три верхние строки), и их зависимости: сервер ставит ровно то, что проверено.
+Обновляются вместе. Собери чистое окружение, перенеси версии из `pip freeze`, прогони тесты в нём же:
+
+```bash
+python -m venv /tmp/deps && /tmp/deps/bin/pip install "python-telegram-bot[job-queue]" requests gTTS
+/tmp/deps/bin/pip freeze                                    # эти версии — в requirements.txt
+/tmp/deps/bin/pip install -r requirements-dev.txt && TELEGRAM_TOKEN=x /tmp/deps/bin/python -m pytest -q
+```
+
+Забытую зависимость поймает `tests/test_requirements.py`. Не установилось на сервере — бот остаётся на прошлой версии.
+
+## Язык внешнего поиска
 
 Автоматические рекомендации ищут актуальные сведения английскими запросами.
 Пользователь получает описания, факты и пояснения на русском; оригинальными остаются
