@@ -43,3 +43,14 @@ def test_how_to_answer_has_a_bold_title_over_the_steps():
     hinted = assistant_ui.assistant_answer(steps, title_hint="рецепт жареной картошки с устричными грибами?")
     assert _bold(hinted) == ["Рецепт жареной картошки с устричными грибами"]
     assert "короткий\nзаголовок" in ai.CHAT_SYSTEM
+
+
+def test_food_question_carries_products_and_restrictions(monkeypatch):
+    """Разделы вызываются по имени (`globals()` в build): простой поиск считает их неиспользуемыми."""
+    import assistant_context
+    import settings
+    monkeypatch.setattr(assistant_context.store, "get_list", lambda *_a: [])
+    monkeypatch.setattr(settings, "cuisine_labels", lambda _cid: [])
+    monkeypatch.setattr(settings, "food_restrictions_prompt", lambda _cid: "без орехов")
+    assert "Ограничения в еде (обязательные): без орехов" in assistant_context.build("42", "Дай рецепт ужина")
+    assert all(callable(getattr(assistant_context, f"_{name}", None)) for name, *_ in assistant_context._TOPICS)

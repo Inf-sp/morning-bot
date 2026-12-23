@@ -147,12 +147,10 @@ def test_tomorrow_forecast_is_split_into_morning_day_and_evening():
     }
     late_evening = datetime(2026, 10, 15, 21, 0, tzinfo=weather.TZ)  # рассылка накануне вечером
 
-    blocks = [weather._period_lines(p) for p in weather.forecast_periods(data, late_evening, day=1)]
+    periods = weather.forecast_periods(data, late_evening, day=1)
 
-    assert [block[0][0].split(" ", 1)[1] for block in blocks] == ["Утром", "Днём", "Вечером"]  # весь день
-    assert blocks[0][1:] == [("Температура", "до +14°C"), ("Осадки", "без дождя"), ("Ветер", "3–5 м/с")]
-    assert blocks[1][1:] == [("Температура", "до +18°C"), ("Осадки", "🌧️ дождь 70%"), ("Ветер", "11 м/с, сильный")]
-    assert blocks[2][1:] == [("Температура", "до +15°C"), ("Осадки", "без дождя"), ("Ветер", "4 м/с")]
+    assert [(p["label"], p["tmax"], p["rain"], max(p["winds"])) for p in periods] == [  # весь день
+        ("Утром", 14, 10, 5), ("Днём", 18, 70, 11), ("Вечером", 15, 0, 4)]
     assert weather.forecast_periods(data, late_evening, day=2) == []  # нет данных на этот день
 
 
@@ -502,12 +500,10 @@ def test_tomorrow_warning_uses_tomorrow_and_only_important_hazards(monkeypatch):
 def test_tomorrow_period_marks_frost_and_ice():
     import weather
     cold = {"label": "Утром", "icon": "🌤️", "tmax": -1, "tmin": -3, "rain": 0, "rain_mm": 0, "winds": [2, 3]}
-    assert weather._period_lines(cold)[:2] == [("❄️ Утром", None), ("Температура", "до -1°C")]  # минус — снежинка
+    assert weather.period_title(cold) == "❄️ Утром"  # минус — снежинка
     assert weather.period_title({**cold, "label": "Ночью", "icon": "🌧️", "rain": 80}) == "❄️ Ночью"  # гололёд — тоже снежинка
-    wet = {**cold, "tmax": 1, "rain": 80, "rain_mm": 2.0}
-    assert weather._period_lines(wet)[1:3] == [("Температура", "до +1°C · гололёд"), ("Осадки", "🌧️ дождь 80%")]
     warm = {**cold, "tmax": 5, "tmin": 2}
-    assert weather._period_lines(warm)[:2] == [("🌤️ Утром", None), ("Температура", "до +5°C")]
+    assert weather.period_title(warm) == "🌤️ Утром"
 
 
 def test_full_forecast_is_one_line_per_part_of_day():
@@ -600,7 +596,7 @@ def test_fog_in_forecast_hours_shows_in_periods_and_tomorrow_line():
     assert not periods[1]["fog"] and not periods[1].get("fog_pct")  # днём тумана нет — небо как есть
     day = plan.weather_day(periods)
     assert day["icon"] == "☁️" and day["line"].startswith("туман утром, ")
-    assert re.search(r"· туман \d+%", dict(weather._period_lines(morning))["Осадки"])  # словами, как дождь
+    assert re.search(r"· туман \d+%", " · " + weather.fog_text(morning))  # словами, как дождь
 
 
 def test_full_forecast_fog_from_visibility_and_knmi_not_only_model(monkeypatch):

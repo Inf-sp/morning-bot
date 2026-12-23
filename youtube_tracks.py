@@ -30,7 +30,6 @@ _CACHE_LIMIT = 120
 _CACHE_LOCK = threading.Lock()
 _VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,}$")
 _YOUTUBE_WATCH_RE = re.compile(r"^https://(?:www\.)?youtube\.com/watch\?v=([A-Za-z0-9_-]{6,})$")
-_UNWANTED_MARKERS = ("cover", "karaoke", "reaction", "tutorial", "sped up")
 
 
 def _norm(value: str) -> str:
@@ -103,15 +102,6 @@ def _cache_set(key: str, url: str) -> None:
     except Exception:
         _log.debug("_cache_set: ignored error", exc_info=True)
     util.ttl_set("youtube_tracks", key, str(url or ""))
-
-
-def _similarity(wanted: str, candidate: str) -> float:
-    if not wanted or not candidate:
-        return 0.0
-    score = SequenceMatcher(None, wanted, candidate).ratio()
-    if wanted in candidate or candidate in wanted:
-        score = max(score, 0.95)
-    return score
 
 
 def _timeout() -> float:

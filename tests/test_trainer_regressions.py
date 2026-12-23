@@ -21,7 +21,6 @@ def test_build_sentence_is_not_selected_for_training():
         "srs_level": 5,
     }
 
-    assert trainer_engine.EXERCISE_BUILD_SENTENCE not in trainer_engine.ALL_EXERCISES
     selected = {
         trainer_engine.select_exercise_type(entry)
         for _ in range(100)

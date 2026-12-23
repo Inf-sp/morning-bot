@@ -53,9 +53,6 @@ DAYTIME_START_H = 8
 DAYTIME_END_H = 20
 _MONTHS_SHORT = ("янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
 
-DESC = {0: "ясно", 1: "малооблачно", 2: "переменно облачно", 3: "пасмурно", 45: "туман", 48: "туман",
-        51: "морось", 53: "морось", 55: "морось", 61: "дождь", 63: "дождь", 65: "сильный дождь",
-        71: "снег", 73: "снег", 75: "сильный снег", 80: "ливень", 81: "ливень", 95: "гроза"}
 RAIN_WEATHER_CODES = {51, 53, 55, 61, 63, 65, 80, 81, 82}
 
 
@@ -524,21 +521,6 @@ def degrees(value) -> str:
     """«+2°», «-3°», около нуля — «0°» (не «-0°»)."""
     value = round(float(value))
     return "0°" if value == 0 else f"{value:+d}°"
-
-
-def _period_lines(period) -> list:
-    """Блок части суток в прогнозе на завтра в стиле уведомлений — «**🌧️ Днём:**», ниже «**Температура:** до
-    +18°C», «**Осадки:** 🌧️ дождь 70%», «**Ветер:** 3–5 м/с»: пары (подпись, значение), подпись жирным."""
-    wet = _rain_real(period["rain"], period["rain_mm"])
-    rain = f"🌧️ дождь {period['rain']:.0f}%" if wet else "без дождя"  # дождь — заметно, значком
-    if period.get("fog"):
-        rain += f" · {fog_text(period)}"
-    strong = max(period["winds"], default=0) >= STRONG_WIND_MS
-    frost = period.get("tmin", period["tmax"]) <= 0  # минус хотя бы в часть периода — лёд на дорогах
-    temp = f"до {period['tmax']:+.0f}°C" + (" · гололёд" if frost and wet else "")
-    title = period_title(period)  # мороз — снежинкой: «❄️ Ночью»
-    wind = f"{_speed_range(period['winds'])} м/с" + (", сильный" if strong else "")
-    return [(title, None), ("Температура", temp), ("Осадки", rain), ("Ветер", wind)]
 
 
 def today_conditions(data, now):

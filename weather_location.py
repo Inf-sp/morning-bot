@@ -289,11 +289,6 @@ def recent_cities(cid) -> list:
     return [place for place in places if isinstance(place, dict) and place.get("city") and place.get("lat") is not None]
 
 
-def previous_city(cid) -> dict:
-    """Город до последней смены; нет — {}."""
-    return next(iter(recent_cities(cid)), {})
-
-
 async def return_previous(bot, cid, index=0):
     """Кнопка «Alkmaar, NL 🇳🇱» на экране смены города: этот город снова текущий (а текущий — первым в недавних), как
     обычная смена. Города нет (старая кнопка) — снова просим написать город."""

@@ -456,10 +456,6 @@ async def _delete_favorite_movie(c):
     await leisure_movies.delete_favorite_movie(c.bot, c.cid, token, short_id, genre_index, page, q=c.q)
 
 
-def _tail_int(c):
-    return int(c.data.split("_")[-1])
-
-
 def _tail(c):
     """Ключ карточки кино в конце callback (movie_love_k603); старые кнопки — позиция («0»)."""
     return c.data.rsplit("_", 1)[-1]

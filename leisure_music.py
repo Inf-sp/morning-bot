@@ -10,7 +10,6 @@ import settings
 import store
 import util
 from ui import leisure as leisure_ui
-from leisure_collection import plain_label
 from ui.navigation import nav_row
 import rich_delivery
 
@@ -178,13 +177,6 @@ _LOCAL_ARTIST_FALLBACKS = {
         dict(_LITTLE_SIMZ),
     ],
 }
-
-
-def _add_unique(key, cid, value):
-    value = plain_label(value)
-    items = store.get_list(key, cid)
-    if value and value.lower() not in {_item_text(item).lower() for item in items}:
-        store.set_list(key, cid, [*items, value])
 
 
 def _kick_off_new_artist_concert_check(cid, artist_names):

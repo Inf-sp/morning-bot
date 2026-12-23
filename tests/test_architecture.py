@@ -82,7 +82,7 @@ def test_trainer_builds_every_exercise_and_round_trips_session():
         {"term": "vervangen", "translation": "заменять", "lang": "nl", "pos": "глагол"},
     ]
     special = {engine.EXERCISE_FIND_ERROR: error_entry, engine.EXERCISE_FILL_GAP: gap_entry}
-    for kind in engine.ALL_EXERCISES:
+    for kind in (engine.EXERCISE_CHOOSE_TRANSLATION, engine.EXERCISE_RECALL, *special):
         entry = special.get(kind, base)
         assert exercises.build_exercise(entry, others, kind, rng=random.Random(7)), kind
 

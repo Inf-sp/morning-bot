@@ -38,15 +38,6 @@ def lower_initial(text: str) -> str:
     return text
 
 
-def from_html(html_text: str) -> MessageSpec:
-    """Собирает готовый HTML-текст (составленный из нескольких кусков/эскейпов) в MessageSpec
-    с entities — удобно, когда проще склеить строки с тегами, чем звать MessageBuilder по кускам."""
-    from util import html_to_entities
-
-    plain, entities = html_to_entities(html_text)
-    return MessageSpec(text=plain, entities=entities)
-
-
 WARNING_EMOJI = "⚠️"
 BULLET_MARK = "•"
 
