@@ -1,6 +1,7 @@
 """Сайт «DM | Daily Manager» (docs/site.md): день собирается из кэшей без сети, отправляется подписанным и только изменившийся."""
 import asyncio
 import json
+import re
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -484,3 +485,16 @@ def test_weather_heading_and_facts_are_robust():
     assert site_ui.facts({"event": {"name": "Muse", "time": "23:30"}, "bike": "сухо 9:00–13:00"}) == [
         {"label": "Сухо для велосипеда", "time": "9:00–13:00"}, {"label": "Muse", "time": "23:30"}]
     assert site_ui.facts({"event": {"name": "Muse", "time": ""}}) == []  # без времени — в «Ещё сегодня»
+
+
+def test_site_icons_share_one_frame_and_two_colours():
+    """Иконки — из одного набора: общий кадр, погода только винная и жёлтая, у каждого значка погоды есть файл."""
+    folder = Path("web/public/icons")
+    sky = {name: (folder / f"sky-{name}.svg").read_text(encoding="utf8")
+           for name in ("sun", "partly", "cloud", "rain", "snow", "storm", "fog", "wind", "moon")}
+    sections = {name: (folder / f"{name}.svg").read_text(encoding="utf8")
+                for name in ("today", "wardrobe", "kitchen", "learning", "leisure")}
+    for name, icon in {**sky, **sections}.items():
+        assert re.search(r'viewBox="-?\d+ -\d+ 908 908"', icon), name
+    assert {colour for icon in sky.values() for colour in re.findall(r'fill="([^"]+)"', icon)} == {"#3D0820", "#FFC94D"}
+    assert not any("fill=" in icon for icon in sections.values())  # цвет задаёт страница

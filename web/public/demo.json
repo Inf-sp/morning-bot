@@ -13,7 +13,7 @@
       ],
       "parts": [
         { "name": "Morning", "to": 12, "icon": "partly", "t": 7, "text": "dry" },
-        { "name": "Afternoon", "to": 18, "icon": "rain", "t": 8, "text": "rain 85%" },
+        { "name": "Midday", "to": 18, "icon": "rain", "t": 8, "text": "rain 85%" },
         { "name": "Evening", "to": 24, "icon": "cloud", "t": 5, "text": "dry" },
         { "name": "Night", "to": 32, "icon": "moon", "t": 2, "text": "dry" }
       ]
