@@ -40,7 +40,7 @@ python -m pytest -q path::test    # только целевые тесты
 Прод — GCE VM `morning-bot` (`us-east1-b`): systemd-сервис `morning-bot` запускает
 `python bot.py` из `/opt/morning-bot`, env — `/etc/morning-bot.env`. База — SQLite-файл
 `/var/lib/morning-bot/bot.db` (`DATABASE_PATH`) на той же VM; ежедневная копия —
-`/var/backups/morning-bot/`. Код обновляется сам: таймер `morning-bot-update.timer`
+`/var/backups/morning-bot/`, раз в неделю — ещё и файлом в чат владельца (`db_backup.py`). Код обновляется сам: таймер `morning-bot-update.timer`
 раз в 5 минут запускает `deploy/gce/update.sh` (установлен копией в
 `/usr/local/sbin/morning-bot-update`): fetch → pip при изменении `requirements.txt` →
 fast-forward → restart → 30 секунд проверки; бот упал — возврат к прошлой версии и сообщение владельцу. Обновить сразу: `sudo systemctl start morning-bot-update`,

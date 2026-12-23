@@ -473,6 +473,15 @@ async def job_site_pictures(context: ContextTypes.DEFAULT_TYPE):
             logging.exception("job_site_pictures failed for cid=%s", cid)
 
 
+async def job_db_backup(context: ContextTypes.DEFAULT_TYPE):
+    """Раз в неделю копия базы уходит с сервера — файлом владельцу (docs/admin.md)."""
+    import db_backup
+    try:
+        await db_backup.send(context.bot)
+    except Exception:
+        logging.exception("job_db_backup failed")
+
+
 @ai.background_job
 async def job_vacation_return(context: ContextTypes.DEFAULT_TYPE):
     """День возвращения из отпуска: домашний город обратно."""
@@ -876,6 +885,7 @@ def _build_application():
     )
     jq.run_daily(job_new_seasons, time=_t("03:20"), days=tuple(range(7)), **_job_options("new_seasons_daily"))
     jq.run_daily(job_site_pictures, time=_t("03:40"), days=tuple(range(7)), **_job_options("site_pictures_daily"))
+    jq.run_daily(job_db_backup, time=_t("04:20"), days=_ptb_days((6,)), **_job_options("db_backup_weekly"))  # воскресенье
     # Концерты прогреваются до самого раннего времени «Концертов недели» (09:00).
     jq.run_daily(
         job_refresh_concerts_cache, time=_t("08:30"), days=tuple(range(7)),  # анонсы — каждый день
