@@ -17,12 +17,14 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 import access
 import config
+import daily_site
 import provider_runtime
 import rich_delivery
 import service_monitor
 from ui.constants import delete_label
 import store
 import tracking
+import util
 from ui import admin as ui
 from ui.navigation import nav_row
 
@@ -199,7 +201,6 @@ def night_line(cid):
 
 async def send_api_check(bot, cid, q=None):
     """Живая проверка всех API: статус ожидания → одна строка на сервис."""
-    import util
     status = None
     if q is not None:
         status = await util.StatusManager.start_inline(
@@ -432,7 +433,6 @@ async def refresh_card(bot, cid, key, q=None):
         await send_card_refresh_menu(bot, cid, q, status="⚠️ Карточка не найдена.")
         return
     import tracking
-    import util
     # Сборка из админки — долгая по смыслу (идёт с плашкой): без лимита нажатия в 10 с, иначе запросы к TMDb
     # и другим источникам через 10 с перестают уходить, и сборка «успешно» сохраняет пустоту.
     tracking.detach_action()
@@ -568,6 +568,8 @@ async def do_user_delete(bot, cid, target_cid, q=None):
         return
     access.revoke_user(target_cid)
     store.purge_user(target_cid)  # вместе с доступом — все данные: шкаф, словарь, настройки, история
+    if daily_site.enabled():
+        util.background(daily_site.switch_off(target_cid), "site off")  # и его страница на сайте
     await send_user_delete_list(bot, cid, q)
 
 

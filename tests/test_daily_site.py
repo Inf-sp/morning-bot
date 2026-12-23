@@ -1,6 +1,7 @@
 """Сайт «DM | Daily Manager» (docs/site.md): день собирается из кэшей без сети, отправляется подписанным и только изменившийся."""
 import asyncio
 import json
+import threading
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -73,7 +74,8 @@ def profile(monkeypatch):
     monkeypatch.setattr(daily_site, "_reads", lambda _cid: "")
     monkeypatch.setattr(site_pages, "build", lambda _cid: {"kitchen": {"tomorrow": "Японская"}})
     monkeypatch.setattr(site_pages, "warm_pictures", lambda _cid: None)
-    monkeypatch.setattr(requests, "put", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("сеть")))
+    for method in ("put", "post"):
+        monkeypatch.setattr(requests, method, lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("сеть")))
     return saved
 
 
@@ -82,13 +84,14 @@ def sent(monkeypatch):
     """Отправленные на сайт запросы; ответ — 204."""
     calls = []
 
-    def put(url, data=None, headers=None, timeout=None):
+    def answer(url, data=None, headers=None, timeout=None):
         calls.append({"url": url, "data": data, "headers": headers})
-        answer = requests.Response()
-        answer.status_code = 204
-        return answer
+        done = requests.Response()
+        done.status_code = 204
+        return done
 
-    monkeypatch.setattr(requests, "put", put)
+    monkeypatch.setattr(requests, "put", answer)
+    monkeypatch.setattr(requests, "post", answer)
     return calls
 
 
@@ -107,6 +110,8 @@ def test_login_link_hides_the_telegram_id(profile):
     assert base == "https://dm.example/" and until == "1800000600"
     assert len(user) == 22 and "164794410" not in link
     assert signature == daily_site.sign("login", f"{user}.{until}")
+    worker = (Path(__file__).parent.parent / "web" / "worker.js").read_text(encoding="utf8")
+    assert f"const LINK_TTL = {daily_site.LINK_SECONDS};" in worker  # по нему сайт узнаёт, когда ссылка выдана
     assert daily_site.user_code("164794410") == user != daily_site.user_code("42")
 
 
@@ -327,6 +332,89 @@ def test_site_opens_from_the_command_menu_not_from_settings(profile, sent, monke
     assert [call["url"].rsplit("/", 1)[-1] for call in sent] == ["day", "pages"]
     hints = (Path(site_pages.__file__).parent / "web/public/ui.js").read_text(encoding="utf-8")
     assert "Настройки, «Открыть сайт»" not in hints and "«Меню» слева от поля ввода, «Открыть сайт»" in hints
+
+
+def _callbacks(message):
+    return [button.callback_data for row in message["reply_markup"].inline_keyboard for button in row if button.callback_data]
+
+
+def test_switching_off_erases_the_site_until_it_is_opened_again(profile, sent):
+    """«Отключить сайт»: согласие снято, сайт стирает данные и входы. «Открыть сайт» включает всё обратно."""
+    profile["42"] = {"city": "Alkmaar", "site": {"on": daily_site.CONSENT}}
+    messages, bot = [], RecordingBot([])
+    bot.sent = messages
+
+    async def scenario():
+        await daily_site.send_screen(bot, "42")
+        await asyncio.gather(*util._BACKGROUND_TASKS)
+        assert _callbacks(messages[-1]) == ["set_siteoff", "m_menu"] and len(sent) == 2
+        await settings.handle_callback(bot, "42", "set_siteoff")
+        assert await daily_site.sync("42") is False  # согласия нет — ничего не уходит
+
+    asyncio.run(scenario())
+    headers = sent[2]["headers"]
+    assert sent[2]["url"] == "https://dm.example/api/off" and len(sent) == 3
+    assert headers["X-DM-Sign"] == daily_site.sign("off", f"{daily_site.user_code('42')}.{headers['X-DM-Time']}\n")
+    assert profile["42"] == {"city": "Alkmaar"}
+    assert messages[-1]["text"].startswith("✅ Сайт отключён\n") and "всех устройствах" in messages[-1]["text"]
+    assert _callbacks(messages[-1]) == ["m_menu"] and _site_button(messages[-1]["reply_markup"]) is None
+
+    async def again():
+        await daily_site.send_screen(bot, "42")
+        await asyncio.gather(*util._BACKGROUND_TASKS)
+
+    asyncio.run(again())  # день тот же, но на сайте его уже нет — уходит ещё раз
+    assert "словарь" in messages[-1]["text"]
+    assert [call["url"].rsplit("/", 1)[-1] for call in sent[3:]] == ["day", "pages"]
+
+
+def test_site_that_does_not_answer_is_not_called_erased(profile, monkeypatch):
+    def down(*_a, **_k):
+        raise requests.ConnectionError("down")
+
+    monkeypatch.setattr(requests, "post", down)
+    profile["42"] = {"site": {"on": daily_site.CONSENT}}
+    messages = []
+    asyncio.run(settings.handle_callback(RecordingBot(messages), "42", "set_siteoff"))
+    assert "site" not in profile["42"]  # новое туда всё равно больше не уходит
+    assert "Не получилось" in messages[-1]["text"] and "двое суток" in messages[-1]["text"] and "✅" not in messages[-1]["text"]
+    assert _callbacks(messages[-1]) == ["set_siteoff", "m_menu"]  # можно попробовать ещё раз
+
+
+def test_push_that_waited_is_dropped_when_the_site_is_off(profile, sent):
+    """Отправка ждала своей очереди, а сайт за это время отключили — день не ложится обратно."""
+    profile["42"] = {"site": {"on": daily_site.CONSENT}}
+
+    async def scenario():
+        lock = daily_site._locks.setdefault("42", threading.Lock())
+        with lock:
+            push = asyncio.create_task(daily_site.sync("42"))
+            await asyncio.sleep(0.05)
+            profile["42"] = {}
+        return await push
+
+    assert asyncio.run(scenario()) is False and sent == []
+
+
+def test_deleted_user_disappears_from_the_site(profile, sent, monkeypatch):
+    """Удаление человека стирает его и на сайте; стёртый профиль при этом не появляется заново."""
+    import admin
+    monkeypatch.setattr(admin.access, "is_owner", lambda cid: cid == "1")
+    monkeypatch.setattr(admin.access, "revoke_user", lambda _cid: None)
+    monkeypatch.setattr(admin.store, "purge_user", lambda cid: profile.pop(cid))
+
+    async def listing(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(admin, "send_user_delete_list", listing)
+    profile["42"] = {"site": {"on": daily_site.CONSENT}}
+
+    async def scenario():
+        await admin.do_user_delete(None, "1", "42")
+        await asyncio.gather(*util._BACKGROUND_TASKS)
+
+    asyncio.run(scenario())
+    assert [call["url"] for call in sent] == ["https://dm.example/api/off"] and profile == {}
 
 
 def test_side_menu_has_the_site_between_menu_and_settings(profile, monkeypatch):

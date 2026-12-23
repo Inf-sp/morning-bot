@@ -9,7 +9,10 @@ const seconds = () => Math.floor(Date.now() / 1000);
 
 function site(secret = SECRET) {
   const kv = new Map(), ttl = new Map();
-  const env = { SITE_SECRET: secret, DAYS: { get: async (k) => kv.get(k) ?? null, put: async (k, v, o) => { kv.set(k, v); ttl.set(k, o.expirationTtl); } } };
+  const env = { SITE_SECRET: secret, DAYS: {
+    get: async (k) => kv.get(k) ?? null, delete: async (k) => void kv.delete(k),
+    put: async (k, v, o) => { kv.set(k, v); ttl.set(k, o.expirationTtl); },
+  } };
   const call = (method, path, { headers = {}, text } = {}) => worker.fetch(new Request(`https://dm.test${path}`, {
     method, body: text, headers: { ...(text === undefined ? {} : { "Content-Length": String(new TextEncoder().encode(text).length) }), ...headers },
   }), env);
@@ -19,6 +22,9 @@ async function push(call, { kind = "day", user = USER, time = seconds(), text = 
   return call("PUT", `/api/${kind}`, { text, headers: {
     "X-DM-User": user, "X-DM-Time": String(time), "X-DM-Sign": signature ?? await sign(secret, kind, `${user}.${time}\n${text}`), ...headers,
   } });
+}
+async function switchOff(call, { user = USER, time = seconds(), secret = SECRET, purpose = "off" } = {}) {
+  return call("POST", "/api/off", { headers: { "X-DM-User": user, "X-DM-Time": String(time), "X-DM-Sign": await sign(secret, purpose, `${user}.${time}\n`) } });
 }
 async function token(purpose, user = USER, until = seconds() + 60, secret = SECRET) {
   return `${user}.${until}.${await sign(secret, purpose, `${user}.${until}`)}`;
@@ -103,8 +109,44 @@ test("разделы лежат отдельно от дня: своя подп�
   assert.equal((await today(call, session)).status, 404); // дня ещё нет — разделы его не заменяют
 });
 
+test("«Отключить сайт»: данные стёрты, вход закончен на всех устройствах, прежняя ссылка не работает", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+  const { call, kv, ttl } = site(), days = 24 * 3600;
+  const enter = async () => (await login(call, await token("login", USER, seconds() + 600))).headers.get("Set-Cookie")?.match(/__Host-dm=([^;]+)/)[1];
+  await push(call);
+  await push(call, { kind: "pages" });
+  await push(call, { user: OTHER });
+  const phone = await enter(), link = await token("login", USER, seconds() + 600);
+  t.mock.timers.tick(60_000);
+  const desk = await enter();
+  assert.deepEqual([(await today(call, phone)).status, (await today(call, desk)).status], [200, 200]);
+
+  t.mock.timers.tick(1000);
+  assert.equal((await switchOff(call)).status, 204);
+  assert.deepEqual([...kv.keys()].sort(), [`day:${OTHER}`, `off:${USER}`]); // чужой день на месте
+  assert.equal(ttl.get(`off:${USER}`), 90 * days); // столько живёт самый новый из прежних входов
+  assert.deepEqual([(await today(call, phone)).status, (await today(call, desk)).status, (await login(call, link)).status], [401, 401, 403]);
+  assert.equal((await today(call, await token("session", OTHER, seconds() + 90 * days))).status, 200);
+
+  t.mock.timers.tick(1000); // открыл сайт снова: новая ссылка входит, прежние входы — нет
+  await push(call);
+  assert.equal((await today(call, await enter())).status, 200);
+  assert.equal((await today(call, phone)).status, 401);
+});
+
+test("отключить сайт может только бот: своя подпись и свежее время", async () => {
+  const { call, kv } = site();
+  await push(call);
+  for (const wrong of [{ secret: "другой" }, { purpose: "day" }, { purpose: "session" }, { time: seconds() - 301 }, { user: "../../etc" }]) {
+    assert.equal((await switchOff(call, wrong)).status, 403, JSON.stringify(wrong));
+  }
+  assert.equal((await call("POST", "/api/off")).status, 403);
+  assert.deepEqual([...kv.keys()], [`day:${USER}`]);
+});
+
 test("ключ ещё не добавлен — только демо", async () => {
   const { call } = site("");
+  assert.equal((await switchOff(call)).status, 503);
   assert.equal((await today(call, await token("session"))).status, 401);
   assert.equal((await push(call)).status, 503);
   assert.equal((await login(call, await token("login"))).status, 503);

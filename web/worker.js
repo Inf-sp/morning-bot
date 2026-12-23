@@ -1,8 +1,9 @@
-// API сайта: бот кладёт готовый день и разделы (PUT /api/day, /api/pages), вход по ссылке из бота (POST /api/login), выдача после
-// входа (GET /api/today, /api/pages).
+// API сайта: бот кладёт готовый день и разделы (PUT /api/day, /api/pages) и стирает их (POST /api/off), вход по ссылке из бота
+// (POST /api/login), выдача после входа (GET /api/today, /api/pages).
 // Всё подписано одним ключом SITE_SECRET (daily_site.py). Telegram id сюда не приходит — только код пользователя.
 const DAY_TTL = 2 * 24 * 3600; // день без обновлений стирается сам: закрыли доступ к боту — исчез и сайт
 const SESSION_TTL = 90 * 24 * 3600;
+const LINK_TTL = 600; // столько же ссылку входа держит бот: daily_site.LINK_SECONDS
 const CLOCK_SKEW = 300;
 const MAX_BODY = 512 * 1024; // в разделах — весь словарь
 const COOKIE = "__Host-dm";
@@ -32,11 +33,19 @@ async function valid(secret, purpose, data, signature) {
   return crypto.subtle.verify("HMAC", await key(secret, "verify"), bytes, new TextEncoder().encode(`${purpose}\n${data}`));
 }
 
-/** «код.срок.подпись» → код пользователя, если подпись верна и срок не вышел. */
-async function userOf(secret, purpose, token) {
+/** «код.срок.подпись» → код пользователя, если подпись верна, срок не вышел и после выдачи сайт не отключали. */
+async function userOf(env, purpose, ttl, token) {
   const [user, until, signature, ...rest] = String(token ?? "").split(".");
   if (rest.length || !USER.test(user) || !/^\d{10}$/.test(until) || Number(until) < now()) return "";
-  return (await valid(secret, purpose, `${user}.${until}`, signature)) ? user : "";
+  if (!(await valid(env.SITE_SECRET, purpose, `${user}.${until}`, signature))) return "";
+  return Number(until) - ttl > Number(await env.DAYS.get(`off:${user}`)) ? user : "";
+}
+
+/** Запрос от бота → код пользователя, если подпись верна и время свежее. */
+async function fromBot(env, purpose, request, text = "") {
+  const user = request.headers.get("X-DM-User") ?? "", time = request.headers.get("X-DM-Time") ?? "";
+  if (!USER.test(user) || !/^\d{10}$/.test(time) || Math.abs(now() - Number(time)) > CLOCK_SKEW) return "";
+  return (await valid(env.SITE_SECRET, purpose, `${user}.${time}\n${text}`, request.headers.get("X-DM-Sign"))) ? user : "";
 }
 
 /** Тело запроса не больше MAX_BODY; без длины или длиннее — null. */
@@ -49,12 +58,20 @@ async function body(request) {
 
 /** kind — «day» или «pages»: у каждого своя подпись и своя запись в KV. */
 async function put(kind, request, env) {
-  const user = request.headers.get("X-DM-User") ?? "", time = request.headers.get("X-DM-Time") ?? "";
-  if (!USER.test(user) || !/^\d{10}$/.test(time) || Math.abs(now() - Number(time)) > CLOCK_SKEW) return reply(403);
   const text = await body(request);
   if (text === null) return reply(413);
-  if (!(await valid(env.SITE_SECRET, kind, `${user}.${time}\n${text}`, request.headers.get("X-DM-Sign")))) return reply(403);
+  const user = await fromBot(env, kind, request, text);
+  if (!user) return reply(403);
   await env.DAYS.put(`${kind}:${user}`, text, { expirationTtl: DAY_TTL });
+  return reply(204);
+}
+
+/** «Отключить сайт» в боте: данные стираются, входы и ссылки, выданные раньше, больше не действуют. */
+async function off(request, env) {
+  const user = await fromBot(env, "off", request);
+  if (!user) return reply(403);
+  await env.DAYS.put(`off:${user}`, String(now()), { expirationTtl: SESSION_TTL });
+  await Promise.all([env.DAYS.delete(`day:${user}`), env.DAYS.delete(`pages:${user}`)]);
   return reply(204);
 }
 
@@ -66,7 +83,7 @@ async function login(request, env) {
   } catch {
     return reply(400);
   }
-  const user = await userOf(env.SITE_SECRET, "login", token);
+  const user = await userOf(env, "login", LINK_TTL, token);
   if (!user) return reply(403);
   const session = `${user}.${now() + SESSION_TTL}`;
   return reply(204, null, { "Set-Cookie": cookie(`${session}.${await sign(env.SITE_SECRET, "session", session)}`, SESSION_TTL) });
@@ -74,7 +91,7 @@ async function login(request, env) {
 
 async function get(kind, request, env) {
   const token = (request.headers.get("Cookie") ?? "").split(/;\s*/).find((part) => part.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
-  const user = token && (await userOf(env.SITE_SECRET, "session", token));
+  const user = token && (await userOf(env, "session", SESSION_TTL, token));
   if (!user) return reply(401);
   const data = await env.DAYS.get(`${kind}:${user}`);
   return data ? reply(200, data, { "Content-Type": "application/json; charset=utf-8" }) : reply(404);
@@ -92,6 +109,7 @@ export default {
     if (route === "POST /api/login") return login(request, env);
     if (route === "PUT /api/day") return put("day", request, env);
     if (route === "PUT /api/pages") return put("pages", request, env);
+    if (route === "POST /api/off") return off(request, env);
     return reply(404);
   },
 };

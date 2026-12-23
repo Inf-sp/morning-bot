@@ -30,6 +30,8 @@ CONSENT = 2  # что назвал экран «Сайт», когда его о
 _sent = {}  # (cid, day или pages) -> (хеш, когда отправлено)
 _warming = set()  # чьи картинки собираются сейчас: два нажатия «Открыть сайт» не ищут их дважды
 _locks = {}  # cid -> замок: прогрев и кнопка одновременно — одна отправка, старый день не ляжет поверх нового
+_OFF_ROW = [InlineKeyboardButton("❌ Отключить сайт", callback_data="set_siteoff")]
+_HOME_ROW = [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")]
 
 
 def enabled() -> bool:
@@ -180,29 +182,37 @@ def _send(cid, kind, data) -> bool:
     if digest == last_digest and now - last_time < RESEND_SECONDS:
         return False
     body = json.dumps({**data, "updated": now}, ensure_ascii=False, separators=(",", ":"))
-    user = user_code(cid)
-    try:
-        answer = requests.put(f"{config.SITE_URL}/api/{kind}", data=body.encode(), timeout=_TIMEOUT, headers={
-            "Content-Type": "application/json", "X-DM-User": user, "X-DM-Time": str(now),
-            "X-DM-Sign": sign(kind, f"{user}.{now}\n{body}"),
-        })
-        answer.raise_for_status()
-    except requests.RequestException as error:
-        util.mark_failed("site", "push")
-        _log.warning("site: %s not sent: %s", kind,
-                     type(error).__name__ if error.response is None else error.response.status_code)
+    if not _call(requests.put, kind, cid, now, body):
         return False
     _sent[key] = (digest, now)
     return True
 
 
+def _call(method, kind, cid, now, body="") -> bool:
+    """Подписанный запрос к сайту: kind — и адрес, и назначение подписи. Сайт не ответил — пауза и False."""
+    user = user_code(cid)
+    try:
+        method(f"{config.SITE_URL}/api/{kind}", data=body.encode(), timeout=_TIMEOUT, headers={
+            "Content-Type": "application/json", "X-DM-User": user, "X-DM-Time": str(now),
+            "X-DM-Sign": sign(kind, f"{user}.{now}\n{body}"),
+        }).raise_for_status()
+    except requests.RequestException as error:
+        util.mark_failed("site", "push")
+        _log.warning("site: %s not sent: %s", kind,
+                     type(error).__name__ if error.response is None else error.response.status_code)
+        return False
+    return True
+
+
 async def sync(cid) -> bool:
     """Отправка на сайт — только у того, кто открыл сайт из бота; разделы — у кого экран «Сайт» назвал их (site.on = 2)."""
-    if not enabled() or not _state(cid).get("on"):
+    if not enabled():
         return False
 
     def push():
         with _locks.setdefault(str(cid), threading.Lock()):
+            if not _state(cid).get("on"):  # согласие — под замком: пока ждали очереди, сайт могли отключить
+                return False
             sent = [_send(cid, "day", snapshot(cid))]
             if _agreed(cid):
                 import site_pages
@@ -210,6 +220,20 @@ async def sync(cid) -> bool:
             return any(sent)
 
     return await asyncio.to_thread(push)
+
+
+async def switch_off(cid) -> bool:
+    """Согласие снято, данные с сайта стёрты, входы закончены на всех устройствах. False — сайт не ответил: новое туда уже не
+    уходит, прежнее сотрётся само за двое суток."""
+    def stop():
+        with _locks.setdefault(str(cid), threading.Lock()):
+            if _state(cid):  # у удалённого человека профиля уже нет — не создаём его заново
+                store.mutate_profile(cid, lambda profile: ({key: value for key, value in profile.items() if key != "site"}, None))
+            for kind in ("day", "pages"):  # включит снова — уйдёт и тот же самый день
+                _sent.pop((str(cid), kind), None)
+            return _call(requests.post, "off", cid, int(time.time()))
+
+    return await asyncio.to_thread(stop)
 
 
 async def _first_push(cid):
@@ -246,6 +270,13 @@ async def send_screen(bot, cid, q=None):
     if first:
         store.mutate_profile(cid, lambda profile: ({**profile, "site": {**(profile.get("site") or {}), "on": CONSENT}}, None))
     util.background(_first_push(cid), "site first push")
-    rows = [[InlineKeyboardButton("Открыть сайт", url=login_url(cid))],
-            [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")]]
+    rows = [[InlineKeyboardButton("Открыть сайт", url=login_url(cid))], _OFF_ROW, _HOME_ROW]
     await rich_delivery.show(bot, cid, site_ui.screen(first), reply_markup=InlineKeyboardMarkup(rows), query=q)
+
+
+async def send_off(bot, cid, q=None):
+    """«Отключить сайт» на экране «Сайт»."""
+    import rich_delivery
+    done = not enabled() or await switch_off(cid)
+    rows = [_HOME_ROW] if done else [_OFF_ROW, _HOME_ROW]
+    await rich_delivery.show(bot, cid, site_ui.switched_off(done), reply_markup=InlineKeyboardMarkup(rows), query=q)

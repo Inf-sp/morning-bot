@@ -1564,6 +1564,9 @@ async def handle_callback(bot, cid, data, q=None):
     elif data == "set_site":  # старая кнопка «Открыть сайт»: теперь сайт — в меню команд (docs/site.md)
         import daily_site
         await daily_site.send_screen(bot, cid, q)
+    elif data == "set_siteoff":  # «Отключить сайт» на экране «Сайт»
+        import daily_site
+        await daily_site.send_off(bot, cid, q)
     elif data == "set_vac":  # экран «✈️ Отпуск»: чемодан и режим отпуска; в отпуске — Настройки
         import vacation
         if vacation.active(cid):
