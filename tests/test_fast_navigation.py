@@ -132,7 +132,6 @@ def test_duplicate_long_main_screen_taps_start_one_action(monkeypatch, callback_
         calls.append(callback_data)
         await release.wait()
 
-    monkeypatch.setattr(bot.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot.tracking, "touch", lambda _cid: None)
     monkeypatch.setattr(bot.tracking, "start_action", lambda *_args, **_kwargs: object())
     monkeypatch.setattr(bot.tracking, "finish_action", lambda *_args, **_kwargs: None)

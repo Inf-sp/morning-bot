@@ -63,7 +63,6 @@ def test_start_welcome_is_transient(monkeypatch):
     async def remove_reply_keyboard(*_args):
         return None
 
-    monkeypatch.setattr(bot.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot, "_remove_reply_kb_once", remove_reply_keyboard)
     update = SimpleNamespace(effective_chat=SimpleNamespace(id="start-user"))
     context = SimpleNamespace(
@@ -178,7 +177,6 @@ def test_existing_activity_keeps_historical_baseline_for_first_send(monkeypatch)
 
 def test_any_allowed_message_and_callback_count_as_activity(monkeypatch):
     touched = []
-    monkeypatch.setattr(bot.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot.tracking, "touch", lambda cid: touched.append(str(cid)))
 
     update = SimpleNamespace(effective_chat=SimpleNamespace(id="user-message"))

@@ -28,7 +28,6 @@ def test_movie_recommendation_keeps_main_screen_while_loading(monkeypatch):
 
     monkeypatch.setattr(bot_callbacks.util.StatusManager, "start_inline", start_inline)
     monkeypatch.setattr(bot_callbacks.leisure_movies, "send_recos", send_recos)
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
 
     class Query:
         data = "movie_reco"
@@ -67,7 +66,6 @@ def test_weather_warning_opens_myday_without_replacing_the_warning(monkeypatch):
 
     monkeypatch.setattr(bot_callbacks.util.StatusManager, "start_inline", start_inline)
     monkeypatch.setattr(bot_callbacks.myday, "send_plany", send_plany)
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
 
     class Query:
         data = "weather_myday"
@@ -92,7 +90,6 @@ def test_learning_notification_opens_learning_without_replacing_words(monkeypatc
     sent = []
     markup = object()
 
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_callbacks.trainer, "cancel", lambda _cid: None)
     monkeypatch.setattr(
         bot_callbacks.menu,
@@ -287,7 +284,6 @@ def test_long_inline_actions_have_four_distinct_progress_stages():
 def test_removed_travel_callbacks_open_main_menu(monkeypatch):
     sent = []
 
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_callbacks.menu, "main_menu_screen", lambda _cid: ("menu", [], "kb"))
 
     for data in ("m_travel", "a_trav_go", "a_trav_country_NL_0", "a_trav_countries_0"):

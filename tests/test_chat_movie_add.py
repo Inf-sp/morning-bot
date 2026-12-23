@@ -104,7 +104,6 @@ def test_library_command_is_not_taken_by_dictionary(monkeypatch):
     async def dictionary(*_args):
         raise AssertionError("dictionary must not see library commands")
 
-    monkeypatch.setattr(bot_text.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_text.tracking, "touch", lambda _cid: None)
     monkeypatch.setattr(bot_text.assistant, "try_add_love_from_chat", love)
     monkeypatch.setattr(bot_text.dictionary_import, "try_add_dict_from_chat", dictionary)

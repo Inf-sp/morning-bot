@@ -571,7 +571,6 @@ def test_hint_offers_three_options_in_the_riddle_language():
 
 def test_leaving_the_game_stops_waiting_for_a_text_answer(monkeypatch):
     import bot_callbacks
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_callbacks.settings, "handle_callback", lambda *_a, **_k: asyncio.sleep(0))
     learning_game.store.game_state["42"] = {"answer": "de kat"}
     query = type("Q", (), {"data": "set_vacation", "message": type("M", (), {"chat_id": "42", "message_id": 1})()})()

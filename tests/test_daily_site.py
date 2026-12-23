@@ -341,25 +341,16 @@ def test_side_menu_has_the_site_between_menu_and_settings(profile, monkeypatch):
 @pytest.mark.parametrize("before", [{}, {"site": {"on": True}}])
 def test_site_command_explains_once_then_only_the_link(profile, sent, monkeypatch, before):
     """Пункт бокового меню: сообщение с кнопкой входа; что уходит на сайт — в первый раз и когда стало уходить больше (раньше
-    назван был только день); чужим — отказ."""
+    назван был только день)."""
     import bot
-    messages, refused = [], []
-
-    async def reply(text):
-        refused.append(text)
-
-    def update(cid):
-        return SimpleNamespace(effective_chat=SimpleNamespace(id=cid), message=SimpleNamespace(reply_text=reply))
+    messages, update = [], SimpleNamespace(effective_chat=SimpleNamespace(id=42))
 
     async def scenario():
         context = SimpleNamespace(bot=RecordingBot(messages))
-        await bot.site_command(update(7), context)
-        assert refused and not messages and "7" not in profile
-        await bot.site_command(update(42), context)
-        await bot.site_command(update(42), context)
+        await bot.site_command(update, context)
+        await bot.site_command(update, context)
         await asyncio.gather(*util._BACKGROUND_TASKS)
 
-    monkeypatch.setattr(bot.access, "is_allowed", lambda cid: str(cid) == "42")
     profile["42"] = before
     asyncio.run(scenario())
     first, second = messages

@@ -98,7 +98,6 @@ def test_add_commands_are_not_taken_by_dictionary(monkeypatch, text, expected):
     async def nothing(*_args):
         return None
 
-    monkeypatch.setattr(bot_text.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_text.tracking, "touch", lambda _cid: None)
     import wardrobe
     monkeypatch.setattr(wardrobe, "add_item", wardrobe_add)

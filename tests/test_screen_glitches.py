@@ -205,7 +205,6 @@ def test_error_and_ephemeral_notice_do_not_replace_the_card():
 
 
 def test_own_status_of_handler_suppresses_router_plaque(monkeypatch):
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_callbacks, "_WAITING_AFTER", 0.01)
     message = Msg(message_id=14)
     plaques = []
@@ -233,7 +232,6 @@ def test_own_status_of_handler_suppresses_router_plaque(monkeypatch):
 
 def test_replaced_card_does_not_flash_old_buttons_before_delete(monkeypatch):
     import store
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     message = Msg(message_id=15)
     message.edit_text = None
     q = type("Q", (), {"message": message, "data": "food_go_1"})()

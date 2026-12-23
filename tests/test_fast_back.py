@@ -42,7 +42,6 @@ def _click(monkeypatch, data, ready):
     async def send_home(_bot, _cid, status=None):
         await status.replace("Гардероб")
 
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(home_cache, "is_ready", lambda _section, _cid: ready)
     monkeypatch.setattr(bot_callbacks.util.StatusManager, "start_inline", start_inline)
     monkeypatch.setattr(bot_callbacks.wardrobe, "send_home", send_home)

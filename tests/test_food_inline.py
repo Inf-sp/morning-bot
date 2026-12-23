@@ -73,7 +73,6 @@ def test_opening_food_serves_the_day_restaurant_card(monkeypatch):
     async def send_food_menu(_bot, _cid, **kwargs):
         calls.append(kwargs)
 
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_callbacks.util.StatusManager, "start_inline", start_inline)
     monkeypatch.setattr(bot_callbacks.menu, "send_food_menu", send_food_menu)
     query = SimpleNamespace(
@@ -100,7 +99,6 @@ def test_dinner_button_uses_dinner_cache_without_forced_refresh(monkeypatch):
     async def send_food_menu(_bot, _cid, **kwargs):
         calls.append(kwargs)
 
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_callbacks.util.StatusManager, "start_inline", start_inline)
     monkeypatch.setattr(bot_callbacks.menu, "send_food_menu", send_food_menu)
     query = SimpleNamespace(

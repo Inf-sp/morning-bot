@@ -398,7 +398,6 @@ def test_dictionary_command_clears_stale_pending_input(monkeypatch):
     async def remove_keyboard(_bot, _cid):
         return None
 
-    monkeypatch.setattr(bot_text.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_text.tracking, "touch", lambda _cid: None)
     monkeypatch.setattr(bot_text.dictionary_import, "try_add_dict_from_chat", fake_dict)
     bot_text.store.pending_input[cid] = "obsolete_step"
@@ -435,7 +434,6 @@ def test_dictionary_clarification_survives_the_add_command_route(monkeypatch):
     async def remove_keyboard(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr(bot_text.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_text.tracking, "touch", lambda _cid: None)
     monkeypatch.setattr(bot_text.dictionary_import, "try_add_dict_from_chat", fake_dict_add)
     monkeypatch.setattr(bot_text.dictionary_import, "add_dict_clarification", fake_clarification)
@@ -737,7 +735,6 @@ def test_bare_add_overdag_is_saved_and_shows_card_without_ai(monkeypatch):
     monkeypatch.setattr(dictionary_import, "_enrich_dutch_verb", unchanged)
     monkeypatch.setattr(dictionary_import.learning_data_quality, "check_new_entry", unchanged)
     monkeypatch.setattr(dictionary_import, "_save_normalized_dict_entry", save)
-    monkeypatch.setattr(bot_text.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_text.tracking, "touch", lambda _cid: None)
 
     async def remove_keyboard(*_args, **_kwargs):
@@ -824,7 +821,6 @@ def test_add_niet_storen_is_not_saved_as_a_phrase_when_ai_is_unavailable(monkeyp
     monkeypatch.setattr(dictionary_import.learning_data_quality, "check_new_entry", unchanged)
     monkeypatch.setattr(dictionary_import, "_active_language_code", lambda _cid: "nl")
     monkeypatch.setattr(dictionary_import, "_save_normalized_dict_entry", save)
-    monkeypatch.setattr(bot_text.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_text.tracking, "touch", lambda _cid: None)
     bot_text.store.pending_input.pop(cid, None)
     bot_text.store.dict_pending_add.pop(cid, None)

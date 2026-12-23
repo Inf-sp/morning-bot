@@ -11,7 +11,6 @@ import menu
 
 def _run(monkeypatch, data, handler, markup=None):
     deleted, seen = [], {}
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_callbacks, "ROUTES", (bot_callbacks.R(data, handler),))
 
     class Message:
@@ -110,7 +109,6 @@ def _press(monkeypatch, bot, message, data="a_w_full"):
 
     async def full_forecast(c):  # как weather.send_weather("full"): экран отдельным send_message
         await c.bot.send_message(chat_id="77", text="Полный прогноз", reply_markup=kb)
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_callbacks, "ROUTES", (bot_callbacks.R(data, full_forecast),))
 
     class Query:
@@ -174,7 +172,6 @@ def test_start_training_keeps_learning_screen(monkeypatch):
         await bot.send_poll(chat_id="77", question="Что значит huis?", reply_markup=InlineKeyboardMarkup(
             [[InlineKeyboardButton("Главная", callback_data="m_menu")]]))
     monkeypatch.setattr(trainer, "start", start)
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     store.last_inline_message.pop("77", None)
     bot, message = PollBot(), _Msg("🧠 Обучение")
 

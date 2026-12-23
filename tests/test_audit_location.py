@@ -43,21 +43,15 @@ def world(monkeypatch):
     monkeypatch.setattr(vacation, "forget", state.forgot.append)
     monkeypatch.setattr(city_news, "kick_off", lambda *_a: None)
     monkeypatch.setattr(myday, "reset_day_cache", lambda _cid: None)
-    monkeypatch.setattr(bot.access, "is_allowed", lambda cid: str(cid) == "42")
     return state
 
 
-def _send_point(chat_id=42):
+def _send_point():
     tg = _Bot()
-    update = SimpleNamespace(effective_chat=SimpleNamespace(id=chat_id),
+    update = SimpleNamespace(effective_chat=SimpleNamespace(id=42),
                              message=SimpleNamespace(location=SimpleNamespace(latitude=52.6, longitude=4.7)))
     asyncio.run(weather_location.location_handler(update, SimpleNamespace(bot=tg)))
     return tg.sent
-
-
-def test_stranger_location_changes_nothing(world):
-    assert _send_point(chat_id=666) == []
-    assert world.settings == [] and world.requests == 0
 
 
 @pytest.mark.parametrize("payload", [None, {}])
@@ -91,10 +85,9 @@ def test_edited_message_and_live_location_are_skipped():
         asyncio.run(bot._skip_stale_message(update, None))
 
 
-@pytest.mark.parametrize("chat_id, answers", [(42, 1), (666, 0)])
-def test_button_under_inaccessible_message_opens_home(world, monkeypatch, chat_id, answers):
-    query = CallbackQuery("1", User(chat_id, "a", False), "x", data="m_food",
-                          message=InaccessibleMessage(Chat(chat_id, "private"), 5))
+def test_button_under_inaccessible_message_opens_home(world):
+    query = CallbackQuery("1", User(42, "a", False), "x", data="m_food",
+                          message=InaccessibleMessage(Chat(42, "private"), 5))
     tg = _Bot()
 
     async def answer_callback_query(*_a, **_k):
@@ -102,6 +95,5 @@ def test_button_under_inaccessible_message_opens_home(world, monkeypatch, chat_i
     tg.answer_callback_query = answer_callback_query
     query.set_bot(tg)
     asyncio.run(bot.answer_callback(SimpleNamespace(callback_query=query), SimpleNamespace(bot=tg)))
-    assert len(tg.sent) == answers
-    if answers:
-        assert bot.menu.is_main_menu_markup(tg.sent[0]["reply_markup"])
+    (sent,) = tg.sent
+    assert bot.menu.is_main_menu_markup(sent["reply_markup"])

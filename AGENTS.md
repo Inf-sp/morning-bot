@@ -65,6 +65,7 @@ rc≠0 — не пушить); правка только доков — без �
   литералы: их читает `routing.py`).
 - Feature-модули (`myday.py`, `wardrobe.py`, `cooking.py`, `day_menu.py`, `recipe_generation.py`,
   `learning*.py`, `live_language.py`, `leisure_*.py`) — сценарии и бизнес-логика.
+- Доступ проверяет только `bot.access_gate` — раньше всех обработчиков; в разделах своих проверок нет (`docs/admin.md`).
 - `ui/*.py` — только текст, форматирование и кнопки; без store, AI, сети и решений.
 - `store.py`, `storage_driver.py`, `repositories.py` — хранение.
 - `provider_runtime.py`, `ai.py` — централизованный выбор AI, fallback, cooldown,

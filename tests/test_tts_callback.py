@@ -21,7 +21,6 @@ def test_callback_is_answered_before_tts_handler_starts(monkeypatch):
     async def fake_handle(*args, **kwargs):
         events.append("handled")
 
-    monkeypatch.setattr(bot.access, "is_allowed", lambda cid: True)
     monkeypatch.setattr(bot.tracking, "touch", lambda cid: None)
     monkeypatch.setattr(bot.bot_callbacks, "handle", fake_handle)
     update = SimpleNamespace(callback_query=Query())

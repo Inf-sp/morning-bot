@@ -22,7 +22,6 @@ def test_empty_learning_add_words_button_opens_dictionary_input(monkeypatch):
         async def send_message(self, **kwargs):
             self.messages.append(kwargs)
 
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_callbacks.learning_router.dictionary, "send_dict_manage", send_dict_manage)
 
     class Query:
@@ -53,7 +52,6 @@ def test_my_dictionary_opens_from_learning_menu(monkeypatch):
     class Bot:
         pass
 
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(
         bot_callbacks.learning_router.dictionary, "send_dict_lang", send_dict_lang,
     )

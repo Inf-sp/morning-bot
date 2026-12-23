@@ -81,7 +81,6 @@ def test_learning_entry_shows_empty_state_without_starting_seed(monkeypatch):
         async def send_message(self, **_kwargs):
             raise AssertionError("empty learning state should replace the current menu")
 
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_callbacks.trainer, "cancel", lambda _cid: None)
     monkeypatch.setattr(learning, "build_learning_home", lambda _cid: {
         "has_material": False, "lang_code": "nl",
@@ -432,7 +431,6 @@ def _prepare_pending_text_router(monkeypatch):
     async def no_async_match(*_args, **_kwargs):
         return False
 
-    monkeypatch.setattr(bot_text.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_text.tracking, "touch", lambda _cid: None)
     monkeypatch.setattr(bot_text.dictionary_import, "try_add_dict_from_chat", no_async_match)
 

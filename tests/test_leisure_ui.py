@@ -667,7 +667,6 @@ def test_old_genre_and_skip_buttons_lead_to_live_screens(monkeypatch):
     async def answer(*_a, **_k):
         return None
 
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     async def start_inline(*_a, **_k):
         return _NoStatus()
 
@@ -734,7 +733,6 @@ def test_configure_under_card_opens_section_settings_as_new_message(monkeypatch)
     async def answer(*_a, **_k):
         return None
 
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_callbacks.leisure_movies, "send_favorite_movies", favorites)
     query = SimpleNamespace(data="lz_cfg_movie", message=SimpleNamespace(chat_id="42", message_id=1), answer=answer)
     asyncio.run(bot_callbacks.handle(SimpleNamespace(callback_query=query), SimpleNamespace(bot=object()), None))

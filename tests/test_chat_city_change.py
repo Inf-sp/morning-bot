@@ -40,7 +40,6 @@ def test_chat_city_change_sets_city_instead_of_ai_answer(monkeypatch):
     async def nothing(*_a):
         return None
 
-    monkeypatch.setattr(bot_text.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_text.tracking, "touch", lambda _cid: None)
     monkeypatch.setattr(weather, "set_city_text", set_city)
     monkeypatch.setattr(vacation, "forget", lambda _cid: None)

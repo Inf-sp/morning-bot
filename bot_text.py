@@ -2,7 +2,6 @@
 
 import logging
 
-import access
 import assistant
 import fridge
 import learning_dictionary as dictionary
@@ -27,9 +26,6 @@ async def handle(update, context, remove_reply_keyboard):
     text = secure.clamp(update.message.text)        # лимит длины + чистка невидимых/управляющих
     bot = context.bot
 
-    if not access.is_allowed(cid):
-        await bot.send_message(chat_id=cid, text="🔒 Бот приватный. Попроси владельца прислать инвайт.")
-        return
     tracking.touch(cid)
     import ack
     ack.set_message(cid, getattr(update.message, "message_id", None))  # 👌 на это сообщение, если из него что-то добавлено

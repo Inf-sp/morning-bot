@@ -5,7 +5,6 @@ import logging
 
 import requests
 
-import access
 import ai
 import config
 import store
@@ -364,10 +363,8 @@ async def _city_by_point(latitude, longitude) -> dict | None:
 
 async def location_handler(update, context):
     """Геолокация — как ввод города: сохраняет его и заканчивает отпуск; на знакомстве — следующий вопрос. Город не
-    определился — настройки не трогаем, просим написать его. Посторонним бот не отвечает."""
+    определился — настройки не трогаем, просим написать его."""
     cid = str(update.effective_chat.id)
-    if not access.is_allowed(cid):
-        return
     pending = store.pending_input.get(cid)
     location = update.message.location
     city = await _city_by_point(location.latitude, location.longitude)

@@ -3,11 +3,12 @@ import logging
 import time
 from datetime import datetime, timezone
 
-from telegram import InaccessibleMessage, ReplyKeyboardRemove
-from telegram.error import Conflict
+from telegram import InaccessibleMessage, ReplyKeyboardRemove, Update
+from telegram.constants import ChatType
+from telegram.error import Conflict, TelegramError
 from telegram.request import HTTPXRequest
 from telegram.ext import (Application, ApplicationHandlerStop, CommandHandler, MessageHandler, filters,
-                          ContextTypes, CallbackQueryHandler, PollAnswerHandler)
+                          ContextTypes, CallbackQueryHandler, PollAnswerHandler, TypeHandler)
 
 import config
 import ai
@@ -35,6 +36,7 @@ import home_cache
 from process_guard import PollingLease, process_identity
 import onboard
 import tracking
+import util
 import vacation
 from telegram_runtime import MenuCleanupBot as _MenuCleanupBot, RetryingHTTPXRequest as _RetryingHTTPXRequest
 from deploy_report import (
@@ -99,35 +101,61 @@ async def _remove_reply_kb_once(bot, cid):
     ))
 
 
+# ---------- Доступ ----------
+_NO_ACCESS = "🔒 Бот приватный. Попроси владельца прислать инвайт."
+_NO_ACCESS_EVERY = 3600  # чужой пишет подряд — отказ раз в час
+
+
+async def access_gate(update, context):
+    """Единственная проверка доступа, раньше всех обработчиков: свои идут дальше, чужие — никогда. Отказ не отправился — тоже:
+    после обычной ошибки PTB сам пускает обновление к следующим обработчикам. В личке id чата и человека — один; у ответа на
+    викторину чата нет."""
+    who = update.effective_chat or update.effective_user
+    try:
+        if who is not None and access.is_allowed(who.id):
+            return
+        await _meet_stranger(update, context.bot)
+    except TelegramError as error:
+        _log.info("access gate: answer not delivered chat=%s: %s", getattr(who, "id", "?"), error)
+    except Exception:
+        _log.exception("access gate failed chat=%s", getattr(who, "id", "?"))
+    raise ApplicationHandlerStop
+
+
+async def _meet_stranger(update, bot):
+    """Чужой: инвайт (/start <код>), приглашение владельца из контактов (t.me/botinvite/<bot>) или отказ — на кнопку
+    всплывающим, на сообщения раз в час, на /start всегда. Вне лички бот молчит."""
+    if update.callback_query:  # доступ закрыли, а кнопки в чате остались
+        await update.callback_query.answer(_NO_ACCESS, show_alert=True)
+        return
+    message = update.message
+    if message is None or message.chat.type != ChatType.PRIVATE:
+        return
+    cid = str(message.chat.id)
+    if message.write_access_allowed:
+        inviter = invite_inviter(message)
+        if access.is_owner(inviter.get("id")):
+            access.allow_user(cid)
+            tracking.touch(cid)
+            await onboard.start(bot, cid, inviter=str(inviter.get("first_name") or "").strip())
+        return
+    command, *args = (message.text or "").split() or [""]
+    started = command.lower().split("@")[0] == "/start"
+    if started and args:
+        if access.use_invite(args[0], cid):
+            tracking.touch(cid)
+            await onboard.start(bot, cid)
+        else:
+            await bot.send_message(chat_id=cid, text="🔒 Инвайт не подходит или устарел. Попроси у владельца новый.")
+        return
+    if started or not util.ttl_get("no_access", cid, _NO_ACCESS_EVERY):
+        util.ttl_set("no_access", cid, True)
+        await bot.send_message(chat_id=cid, text=_NO_ACCESS)
+
+
 async def start(update, context):
     cid = str(update.effective_chat.id)
-    args = context.args or []
     await _remove_reply_kb_once(context.bot, cid)
-
-    # Инвайт-код передан через /start <code>
-    if args:
-        code = args[0].strip()
-        if access.is_allowed(cid):
-            msg = menu.welcome_for(cid)
-            await context.bot.send_message(
-                chat_id=cid,
-                text=msg.text,
-                entities=msg.entities,
-                reply_markup=menu.main_menu_kb(),
-                transient=True,
-            )
-            return
-        if access.use_invite(code, cid):
-            tracking.touch(cid)
-            await onboard.start(context.bot, cid)
-            return
-        await update.message.reply_text("🔒 Инвайт не подходит или устарел. Попроси у владельца новый.")
-        return
-
-    if not access.is_allowed(cid):
-        await update.message.reply_text("🔒 Бот приватный. Попроси владельца прислать инвайт.")
-        return
-
     msg = menu.welcome_for(cid)
     await context.bot.send_message(
         chat_id=cid,
@@ -146,8 +174,6 @@ async def _open_home_instead(q, bot):
     except Exception:
         _log.debug("home instead: answer failed", exc_info=True)
     cid = str(q.message.chat.id)
-    if not access.is_allowed(cid):
-        return
     msg = menu.welcome_for(cid)
     await bot.send_message(chat_id=cid, text=msg.text, entities=msg.entities, reply_markup=menu.main_menu_kb(),
                            transient=True)
@@ -198,8 +224,7 @@ async def answer_callback(update, context):
 
 def _record_callback(cid, trace, ok, home_section, seconds):
     try:
-        if access.is_allowed(cid):
-            tracking.touch(cid)
+        tracking.touch(cid)
         tracking.finish_action(trace, ok=ok)
         if home_section:
             tracking.touch_section(cid, home_section)
@@ -254,23 +279,9 @@ def invite_inviter(message) -> dict:
     return inviter or {}
 
 
-async def write_access_handler(update, context):
-    """Владелец пригласил человека из контактов (t.me/botinvite/<bot>): доступ без инвайт-кода и знакомство.
-    Приглашение не от владельца или человек уже с доступом — ничего не делаем."""
-    cid = str(update.effective_chat.id)
-    inviter = invite_inviter(update.message)
-    if not inviter or not access.is_owner(inviter.get("id")) or access.is_allowed(cid):
-        return
-    access.allow_user(cid)
-    tracking.touch(cid)
-    await onboard.start(context.bot, cid, inviter=str(inviter.get("first_name") or "").strip())
-
-
 async def message_activity_handler(update, _context):
     """Учитывает любое сообщение, включая команды, документы и геопозицию."""
-    cid = getattr(getattr(update, "effective_chat", None), "id", None)
-    if cid is not None and access.is_allowed(cid):
-        tracking.touch(cid)
+    tracking.touch(update.effective_chat.id)
 
 
 async def document_handler(update, context):
@@ -293,8 +304,6 @@ async def document_handler(update, context):
 
 async def photo_handler(update, context):
     cid = str(update.effective_chat.id)
-    if not access.is_allowed(cid):
-        return
     tracking.touch(cid)
     pending = store.pending_input.get(cid)
     # Фото вещи — «Примерка» в Гардеробе: после «Добавить вещь» и просто так (другого ввода бот не ждёт).
@@ -331,9 +340,6 @@ async def settings_command(update, context):
 async def site_command(update, context):
     import daily_site
     cid = str(update.effective_chat.id)
-    if not access.is_allowed(cid):  # ссылка входа и отправка данных — только своим
-        await update.message.reply_text("🔒 Бот приватный. Попроси владельца прислать инвайт.")
-        return
     store.pending_input.pop(cid, None)
     await daily_site.send_screen(context.bot, cid)
 
@@ -784,9 +790,9 @@ def _build_application():
     app = (Application.builder().bot(bot).post_init(post_init)
            .concurrent_updates(update_processor.PerChatUpdateProcessor()).build())
     app.add_error_handler(global_error_handler)
+    app.add_handler(TypeHandler(Update, access_gate), group=-3)
     app.add_handler(MessageHandler(filters.ALL, _skip_stale_message), group=-2)
     app.add_handler(MessageHandler(filters.ALL, message_activity_handler), group=-1)
-    app.add_handler(MessageHandler(filters.StatusUpdate.WRITE_ACCESS_ALLOWED, write_access_handler))
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("menu", menu_command))
     app.add_handler(CommandHandler("site", site_command))

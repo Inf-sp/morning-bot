@@ -325,7 +325,6 @@ def _dispatch(monkeypatch, data, module, name):
         return Status()
 
     monkeypatch.setattr(module, name, handler)
-    monkeypatch.setattr(bot_callbacks.access, "is_allowed", lambda _cid: True)
     monkeypatch.setattr(bot_callbacks.util.StatusManager, "start_inline", start_inline)
     query = type("Query", (), {
         "data": data, "message": type("Message", (), {"chat_id": "42", "message_id": 7})(),

@@ -1,8 +1,10 @@
 """Приглашение из контактов (t.me/botinvite/<bot>, Bot API 10.5): владелец — доступ и знакомство, чужой — ничего."""
 import asyncio
+from contextlib import suppress
 from types import SimpleNamespace
 
 from telegram import Update
+from telegram.ext import ApplicationHandlerStop
 
 import access
 import admin
@@ -29,7 +31,8 @@ def _run(monkeypatch, inviter_id, allowed=False):
     async def start(_bot, cid, inviter=""):
         started.append((cid, inviter))
     monkeypatch.setattr(onboard, "start", start)
-    asyncio.run(bot.write_access_handler(_update(inviter_id), SimpleNamespace(bot=object())))
+    with suppress(ApplicationHandlerStop):
+        asyncio.run(bot.access_gate(_update(inviter_id), SimpleNamespace(bot=object())))
     return granted, started
 
 
