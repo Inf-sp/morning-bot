@@ -309,7 +309,10 @@ def test_site_failure_pauses_pushes(profile, monkeypatch):
 
 
 def _site_button(markup):
-    return next((b for row in markup.inline_keyboard for b in row if "Открыть сайт" in b.text), None)
+    return next((b for row in markup.inline_keyboard for b in row if "Открыть в Telegram" in b.text), None)
+
+
+_WAY_IN = "«Меню» слева от поля ввода, «Открыть сайт»"  # «в меню» — непонятно: меню есть и на «Главной», сайта там нет
 
 
 def test_site_opens_from_the_command_menu_not_from_settings(profile, sent, monkeypatch):
@@ -333,7 +336,9 @@ def test_site_opens_from_the_command_menu_not_from_settings(profile, sent, monke
     assert [b.callback_data for b in markup.inline_keyboard[-1]] == ["m_menu"]  # «Назад» вела бы в Настройки, где сайта нет
     assert [call["url"].rsplit("/", 1)[-1] for call in sent] == ["day", "pages"]
     hints = (Path(site_pages.__file__).parent / "web/public/ui.js").read_text(encoding="utf-8")
-    assert "Настройки, «Открыть сайт»" not in hints and "«Меню» слева от поля ввода, «Открыть сайт»" in hints
+    assert "Настройки, «Открыть сайт»" not in hints
+    for name in ("consent", "stale"):  # кнопка из старого сообщения откроет ту же устаревшую ссылку — зовём за новой
+        assert _WAY_IN in re.search(rf'^  {name}: "(.+)",$', hints, re.M)[1]
 
 
 def test_site_opens_inside_telegram_or_in_the_browser(profile, sent):
@@ -348,7 +353,7 @@ def test_site_opens_inside_telegram_or_in_the_browser(profile, sent):
     markup = messages[-1]["reply_markup"]
     rows = telegram_runtime._enhance_markup(markup)["inline_keyboard"]
     assert [[button["text"] for button in row] for row in rows] == [
-        ["Открыть сайт"], ["Открыть в браузере"], ["Отключить сайт"], ["Главная"]]
+        ["Открыть в Telegram"], ["Открыть в браузере"], ["Отключить сайт"], ["Главная"]]
     window, browser = rows[0][0], rows[1][0]
     assert window["web_app"]["url"] == browser["url"] and browser["url"].startswith("https://dm.example/#k=")
     assert "url" not in window and "web_app" not in browser
@@ -377,6 +382,7 @@ def test_switching_off_erases_the_site_until_it_is_opened_again(profile, sent):
     assert headers["X-DM-Sign"] == daily_site.sign("off", f"{daily_site.user_code('42')}.{headers['X-DM-Time']}\n")
     assert profile["42"] == {"city": "Alkmaar"}
     assert messages[-1]["text"].startswith("✅ Сайт отключён\n") and "всех устройствах" in messages[-1]["text"]
+    assert "в боте всё на месте" in messages[-1]["text"] and _WAY_IN in messages[-1]["text"]
     assert _callbacks(messages[-1]) == ["m_menu"] and _site_button(messages[-1]["reply_markup"]) is None
 
     async def again():
@@ -465,6 +471,8 @@ def test_site_command_explains_once_then_only_the_link(profile, sent, monkeypatc
     for part in ("шкаф", "продукты", "словарь", "фильмотека", "концерты", "без имени и данных Telegram", "10 минут"):
         assert part in first["text"]
     assert second["text"].startswith("🖥 Сайт") and "фильмотека" not in second["text"] and "10 минут" in second["text"]
+    for message in messages:  # ссылки на экране не видно, есть кнопки: о них и речь
+        assert "Не пересылай это сообщение" in message["text"] and "сылка" not in message["text"]
     assert all(_site_button(m["reply_markup"]).web_app.url.startswith("https://dm.example/#k=") for m in messages)
 
 

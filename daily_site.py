@@ -271,7 +271,7 @@ async def send_screen(bot, cid, q=None):
         store.mutate_profile(cid, lambda profile: ({**profile, "site": {**(profile.get("site") or {}), "on": CONSENT}}, None))
     util.background(_first_push(cid), "site first push")
     url = login_url(cid)
-    rows = [[InlineKeyboardButton("Открыть сайт", web_app=WebAppInfo(url))],  # окном внутри Telegram
+    rows = [[InlineKeyboardButton("Открыть в Telegram", web_app=WebAppInfo(url))],  # окном, не выходя из чата
             [InlineKeyboardButton("Открыть в браузере", url=url)], _OFF_ROW, _HOME_ROW]
     await rich_delivery.show(bot, cid, site_ui.screen(first), reply_markup=InlineKeyboardMarkup(rows), query=q)
 

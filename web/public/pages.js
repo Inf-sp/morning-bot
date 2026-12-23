@@ -77,7 +77,7 @@ function dictionary(words, lang, w) {
     chips.forEach((chip, k) => chip.setAttribute("aria-pressed", String(filters[k] === filter)));
     list.replaceChildren(...found.slice(0, kept.shown).map(([term, translation]) =>
       el("li", {}, el("b", { text: term, attrs: { lang } }), el("span", { text: translation }))));
-    if (!found.length) list.append(el("li", { text: w.none }));
+    if (!found.length) list.append(el("li", { text: w.none(field.value.trim(), filter === filters[0] ? "" : filter.name) }));
     total.textContent = w.count(found.length);
     next.hidden = found.length <= kept.shown;
   };
@@ -120,9 +120,9 @@ const credit = () => el("div", { cls: "credit" },
 export function leisurePage({ day, data, missing, lang, w }) {
   return [head(w.leisure),
     lead(day?.watch?.length && block("main tonight", w.tonight, "", films(day.watch, w)),
-      data?.premieres?.length && block("", w.premieres, "", el("ul", { cls: "premieres" }, ...data.premieres.map((item) => el("li", {}, picture(item.poster),
-        el("div", {}, el("h3", {}, link(item.url, item.name) ?? item.name), item.meta && el("p", { text: item.meta })))))),
-      article(data?.article, w.news, w)),
+      data?.premieres?.length ? block("paper", w.premieres, "", el("ul", { cls: "premieres" }, ...data.premieres.map((item) => el("li", {}, picture(item.poster),
+        el("div", {}, el("h3", {}, link(item.url, item.name) ?? item.name), item.meta && el("p", { text: item.meta }))))),
+        link(data.article, w.further)) : article(data?.article, w.news, w)),
     data?.concerts?.length && part(w.concerts, "", el("ul", { cls: "concerts" }, ...data.concerts.map((item) => el("li", { cls: "block" }, picture(item.photo),
       el("h3", { text: item.name }), item.date && el("p", { cls: "meta", text: when(item, lang) }), item.place && el("p", { text: item.place }),
       item.price && el("p", { text: item.price }), link(item.url, w.tickets))))),

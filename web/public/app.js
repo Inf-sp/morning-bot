@@ -2,24 +2,17 @@
 import { ask, forget, load, todayCopy } from "./data.js";
 import { kitchenPage, leisurePage, learningPage, wardrobePage } from "./pages.js";
 import { todayPage } from "./today.js";
-import { WORDS, el, icon, link, upper } from "./ui.js";
+import { HINTS, WORDS, el, icon, link, upper } from "./ui.js";
 
 const PAGES = { today: todayPage, wardrobe: wardrobePage, kitchen: kitchenPage, learning: learningPage, leisure: leisurePage };
-const NOTES = {
-  stale: "Ссылка устарела. Открой сайт из бота ещё раз.",
-  waitTitle: "День ещё собирается", waitText: "Появится здесь сам через пару минут.",
-  downTitle: "Сайт сейчас не отвечает", downText: "Попробуй через минуту. В боте всё на месте.",
-  offline: "Нет связи.", silent: "Сайт сейчас не отвечает.", copy: (time) => `Это копия от ${time}.`,
-  again: "Обновить", stay: "Не получилось выйти. Попробуй ещё раз",
-};
 const SLOW = 400, FRESH = 5 * 60e3, RETRY = 30e3; // мс: показать копию или заглушки; обновить день; спросить снова, пока дня или связи нет
 const $ = (id) => document.getElementById(id);
 const path = (name) => (name === "today" ? "/" : `/${name}`);
 const current = () => Object.keys(PAGES).find((name) => path(name) === location.pathname) ?? "today";
 let state = {}, asked = 0, shown = "", drawn = ""; // данные; когда спросили; какой раздел на экране и с какими данными
 
-const message = (title, text) => [el("section", { cls: "wait" }, el("h1", { text: title, tabIndex: -1 }), el("p", { text }),
-  el("button", { type: "button", cls: "next", text: NOTES.again, onclick: () => renew() }))];
+const message = ([title, text], w) => [el("section", { cls: "wait" }, el("h1", { text: title, tabIndex: -1 }), el("p", { text }),
+  el("button", { type: "button", cls: "next", text: w.again, onclick: () => renew() }))];
 
 const clock = (day, how) => new Intl.DateTimeFormat("ru", { ...how, timeZone: day.tz }).format(new Date(day.updated * 1000));
 const TIME = { hour: "2-digit", minute: "2-digit" };
@@ -44,7 +37,7 @@ function waiting() {
 
 function draw() {
   const { day, pages, missing, lang, demo, down, stale, copy } = state, w = WORDS[lang], name = current();
-  const now = JSON.stringify([name, new Date().getHours(), state]);
+  const now = JSON.stringify([name, new Date().getHours(), navigator.onLine, state]);
   if (now === drawn) return; // нового нет — страница не дёргается
   drawn = now;
   document.documentElement.lang = lang;
@@ -56,16 +49,17 @@ function draw() {
   $("menu").replaceChildren(...Object.keys(PAGES).map((key) =>
     el("a", { href: path(key), attrs: key === name ? { "aria-current": "page" } : {} }, icon(key), el("span", { text: w[key] }))));
 
-  const nodes = down ? message(NOTES.downTitle, NOTES.downText)
-    : name === "today" && !day ? message(NOTES.waitTitle, NOTES.waitText)
+  const trouble = w[navigator.onLine ? "silent" : "offline"];
+  const nodes = down ? message(trouble, w)
+    : name === "today" && !day ? message(w.wait, w)
       : PAGES[name]({ day, data: pages?.[name], missing, today, lang, w });
   const recipe = name === shown && $("page").querySelector("details")?.open; // открытый рецепт переживает обновление дня
   $("page").removeAttribute("aria-busy");
   $("page").replaceChildren(...nodes.filter(Boolean));
   if (recipe) $("page").querySelector("details")?.setAttribute("open", "");
   shown = name;
-  $("notice").textContent = stale ? NOTES.stale
-    : copy ? `${navigator.onLine ? NOTES.silent : NOTES.offline} ${NOTES.copy(`${clock(day, { day: "numeric", month: "long" })}, ${clock(day, TIME)}`)}` : "";
+  $("notice").textContent = stale ? HINTS.stale
+    : copy ? `${trouble[0]}. ${w.copy(`${clock(day, { day: "numeric", month: "long" })}, ${clock(day, TIME)}`)}` : "";
   $("notice").hidden = !(stale || copy);
 
   const foot = demo ? [el("span", { text: w.demo }), el("span", { text: w.own })] : [
@@ -89,7 +83,7 @@ function go(event) {
 async function leave(event) {
   const answer = await ask("/api/logout", { method: "POST" }).catch(() => null);
   if (answer?.ok) { forget(); location.replace("/"); }
-  else event.target.textContent = NOTES.stay;
+  else event.target.textContent = WORDS[state.lang].stay;
 }
 
 /** Спросить данные и показать. Сеть пропала — на экране остаётся прежний день с пометкой. quiet — спросил не человек: без заглушек. */

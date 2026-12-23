@@ -1,7 +1,9 @@
 """Страницы сайта (docs/site.md): Гардероб, Кухня, Обучение и Досуг собираются из готового, без сети, ИИ и фоновых сборок."""
 import json
+import re
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 import requests
@@ -10,8 +12,11 @@ import config
 import countries
 import site_pages
 import store
+import telegram_runtime
 import tmdb
 import util
+from ui import leisure as leisure_ui
+from ui import menu as menu_ui
 from ui import site as site_ui
 
 CID = "site-pages"
@@ -163,6 +168,22 @@ def test_broken_section_does_not_take_the_others(data, monkeypatch):
     monkeypatch.setattr(store, "learning_is_enabled", lambda _cid: False)
     pages = site_pages.build(CID)
     assert "wardrobe" not in pages and pages["learning"] == {} and pages["kitchen"]["products"] and pages["leisure"]["library"]
+
+
+def test_empty_sections_name_the_buttons_the_bot_really_shows():
+    """Раздел пуст — сайт зовёт в бота. Кнопка из подсказки должна быть на том экране, который там откроется: у пустого шкафа и
+    словаря он свой, без «Настроить…»."""
+    import wardrobe
+    screens = {
+        "wardrobe": ("Гардероб", wardrobe._empty_wardrobe_screen()[1]), "kitchen": ("Кухня", menu_ui.food_card_kb()),
+        "words": ("Обучение", menu_ui.learning_menu({"has_material": False, "lang_code": "nl"}).reply_markup),
+        "learning": ("Обучение", menu_ui.learning_menu({"disabled": True}).reply_markup),
+        "leisure": ("Досуг", leisure_ui.leisure_hub_kb())}
+    page = (Path(site_pages.__file__).parent / "web/public/ui.js").read_text(encoding="utf-8")
+    for name, (section, markup) in screens.items():
+        hint = re.search(rf'^  {name}: "(.+)",$', page.partition("export const HINTS")[2], re.M)[1]
+        labels = [button["text"] for row in telegram_runtime._enhance_markup(markup)["inline_keyboard"] for button in row]
+        assert re.search(r"в боте: (.+), «(.+)»\.$", hint).groups() in {(section, label) for label in labels}, (hint, labels)
 
 
 def test_topic_without_a_card_shows_the_full_text():

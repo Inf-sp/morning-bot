@@ -50,8 +50,9 @@ async function sections() {
 }
 
 /** Что показать: { lang, day, pages, missing }, для гостя — demo (stale — ссылка входа устарела). Любой сбой — последний день
-    из браузера (copy), а нет его — down. */
+    из браузера (copy), а нет его — down: кто это, сервер не сказал, поэтому по-русски — только с ключом бота или русским браузером. */
 export async function load() {
+  const lang = location.hash || navigator.languages?.some((name) => name.startsWith("ru")) ? "ru" : "en";
   try {
     const entered = await enter();
     const [today, rest] = await Promise.all([ask("/api/today"), sections()]);
@@ -67,6 +68,6 @@ export async function load() {
     return { ...(await (await ask("/demo.json")).json()), demo: true, stale: !entered };
   } catch {
     const copy = kept();
-    return copy ? { ...copy, copy: true } : { lang: "ru", down: true };
+    return copy ? { ...copy, copy: true } : { lang, down: true };
   }
 }

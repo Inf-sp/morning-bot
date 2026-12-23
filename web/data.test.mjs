@@ -15,7 +15,8 @@ const hang = ({ signal }) => new Promise((_, fail) => signal?.addEventListener("
 const disk = new Map();
 const storage = { getItem: (key) => disk.get(key) ?? null, setItem: (key, value) => disk.set(key, value), removeItem: (key) => disk.delete(key) };
 const browser = (value) => Object.defineProperty(globalThis, "localStorage", { configurable: true, get: typeof value === "function" ? value : () => value });
-beforeEach(() => { disk.clear(); browser(storage); });
+const speaks = (...languages) => Object.defineProperty(globalThis, "navigator", { configurable: true, value: { languages } });
+beforeEach(() => { disk.clear(); browser(storage); speaks("nl-NL", "ru-RU", "en"); });
 
 /** Страница с адресом hash и сервером, который отвечает по answers; нет ответа — сеть пропала. */
 function page(answers, hash = "") {
@@ -64,6 +65,14 @@ test("любой сбой — экран «не отвечает», а не бе
   });
   page({ "/api/today": hang, "/api/pages": hang });
   assert.deepEqual(await load(), DOWN);
+});
+
+test("сбой у гостя без русского — по-английски, как демо; пришёл по ссылке бота — по-русски", async () => {
+  speaks("nl-NL", "en-GB");
+  assert.deepEqual(await visit({}), { lang: "en", down: true });
+  for (const answers of [{}, { "/api/login": code(500) }, { "/api/login": code(204) }]) assert.deepEqual(await visit(answers, "#k=a.1.b"), DOWN);
+  await visit(ONLINE);
+  assert.equal((await visit({})).lang, "ru"); // свой день на экране — русский
 });
 
 test("вход по ссылке: ключ уходит в теле запроса и пропадает из адреса", async () => {
