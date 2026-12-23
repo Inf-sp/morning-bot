@@ -211,3 +211,43 @@ def test_gemini_out_of_prepaid_credits_is_billing_not_a_minute_rate_limit():
     assert provider_runtime._friendly_error(body, 429, "gemini") == ("quota", "закончились оплаченные кредиты")
     assert provider_runtime._friendly_error("HTTP 402", 402, "gemini")[1] == "закончились оплаченные кредиты"
     assert provider_runtime._friendly_error("HTTP 402", 402, "spoonacular")[1] == "дневной лимит исчерпан"
+
+
+def test_retired_model_410_switches_to_the_reserve_model(monkeypatch):
+    """410 «закрыто насовсем» — как 404: запасная модель провайдера, дальше сразу она."""
+    calls = []
+
+    def post(url, json=None, **_kwargs):
+        calls.append((url, json))
+        gone = "old-model" in url or (json or {}).get("model") == "old-model"
+        return _Response(410, "deprecated") if gone else _Response(200)
+
+    _fake_post(monkeypatch, "-")
+    monkeypatch.setattr(ai.requests, "post", post)
+    for name, url, payload in (("github", "https://m/x", {"model": "old-model"}), ("groq", "https://g/x", {"model": "old-model"}),
+                               ("gemini", "https://g/models/old-model:generateContent", {}),
+                               ("cf", "https://c/accounts/a/ai/run/@cf/meta/old-model", {"messages": []})):
+        ai._MODEL_OVERRIDES.clear()
+        assert ai._post(url, {}, payload, 5, name).status_code == 200, name
+    assert calls[-1][0] == f"https://c/accounts/a/ai/run/{ai.CF_FALLBACK_MODEL}"
+    assert ai._resolve_model("@cf/meta/old-model") == ai.CF_FALLBACK_MODEL
+    monkeypatch.setattr(ai.config, "CF_MODEL", "@cf/meta/old-model")
+    assert ai._provider_model_name("cf") == ai.CF_FALLBACK_MODEL
+    import service_monitor
+    assert service_monitor._probe_request("cloudflare")[1].endswith(ai.CF_FALLBACK_MODEL)
+
+
+def test_closed_service_is_paused_for_a_day_and_a_probe_does_not_reopen_it(monkeypatch):
+    import time
+    _fake_post(monkeypatch, "-")
+    monkeypatch.setattr(ai.requests, "post", lambda *_a, **_k: _Response(410, "retired"))
+    with pytest.raises(ai.LLMProviderError) as error:
+        ai._post("https://m/x", {}, {"model": "openai/gpt-4.1-mini"}, 5, "github")
+    assert error.value.status_code == 410
+    ai._mark_cooldown("github", error.value)
+    assert provider_runtime.ai_breaker_kind("github") == "gone"
+    assert provider_runtime._ai_breaker["github"]["until"] - time.time() > 86000
+    provider_runtime.reset_ai_breaker("github", keep_rate_limit=True)  # проверка по расписанию
+    assert provider_runtime.ai_breaker_kind("github") == "gone"
+    provider_runtime.reset_ai_breaker("github")  # настоящий ответ
+    assert provider_runtime.ai_breaker_kind("github") == ""

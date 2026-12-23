@@ -240,7 +240,7 @@ def reset_ai_breaker(provider: str, *, keep_rate_limit: bool = False) -> None:
         entry = _ai_breaker.get(provider)
         if not entry:
             return
-        if keep_rate_limit and entry.get("kind") == "rate_limit" and float(entry.get("until") or 0) > time.time():
+        if keep_rate_limit and entry.get("kind") in ("rate_limit", "gone") and float(entry.get("until") or 0) > time.time():
             return
         _ai_breaker.pop(provider, None)
 
@@ -465,6 +465,8 @@ def _friendly_error(error="", status_code=None, provider="") -> tuple[str, str]:
         return "network", "ошибка сети"
     if code >= 500:
         return "temporary", "временная ошибка"
+    if code == 410 and provider in AI_PROVIDERS:  # у остальных 410 — пропала одна страница, а не сервис
+        return "gone", "сервис закрыт"
     if code >= 400:
         return "unknown", "ошибка запроса"
     return "unknown", "сервис не ответил"
@@ -609,6 +611,8 @@ def record_result(
             except (TypeError, ValueError):
                 pass
         if ok:
+            if old_error_type == "gone" and not real_request:
+                return data, None  # список моделей отвечает и у закрытого сервиса; верим только настоящему ответу
             if (provider == "ticketmaster" and not real_request
                     and old_error_type == "rate_limit"):
                 # A background probe only proves that this one probe worked;
@@ -687,7 +691,7 @@ def record_result(
             state["error_type"], state["last_error"] = kind, friendly
             has_fallback = bool(state.get("fallback"))
             # Обрыв соединения — как таймаут: разовый сбой сети, бот берёт резерв; 🔴 — только ключ, доступ, модель.
-            state["status"] = WARNING if has_fallback or kind in (
+            state["status"] = WARNING if (has_fallback and kind != "gone") or kind in (
                 "quota", "rate_limit", "timeout", "temporary", "unknown", "network",
             ) else DOWN
             new_incident = not incident_id
@@ -761,7 +765,8 @@ def activate_fallback(provider: str, target: str, *, reason="request") -> bool:
             return data, None
         state["fallback"] = target
         state["fallback_reason"] = str(reason or "")[:40]
-        state["status"] = WARNING
+        if state.get("error_type") != "gone":
+            state["status"] = WARNING
         if state.get("error_type") == "fallback":
             state["last_error"] = "основной сервис недоступен"
         incident_id = str(state.get("incident_id") or "")

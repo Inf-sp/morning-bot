@@ -688,3 +688,24 @@ def test_rejected_requests_do_not_eat_the_free_limit(monkeypatch):
     assert api_usage.limit_state("openrouter")["used"] == 1 and api_usage.has_budget("openrouter")
     api_usage.set_plan_limit("openrouter", 50, used=30)  # сам OpenRouter сообщил расход за сегодня
     assert api_usage.limit_state("openrouter")["used"] == 30
+
+
+def test_closed_ai_service_stays_red_until_a_real_answer(monkeypatch):
+    """GitHub Models: список моделей отвечает и после закрытия — проверка не возвращает 🟢."""
+    _memory_store(monkeypatch)
+    monkeypatch.setattr(service_monitor, "_configured", lambda service: service == "github")
+    provider_runtime.record_result("groq", True)
+    provider_runtime.record_result("github", False, status_code=410, error="HTTP 410: retired")
+    provider_runtime.activate_fallback("github", "groq", reason="request")
+    provider_runtime.record_result("github", True, status_code=200, record_history=False)
+
+    state = provider_runtime.get_state("github")
+    assert (state["status"], state["error_type"], state["last_error"]) == (provider_runtime.DOWN, "gone", "сервис закрыт")
+    assert service_monitor._format_ai_row("github").startswith("🔴")
+    assert any("сервис закрыт" in line and "убери" in line for line in service_monitor.attention())
+    monkeypatch.setattr(service_monitor, "probe", lambda _s: True)
+    assert service_monitor.live_check("github")["status"] == "fail"
+
+    provider_runtime.record_result("github", True, status_code=200)
+    assert provider_runtime.get_state("github")["status"] == provider_runtime.OK
+    assert provider_runtime._friendly_error("HTTP 410", 410, "tmdb")[0] == "unknown"  # пропала одна страница, а не сервис

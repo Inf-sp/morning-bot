@@ -542,7 +542,7 @@ def _provider_model_name(provider: str) -> str:
     if provider == "groq":
         return _resolve_model(config.GROQ_STANDARD_MODEL)
     if provider == "cf":
-        return config.CF_MODEL
+        return _resolve_model(config.CF_MODEL)
     if provider in _OPENAI_COMPATIBLE:
         return _resolve_model(_OPENAI_COMPATIBLE[provider][2]())
     return ""
@@ -660,10 +660,11 @@ def _is_json_validation_error(status_code, body="") -> bool:
     return "failed to validate json" in text or "failed_generation" in text
 
 
-# Запасные модели на случай, если провайдер снял модель из настроек (404):
-# постоянный алиас Google на актуальную Flash и стабильная модель Groq.
+# Запасные модели на случай, если провайдер снял модель из настроек (404, 410):
+# постоянный алиас Google на актуальную Flash, стабильная модель Groq и модель из каталога Workers AI.
 GEMINI_FALLBACK_MODEL = "gemini-flash-latest"
 GROQ_FALLBACK_MODEL = "openai/gpt-oss-120b"
+CF_FALLBACK_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct"
 # OpenAI-совместимые резервы: (адрес, ключ, модель из config, запасная модель при 404).
 _OPENAI_COMPATIBLE = {
     "github": ("https://models.github.ai/inference/chat/completions",
@@ -702,7 +703,7 @@ def _without_schema(service, status, body, payload):
 
 def _fallback_request(service, status, body, url, payload):
     """(url, payload) без JSON-схемы, если провайдер её не принял (400); на запасной модели, если провайдер снял
-    модель (404) или она закрыта для ключа (403 о модели — ограничения проекта Groq); иначе None."""
+    модель (404, 410) или она закрыта для ключа (403 о модели — ограничения проекта Groq); иначе None."""
     plain = _without_schema(service, status, body, payload)
     if plain is not None:
         return url, plain
@@ -712,7 +713,7 @@ def _fallback_request(service, status, body, url, payload):
         _MODEL_OVERRIDES[old] = GROQ_FALLBACK_MODEL
         _log.warning("groq model %s is not allowed for this key (403); switching to %s", old, GROQ_FALLBACK_MODEL)
         return url, {**payload, "model": GROQ_FALLBACK_MODEL}
-    if status != 404 or not isinstance(payload, dict):
+    if status not in (404, 410) or not isinstance(payload, dict):
         return None
     if service == "gemini":
         match = re.search(r"models/([^/:]+):", url)
@@ -726,14 +727,19 @@ def _fallback_request(service, status, body, url, payload):
         url = url.replace(f"models/{old}:", f"models/{new}:")
     elif (service == "groq" or service in _OPENAI_COMPATIBLE) and payload.get("model"):
         new = GROQ_FALLBACK_MODEL if service == "groq" else _OPENAI_COMPATIBLE[service][3]
-        if payload["model"] == new or (service == "groq" and "model_not_found" not in body):
+        if payload["model"] == new or (service == "groq" and status == 404 and "model_not_found" not in body):
             return None
         old = payload["model"]
         payload = {**payload, "model": new}
+    elif service == "cloudflare" and "/ai/run/" in url:
+        old, new = url.split("/ai/run/", 1)[1], CF_FALLBACK_MODEL
+        if old == new:
+            return None
+        url = url.replace(f"/ai/run/{old}", f"/ai/run/{new}")
     else:
         return None
     _MODEL_OVERRIDES[old] = new
-    _log.warning("%s model %s not available (404); switching to %s", service, old, new)
+    _log.warning("%s model %s not available (%s); switching to %s", service, old, status, new)
     return url, payload
 
 
@@ -1416,13 +1422,13 @@ def _gen_compat(provider, prompt, max_tokens, temperature, response_mode: Respon
 def _gen_cf(prompt, max_tokens):
     if not (config.CF_API_TOKEN and config.CF_ACCOUNT_ID):
         raise Exception("no cf")
-    r = _post(f"https://api.cloudflare.com/client/v4/accounts/{config.CF_ACCOUNT_ID}/ai/run/{config.CF_MODEL}",
+    r = _post(f"https://api.cloudflare.com/client/v4/accounts/{config.CF_ACCOUNT_ID}/ai/run/{_resolve_model(config.CF_MODEL)}",
         {"Authorization": f"Bearer {config.CF_API_TOKEN}", "Content-Type": "application/json"},
         {"messages": [{"role": "user", "content": prompt}], "max_tokens": max_tokens},
         40, "cf", timeout_cap=4)
     output = _cloudflare_response_text(r.json())
     api_usage.record_request(
-        "cloudflare", units={"neurons": api_usage.estimate_cloudflare_neurons(prompt, output)},
+        "cloudflare", units={"neurons": api_usage.estimate_cloudflare_neurons(prompt, output, _resolve_model(config.CF_MODEL))},
         include_request=False,
     )
     return output
@@ -1431,12 +1437,13 @@ def _gen_cf(prompt, max_tokens):
 # Состояние общее для процесса и живёт в provider_runtime: любой успешный
 # запрос или monitor-probe снимает паузу раньше срока.
 _RATE_LIMIT_COOLDOWN_SEC = 300
+_GONE_COOLDOWN_SEC = 24 * 3600
 _BREAKER_IGNORED_ERRORS = frozenset({"deadline", "cooldown", "credentials", "invalid_response"})
 
 def _mark_cooldown(name, err):
     """Учитывает живой сбой провайдера в общем circuit breaker.
 
-    401/403/429 сразу открывают паузу; timeout/5xx/сеть/прочее — после
+    401/403/410/429 сразу открывают паузу; timeout/5xx/сеть/прочее — после
     AI_BREAKER_FAILURES сбоев подряд. Собственный дедлайн цепочки и ошибки
     JSON-режима (400) не считаются отказом провайдера.
     """
@@ -1457,6 +1464,8 @@ def _mark_cooldown(name, err):
         return  # модель закрыта для ключа — запрос уже ушёл на запасную модель; провайдер целиком не выключаем
     elif status in (401, 403):
         provider_runtime.note_ai_failure(provider, kind="auth")
+    elif status == 410:  # закрыто насовсем, запасная модель не помогла — одна попытка в сутки
+        provider_runtime.note_ai_failure(provider, kind="gone", seconds=_GONE_COOLDOWN_SEC)
     else:
         provider_runtime.note_ai_failure(provider)
 
@@ -2119,7 +2128,7 @@ def _chat(provider, history, system, timeout_cap=None):
     if provider == "cf":
         if not (config.CF_API_TOKEN and config.CF_ACCOUNT_ID):
             raise Exception("no cf")
-        r = _post(f"https://api.cloudflare.com/client/v4/accounts/{config.CF_ACCOUNT_ID}/ai/run/{config.CF_MODEL}",
+        r = _post(f"https://api.cloudflare.com/client/v4/accounts/{config.CF_ACCOUNT_ID}/ai/run/{_resolve_model(config.CF_MODEL)}",
             {"Authorization": f"Bearer {config.CF_API_TOKEN}", "Content-Type": "application/json"},
             {"messages": [{"role": "system", "content": system}] + history,
              "max_tokens": FREE_CHAT_MAX_TOKENS}, 40, "cf", timeout_cap=bounded_cap(4))
@@ -2128,7 +2137,7 @@ def _chat(provider, history, system, timeout_cap=None):
             "cloudflare",
             units={"neurons": api_usage.estimate_cloudflare_neurons(
                 system + "\n" + "\n".join(str(item.get("content") or "") for item in history),
-                output,
+                output, _resolve_model(config.CF_MODEL),
             )},
             include_request=False,
         )

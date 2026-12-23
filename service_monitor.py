@@ -302,6 +302,8 @@ def attention(critical_only=False) -> list[str]:
             out.append(f"{label} — ключ не принимается" + (f": обнови {env}" if env else ""))
         elif kind == "model":
             out.append(f"{label} — модель закрыта для ключа: открой её в настройках проекта или смени модель")
+        elif kind == "gone":
+            out.append(f"{label} — сервис закрыт: убери его из цепочки")
         elif kind == "access_denied":
             out.append(f"{label} — доступ запрещён (403): проверь права ключа")
         elif kind == "quota" and "кредит" in str(state.get("last_error") or ""):
@@ -441,6 +443,7 @@ def telegram_row(state) -> str:
 
 def _probe_request(service: str):
     """Return a declarative minimal request. No status rules live here."""
+    import ai
     common = {"timeout": 15}
     probes = {
         "gemini": ("GET", "https://generativelanguage.googleapis.com/v1beta/models", {"params": {"key": config.GEMINI_API_KEY, "pageSize": 1}}),
@@ -450,7 +453,7 @@ def _probe_request(service: str):
         "openrouter": ("GET", "https://openrouter.ai/api/v1/key", {"headers": {"Authorization": f"Bearer {config.OPENROUTER_API_KEY}"}}),
         "cloudflare": (
             "POST",
-            f"https://api.cloudflare.com/client/v4/accounts/{config.CF_ACCOUNT_ID}/ai/run/{config.CF_MODEL}",
+            f"https://api.cloudflare.com/client/v4/accounts/{config.CF_ACCOUNT_ID}/ai/run/{ai._resolve_model(config.CF_MODEL)}",
             {
                 "headers": {
                     "Authorization": f"Bearer {config.CF_API_TOKEN}",
@@ -715,6 +718,8 @@ def live_check(service: str) -> dict | None:
     started = time.monotonic()
     ok = probe(service)
     seconds = time.monotonic() - started
+    if ok and before.get("error_type") == "gone":
+        return result("fail", seconds, before.get("last_error"))
     if ok and before:
         # Ключ отвечает, но список моделей ничего не говорит о самой модели: реальные запросы сейчас на паузе
         # после 429 — показываем это (⚠️), а не 🟢.

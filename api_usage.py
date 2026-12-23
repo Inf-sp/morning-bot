@@ -71,6 +71,7 @@ def groq_model_service(model: str) -> str:
 _CF_NEURON_RATES = {
     "gpt-oss-20b": (18182, 27273),
     "llama-3.1-8b-instruct-fast": (4119, 34868),  # модель по умолчанию; примерно, по тарифу Workers AI
+    "mistral-small-3.1-24b-instruct": (31909, 50455),  # запасная (ai.CF_FALLBACK_MODEL)
     "llama-3.3-70b-instruct-fp8-fast": (26668, 204805),
 }
 
