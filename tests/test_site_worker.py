@@ -11,7 +11,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 @pytest.mark.skipif(not shutil.which("node"), reason="нет node")
 def test_site_in_node():
     names = sorted(path.name for path in WEB.glob("*.test.mjs"))
-    assert names == ["data.test.mjs", "worker.test.mjs"]
+    assert names == ["data.test.mjs", "sw.test.mjs", "worker.test.mjs"]
     done = subprocess.run(["node", "--test", *names], cwd=WEB, capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stdout[-3000:]
 

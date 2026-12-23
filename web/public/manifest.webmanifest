@@ -1,6 +1,9 @@
 {
+  "id": "/",
   "name": "DM | Daily Manager",
   "short_name": "Daily Manager",
+  "description": "Весь день на одном экране: погода, что надеть, что приготовить, фраза дня и что посмотреть.",
+  "lang": "ru",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F05E92",
@@ -9,5 +12,11 @@
     { "src": "/icons/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icons/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icons/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Гардероб", "url": "/wardrobe", "icons": [{ "src": "/icons/go-wardrobe.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" }] },
+    { "name": "Кухня", "url": "/kitchen", "icons": [{ "src": "/icons/go-kitchen.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" }] },
+    { "name": "Обучение", "url": "/learning", "icons": [{ "src": "/icons/go-learning.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" }] },
+    { "name": "Досуг", "url": "/leisure", "icons": [{ "src": "/icons/go-leisure.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" }] }
   ]
 }

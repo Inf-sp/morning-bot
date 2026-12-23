@@ -9,5 +9,5 @@
   "assets": { "directory": "./public", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
   "kv_namespaces": [{ "binding": "DAYS", "id": "352aa6ef380d45be91997d53df62ccb0" }],
   // SITE_SECRET — в панели Cloudflare (Settings → Variables and Secrets), выкладка его не трогает
-  "observability": { "enabled": true, "logs": { "enabled": true, "head_sampling_rate": 0.1 } }
+  "observability": { "enabled": true, "logs": { "enabled": true, "head_sampling_rate": 1 }, "traces": { "enabled": true, "head_sampling_rate": 1 } }
 }

@@ -1,7 +1,7 @@
 // node --test web/data.test.mjs — что покажет страница при каждом ответе сервера; без браузера и сети
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { load } from "./public/data.js";
+import { beforeEach, test } from "node:test";
+import { forget, load, todayCopy } from "./public/data.js";
 
 const DOWN = { lang: "ru", down: true };
 const DAY = { lang: "ru", place: "Alkmaar" }, PAGES = { kitchen: { tomorrow: "Японская" } };
@@ -10,6 +10,12 @@ const json = (data, status = 200) => () => new Response(JSON.stringify(data), { 
 const code = (status) => () => new Response(null, { status });
 const html = () => new Response("<!doctype html>", { status: 200 }); // так Cloudflare отвечает на пропавший файл
 const hang = ({ signal }) => new Promise((_, fail) => signal?.addEventListener("abort", () => fail(signal.reason)));
+
+/** Память браузера: Map вместо localStorage. */
+const disk = new Map();
+const storage = { getItem: (key) => disk.get(key) ?? null, setItem: (key, value) => disk.set(key, value), removeItem: (key) => disk.delete(key) };
+const browser = (value) => Object.defineProperty(globalThis, "localStorage", { configurable: true, get: typeof value === "function" ? value : () => value });
+beforeEach(() => { disk.clear(); browser(storage); });
 
 /** Страница с адресом hash и сервером, который отвечает по answers; нет ответа — сеть пропала. */
 function page(answers, hash = "") {
@@ -78,4 +84,54 @@ test("ссылка устарела: без входа — демо и подс�
 test("сервер не ответил на вход: ключ остаётся в адресе, следующая попытка входит", async () => {
   page({ "/api/today": code(401), "/demo.json": json(DEMO) }, "#k=a.1.b");
   assert.deepEqual([await load(), location.hash], [DOWN, "#k=a.1.b"]); // не демо и не «ссылка устарела»
+});
+
+const ONLINE = { "/api/today": json(DAY), "/api/pages": json(PAGES) }, GUEST = { "/api/today": code(401), "/api/pages": code(401), "/demo.json": json(DEMO) };
+const COPY = { lang: "ru", day: DAY, pages: PAGES, missing: "broken", copy: true };
+const visit = (answers, hash) => { page(answers, hash); return load(); };
+
+test("сеть пропала — последний день и разделы из браузера, с пометкой; вернулась — свежий день без пометки", async () => {
+  await visit(ONLINE);
+  for (const answers of [{}, { "/api/today": code(500) }, { "/api/today": html }]) assert.deepEqual(await visit(answers), COPY);
+  assert.equal((await visit(ONLINE)).copy, undefined);
+});
+
+test("день пришёл, разделы нет — разделы из копии; сайт говорит, что их нет, — копию не показываем", async () => {
+  await visit(ONLINE);
+  const fresh = { ...DAY, place: "Utrecht" };
+  assert.deepEqual(await visit({ "/api/today": json(fresh), "/api/pages": code(500) }), { lang: "ru", day: fresh, pages: PAGES, missing: "broken" });
+  assert.deepEqual(await visit({ "/api/today": json(fresh), "/api/pages": code(404) }), { lang: "ru", day: fresh, pages: null, missing: "consent" });
+});
+
+test("копия стирается: вход закончился, дня на сервере нет, вошёл другой человек, вышел, прошло двое суток", async (t) => {
+  const gone = async (...before) => { for (const step of before) await step(); assert.equal(disk.size, 0); assert.deepEqual(await visit({}), DOWN); };
+  await gone(() => visit(ONLINE), () => visit(GUEST));
+  await gone(() => visit(ONLINE), () => visit({ "/api/today": code(404), "/api/pages": code(404) }));
+  await gone(() => visit(ONLINE), () => visit({ "/api/login": code(204) }, "#k=other.1.b"));
+  await gone(() => visit(ONLINE), forget);
+  await visit(ONLINE);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 2 * 24 * 3600e3 + 1 });
+  assert.deepEqual(await visit({}), DOWN);
+  assert.equal(disk.size, 0);
+});
+
+test("пока ответ идёт, показываем только сегодняшнюю копию и не при входе по ссылке", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-22T22:30:00Z") });
+  await visit({ ...ONLINE, "/api/today": json({ ...DAY, date: "2026-12-22", tz: "Europe/Amsterdam" }) });
+  assert.equal(todayCopy().day.place, "Alkmaar");
+  location.hash = "#k=a.1.b";
+  assert.equal(todayCopy(), null);
+  location.hash = "";
+  t.mock.timers.setTime(Date.parse("2026-12-22T23:30:00Z")); // в Алкмаре уже 23 декабря
+  assert.equal(todayCopy(), null);
+});
+
+test("память браузера закрыта, полна или испорчена — сайт работает как без неё", async () => {
+  browser(() => { throw new DOMException("denied", "SecurityError"); });
+  assert.equal((await visit(ONLINE)).day.place, "Alkmaar");
+  assert.deepEqual([await visit({}), todayCopy()], [DOWN, null]);
+  browser({ ...storage, setItem: () => { throw new DOMException("full", "QuotaExceededError"); } });
+  assert.equal((await visit(ONLINE)).day.place, "Alkmaar");
+  browser(storage);
+  for (const broken of ["{", "null", "[]", '{"saved":1}']) { disk.set("dm-day", broken); assert.deepEqual(await visit({}), DOWN); }
 });

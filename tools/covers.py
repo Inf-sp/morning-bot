@@ -6,6 +6,7 @@
 Готовые файлы — assets/articles, бот отдаёт на них ссылки (config.COVERS_URL, ui/article.cover, ui/headers.picture); новая картинка — новое имя:
 Telegram помнит старую по ссылке."""
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -354,11 +355,21 @@ def app_icon(size, d=_D + _M, share=.66) -> str:
     return svg(size, size, f'<g transform="translate({(size - width) / 2:.2f} {(size - height) / 2:.2f})">{logo(height, d)}</g>')
 
 
+def shortcut(source, size=192) -> str:
+    """Ярлык раздела на Android (долгое нажатие на значок): белая иконка сайта на розовом, в безопасной зоне круглой маски."""
+    box = [float(n) for n in re.search(r'viewBox="([^"]+)"', source)[1].split()]
+    scale = size * .5 / box[2]
+    place = f"translate({size / 4} {size / 4}) scale({scale:.5f}) translate({-box[0]} {-box[1]})"
+    return svg(size, size, f'<path fill="{WHITE}" transform="{place}" d="{re.search(r' d="([^"]+)"', source)[1]}"/>')
+
+
 def site(folder):
-    """Значки приложения и вкладки: во вкладке одна «d» — весь знак в 16 точках слипается. Остальные иконки сайта — готовый набор (docs/site.md)."""
+    """Значки приложения, ярлыков и вкладки: во вкладке одна «d» — весь знак в 16 точках слипается. Остальные иконки сайта — готовый набор (docs/site.md)."""
     (folder / "favicon.svg").write_text(app_icon(64, _D), encoding="utf8")
     for size in (180, 192, 512):
         render(folder / f"app-{size}.png", app_icon(size), size, size)
+    for name in ("wardrobe", "kitchen", "learning", "leisure"):
+        render(folder / f"go-{name}.png", shortcut((folder / f"{name}.svg").read_text(encoding="utf8")), 192, 192)
 
 
 def render(target, source, w, h):
