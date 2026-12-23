@@ -244,7 +244,6 @@ def test_pages_go_only_after_the_screen_named_them(profile, sent, monkeypatch):
     profile["42"] = {"site": {"on": True}}
     asyncio.run(daily_site.sync("42"))
     assert [call["url"] for call in sent] == ["https://dm.example/api/day"]
-    assert daily_site.settings_row("42")[0][0].callback_data == "set_site"  # кнопка снова ведёт на экран с пояснением
     profile["42"] = {"site": {"on": daily_site.CONSENT}}
     assert asyncio.run(daily_site.sync("42")) is True and asyncio.run(daily_site.sync("42")) is False
     (pages,) = sent[1:]
@@ -306,28 +305,28 @@ def _site_button(markup):
     return next((b for row in markup.inline_keyboard for b in row if "Открыть сайт" in b.text), None)
 
 
-def test_first_open_explains_then_settings_link_directly(profile, sent, monkeypatch):
+def test_site_opens_from_the_command_menu_not_from_settings(profile, sent, monkeypatch):
+    """В Настройках про сайт ничего: ни строки, ни кнопки, ни отправки дня. Кнопка из старого сообщения открывает экран «Сайт»."""
     monkeypatch.setattr(settings.store, "get_settings", lambda _cid: {"city": "Alkmaar", "cc": "NL"})
     monkeypatch.setattr(settings.store, "learning_is_enabled", lambda _cid: False)
+    profile["42"] = {"site": {"on": daily_site.CONSENT}}
     messages = []
 
     async def scenario():
         bot = RecordingBot(messages)
         await settings.send_home(bot, "42")
-        assert "Сайт: твой день на одном экране — в браузере" in messages[-1]["text"]
-        assert _site_button(messages[-1]["reply_markup"]).callback_data == "set_site" and sent == []
-        await settings.handle_callback(bot, "42", "set_site")
         await asyncio.gather(*util._BACKGROUND_TASKS)
-        for part in ("шкаф", "продукты", "словарь", "фильмотека", "концерты", "без имени и данных Telegram"):
-            assert part in messages[-1]["text"]
-        assert _site_button(messages[-1]["reply_markup"]).url.startswith("https://dm.example/#k=")
-        assert [call["url"].rsplit("/", 1)[-1] for call in sent] == ["day", "pages"]  # ушли сразу
-        await settings.send_home(bot, "42")
-        assert _site_button(messages[-1]["reply_markup"]).url.startswith("https://dm.example/#k=")
+        assert "Сайт" not in messages[-1]["text"] and _site_button(messages[-1]["reply_markup"]) is None and sent == []
+        await settings.handle_callback(bot, "42", "set_site")
         await asyncio.gather(*util._BACKGROUND_TASKS)
 
     asyncio.run(scenario())
-    assert len(sent) == 2
+    markup = messages[-1]["reply_markup"]
+    assert _site_button(markup).url.startswith("https://dm.example/#k=")
+    assert [b.callback_data for b in markup.inline_keyboard[-1]] == ["m_menu"]  # «Назад» вела бы в Настройки, где сайта нет
+    assert [call["url"].rsplit("/", 1)[-1] for call in sent] == ["day", "pages"]
+    hints = (Path(site_pages.__file__).parent / "web/public/ui.js").read_text(encoding="utf-8")
+    assert "Настройки, «Открыть сайт»" not in hints and "«Меню» слева от поля ввода, «Открыть сайт»" in hints
 
 
 def test_side_menu_has_the_site_between_menu_and_settings(profile, monkeypatch):
@@ -339,8 +338,10 @@ def test_side_menu_has_the_site_between_menu_and_settings(profile, monkeypatch):
     assert [c.command for c in bot._commands()] == ["menu", "settings"]
 
 
-def test_site_command_explains_once_then_only_the_link(profile, sent, monkeypatch):
-    """Пункт бокового меню: сообщение с кнопкой входа; что уходит на сайт — только в первый раз; чужим — отказ."""
+@pytest.mark.parametrize("before", [{}, {"site": {"on": True}}])
+def test_site_command_explains_once_then_only_the_link(profile, sent, monkeypatch, before):
+    """Пункт бокового меню: сообщение с кнопкой входа; что уходит на сайт — в первый раз и когда стало уходить больше (раньше
+    назван был только день); чужим — отказ."""
     import bot
     messages, refused = [], []
 
@@ -359,9 +360,11 @@ def test_site_command_explains_once_then_only_the_link(profile, sent, monkeypatc
         await asyncio.gather(*util._BACKGROUND_TASKS)
 
     monkeypatch.setattr(bot.access, "is_allowed", lambda cid: str(cid) == "42")
+    profile["42"] = before
     asyncio.run(scenario())
     first, second = messages
-    assert "фильмотека" in first["text"] and "10 минут" in first["text"]
+    for part in ("шкаф", "продукты", "словарь", "фильмотека", "концерты", "без имени и данных Telegram", "10 минут"):
+        assert part in first["text"]
     assert second["text"].startswith("🖥 Сайт") and "фильмотека" not in second["text"] and "10 минут" in second["text"]
     assert all(_site_button(m["reply_markup"]).url.startswith("https://dm.example/#k=") for m in messages)
 

@@ -434,14 +434,12 @@ def _first_visit(cid, flag) -> bool:
 
 
 async def send_home(bot, cid, q=None):
-    import daily_site
     notif = [InlineKeyboardButton("🔔 Все уведомления", callback_data="set_notif")]
     rows = [
         # Один столбец: самое важное — локация первой. Предпочтения — внутри разделов, не здесь.
         [InlineKeyboardButton("📍 Сменить локацию", callback_data="set_city")],
         notif,
         [vacation_button(cid)],
-        *daily_site.settings_row(cid),
         [InlineKeyboardButton("📤 Экспорт данных", callback_data="as_export")],
         [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")],
     ]
@@ -457,11 +455,8 @@ async def send_home(bot, cid, q=None):
                                         _trip_language_line(cid), settings_summary(cid),
                                         hint=_first_visit(cid, "settings_trip_hint_seen"))
     else:
-        msg = settings_ui.settings_home(city, settings_summary(cid),
-                                        hint=_first_visit(cid, "settings_hint_seen"), site=daily_site.enabled())
+        msg = settings_ui.settings_home(city, settings_summary(cid), hint=_first_visit(cid, "settings_hint_seen"))
     markup = InlineKeyboardMarkup(rows)
-    if daily_site.enabled():  # ссылка на сайт под рукой — к нажатию там свежий день
-        util.background(daily_site.sync(cid), "site sync")
     if q is not None:
         try:
             await q.message.edit_text(msg.text, entities=msg.entities, reply_markup=markup)
@@ -1566,7 +1561,7 @@ async def handle_callback(bot, cid, data, q=None):
     elif (data == "set_learning" or data == "toggle_learning_language"
           or data.startswith("set_learning_language_") or data.startswith("set_learning_level_")):
         await learning_preferences.handle_learning_settings_callback(bot, cid, q, data)
-    elif data == "set_site":  # «Открыть сайт»: ссылка входа на 10 минут (docs/site.md)
+    elif data == "set_site":  # старая кнопка «Открыть сайт»: теперь сайт — в меню команд (docs/site.md)
         import daily_site
         await daily_site.send_screen(bot, cid, q)
     elif data == "set_vac":  # экран «✈️ Отпуск»: чемодан и режим отпуска; в отпуске — Настройки

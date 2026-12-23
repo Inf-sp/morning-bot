@@ -20,7 +20,6 @@ import config
 import store
 import util
 from ui import site as site_ui
-from ui.navigation import nav_row
 
 _log = logging.getLogger(__name__)
 
@@ -213,16 +212,6 @@ async def sync(cid) -> bool:
     return await asyncio.to_thread(push)
 
 
-def settings_row(cid) -> list:
-    """Строка «Открыть сайт» в Настройках: первый раз (и когда на сайт стало уходить больше) — экран с пояснением, дальше —
-    сразу ссылка входа. Нет ключа — []."""
-    if not enabled():
-        return []
-    if _agreed(cid):
-        return [[InlineKeyboardButton("🖥 Открыть сайт", url=login_url(cid))]]
-    return [[InlineKeyboardButton("🖥 Открыть сайт", callback_data="set_site")]]
-
-
 async def _first_push(cid):
     """После «Открыть сайт»: сводки нет (бот только что перезапущен) — собрать её и отправить, потом собрать картинки."""
     import myday
@@ -247,8 +236,8 @@ async def warm(cid):
 
 
 async def send_screen(bot, cid, q=None):
-    """«Открыть сайт» (первый раз из Настроек, всегда из меню команд): свежая ссылка входа, в первый раз — и что уходит на
-    сайт; данные уходят фоном, кнопка сеть не ждёт."""
+    """«Открыть сайт» из меню команд: свежая ссылка входа, в первый раз (и когда на сайт стало уходить больше) — и что уходит
+    на сайт; данные уходят фоном, кнопка сеть не ждёт."""
     import rich_delivery
     if not enabled():  # кнопка из истории чата, сайт отключён
         import settings
@@ -257,5 +246,6 @@ async def send_screen(bot, cid, q=None):
     if first:
         store.mutate_profile(cid, lambda profile: ({**profile, "site": {**(profile.get("site") or {}), "on": CONSENT}}, None))
     util.background(_first_push(cid), "site first push")
-    rows = [[InlineKeyboardButton("Открыть сайт", url=login_url(cid))], nav_row("m_settings")]
+    rows = [[InlineKeyboardButton("Открыть сайт", url=login_url(cid))],
+            [InlineKeyboardButton("#️⃣ Главная", callback_data="m_menu")]]
     await rich_delivery.show(bot, cid, site_ui.screen(first), reply_markup=InlineKeyboardMarkup(rows), query=q)
