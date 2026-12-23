@@ -169,6 +169,11 @@ h3 { font-size: clamp(1.375rem, 1.9vw, 2rem); font-weight: 700; line-height: 1.1
 .quote figcaption { margin-top: 14px; }
 .wait { padding-block: clamp(40px, 9vw, 140px); }
 .wait p { margin-top: 14px; max-width: 44ch; font-size: 1.25rem; }
+/* Данные ещё идут: пустые блоки на своих местах. */
+[aria-busy] .block { background: var(--grey); min-height: clamp(220px, 26vw, 420px); }
+[aria-busy] .block, [aria-busy] .part { animation: wait 1.6s ease-in-out infinite; }
+@keyframes wait { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { [aria-busy] * { animation: none !important; } }
 .foot { margin-top: auto; padding-block: clamp(40px, 5vw, 80px) calc(28px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 6px 28px; color: var(--soft); }
 .foot button { appearance: none; border: 0; background: none; padding: 0; text-decoration: underline; text-underline-offset: .18em; }
 

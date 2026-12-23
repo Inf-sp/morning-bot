@@ -1,4 +1,4 @@
-"""Сервер сайта (web/worker.js): его тесты на node запускаются вместе со всеми."""
+"""Сайт (web/): тесты сервера и загрузки данных на node запускаются вместе со всеми."""
 import shutil
 import subprocess
 from pathlib import Path
@@ -9,8 +9,10 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="нет node")
-def test_worker():
-    done = subprocess.run(["node", "--test", "worker.test.mjs"], cwd=WEB, capture_output=True, text=True, timeout=60)
+def test_site_in_node():
+    names = sorted(path.name for path in WEB.glob("*.test.mjs"))
+    assert names == ["data.test.mjs", "worker.test.mjs"]
+    done = subprocess.run(["node", "--test", *names], cwd=WEB, capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stdout[-3000:]
 
 

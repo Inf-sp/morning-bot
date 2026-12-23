@@ -1,4 +1,5 @@
-// Сайт «DM | Daily Manager»: вход, данные (/api/today и /api/pages, без входа — demo.json), меню и переходы между разделами.
+// Сайт «DM | Daily Manager»: меню, переходы между разделами, загрузка и обновление. Сами данные — data.js.
+import { ask, load } from "./data.js";
 import { kitchenPage, leisurePage, learningPage, wardrobePage } from "./pages.js";
 import { todayPage } from "./today.js";
 import { WORDS, el, icon, link, upper } from "./ui.js";
@@ -6,18 +7,40 @@ import { WORDS, el, icon, link, upper } from "./ui.js";
 const PAGES = { today: todayPage, wardrobe: wardrobePage, kitchen: kitchenPage, learning: learningPage, leisure: leisurePage };
 const NOTES = {
   stale: "Ссылка устарела. Открой сайт из бота ещё раз.",
-  waitTitle: "День ещё собирается", waitText: "Обнови страницу через пару минут.",
-  downTitle: "Сайт сейчас не отвечает", downText: "Обнови страницу через минуту. В боте всё на месте.",
+  waitTitle: "День ещё собирается", waitText: "Появится здесь сам через пару минут.",
+  downTitle: "Сайт сейчас не отвечает", downText: "Попробуй через минуту. В боте всё на месте.",
+  again: "Обновить", stay: "Не получилось выйти. Попробуй ещё раз",
 };
+const SLOW = 400, FRESH = 5 * 60e3, RETRY = 30e3; // мс: показать заглушки; обновить день; спросить снова, пока дня нет
 const $ = (id) => document.getElementById(id);
 const path = (name) => (name === "today" ? "/" : `/${name}`);
 const current = () => Object.keys(PAGES).find((name) => path(name) === location.pathname) ?? "today";
-let state; // { day, pages, missing, demo, lang, down }
+let state = {}, asked = 0, shown = "", drawn = ""; // данные; когда спросили; какой раздел на экране и с какими данными
 
-const message = (title, text) => [el("section", { cls: "wait" }, el("h1", { text: title, tabIndex: -1 }), el("p", { text }))];
+const message = (title, text) => [el("section", { cls: "wait" }, el("h1", { text: title, tabIndex: -1 }), el("p", { text }),
+  el("button", { type: "button", cls: "next", text: NOTES.again, onclick: () => renew() }))];
+
+/** Данные идут дольше обычного: на месте будущих блоков — пустые. */
+function waiting() {
+  const empty = (...names) => names.map((name) => el("div", { cls: `block ${name}` }));
+  const parts = el("div", { cls: "parts" }, ...["", "", "", ""].map(() => el("div", { cls: "part" })));
+  parts.style.setProperty("--n", 4);
+  drawn = "";
+  $("page").setAttribute("aria-busy", "true");
+  $("page").replaceChildren(...(current() === "today" ? [
+    el("div", { cls: "sky full" }, el("div", { cls: "now" }, el("p", { cls: "degrees", text: "\u00a0" })), parts),
+    el("div", { cls: "blocks" }, ...empty("wear", "cook", "watch", "say", "more")),
+  ] : [
+    el("div", { cls: "head" }, el("p", { cls: "title", text: "\u00a0" })),
+    el("div", { cls: "lead" }, ...empty("main"), el("div", { cls: "side" }, ...empty("", ""))),
+  ]));
+}
 
 function draw() {
-  const { day, pages, missing, lang, demo, down } = state, w = WORDS[lang], name = current();
+  const { day, pages, missing, lang, demo, down, stale } = state, w = WORDS[lang], name = current();
+  const now = JSON.stringify([name, new Date().getHours(), state]);
+  if (now === drawn) return; // нового нет — страница не дёргается
+  drawn = now;
   document.documentElement.lang = lang;
   document.title = name === "today" ? "DM | Daily Manager" : `${w[name]} | DM`;
   const today = day?.date ?? new Date().toISOString().slice(0, 10);
@@ -30,7 +53,13 @@ function draw() {
   const nodes = down ? message(NOTES.downTitle, NOTES.downText)
     : name === "today" && !day ? message(NOTES.waitTitle, NOTES.waitText)
       : PAGES[name]({ day, data: pages?.[name], missing, today, lang, w });
+  const recipe = name === shown && $("page").querySelector("details")?.open; // открытый рецепт переживает обновление дня
+  $("page").removeAttribute("aria-busy");
   $("page").replaceChildren(...nodes.filter(Boolean));
+  if (recipe) $("page").querySelector("details")?.setAttribute("open", "");
+  shown = name;
+  $("notice").textContent = stale ? NOTES.stale : "";
+  $("notice").hidden = !stale;
 
   const foot = demo ? [el("span", { text: w.demo }), el("span", { text: w.own })] : [
     day?.updated && el("span", { text: w.updated(new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit", timeZone: day.tz }).format(new Date(day.updated * 1000))) }),
@@ -50,37 +79,32 @@ function go(event) {
   else turn();
 }
 
-async function leave() {
-  await fetch("/api/logout", { method: "POST" }).catch(() => null);
-  location.replace("/");
+async function leave(event) {
+  const answer = await ask("/api/logout", { method: "POST" }).catch(() => null);
+  if (answer?.ok) location.replace("/");
+  else event.target.textContent = NOTES.stay;
 }
 
-/** Ключ из ссылки бота лежит после «#» — на сервер с адресом он не уходит; из адресной строки убираем сразу. */
-async function enter() {
-  const key = location.hash.match(/^#k=([\w.-]+)$/)?.[1];
-  if (!key) return true;
-  history.replaceState(null, "", location.pathname);
-  const answer = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) }).catch(() => null);
-  return Boolean(answer?.ok);
+/** Спросить данные и показать. Сеть пропала — на экране остаётся прежний день. quiet — спросил не человек: без заглушек. */
+async function renew(quiet) {
+  const mine = asked = Date.now(), slow = quiet || state.day ? 0 : setTimeout(waiting, SLOW);
+  const next = await load();
+  clearTimeout(slow);
+  if (mine !== asked || (next.down && state.day)) return; // пока ждали, спросили ещё раз — покажет тот ответ
+  state = next;
+  draw();
 }
 
-async function load() {
-  const entered = await enter();
-  const [today, pages] = await Promise.all(["/api/today", "/api/pages"].map((url) => fetch(url).catch(() => null)));
-  if (!today || today.status >= 500) return { lang: "ru", down: true };
-  if (today.status !== 401) { // вход ещё действует — старая ссылка не мешает
-    // разделов на сайте нет — бот ещё не получил согласие; нет одного — он не собрался
-    return { lang: "ru", day: today.ok ? await today.json() : null, pages: pages?.ok ? await pages.json() : null, missing: pages?.status === 404 ? "consent" : "broken" };
-  }
-  if (!entered) {
-    $("notice").textContent = NOTES.stale;
-    $("notice").hidden = false;
-  }
-  const demo = await (await fetch("/demo.json")).json();
-  return { ...demo, demo: true };
+/** Вернулся на вкладку или она давно открыта — день обновляется сам. Демо не меняется; пока печатают в поиске, страницу не трогаем. */
+function refresh() {
+  const due = state.demo ? Infinity : state.day ? FRESH : RETRY;
+  if (!document.hidden && Date.now() - asked >= due && !document.activeElement?.matches("input")) renew(true);
 }
 
-state = await load();
-draw();
+await renew();
 document.addEventListener("click", go);
 addEventListener("popstate", draw);
+addEventListener("hashchange", () => { if (location.hash) renew(); }); // ссылка из бота открылась в уже открытой вкладке
+document.addEventListener("visibilitychange", refresh);
+addEventListener("pageshow", refresh);
+setInterval(refresh, RETRY);
