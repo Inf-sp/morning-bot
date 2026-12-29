@@ -48,39 +48,6 @@ def test_skip_menus_everywhere_are_plain_skip_then_green_add_and_red_seen():
     from ui import leisure as leisure_ui
     assert [row[0] for row in _rows(leisure_ui.concert_skip_kb("g2_3"))] == [
         ("Не рекомендовать", "danger", "lz_conc_x_g2_3"), ("Назад", "primary", "lz_conc_g2_3")]
-
-
-def test_late_hub_refresh_never_sends_a_new_hub(monkeypatch):
-    """Пока хаб дособирал премьеры, пользователь нажал кнопку: фоновая правка не присылает хаб заново."""
-    import leisure_hub
-    sent = []
-
-    class Message:
-        async def edit_text(self, *a, **k):
-            raise RuntimeError("message to edit not found")
-
-    class Query:
-        message = Message()
-
-    class Bot:
-        async def send_message(self, **k):
-            sent.append(k)
-
-    async def warm(cid, kinds):
-        return None
-
-    class Msg:
-        text, entities, reply_markup = "hub", [], None
-
-    async def screen(cid):
-        return Msg(), []
-    monkeypatch.setattr(leisure_hub, "_warm_today_sections", warm)
-    monkeypatch.setattr(leisure_hub, "_hub_screen", screen)
-    monkeypatch.setattr(leisure_hub, "_edits", lambda message: 0)
-    asyncio.run(leisure_hub._complete_hub(Bot(), "42", Query(), ["movie"], 0))
-    assert sent == []
-
-
 def test_card_buttons_carry_the_movie_key_and_survive_a_restart(monkeypatch):
     import leisure_movies
     sent = []

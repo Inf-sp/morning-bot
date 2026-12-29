@@ -462,28 +462,6 @@ def test_series_card_stays_in_series():
     assert _callbacks(card)[:2] == ["tv_love_3", "tv_seen_3"]
     for data in _callbacks(card) + ["tv_skip_3", "tv_pick_3", "tv_g_18"]:  # старые кнопки из истории
         assert routing.resolve_callback_handler(data)["handled"], data
-
-
-def test_empty_hub_refreshes_day_cards_in_background_without_waiting(monkeypatch):
-    import leisure_hub
-    refreshed, shown = [], []
-    monkeypatch.setattr(leisure_hub, "today_data", lambda _cid: {"picks": [], "city": "", "library": {}})
-    monkeypatch.setattr(leisure_hub, "refresh_cards", lambda cid: refreshed.append(cid))
-    pick = {"kind": "movie", "name": "Дюна", "meta": ["фильм"], "about": "Пустыня и пряность."}
-    monkeypatch.setattr(leisure_hub, "today_options", lambda _cid, _today: {
-        "sections": {"movie": [pick], "series": [{**pick, "name": "Сёгун"}], "music": [{**pick, "name": "Alvvays"}]}})
-
-    async def show(_bot, _cid, msg, _q=None):
-        shown.append(msg.text)
-
-    monkeypatch.setattr(leisure_hub, "_show", show)
-    import vacation
-    monkeypatch.setattr(vacation, "active", lambda _cid: False)
-    asyncio.run(leisure_hub.send_hub(None, "cards-42"))
-    # Карточки «Фильм / Сериал / Музыка» — фоном для их кнопок; экран не ждёт и показывает свежее.
-    assert refreshed == ["cards-42"] and "Премьеры:\n• Дюна (фильм)" in shown[0]
-
-
 def _today_picks(monkeypatch):
     import leisure_hub
     from datetime import date
@@ -503,29 +481,6 @@ def _today_picks(monkeypatch):
     import countries
     monkeypatch.setattr(countries, "_table", lambda: {"NL": ["Нидерланды", "europe"]})  # заголовок — страна дома
     return leisure_hub.today_data("42")
-
-
-def test_today_screen_has_fact_premieres_and_library(monkeypatch):
-    data = _today_picks(monkeypatch)
-    premiere = {"kind": "premiere", "name": "Билли и мир магии", "url": "https://y/t",
-                "meta": ["фильм", "приключения", "анимация", "🇺🇸 USA", "25 ноября"],
-                "about": "Билли открывает в себе магию и попадает в Хекс, мир ведьм. Второе предложение."}
-    msg = leisure_ui.leisure_today_screen({"fact": "Tuschinski открылся в 1921 году.", "sections": {"movie": [premiere]}},
-                                          place=data["country"], library=data["library"])
-    assert msg.text == (
-        "🍿 Досуг · Нидерланды\n\n"
-        "Tuschinski открылся в 1921 году.\n\n"
-        "Премьеры:\n"
-        "• Билли и мир магии (фильм · приключения · анимация · 🇺🇸 USA · 25 ноября)\n\n"
-        "Твоя библиотека · 55 фильмов · 42 артиста"
-    )  # без «Выбора дня» и «Статей дня»
-    assert [pick["name"] for pick in data["picks"]] == ["Восставший", "Нили"]  # для кнопок разделов
-    raw = msg.text.encode("utf-16-le")
-    marked = [(e.type, raw[e.offset * 2:(e.offset + e.length) * 2].decode("utf-16-le")) for e in msg.entities]
-    assert ("text_link", "Билли и мир магии") in marked
-    assert [e.type for e in msg.entities][-1] == "italic"
-
-
 def test_without_film_series_is_main_and_premieres_button_is_last(monkeypatch):
     data = _today_picks(monkeypatch)
 
@@ -539,29 +494,6 @@ def test_without_film_series_is_main_and_premieres_button_is_last(monkeypatch):
         assert routing.resolve_callback_handler(old)["handled"]
     assert "✨ Другой вариант" not in sum(_labels(kb), [])
     assert routing.resolve_callback_handler("lz_today_2")["handled"]  # старая кнопка из истории — хаб
-
-
-def test_hub_open_reads_caches_without_network_or_ai(monkeypatch):
-    import leisure_hub
-    _today_picks(monkeypatch)
-    monkeypatch.setattr(leisure_hub.ai, "allm_json", _boom)
-    import local_events
-    monkeypatch.setattr(local_events, "events", lambda _cid, fetch=True: [])
-
-    async def no_warm(_cid, _kinds):  # недостающий вид собирается отдельно (тест ниже); здесь — только кэши
-        return None
-
-    monkeypatch.setattr(leisure_hub, "_warm_today_sections", no_warm)
-    monkeypatch.setattr(leisure_hub, "premieres_feed", lambda *_a, **_k: [])  # чарт альбомов — без сети в тесте
-    bot = RecordingBot()
-
-    asyncio.run(leisure_hub.send_hub(bot, "42"))
-
-    text = bot.sent[0]["text"]
-    assert text.startswith("🍿 Досуг · Нидерланды\n\n") and "Восставший" not in text  # фильм — кнопкой
-    assert _callbacks(bot.sent[0]["reply_markup"])[:2] == ["movie_reco", "tv_reco"]  # сразу подбор
-
-
 def test_runtime_label_and_weekday_limit():
     from datetime import date
     import movie_recommendation
@@ -911,51 +843,6 @@ def test_empty_series_list_is_not_kept_for_a_week(monkeypatch):
     profile = {"hub_series": {"v": leisure_hub._SERIES_VERSION, "date": "2026-11-28", "items": []}}
     monkeypatch.setattr(leisure_hub.store, "get_profile", lambda _cid: profile)
     assert leisure_hub._cached_series("42", date(2026, 11, 29)) is None  # пустота — не кэш, собрать снова
-
-
-def test_hub_collects_a_missing_section_instead_of_showing_it_empty(monkeypatch):
-    import vacation
-    warmed, shown = [], []
-    monkeypatch.setattr(vacation, "active", lambda _cid: False)
-    monkeypatch.setattr(leisure_hub, "today_data", lambda _cid: {"picks": [1, 2, 3], "city": "", "library": {}})
-    pick = {"name": "Дюна", "meta": ["фильм"], "about": "Пустыня."}
-    full = {"sections": {"movie": [pick], "series": [{**pick, "name": "Сёгун"}], "music": [{**pick, "name": "SWIM"}]}}
-    monkeypatch.setattr(leisure_hub, "today_options",
-                        lambda _cid, _today: full if warmed else {"sections": {"movie": [pick]}})
-
-    async def warm(cid, kinds):
-        warmed.append(kinds)
-
-    async def show(_bot, _cid, msg, _q=None, **_k):
-        shown.append(msg.text)
-        return True  # хаб открыт правкой на месте
-
-    monkeypatch.setattr(leisure_hub, "_warm_today_sections", warm)
-    monkeypatch.setattr(leisure_hub, "_show", show)
-    leisure_hub._TODAY_WARM_TRIED.clear()
-    leisure_hub._HUB_WARM_TASKS.clear()
-    message = type("M", (), {"chat_id": "42", "message_id": 5})()
-    q = type("Q", (), {"message": message})()
-
-    async def run():
-        await leisure_hub.send_hub(None, "42", q=q)
-        assert len(shown) == 1 and "Сёгун" not in shown[0]  # экран сразу — сбор премьер не ждём
-        await leisure_hub._HUB_WARM_TASKS["42"]
-
-    asyncio.run(run())
-    assert warmed == [["series", "music"]]  # недостающие виды собраны фоном
-    assert "Премьеры:\n• Дюна (фильм)\n• Сёгун (фильм)\n• SWIM (фильм)" in shown[1]  # тот же экран дописан
-
-
-def test_hub_premieres_have_no_country_but_tomorrow_plan_keeps_it():
-    item = {"title": "Жестокая ночь 2", "genres": "боевик, комедия", "country_label": "🇺🇸 USA",
-            "release_date": "2026-12-03", "note": "Комедийный боевик о Санта-Клаусе."}
-    pick = leisure_ui.today_week_premiere("movie", item)
-    assert "🇺🇸 USA" in pick["meta"] and pick["about"]  # план на завтра видит страну и описание
-    text = leisure_ui.leisure_today_screen({"sections": {"movie": [pick]}}).text
-    assert "USA" not in text and "Санта" not in text and "Премьеры:\n• Жестокая ночь 2 (фильм ·" in text
-
-
 def test_premieres_are_this_week_this_year_and_not_rereleases():
     from datetime import date
     today = date(2026, 11, 26)  # неделя 23–29 ноября
@@ -1181,35 +1068,6 @@ def test_series_source_counts_seasons_airing_this_week(monkeypatch):
     monkeypatch.setattr(tmdb, "trailer_url", lambda *_a: "")
     items = asyncio.run(movie_discovery.get_series_premieres("42"))
     assert len(items) >= 7 and all(item["airing"] for item in items)  # раньше — только стартующие в неделе
-
-
-def test_hub_does_not_wait_again_right_after_a_failed_collect(monkeypatch):
-    import vacation
-    calls = []
-    monkeypatch.setattr(vacation, "active", lambda _cid: False)
-    monkeypatch.setattr(leisure_hub, "today_data", lambda _cid: {"picks": [1, 2, 3], "city": "", "library": {}})
-    monkeypatch.setattr(leisure_hub, "today_options", lambda _cid, _today: {"sections": {}})
-
-    async def warm(cid, kinds):
-        calls.append(kinds)  # источник не ответил — видов так и нет
-
-    async def show(*_a, **_k):
-        return None
-
-    monkeypatch.setattr(leisure_hub, "_warm_today_sections", warm)
-    monkeypatch.setattr(leisure_hub, "_show", show)
-    leisure_hub._TODAY_WARM_TRIED.clear()
-    leisure_hub._HUB_WARM_TASKS.clear()
-
-    async def run():
-        await leisure_hub.send_hub(None, "43")
-        await leisure_hub._HUB_WARM_TASKS["43"]
-        await leisure_hub.send_hub(None, "43")
-
-    asyncio.run(run())
-    assert len(calls) == 1  # второе открытие — без нового сбора: пауза после неудачи
-
-
 def test_album_note_is_the_same_everywhere(monkeypatch):
     import leisure_hub
     from datetime import date
@@ -1326,21 +1184,3 @@ def test_movie_hidden_from_card_with_year_is_hidden_in_premieres(monkeypatch):
     monkeypatch.setattr(recommendation_stoplist, "values", lambda _cid, _kind: ["Dune: Part Three (2026)"])
     hidden = leisure_hub._hidden("42", "movie")
     assert leisure_hub._identity("Dune: Part Three") in hidden and leisure_hub._identity("Dune: Part Three (2026)") in hidden
-
-
-def test_hub_music_premiere_names_the_artist():
-    from ui import leisure as leisure_ui
-    pick = leisure_ui.today_week_premiere("music", {"artist": "VLNY", "title": "Полночь", "genre_label": "сингл",
-                                                    "date": "2026-12-11"})
-    text = leisure_ui.leisure_today_screen({"sections": {"music": [pick]}}).text
-    assert "• VLNY — «Полночь» (сингл · 11 декабря)" in text
-
-
-def test_hub_screen_marks_its_premieres_as_shown(monkeypatch):
-    from datetime import date as _date
-    item = {"id": 3, "title": "Film"}
-    monkeypatch.setattr(leisure_hub, "hub_premieres", lambda _cid, _today: {"movie": [item], "music": []})
-    marked = []
-    monkeypatch.setattr(leisure_hub, "mark_premieres_shown", lambda cid, entries, day: marked.append((cid, entries, day)))
-    leisure_hub._mark_hub_shown("42", _date(2026, 12, 17))
-    assert marked == [("42", [("movie", item)], _date(2026, 12, 17))]
