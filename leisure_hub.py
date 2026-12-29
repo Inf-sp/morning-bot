@@ -1,6 +1,6 @@
-"""Хаб «🍿 Досуг»: премьеры кино и сериалов, новая музыка, подборки и библиотека.
+"""Хаб «🍿 Досуг»: досуг на сегодня — факт дня, статистика библиотеки, кнопки разделов.
 
-Открытие хаба читает готовые кэши премьер — без AI; «Новая музыка» — недельный
+Открытие хаба читает готовые кэши — без AI; «Новая музыка» — недельный
 выпуск из ленты Apple Music, обновляется по пятницам (``weekly_music``). Кэши обновляет ночной прогрев
 ``warm_hub_cache`` (задача ``leisure`` в bot_maintenance.job_warm_home_pages).
 Концерты любимых артистов приходят рассылкой «Концерты недели».
@@ -814,42 +814,12 @@ def leisure_fact(today) -> str:
     return facts[today.toordinal() % len(facts)] if facts else ""
 
 
-def today_options(cid, today) -> dict:
-    """{вид: [карточки]} из ленты «Событий» — готовые кэши, без сети и AI; «sections» — личные премьеры хаба
-    (hub_premieres)."""
-    import leisure_events
-    try:
-        cards = leisure_events.feed(cid)
-    except Exception:
-        _log.warning("leisure today: events unavailable cid=%s", cid, exc_info=True)
-        cards = []
-    groups = {"concert": [], "event": [], "premiere": []}
-    for card in cards:
-        if card["kind"] == "read":  # статьи — экраном «Статьи»
-            continue
-        group = card["kind"] if card["kind"] in ("concert", "premiere") else "event"
-        if len(groups[group]) < _ROTATION_DEPTH:
-            groups[group].append(leisure_ui.event_pick(card))
-    try:  # «Премьеры» хаба — личные: фильм по вкусу, новые сезоны фильмотеки, альбомы любимых артистов (только кэш)
-        mine = hub_premieres(cid, today)
-    except Exception:
-        _log.warning("leisure today: premieres unavailable cid=%s", cid, exc_info=True)
-        mine = {}
-    sections = {kind: [leisure_ui.today_week_premiere(kind, item) for item in items]
-                for kind, items in mine.items()}
-    sections = {kind: [pick for pick in picks if pick.get("name")] for kind, picks in sections.items()}
-    return {kind: picks for kind, picks in (*groups.items(), ("sections", sections)) if picks}
 
 
-def today_lineup(data, options, today=None) -> dict:
-    """«🍿 Досуг»: факт дня и до трёх премьер недели. Нет премьер — их блока нет."""
-    return {"fact": leisure_fact(today) if today else "",
-            "sections": {kind: picks for kind, picks in (options.get("sections") or {}).items() if picks}}
 
 
 def today_data(cid) -> dict:
-    """Досуг: персональные карточки дня (фильм, сериал) из кэшей и статистика библиотеки;
-    премьеру и концерт для ротации добавляет today_options. Без AI и сети."""
+    """Досуг: персональные карточки дня (фильм, сериал) из кэшей и статистика библиотеки. Без AI и сети."""
     picks = []
     for kind in _TODAY_KINDS:
         cached = leisure_movies._cached_movie(cid, kind, stale=True)
@@ -909,107 +879,40 @@ def premiere_of_day(cid, day=None):
 
 
 async def send_hub(bot, cid, q=None):
-    """«🍿 Досуг»: персональная подборка на сегодня короткими карточками (премьеры → выбор дня → статьи
-    дня) из кэшей, без нового сбора; в отпуске — досуг страны поездки."""
+    """«🍿 Досуг»: факт дня и статистика библиотеки на экране, из кэшей, без нового сбора;
+    в отпуске — досуг страны поездки."""
     import vacation
     if vacation.active(cid):
         await _show(bot, cid, await asyncio.to_thread(_trip_screen, cid, vacation.trip_leisure(cid)), q)
         return
     try:
-        msg, missing = await _hub_screen(cid)
+        msg = await _hub_screen(cid)
     except Exception:
         # Экран обязан смениться: что-то сломалось — хаб без подборки, но с кнопками разделов, а не главное меню.
         _log.warning("leisure hub: screen failed cid=%s", cid, exc_info=True)
-        msg, missing = leisure_ui.leisure_today_screen(
-            {"sections": {}}, place=_home_country(cid), library={}, reply_markup=leisure_ui.leisure_hub_kb()), []
-    in_place = await _show(bot, cid, msg, q)
-    running = _HUB_WARM_TASKS.get(str(cid))
-    if (missing and (running is None or running.done())
-            and time.time() - _TODAY_WARM_TRIED.get(str(cid), 0) >= _TODAY_WARM_PAUSE):
-        # Недостающих премьер не ждём: экран уже открыт, вид собирается фоном и дописывается в тот же экран
-        # (если хаб открыт правкой на месте; иначе — к следующему открытию).
-        target = q if in_place else None
-        _HUB_WARM_TASKS[str(cid)] = util.background(
-            _complete_hub(bot, cid, target, missing, _edits(getattr(target, "message", None))), "leisure hub warm")
+        msg = leisure_ui.leisure_today_screen(
+            {}, place=_home_country(cid), library={}, reply_markup=leisure_ui.leisure_hub_kb())
+    await _show(bot, cid, msg, q)
 
 
-def _edits(message):
-    import telegram_runtime
-    if message is None:
-        return 0
-    return telegram_runtime.message_edits(message.chat_id, message.message_id)
-
-
-def _mark_hub_shown(cid, today) -> None:
-    try:
-        mark_premieres_shown(cid, [(kind, item) for kind, items in hub_premieres(cid, today).items() for item in items],
-                             today)
-    except Exception:
-        _log.debug("hub premieres shown not marked cid=%s", cid, exc_info=True)
 
 
 async def _hub_screen(cid):
-    """Хаб из готовых кэшей: (экран, недостающие виды премьер)."""
+    """Хаб из готовых кэшей: экран Досуга — только факт дня и библиотека, без блока премьер."""
     data = await asyncio.to_thread(today_data, cid)
     if len(data["picks"]) < len(_TODAY_KINDS):  # карточки «Фильм / Сериал» стёрты — фоном, к их кнопкам
         refresh_cards(cid)
     today = _today_and_cc(cid)[0]
-    _refresh_favorite_releases(cid)  # релизы любимых артистов сегодня не проверялись — фоном, к следующему открытию
-    options = await asyncio.to_thread(today_options, cid, today)
-    await asyncio.to_thread(_mark_hub_shown, cid, today)  # показанное — статья следующих недель не повторит
-    missing = [kind for kind in TODAY_SECTIONS if not (options.get("sections") or {}).get(kind)]
-    picks = today_lineup(data, options, today)  # факт дня и премьеры; статьи, фильм и музыка — кнопками
-    if any(not pick.get("about") for items in picks["sections"].values() for pick in items):
-        # Описаний премьер ещё нет — фоном, как в разделах: следующее открытие покажет их у каждого пункта.
-        task = _NOTES_TASKS.get(str(cid))
-        if task is None or task.done():
-            full = await asyncio.to_thread(premieres_feed, cid, today)
-            _NOTES_TASKS[str(cid)] = util.background(describe_premieres(full), "premiere notes")
     import leisure_article
     article_url = await asyncio.to_thread(leisure_article.hub_url, cid)  # готовая статья — «Премьеры» сразу ссылкой
-    msg = leisure_ui.leisure_today_screen(
-        picks, place=data.get("country") or data["city"], library=data["library"],
+    return leisure_ui.leisure_today_screen(
+        {"fact": leisure_fact(today)}, place=data.get("country") or data["city"], library=data["library"],
         reply_markup=leisure_ui.leisure_hub_kb(article_url),
     )
-    return msg, missing
 
 
-async def _complete_hub(bot, cid, q, missing, edits):
-    """Фоном: недостающие премьеры (не дольше _TODAY_WAIT) → тот же экран хаба на месте, если пользователь ещё на
-    нём (сообщение не менялось). Не вышло — пауза _TODAY_WARM_PAUSE, чтобы не собирать на каждом открытии."""
-    await _warm_today_sections(cid, missing)
-    msg, still = await _hub_screen(cid)
-    if len(still) == len(missing):
-        _TODAY_WARM_TRIED[str(cid)] = time.time()
-        return
-    if still:
-        _TODAY_WARM_TRIED[str(cid)] = time.time()
-    if q is None or _edits(getattr(q, "message", None)) != edits:
-        return  # хаб не на месте или пользователь уже ушёл с экрана — его не возвращаем
-    # Только правка на месте: пока шёл сбор, пользователь мог нажать кнопку хаба (сообщение заменено или удалено) —
-    # новый хаб поверх открытого экрана выглядел как «нажатие не сработало, жми ещё раз».
-    await _show(bot, cid, msg, q, edit_only=True)
 
 
-_HUB_WARM_TASKS = {}  # чат → фоновая сборка недостающих премьер хаба
-
-
-_TODAY_WAIT = 12  # «Досуг» без премьер вида ждёт их сбора не дольше
-_TODAY_WARM_PAUSE = 30 * 60  # сбор не дал недостающий вид — следующая попытка с экрана не раньше
-_TODAY_WARM_TRIED = {}  # чат → время неудачного сбора
-
-
-async def _warm_today_sections(cid, kinds):
-    """Премьеры недостающих видов для «Досуга на сегодня»: фильмы — кэш премьер кино, сериалы — список недели,
-    альбомы — чарт новой музыки. Не успели — экран с тем, что есть; ночной прогрев доберёт."""
-    calls = {"movie": lambda: _warm_hub_movie(cid),
-             "series": lambda: asyncio.to_thread(leisure_movies.favorite_new_seasons_report, cid),
-             "music": lambda: _warm_favorite_releases(cid)}
-    try:
-        await asyncio.wait_for(asyncio.gather(*(calls[kind]() for kind in kinds if kind in calls),
-                                              return_exceptions=True), _TODAY_WAIT)
-    except Exception:
-        _log.warning("leisure today: sections not ready cid=%s kinds=%s", cid, kinds, exc_info=True)
 
 
 _CARDS_TASKS = {}  # сборка карточек чата уже идёт

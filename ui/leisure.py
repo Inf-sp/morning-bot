@@ -790,8 +790,6 @@ def _finish_sentence(text) -> str:
 _TODAY_ABOUT_MAX = 160  # описание премьеры в плане на завтра — одно предложение, не длиннее
 
 
-# Главный экран Досуга: премьеры одним списком — фильм, сериал, альбом.
-_TODAY_BLOCKS = (("Премьеры:", ("movie", "series", "music")),)
 
 
 def _russian_title(name) -> str:
@@ -829,18 +827,6 @@ def today_week_premiere(kind, item) -> dict:
             "country": item.get("country_label") or ""}
 
 
-def _premiere_line(b: MessageBuilder, pick) -> None:
-    b.text_line("• ")
-    name = " ".join(str(pick.get("name") or "").split())
-    url = str(pick.get("url") or "").strip()
-    b.bold_link(name, url) if url.startswith("http") else b.bold(name)
-    country = " ".join(str(pick.get("country") or "").split())
-    values = [" ".join(str(value).split()) for value in pick.get("meta") or ()
-              if str(value or "").strip() and " ".join(str(value).split()) != country]  # страна — не на главном экране
-    if values:
-        b.text_line(f" ({' · '.join(values)})")
-    b.newline()  # без описания: главный экран короткий, описания — в разделах и в плане на завтра
-
 
 def _one_sentence(text) -> str:
     """Первое предложение описания, до _TODAY_ABOUT_MAX символов (длиннее — по слову, с «…»); не русский — ""."""
@@ -854,27 +840,14 @@ def _one_sentence(text) -> str:
 
 
 def leisure_today_screen(lineup, *, place="", library=None, reply_markup=None) -> MessageSpec:
-    """«🍿 Досуг · Нидерланды» (страна дома), ниже обычным текстом факт дня (кино, музыка, книги, игры), «**Премьеры:**»
-    одним списком — фильм, сериал, альбом: «• **Имя** (вид · жанры · дата)», без страны и описания; внизу курсивом
-    библиотека.
+    """«🍿 Досуг · Нидерланды» (страна дома), ниже обычным текстом факт дня (кино, музыка, книги, игры);
+    внизу курсивом библиотека.
     Фильм, сериал, музыка и статьи — кнопками разделов."""
     b = MessageBuilder()
     b.title("🍿 Досуг" + (f" · {str(place).strip()}" if str(place or "").strip() else ""))
     lineup = lineup or {}
     if lineup.get("fact"):
         b.line(lineup["fact"])
-    sections = lineup.get("sections") or {}
-    blocks = [(title, picks) for title, kinds in _TODAY_BLOCKS
-              if (picks := [pick for kind in kinds for pick in sections.get(kind) or ()])]
-    for index, (title, picks) in enumerate(blocks):
-        if index or lineup.get("fact"):
-            b.spacer()
-        b.bold(title)
-        b.newline()
-        for pick in picks:
-            _premiere_line(b, pick)
-    if not lineup.get("fact") and not blocks:
-        b.line("Собираю премьеры недели — загляни чуть позже или открой разделы ниже.")
     if library:
         b.spacer()
         b.italic(library_stats_line(library.get("movies"), library.get("artists")))
