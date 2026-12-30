@@ -785,6 +785,7 @@ async def send_weather(bot, cid, mode="full", status=None, reply_markup=None):
             "name": _WEEKDAYS[dt_i.weekday()].lower(),
             "date": dt_i,
             "icon": day["single_icon"],
+            "date_short": f"{dt_i.day} {_MONTHS_SHORT[dt_i.month - 1]}",
         })
 
     if len(day_data) != 7:

@@ -116,7 +116,8 @@ def week_forecast(rng, city, overview, days, advice, country="", country_code=""
     b.spacer()
     for day in days:  # «Вс · 🌧️ +4° · дождь 80%»; около нуля — «0°», не «-0°»
         value = round(float(day["tmax"]))
-        b.line(f"{day['abbrev']} · {day['icon']} {'0' if value == 0 else f'{value:+d}'}°"
+        date_short = str(day.get("date_short") or "")
+        b.line(f"{day['abbrev']} · {date_short + ' · ' if date_short else ''}{day['icon']} {'0' if value == 0 else f'{value:+d}'}°"
                + (f" · {day['note']}" if day.get("note") else ""))
     b.spacer()
     b.line(_finish_sentence(cap_sentence(advice)))
