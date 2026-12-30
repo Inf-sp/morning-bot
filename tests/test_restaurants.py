@@ -546,3 +546,25 @@ def test_new_article_takes_places_not_shown_in_other_articles_first(monkeypatch)
     names = [item["name"] for item in restaurants.ensure("42")["items"]]
     assert set(names[:3]) == {"Bistro Heerlijk Nel", "Restaurant Granville", "'t Stokpaardje"}  # свежие — первыми
     assert set(names[3:]) == {"Neder", "Rue de la Plume"}  # повторы — только после них
+
+def test_foreign_map_results_dropped_and_honest_message(monkeypatch):
+    """Google Maps может вернуть места из другой страны/города — фильтр по адресу."""
+    _kv(monkeypatch)
+    monkeypatch.setattr(research, "serpapi_maps", lambda *_a, **_k: [
+        {
+            "name": "Holy Land Cafe",
+            "rating": 5.0,
+            "reviews": 50,
+            "price": "€€€",
+            "type": "Cafe",
+            "address": "123 Main St, Beverly Hills, USA",
+            "description": "",
+            "thumbnail": "",
+            "place_id": "f1",
+        }
+    ])
+    monkeypatch.setattr(research, "web_search", lambda *_a, **_k: [])  # гиды ничего не дали
+    found = restaurants.ensure("42")
+    assert found["items"] == []
+    assert found["pick"] == ""
+

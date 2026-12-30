@@ -418,7 +418,18 @@ def _collect(city, country, topic=THEMES[0], point=(None, None), shown=()) -> di
         status["maps"] = "paused"
     else:
         try:
-            found = research.serpapi_maps(f"{topic['query']} in {city} {country}".strip())
+            raw_finds = research.serpapi_maps(f"{topic['query']} in {city} {country}".strip())
+            # Фильтруем чужие результаты Google Maps: оставляем места, чей адрес
+            # относится к целевому городу или стране (например, «Laat 85, Alkmaar»),
+            # а адреса без города оставляем без изменений (поиск уже даёт locais).
+            city_lower = city.casefold()
+            country_lower = country.casefold()
+            filtered = []
+            for row in raw_finds:
+                addr = str(row.get("address", "")).lower()
+                if city_lower in addr or country_lower in addr or "," not in addr:
+                    filtered.append({**row})
+            found = filtered
             michelin = _michelin_names(city, country, topic) if found and topic["michelin"] else ""
             items = rank(found, michelin, topic=topic, limit=None)
             status["maps"] = len(items)
