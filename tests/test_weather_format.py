@@ -548,7 +548,7 @@ def test_week_is_a_short_story_with_trend_notes_best_day_and_weekend():
     for day in days:
         day["note"] = weather_weekly.day_note(day)
     text = weather_ui.week_forecast("27 ноя – 3 дек", "Alkmaar", intro, days, advice).text
-    assert "Вс · ☁️ +4° · дождь 80%\n" in text and "Ср · ☁️ +8° · дождь 70% · ветер 12 м/с\n" in text
+    assert "Вс · ☁️ +4° · дождь 80%\n" in text and "Ср · ☁️ +8° · дождь 70% · 💨 12 м/с\n" in text
     assert "Пт · ☁️ +1°\n" in text  # без пометки — короткая строка
     dry = _week_days([("Пн", "понедельник", 6, 0, 4, "partly")] * 7)
     assert weather_weekly.week_story(dry)[0] == "Погода около +6°. Без дождя всю неделю."
@@ -650,7 +650,7 @@ def test_one_day_reads_the_same_on_week_tomorrow_and_plan():
     summary = weather.day_summary(data, 1)
     # Окно 08–20: от +4° до +6,75°, ветер 9 — «сильный»; суточный код 45 (туман ночью) — не туман днём.
     assert (summary["tmin"], summary["tmax"], summary["fog"]) == (4.0, 6.75, False)
-    assert summary["icon"] == "💨" and weather_weekly.day_note({**summary, "rain_real": False}) == "ветер 9 м/с"
+    assert summary["icon"] == "💨" and weather_weekly.day_note({**summary, "rain_real": False}) == "💨 9 м/с"
     periods = weather.forecast_periods(data, datetime(2026, 11, 30, 21, 0, tzinfo=weather.TZ), day=1)
     line = plan.weather_day(periods, summary)["line"]
     assert "от +4° до +7°" in line and "сильный ветер до 9 м/с" in line  # план = неделя = прогноз на завтра
