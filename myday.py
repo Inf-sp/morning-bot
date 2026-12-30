@@ -481,7 +481,6 @@ def _day_menu_kb(cid=None):
     trip = [[InlineKeyboardButton("🏠 Вернуться из отпуска", callback_data="set_vachome")]] if away else []
     reads = [] if away else [[_reads_button(cid)]]
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("🗓️ Полный прогноз на сегодня", callback_data="a_w_full")],
         [InlineKeyboardButton("🗓️ Погода на неделю", callback_data="a_w_week")],
         *reads,
         # План на завтра — только вечерняя рассылка.
@@ -780,6 +779,7 @@ def _build_day_text(cid):
 
     current_code = None
     current_precipitation = ""
+    forecast_lines = []
     if data and (data.get("daily") or {}).get("time"):
         d = data["daily"]
         day_str = d["time"][0]
@@ -855,6 +855,34 @@ def _build_day_text(cid):
         if golden:  # «· золотой час с 15:50 по 16:40, синий до 17:05»
             blue = sun.evening_blue_end(s.get("lat"), s.get("lon"), datetime.now(local).date(), local)
             weather_line += f" · золотой час {golden}" + (f", синий до {blue}" if blue else "")
+        # Полный прогноз дня — под сводкой вместо отдельного экрана: восход/ощущения и строки по частям суток.
+        now_dt = datetime.now(config.TZ)
+        raw_periods = weather.forecast_periods(data, now_dt)
+        fog_mark = weather.mark_fog(raw_periods, data.get("current") or {}, s, now_dt, (fog_alert, fog_item))
+        feels = weather.feels_text(raw_periods)
+        outlook_txt = weather.day_outlook(raw_periods)
+        feels = f"{feels}, {outlook_txt}" if feels and outlook_txt else feels
+        sunrise_line = weather._daylight_line(
+            weather._clock((d.get("sunrise") or [""])[0], local),
+            weather._clock((d.get("sunset") or [""])[0], local),
+        )
+        if feels:
+            sunrise_line = f"{feels} · {sunrise_line[:1].lower()}{sunrise_line[1:]}" if sunrise_line else feels
+        if sunrise_line:
+            forecast_lines.append({"line": sunrise_line})
+        for p in raw_periods:
+            wet = weather._rain_real(p["rain"], p["rain_mm"])
+            icon, _sp, label = weather.period_title(p).partition(" ")
+            parts = [weather.degrees(p["tmax"]), f"ветер {weather._speed_range(p['winds'])} м/с"]
+            if wet:
+                parts.append(f"дождь {p['rain']:.0f}%")
+            if wet and p.get("tmin", p["tmax"]) <= 0:
+                parts.append("гололёд")
+            if p.get("fog"):
+                parts.append(weather.fog_text(p))
+                if fog_mark.get("label") == p["label"]:
+                    parts.append(f"{fog_mark.get('level', 'жёлтый')} код KNMI")
+            forecast_lines.append({"icon": icon, "label": label, "value": " · ".join(parts)})
     else:
         rain = 0
         rain_mm = None
@@ -905,7 +933,8 @@ def _build_day_text(cid):
             or util.country_flag(s.get("country", ""))
         ),
         weather_icon=weather_icon,
-        weather_line=weather_line,
+        weather_line=weather_line if not forecast_lines else "",
+        forecast_lines=forecast_lines,
         air=air,
         word_line=word_line,
         word_lang=word_lang,

@@ -48,8 +48,8 @@ def _send(with_buttons):
 
 def test_new_screen_with_buttons_replaces_previous(monkeypatch):
     store.last_inline_message.pop("77", None)
-    deleted, _ = _run(monkeypatch, "a_w_full", _send(True))
-    assert deleted == [5]  # «Полный прогноз» заменил «Мой день» — в чате одна карточка
+    deleted, _ = _run(monkeypatch, "a_w_week", _send(True))
+    assert deleted == [5]  # «Погода на неделю» заменил «Мой день» — в чате одна карточка
 
 
 def test_plain_text_reply_keeps_screen(monkeypatch):
@@ -104,11 +104,11 @@ class _Bot:
         self.sent.append(kwargs)
 
 
-def _press(monkeypatch, bot, message, data="a_w_full"):
+def _press(monkeypatch, bot, message, data="a_w_week"):
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("Назад", callback_data="m_myday")]])
 
-    async def full_forecast(c):  # как weather.send_weather("full"): экран отдельным send_message
-        await c.bot.send_message(chat_id="77", text="Полный прогноз", reply_markup=kb)
+    async def full_forecast(c):  # как weather.send_weather("week"): экран недельного прогноза
+        await c.bot.send_message(chat_id="77", text="Погода на неделю", reply_markup=kb)
     monkeypatch.setattr(bot_callbacks, "ROUTES", (bot_callbacks.R(data, full_forecast),))
 
     class Query:

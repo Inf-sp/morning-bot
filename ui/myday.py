@@ -336,6 +336,7 @@ def day_summary(
     country="",
     weather_icon="🌡️",
     weather_line="",
+    forecast_lines=None,
     air=None,
     word_line="",
     word_lang="nl",
@@ -366,6 +367,18 @@ def day_summary(
     b.newline()
     b.spacer()
 
+    # Полный прогноз дня — под сводкой вместо отдельного экрана: восстановленное во «Восход/ощущения» +
+    # строки по частям суток («🌧️ **Днём** +9° · ветер 4–5 м/с · дождь 100%», части суток без пустых строк между ними).
+    if forecast_lines:
+        for period in forecast_lines:
+            if "line" in period:
+                b.line(period["line"])
+            else:
+                b.text_line(f"{period['icon']} ")
+                b.bold(period["label"])
+                b.line(f" {period['value']}")
+        b.spacer()
+
     # Порядок: погода, что меняет планы (работы на ЖД), праздники, фраза, затем событие, кино,
     # статья, город в цифрах и последней — цитата. Цитата — только если сводка не длиннее _MAX_BLOCKS строк: в насыщенный день она лишняя.
     blocks = sum((
@@ -373,7 +386,7 @@ def day_summary(
         bool(word_line or movie_rebus),
         bool(str((vacation.get("try_dish") or {}).get("name") or "").strip()),
         bool(str(vacation.get("country_fact") or "").strip()), bool(premiere), bool(event),
-        bool(city_fact), bool(bike), len(sky or []),
+        bool(city_fact), bool(bike), len(sky or []), len(forecast_lines or []),
     ))
 
     if weather_line:  # «☁️ Облачно, до +6° · ветер до 1 м/с» — значок вместо подписи «Погода»
