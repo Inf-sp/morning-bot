@@ -373,6 +373,7 @@ def day_summary(
         for period in forecast_lines:
             if "line" in period:
                 b.line(period["line"])
+                b.spacer()          # пустая строка после «Восход/ощущения»
             else:
                 b.text_line(f"{period['icon']} ")
                 b.bold(period["label"])
